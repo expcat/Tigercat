@@ -12,6 +12,8 @@ import { Select } from '@expcat/tigercat-react/Select'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils/react'
+import { installFrameScheduler } from '../utils/frame-scheduler'
+import { OverlayOutletProvider } from '../../packages/react/src/utils/overlay-outlet'
 
 describe('Modal', () => {
   beforeEach(() => {
@@ -22,6 +24,7 @@ describe('Modal', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   describe('Rendering', () => {
@@ -428,6 +431,45 @@ describe('Modal', () => {
       unmount()
       await waitFor(() => expect(trigger).toHaveFocus())
       trigger.remove()
+    })
+
+    it('focuses initialFocus after the first outlet mount and on reopen', async () => {
+      const frames = installFrameScheduler()
+      const user = userEvent.setup()
+
+      function Harness() {
+        const [open, setOpen] = React.useState(false)
+        return (
+          <OverlayOutletProvider>
+            <button type="button" onClick={() => setOpen(true)}>
+              Open modal
+            </button>
+            <Modal
+              open={open}
+              onOpenChange={setOpen}
+              title="Focus Modal"
+              initialFocus="#modal-event-title">
+              <input id="modal-event-title" aria-label="Event title" />
+            </Modal>
+          </OverlayOutletProvider>
+        )
+      }
+
+      render(<Harness />)
+      const trigger = screen.getByRole('button', { name: 'Open modal' })
+      await user.click(trigger)
+      const input = await screen.findByRole('textbox', { name: 'Event title' })
+      act(() => frames.flush())
+      expect(input).toHaveFocus()
+
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      await waitFor(() => expect(trigger).toHaveFocus())
+
+      await user.click(trigger)
+      const reopenedInput = await screen.findByRole('textbox', { name: 'Event title' })
+      act(() => frames.flush())
+      expect(reopenedInput).toHaveFocus()
     })
 
     it('should not call onOpenChange for external open prop changes', async () => {

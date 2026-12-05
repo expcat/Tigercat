@@ -1,12 +1,4 @@
-import React, {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useCallback,
-  useRef,
-  useId,
-  useState
-} from 'react'
+import React, { useEffect, useMemo, useCallback, useRef, useId, useState } from 'react'
 import {
   acquireOverlayZ,
   classNames,
@@ -70,7 +62,7 @@ import { useTigerConfig } from './tiger-config'
 export interface ModalProps
   extends
     CoreModalProps,
-    Omit<React.HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'draggable'> {
+    Omit<React.HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'draggable' | 'tabIndex'> {
   /**
    * Modal content
    */
@@ -354,18 +346,13 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
 
   useEscapeKey({ enabled: open && keyboard, onEscape: handleClose, layerRef: rootRef })
   useBodyScrollLock({ enabled: open })
-  const focusTargetRef = useRef<HTMLElement | null>(null)
-  useLayoutEffect(() => {
-    const root = dialogRef.current
-    const found = initialFocus && root ? root.querySelector(initialFocus) : null
-    focusTargetRef.current = found instanceof HTMLElement ? found : root
-  }, [open, initialFocus])
   useFocusTrap({
     enabled: open,
     containerRef: rootRef,
     inert: true,
     autoFocus: true,
-    initialFocusRef: focusTargetRef
+    initialFocusRef: dialogRef,
+    initialFocus
   })
 
   const resetTouchGesture = useCallback(() => {

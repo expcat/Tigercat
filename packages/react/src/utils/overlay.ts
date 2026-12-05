@@ -219,6 +219,8 @@ export interface UseFocusTrapOptions {
   returnFocus?: boolean
   /** Focus this node instead of the first tabbable control. */
   initialFocusRef?: React.RefObject<HTMLElement | null>
+  /** Selector resolved within initialFocusRef, or the live container, after mount. */
+  initialFocus?: string
   /** Outside node that stays active (interactive tour target). */
   exemptRef?: React.RefObject<HTMLElement | null>
   /** Modal scopes lock scroll unless this is false. */
@@ -232,6 +234,7 @@ export function useFocusTrap({
   autoFocus = false,
   returnFocus,
   initialFocusRef,
+  initialFocus,
   exemptRef,
   lockScroll = true
 }: UseFocusTrapOptions): void {
@@ -246,10 +249,19 @@ export function useFocusTrap({
     autoFocus,
     returnFocus,
     initialFocusRef,
+    initialFocus,
     exemptRef,
     lockScroll
   })
-  configRef.current = { inert, autoFocus, returnFocus, initialFocusRef, exemptRef, lockScroll }
+  configRef.current = {
+    inert,
+    autoFocus,
+    returnFocus,
+    initialFocusRef,
+    initialFocus,
+    exemptRef,
+    lockScroll
+  }
 
   if (autoFocus && enabled && !wasEnabledRef.current) {
     restoreTargetRef.current = captureActiveElement()
@@ -281,10 +293,16 @@ export function useFocusTrap({
       }
     }
     const restore = config.returnFocus ?? config.autoFocus
+    const fallback = config.initialFocusRef?.current ?? null
+    const searchRoot = fallback ?? container
+    const requested = config.initialFocus
+      ? searchRoot.querySelector<HTMLElement>(config.initialFocus)
+      : null
+    const initialFocus = requested ?? fallback
     const scope = createFocusScope(container, {
       modal: config.inert,
-      moveFocus: config.autoFocus || Boolean(config.initialFocusRef?.current),
-      initialFocus: config.initialFocusRef?.current ?? null,
+      moveFocus: config.autoFocus || Boolean(initialFocus),
+      initialFocus,
       returnFocus: restore,
       previouslyFocused: restore ? (restoreTargetRef.current ?? undefined) : null,
       lockScroll: config.lockScroll,
@@ -317,6 +335,7 @@ export function useFocusTrap({
     autoFocus,
     returnFocus,
     initialFocusRef,
+    initialFocus,
     exemptRef,
     lockScroll,
     bindScope,

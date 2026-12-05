@@ -4,7 +4,7 @@
 type: active-roadmap
 scope: 3.0.0 之后的修复阶段；本文件是入口，任务表在 docs/plan/
 input: 2026-11-05 全项目 Review；2026-12-06 Tigercat_Admin 上游需求
-tasks: 0 条 Review 发现 + 0 条证据任务 + 10 条上游需求任务
+tasks: 0 条 Review 发现 + 0 条证据任务 + 7 条上游需求任务
 verified-date: 2026-12-06
 -->
 
@@ -33,7 +33,7 @@ verified-date: 2026-12-06
 | [04 布局组件](plan/04-layout.md)                        | C033–C051                                                     |    0 |
 | [05 表单组件](plan/05-form.md)                          | C052–C081                                                     |    2 |
 | [06 导航组件](plan/06-navigation.md)                    | C082–C116                                                     |    0 |
-| [07 反馈组件](plan/07-feedback.md)                      | C117–C130                                                     |    3 |
+| [07 反馈组件](plan/07-feedback.md)                      | C117–C130                                                     |    1 |
 | [08 数据展示组件](plan/08-data.md)                      | C131–C137                                                     |    1 |
 | [09 图表组件](plan/09-charts.md)                        | C138–C158                                                     |    0 |
 | [10 高级组件](plan/10-advanced.md)                      | C159–C169                                                     |    0 |
@@ -51,7 +51,7 @@ verified-date: 2026-12-06
 | W1   | P1 键盘修复                      |    0 | 02、03                 |
 | W2   | 共享 Core、主题与 i18n 的 P2     |    2 | 02                     |
 | W3   | 表单的 P2                        |    2 | 05                     |
-| W4   | 导航与反馈的 P2                  |    3 | 06、07                 |
+| W4   | 导航与反馈的 P2                  |    1 | 06、07                 |
 | W5   | 基础与布局的 P2                  |    0 | 03、04                 |
 | W6   | 数据、图表与高级的 P2            |    1 | 08、09、10             |
 | W7   | 组合组件的 P2                    |    1 | 11                     |

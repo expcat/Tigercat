@@ -277,15 +277,9 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     if (!root) return
     const opened = focusKeyRef.current === ''
     focusKeyRef.current = `${currentStep}`
-    if (opened && initialFocus) {
-      const specified = root.querySelector(initialFocus)
-      if (specified instanceof HTMLElement) {
-        specified.focus()
-        return
-      }
-    }
+    if (opened) return
     root.focus()
-  }, [visible, currentStep, initialFocus, popoverElement])
+  }, [visible, currentStep, popoverElement])
 
   const applyNavEvents = useCallback(
     (events: TourNavEvent[]) => {
@@ -336,6 +330,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     inert: true,
     autoFocus: true,
     initialFocusRef: popoverRef,
+    initialFocus,
     exemptRef: targetExemptRef
   })
 

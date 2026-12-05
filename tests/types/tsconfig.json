@@ -12,6 +12,7 @@
   "include": [
     "./select.tsx",
     "./float-button.tsx",
+    "./overlay.ts",
     "./text.tsx",
     "./comment-thread.ts",
     "./chart-vue-props.ts",

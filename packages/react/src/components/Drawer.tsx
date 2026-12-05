@@ -65,7 +65,7 @@ import { useTigerConfig } from './tiger-config'
 export interface DrawerProps
   extends
     Omit<CoreDrawerProps, 'panelStyle'>,
-    Omit<React.HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
+    Omit<React.HTMLAttributes<HTMLDivElement>, 'title' | 'children' | 'tabIndex'> {
   onOpenChange?: (open: boolean) => void
   onClose?: () => void
   onAfterEnter?: () => void
@@ -295,18 +295,13 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
 
   const resolvedCloseAriaLabel = drawerLabels.closeAriaLabel
 
-  const focusTargetRef = useRef<HTMLElement | null>(null)
-  useLayoutEffect(() => {
-    const root = dialogRef.current
-    const found = initialFocus && root ? root.querySelector(initialFocus) : null
-    focusTargetRef.current = found instanceof HTMLElement ? found : root
-  }, [open, initialFocus])
   useFocusTrap({
     enabled: open,
     containerRef: rootRef,
     inert: true,
     autoFocus: true,
-    initialFocusRef: focusTargetRef
+    initialFocusRef: dialogRef,
+    initialFocus
   })
 
   const resetTouchGesture = useCallback(() => {

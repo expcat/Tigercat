@@ -11,10 +11,13 @@ import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils/react'
+import { installFrameScheduler } from '../utils/frame-scheduler'
+import { OverlayOutletProvider } from '../../packages/react/src/utils/overlay-outlet'
 
 describe('Drawer', () => {
   afterEach(() => {
     document.body.style.overflow = ''
+    vi.unstubAllGlobals()
   })
 
   it('should not render when open is false (initial)', () => {
@@ -406,6 +409,45 @@ describe('Drawer', () => {
     unmount()
     await waitFor(() => expect(trigger).toHaveFocus())
     trigger.remove()
+  })
+
+  it('focuses initialFocus after the first outlet mount and on reopen', async () => {
+    const frames = installFrameScheduler()
+    const user = userEvent.setup()
+
+    function Harness() {
+      const [open, setOpen] = React.useState(false)
+      return (
+        <OverlayOutletProvider>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open drawer
+          </button>
+          <Drawer
+            open={open}
+            onOpenChange={setOpen}
+            title="Focus Drawer"
+            initialFocus="#drawer-event-title">
+            <input id="drawer-event-title" aria-label="Event title" />
+          </Drawer>
+        </OverlayOutletProvider>
+      )
+    }
+
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: 'Open drawer' })
+    await user.click(trigger)
+    const input = await screen.findByRole('textbox', { name: 'Event title' })
+    act(() => frames.flush())
+    expect(input).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+
+    await user.click(trigger)
+    const reopenedInput = await screen.findByRole('textbox', { name: 'Event title' })
+    act(() => frames.flush())
+    expect(reopenedInput).toHaveFocus()
   })
 
   it('should trap focus inside the drawer', async () => {
