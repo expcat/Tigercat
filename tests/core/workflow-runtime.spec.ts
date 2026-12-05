@@ -874,3 +874,307 @@ describe('reduceWorkflowAction — sign modes with before-addsign (R14)', () => 
     expect(act(peer, 'approve', { actorId: 'expert', nodeKey: 'temp' })).toBe(peer)
   })
 })
+
+describe('reduceWorkflowAction — addsign and stale direct-return cleanup (T27)', () => {
+  it('keeps after-addsign pending while the only remaining task is blocked', () => {
+    let inst = instance({
+      cursor: { nodeKey: 'current' },
+      steps: [
+        {
+          key: 'current',
+          kind: 'approve',
+          status: 'active',
+          signMode: 'countersign',
+          actors: [lin, chen, wu]
+        },
+        { key: 'future', kind: 'approve', status: 'pending', actor: ada }
+      ],
+      tasks: [
+        task({ id: 't-lin', nodeKey: 'current', assignee: lin }),
+        task({ id: 't-chen', nodeKey: 'current', assignee: chen }),
+        task({ id: 't-wu', nodeKey: 'current', assignee: wu })
+      ]
+    })
+    inst = act(inst, 'addsign', {
+      actorId: 'lin',
+      taskId: 't-lin',
+      position: 'before',
+      assignees: [expert],
+      tempNodeKey: 'before'
+    })
+    inst = act(inst, 'approve', { actorId: 'chen', taskId: 't-chen', nodeKey: 'current' })
+    inst = act(inst, 'addsign', {
+      actorId: 'wu',
+      taskId: 't-wu',
+      nodeKey: 'current',
+      position: 'after',
+      assignees: [ada],
+      tempNodeKey: 'after'
+    })
+
+    expect(nodeOf(inst, 'current')?.status).toBe('active')
+    expect(nodeOf(inst, 'current')?.pendingAfterAddsign?.assignees[0]?.id).toBe('ada')
+    expect(nodeOf(inst, 'after')).toBeUndefined()
+    expect(inst.cursor).toEqual({ nodeKey: 'before' })
+
+    inst = act(inst, 'approve', { actorId: 'expert', nodeKey: 'before' })
+    inst = act(inst, 'approve', { actorId: 'lin', taskId: 't-lin', nodeKey: 'current' })
+    expect(nodeOf(inst, 'after')?.status).toBe('active')
+    expect(inst.cursor).toEqual({ nodeKey: 'after' })
+  })
+
+  it('cancels every nested before-addsign derived from a completed or-sign node', () => {
+    let inst = instance({
+      cursor: { nodeKey: 'current' },
+      steps: [
+        {
+          key: 'current',
+          kind: 'approve',
+          status: 'active',
+          signMode: 'orsign',
+          actors: [lin, chen]
+        },
+        { key: 'future', kind: 'approve', status: 'pending', actor: ada }
+      ],
+      tasks: [
+        task({ id: 't-lin', nodeKey: 'current', assignee: lin }),
+        task({ id: 't-chen', nodeKey: 'current', assignee: chen })
+      ]
+    })
+    inst = act(inst, 'addsign', {
+      actorId: 'lin',
+      taskId: 't-lin',
+      position: 'before',
+      assignees: [expert, ada],
+      signMode: 'countersign',
+      tempNodeKey: 'outer'
+    })
+    inst = act(inst, 'approve', {
+      actorId: 'expert',
+      taskId: tasksOf(inst, 'outer').find((item) => item.assignee.id === 'expert')?.id,
+      nodeKey: 'outer'
+    })
+    inst = act(inst, 'addsign', {
+      actorId: 'ada',
+      taskId: tasksOf(inst, 'outer').find((item) => item.assignee.id === 'ada')?.id,
+      nodeKey: 'outer',
+      position: 'before',
+      assignees: [wu],
+      tempNodeKey: 'inner'
+    })
+    inst = act(inst, 'approve', { actorId: 'chen', taskId: 't-chen', nodeKey: 'current' })
+
+    expect(nodeOf(inst, 'outer')?.status).toBe('canceled')
+    expect(nodeOf(inst, 'inner')?.status).toBe('canceled')
+    expect(tasksOf(inst, 'outer').find((item) => item.assignee.id === 'expert')?.status).toBe(
+      'approved'
+    )
+    expect(tasksOf(inst, 'outer').find((item) => item.assignee.id === 'ada')?.status).toBe(
+      'canceled'
+    )
+    expect(tasksOf(inst, 'inner').map((item) => item.status)).toEqual(['canceled'])
+    expect(nodeOf(inst, 'outer')?.actors?.[0]?.status).toBe('approved')
+    expect(nodeOf(inst, 'outer')?.actors?.[1]?.status).toBe('canceled')
+    expect(nodeOf(inst, 'inner')?.actors?.[0]?.status).toBe('canceled')
+    expect(inst.cursor).toEqual({ nodeKey: 'future' })
+  })
+
+  const returnedFromBeforeAddsign = (
+    futureKind: 'approve' | 'end' = 'approve'
+  ): WorkflowInstance => {
+    let inst = instance({
+      cursor: { nodeKey: 'gate' },
+      steps: [
+        { key: 'start', kind: 'start', status: 'approved', actor: ada },
+        {
+          key: 'target',
+          kind: 'approve',
+          status: 'approved',
+          signMode: 'countersign',
+          actors: [wu, ada]
+        },
+        {
+          key: 'gate',
+          kind: 'approve',
+          status: 'active',
+          signMode: 'orsign',
+          actors: [lin, chen]
+        },
+        { key: 'future', kind: futureKind, status: 'pending', actor: ada }
+      ],
+      tasks: [
+        task({ id: 't-target', nodeKey: 'target', assignee: wu, status: 'approved' }),
+        task({ id: 't-target-ada', nodeKey: 'target', assignee: ada, status: 'approved' }),
+        task({ id: 't-lin', nodeKey: 'gate', assignee: lin }),
+        task({ id: 't-chen', nodeKey: 'gate', assignee: chen })
+      ]
+    })
+    inst = act(inst, 'addsign', {
+      actorId: 'lin',
+      taskId: 't-lin',
+      position: 'before',
+      assignees: [expert],
+      tempNodeKey: 'returner'
+    })
+    return act(inst, 'return', {
+      actorId: 'expert',
+      taskId: tasksOf(inst, 'returner')[0]?.id,
+      nodeKey: 'returner',
+      targetNodeKey: 'target',
+      resume: 'direct',
+      comment: 'back'
+    })
+  }
+
+  const addTargetWaits = (src: WorkflowInstance): WorkflowInstance => {
+    const first = act(src, 'addsign', {
+      actorId: 'wu',
+      taskId: 't-target',
+      nodeKey: 'target',
+      position: 'before',
+      assignees: [expert],
+      tempNodeKey: 'target-wait-1'
+    })
+    return act(first, 'addsign', {
+      actorId: 'ada',
+      taskId: 't-target-ada',
+      nodeKey: 'target',
+      position: 'before',
+      assignees: [lin],
+      tempNodeKey: 'target-wait-2'
+    })
+  }
+
+  const approveGate = (src: WorkflowInstance): WorkflowInstance =>
+    act(src, 'approve', { actorId: 'chen', taskId: 't-chen', nodeKey: 'gate' })
+
+  it('parks on an actionable return target when the return point is canceled', () => {
+    const returned = returnedFromBeforeAddsign('end')
+    expect(returned.cursor).toEqual({ nodeKey: 'target' })
+    const next = approveGate(returned)
+
+    expect(nodeOf(next, 'returner')?.status).toBe('canceled')
+    expect(next.resumeToNodeKey).toBeUndefined()
+    expect(next.cursor).toEqual({ nodeKey: 'target' })
+    expect(next.status).toBe('active')
+    expect(nodeOf(next, 'future')?.status).toBe('pending')
+    expect(tasksOf(next, 'future')).toEqual([])
+  })
+
+  it('keeps the cursor in the current return-target addsign waiting spot', () => {
+    const returned = addTargetWaits(returnedFromBeforeAddsign())
+    const next = approveGate(returned)
+
+    expect(next.resumeToNodeKey).toBeUndefined()
+    expect(next.cursor).toEqual({ nodeKey: 'target-wait-2' })
+    expect(nodeOf(next, 'target')?.status).toBe('active')
+    expect(tasksOf(next, 'target').map((item) => item.status)).toEqual(['blocked', 'blocked'])
+    expect(nodeOf(next, 'future')?.status).toBe('pending')
+    expect(tasksOf(next, 'future')).toEqual([])
+  })
+
+  it('uses the first return-target addsign waiting spot when the cursor is elsewhere', () => {
+    const returned = addTargetWaits(returnedFromBeforeAddsign())
+    returned.steps = [
+      returned.steps[0]!,
+      { key: 'completed-source', kind: 'approve', status: 'approved', actor: wu },
+      {
+        key: 'completed-after',
+        kind: 'approve',
+        status: 'active',
+        temporary: true,
+        origin: { type: 'addsign', position: 'after', fromNodeKey: 'completed-source' },
+        actor: wu
+      },
+      ...returned.steps.slice(1)
+    ]
+    returned.tasks = [
+      ...(returned.tasks ?? []),
+      task({ id: 'completed-after-task', nodeKey: 'completed-after', assignee: wu })
+    ]
+    returned.cursor = { nodeKey: 'start' }
+    const next = approveGate(returned)
+
+    expect(next.resumeToNodeKey).toBeUndefined()
+    expect(next.cursor).toEqual({ nodeKey: 'target-wait-1' })
+    expect(nodeOf(next, 'future')?.status).toBe('pending')
+    expect(tasksOf(next, 'future')).toEqual([])
+  })
+
+  it('advances normally when a canceled return point has no waiting return target', () => {
+    let returned = returnedFromBeforeAddsign()
+    returned = act(returned, 'addsign', {
+      actorId: 'wu',
+      taskId: 't-target',
+      nodeKey: 'target',
+      position: 'after',
+      assignees: [expert],
+      tempNodeKey: 'after-target'
+    })
+    returned = act(returned, 'approve', {
+      actorId: 'ada',
+      taskId: 't-target-ada',
+      nodeKey: 'target'
+    })
+    expect(nodeOf(returned, 'target')?.status).toBe('approved')
+    expect(nodeOf(returned, 'after-target')?.status).toBe('active')
+    expect(returned.resumeToNodeKey).toBe('returner')
+    const afterTasks = tasksOf(returned, 'after-target')
+    const next = approveGate(returned)
+
+    expect(next.resumeToNodeKey).toBeUndefined()
+    expect(nodeOf(next, 'returner')?.status).toBe('canceled')
+    expect(nodeOf(next, 'after-target')?.status).toBe('active')
+    expect(tasksOf(next, 'after-target')).toEqual(afterTasks)
+    expect(nodeOf(next, 'future')?.status).toBe('active')
+    expect(next.cursor).toEqual({ nodeKey: 'future' })
+    expect(next.status).toBe('active')
+  })
+
+  it('preserves normal direct resume when the return point is not a stale addsign', () => {
+    let inst = instance({
+      cursor: { nodeKey: 'returner' },
+      steps: [
+        { key: 'start', kind: 'start', status: 'approved', actor: ada },
+        { key: 'target', kind: 'approve', status: 'approved', actor: wu },
+        {
+          key: 'gate',
+          kind: 'approve',
+          status: 'active',
+          signMode: 'orsign',
+          actors: [lin, chen]
+        },
+        { key: 'returner', kind: 'approve', status: 'active', actor: ada }
+      ],
+      tasks: [
+        task({ id: 't-target', nodeKey: 'target', assignee: wu, status: 'approved' }),
+        task({ id: 't-lin', nodeKey: 'gate', assignee: lin }),
+        task({ id: 't-chen', nodeKey: 'gate', assignee: chen }),
+        task({ id: 't-returner', nodeKey: 'returner', assignee: ada })
+      ]
+    })
+    inst = act(inst, 'addsign', {
+      actorId: 'lin',
+      taskId: 't-lin',
+      nodeKey: 'gate',
+      position: 'before',
+      assignees: [expert],
+      tempNodeKey: 'stale'
+    })
+    inst.cursor = { nodeKey: 'returner' }
+    inst = act(inst, 'return', {
+      actorId: 'ada',
+      taskId: 't-returner',
+      nodeKey: 'returner',
+      targetNodeKey: 'target',
+      resume: 'direct',
+      comment: 'back'
+    })
+    const next = approveGate(inst)
+
+    expect(nodeOf(next, 'stale')?.status).toBe('canceled')
+    expect(nodeOf(next, 'returner')?.status).toBe('active')
+    expect(next.resumeToNodeKey).toBeUndefined()
+    expect(next.cursor).toEqual({ nodeKey: 'returner' })
+  })
+})

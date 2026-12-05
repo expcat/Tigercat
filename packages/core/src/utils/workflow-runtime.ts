@@ -657,7 +657,8 @@ function completeNode(
   draft: WorkflowInstance,
   nodeKey: string,
   action: WorkflowRuntimeAction,
-  entered: Set<string>
+  entered: Set<string>,
+  stopBeforeAdvance = false
 ): void {
   const node = findWorkflowStepByKey(draft.steps, nodeKey)
   if (!node) return
@@ -689,11 +690,16 @@ function completeNode(
     }
   }
 
+  if (stopBeforeAdvance) return
+
   if (draft.resumeToNodeKey && draft.resumeToNodeKey !== nodeKey) {
     const resumeKey = draft.resumeToNodeKey
+    const resumeNode = findWorkflowStepByKey(draft.steps, resumeKey)
     draft.resumeToNodeKey = undefined
-    enterNode(draft, resumeKey, action, entered)
-    return
+    if (resolveWorkflowStepStatus(resumeNode) !== 'canceled') {
+      enterNode(draft, resumeKey, action, entered)
+      return
+    }
   }
 
   const nextKey = nextActionableKey(draft, nodeKey)
@@ -947,13 +953,21 @@ function applyApproveTask(
   syncActorStatuses(draft, node.key)
   const signMode = resolveWorkflowSignMode(node)
   if (signMode === 'orsign') {
-    cancelStaleBeforeAddsigns(draft, node.key)
+    const previousCursorKey = draft.cursor?.nodeKey
+    const returnPointCanceled = cancelStaleBeforeAddsigns(draft, node.key)
+    const returnWaitingKey = returnPointCanceled
+      ? findReturnTargetWaitingSpot(draft, node.key, previousCursorKey)
+      : undefined
     draft.tasks = (draft.tasks ?? []).map((item) =>
       item.nodeKey === node.key && (isOpenTask(item) || item.status === 'blocked')
         ? { ...item, status: 'canceled' }
         : item
     )
-    completeNode(draft, node.key, action, new Set())
+    completeNode(draft, node.key, action, new Set(), returnWaitingKey != null)
+    if (returnWaitingKey) {
+      draft.cursor = { nodeKey: returnWaitingKey }
+      draft.status = 'active'
+    }
     return true
   }
   if (signMode === 'sequential') {
@@ -985,16 +999,79 @@ function applyApproveTask(
  * An or-sign node completed by one peer voids its unfinished before-add-sign
  * temps: the blocked operator task and the temp approval no longer gate anything.
  */
-function cancelStaleBeforeAddsigns(draft: WorkflowInstance, fromNodeKey: string): void {
+function isBeforeAddsignDerivedFrom(
+  draft: WorkflowInstance,
+  step: WorkflowTimelineStep,
+  fromNodeKey: string
+): boolean {
+  let current: WorkflowTimelineStep | undefined = step
+  while (
+    current?.temporary &&
+    current.origin?.type === 'addsign' &&
+    current.origin.position === 'before'
+  ) {
+    if (current.origin.fromNodeKey === fromNodeKey) return true
+    current = findWorkflowStepByKey(draft.steps, current.origin.fromNodeKey)
+  }
+  return false
+}
+
+function hasActionableTask(draft: WorkflowInstance, step: WorkflowTimelineStep): boolean {
+  return nodeTasks(draft, step.key).some((task) => isTaskActionable(step, task, draft.tasks))
+}
+
+function findReturnTargetWaitingSpot(
+  draft: WorkflowInstance,
+  fromNodeKey: string,
+  preferredKey: string | undefined
+): string | undefined {
+  const flat = flattenRuntimeSteps(draft.steps)
+  const findTarget = (step: WorkflowTimelineStep): WorkflowTimelineStep | undefined => {
+    let target = step
+    while (target.temporary) {
+      if (target.origin?.type !== 'addsign') return undefined
+      const origin = findWorkflowStepByKey(draft.steps, target.origin.fromNodeKey)
+      if (!origin || origin.key === fromNodeKey) return undefined
+      const status = resolveWorkflowStepStatus(origin)
+      if (status !== 'active' && status !== 'pending') return undefined
+      target = origin
+    }
+    const status = resolveWorkflowStepStatus(target)
+    return status === 'active' || status === 'pending' ? target : undefined
+  }
+
+  const candidates: Array<{ step: WorkflowTimelineStep; target: WorkflowTimelineStep }> = []
+  for (const step of flat) {
+    if (
+      step.key === fromNodeKey ||
+      resolveWorkflowStepStatus(step) !== 'active' ||
+      !hasActionableTask(draft, step)
+    ) {
+      continue
+    }
+    const target = findTarget(step)
+    if (target) candidates.push({ step, target })
+  }
+
+  const first = candidates[0]
+  if (!first) return undefined
+  const waiting = candidates.filter((candidate) => candidate.target.key === first.target.key)
+  if (waiting.some((candidate) => candidate.step.key === first.target.key)) return first.target.key
+  const preferred = waiting.find((candidate) => candidate.step.key === preferredKey)
+  return (preferred ?? first).step.key
+}
+
+function cancelStaleBeforeAddsigns(draft: WorkflowInstance, fromNodeKey: string): boolean {
   const stale = flattenRuntimeSteps(draft.steps).filter(
     (step) =>
       step.temporary &&
       step.origin?.type === 'addsign' &&
       step.origin.position === 'before' &&
-      step.origin.fromNodeKey === fromNodeKey &&
+      isBeforeAddsignDerivedFrom(draft, step, fromNodeKey) &&
       (resolveWorkflowStepStatus(step) === 'active' ||
         resolveWorkflowStepStatus(step) === 'pending')
   )
+  const staleKeys = new Set(stale.map((step) => step.key))
   for (const step of stale) {
     markNode(draft, step.key, 'canceled')
     if (!draft.tasks) continue
@@ -1003,7 +1080,11 @@ function cancelStaleBeforeAddsigns(draft: WorkflowInstance, fromNodeKey: string)
         ? { ...task, status: 'canceled' }
         : task
     )
+    syncActorStatuses(draft, step.key)
   }
+  if (!draft.resumeToNodeKey || !staleKeys.has(draft.resumeToNodeKey)) return false
+  draft.resumeToNodeKey = undefined
+  return true
 }
 
 function applyApproveNode(
@@ -1131,8 +1212,11 @@ function applyAddsign(
         actedAt: action.at
       }))
       syncActorStatuses(draft, node.key)
-      const stillOpen = nodeTasks(draft, node.key).filter(isOpenTask)
+      const stillOpen = nodeTasks(draft, node.key).filter(
+        (item) => isOpenTask(item) || item.status === 'blocked'
+      )
       if (stillOpen.length > 0) {
+        const cursor = findWorkflowStepByKey(draft.steps, draft.cursor?.nodeKey)
         patchStep(draft, node.key, (step) => ({
           ...step,
           pendingAfterAddsign: {
@@ -1144,7 +1228,9 @@ function applyAddsign(
           }
         }))
         markNode(draft, node.key, 'active')
-        draft.cursor = { nodeKey: node.key }
+        draft.cursor = {
+          nodeKey: cursor && resolveWorkflowStepStatus(cursor) === 'active' ? cursor.key : node.key
+        }
         return true
       }
       markNode(draft, node.key, 'approved', { action: 'addsign', comment: action.comment })
