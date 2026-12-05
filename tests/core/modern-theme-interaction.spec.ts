@@ -11,7 +11,8 @@ import { createTigercatPlugin } from '../../packages/core/src/tailwind-plugin'
 
 type CssBlock = Record<string, string>
 type AddBaseFn = (rule: Record<string, unknown>) => void
-type PluginCallback = (api: { addBase: AddBaseFn }) => void
+type AddVariantFn = (name: string, selector: string) => void
+type PluginCallback = (api: { addBase: AddBaseFn; addVariant: AddVariantFn }) => void
 type PluginInstance = { handler: PluginCallback }
 
 function captureRules(p: PluginInstance) {
@@ -23,7 +24,8 @@ function captureRules(p: PluginInstance) {
           rules[selector] = body as CssBlock
         }
       }
-    }
+    },
+    addVariant: () => {}
   })
   return rules
 }

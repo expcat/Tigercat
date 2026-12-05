@@ -264,8 +264,8 @@ describe('CLI Templates - Vue 3', () => {
 
   it('should have dark mode support in styles', () => {
     const files = getVue3Template('test')
-    // Class-driven dark mode keeps Tailwind variants, tokens, and native controls aligned.
-    expect(files['src/style.css']).toContain('@custom-variant dark')
+    // The plugin owns the variant so tokens and utilities share one class-driven switch.
+    expect(files['src/style.css']).not.toContain('@custom-variant dark')
     expect(files['src/style.css']).toContain('color-scheme: light')
     expect(files['src/style.css']).toContain('html.dark')
     expect(files['src/style.css']).toContain('color-scheme: dark')
@@ -332,7 +332,7 @@ describe('CLI Templates - React', () => {
     expect(files['src/style.css']).toContain('@import "tailwindcss"')
     expect(files['src/style.css']).toContain('@plugin "@expcat/tigercat-core/tailwind";')
     expect(files['src/style.css']).not.toContain('tailwind/modern')
-    expect(files['src/style.css']).toContain('@custom-variant dark')
+    expect(files['src/style.css']).not.toContain('@custom-variant dark')
     expect(files['src/style.css']).toContain('html.dark')
   })
 

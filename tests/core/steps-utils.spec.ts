@@ -120,10 +120,16 @@ describe('Steps connector plugin geometry', () => {
   it('ships connector geometry through the tailwind plugin', () => {
     const rules: Record<string, unknown> = {}
     type PluginInstance = {
-      handler: (api: { addBase: (rule: Record<string, unknown>) => void }) => void
+      handler: (api: {
+        addBase: (rule: Record<string, unknown>) => void
+        addVariant: (name: string, selector: string) => void
+      }) => void
     }
     const plugin = tigercatPlugin as unknown as PluginInstance
-    plugin.handler({ addBase: (rule) => Object.assign(rules, rule) })
+    plugin.handler({
+      addBase: (rule) => Object.assign(rules, rule),
+      addVariant: () => {}
+    })
     expect(rules['.tiger-step-tail--vertical']).toMatchObject({
       insetInlineStart: '50%',
       transform: 'translateX(-50%)',

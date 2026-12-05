@@ -52,10 +52,14 @@ describe('progress-utils', () => {
     )
 
     type AddBaseFn = (rules: Record<string, Record<string, string>>) => void
-    type PluginInstance = { handler: (api: { addBase: AddBaseFn }) => void }
+    type AddVariantFn = (name: string, selector: string) => void
+    type PluginInstance = {
+      handler: (api: { addBase: AddBaseFn; addVariant: AddVariantFn }) => void
+    }
     const rules: Record<string, Record<string, string>> = {}
     ;(tigercatPlugin as unknown as PluginInstance).handler({
-      addBase: (rule) => Object.assign(rules, rule)
+      addBase: (rule) => Object.assign(rules, rule),
+      addVariant: () => {}
     })
     const root = rules[':root']
     for (const [name, value] of Object.entries(progressMetricVars)) {

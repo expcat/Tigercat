@@ -73,10 +73,16 @@ describe('Loading animation plugin styles', () => {
   it('ships dots and bars keyframes through the tailwind plugin', () => {
     const rules: Record<string, unknown> = {}
     type PluginInstance = {
-      handler: (api: { addBase: (rule: Record<string, unknown>) => void }) => void
+      handler: (api: {
+        addBase: (rule: Record<string, unknown>) => void
+        addVariant: (name: string, selector: string) => void
+      }) => void
     }
     const plugin = tigercatPlugin as unknown as PluginInstance
-    plugin.handler({ addBase: (rule) => Object.assign(rules, rule) })
+    plugin.handler({
+      addBase: (rule) => Object.assign(rules, rule),
+      addVariant: () => {}
+    })
     expect(rules['@keyframes tiger-bounce-dot']).toBeDefined()
     expect(rules['@keyframes tiger-scale-bar']).toBeDefined()
     expect(rules['.animate-bounce-dot']).toMatchObject({

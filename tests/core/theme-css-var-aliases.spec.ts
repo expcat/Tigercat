@@ -23,11 +23,13 @@ const REMOVED_ALIAS_VARS = ['--tiger-text-muted', '--tiger-fill', '--tiger-bg'] 
 
 function capturePluginBase(): Record<string, Record<string, string>> {
   type AddBaseFn = (rules: Record<string, Record<string, string>>) => void
-  type PluginInstance = { handler: (api: { addBase: AddBaseFn }) => void }
+  type AddVariantFn = (name: string, selector: string) => void
+  type PluginInstance = { handler: (api: { addBase: AddBaseFn; addVariant: AddVariantFn }) => void }
   const rules: Record<string, Record<string, string>> = {}
   const plugin = tigercatPlugin as unknown as PluginInstance
   plugin.handler({
-    addBase: (rule) => Object.assign(rules, rule)
+    addBase: (rule) => Object.assign(rules, rule),
+    addVariant: () => {}
   })
   return rules
 }

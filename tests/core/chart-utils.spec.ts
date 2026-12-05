@@ -953,10 +953,14 @@ describe('chart-utils', () => {
       })
 
       type AddBaseFn = (rules: Record<string, unknown>) => void
-      type PluginInstance = { handler: (api: { addBase: AddBaseFn }) => void }
+      type AddVariantFn = (name: string, selector: string) => void
+      type PluginInstance = {
+        handler: (api: { addBase: AddBaseFn; addVariant: AddVariantFn }) => void
+      }
       const rules: Record<string, unknown> = {}
       ;(tigercatPlugin as unknown as PluginInstance).handler({
-        addBase: (rule) => Object.assign(rules, rule)
+        addBase: (rule) => Object.assign(rules, rule),
+        addVariant: () => {}
       })
       expect(rules['[data-chart-canvas] :focus, [data-chart-canvas] :focus-visible']).toMatchObject(
         {
@@ -973,10 +977,14 @@ describe('chart-utils', () => {
   it('emits the shared chart animation rules through the Tailwind plugin', () => {
     const rules: Record<string, Record<string, string>> = {}
     type PluginInstance = {
-      handler: (api: { addBase: (rules: Record<string, Record<string, string>>) => void }) => void
+      handler: (api: {
+        addBase: (rules: Record<string, Record<string, string>>) => void
+        addVariant: (name: string, selector: string) => void
+      }) => void
     }
     ;(tigercatPlugin as unknown as PluginInstance).handler({
-      addBase: (rule) => Object.assign(rules, rule)
+      addBase: (rule) => Object.assign(rules, rule),
+      addVariant: () => {}
     })
     expect(rules['.tiger-bar-animated']?.transition).toMatch(
       /^y .*, height .*, opacity .*, filter /

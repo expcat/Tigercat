@@ -16,7 +16,6 @@ React 包尚未打 `'use client'`：不要从 Next Server Component 直接 impor
 两站必须在 generic plugin 之外扫描 dist。只靠 SVG 能画不等于库接上了。
 
 ```css
-@custom-variant dark (&:where(.dark, .dark *));
 @source '../node_modules/@expcat/tigercat-react/dist';
 @source '../node_modules/@expcat/tigercat-core/dist';
 ```

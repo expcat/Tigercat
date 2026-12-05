@@ -8,6 +8,8 @@
 
 React Drawer 与 Modal 的 props 类型不再接受 `tabIndex`。该属性此前也不会透传，运行时行为没有变化，对话框仍固定为 `tabIndex={-1}`。TypeScript 调用方应删除传入的 `tabIndex`，打开后的焦点位置继续用 `initialFocus` 指定。
 
+加载 Tigercat Tailwind 插件后，`dark:` 工具类默认跟随根节点的 `.dark` 类，与插件写入的 `.dark` token 块同步，不再编译成系统 `prefers-color-scheme` 媒体查询。此前手写了 `@custom-variant dark (&:where(.dark, .dark *));` 的项目可以删除这一行，行为不变。调用方自己声明的同名 `@custom-variant dark` 优先于插件，放在 `@plugin` 前后都一样，重复声明不报错。需要 `dark:` 继续跟随系统的项目，在样式入口写 `@custom-variant dark (@media (prefers-color-scheme: dark));`。应用需要跟随系统时，按 `prefers-color-scheme` 在根节点切换 `.dark`，token 与 `dark:` 工具类会一起切换。
+
 ## v3.0.2
 
 本次是 3.0.1 的复查修复，调用方式不用改。

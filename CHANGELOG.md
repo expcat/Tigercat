@@ -8,6 +8,7 @@
 - **工作流退回点作废（Core，T27）**：`direct` 退回点被或签通过的连带取消作废时，`resumeToNodeKey` 清空，不再重新进入已取消的节点。退回目标还在进行中时，游标停在目标或它上面加签节点的等待位置，本次通过的节点之后的节点保持原状；退回目标已走完、已取消或没有等待位置时，按普通同意推进。
 - **浮层 `initialFocus` 首次聚焦（React，T28）**：Drawer 与 Modal 经 outlet 首次打开及再次打开都会聚焦指定元素，Tour 共用挂载后的选择器解析。选择器未命中时仍聚焦对话框，关闭后焦点回到触发器。
 - **Drawer 与 Modal `tabIndex` 类型（React，T35）**：props 类型移除无效的 `tabIndex`，对话框继续固定使用 `tabIndex={-1}`。
+- **Tailwind dark 变体（Core / CLI / Example，T29）**：两个插件入口默认把 `dark:` 工具类编译为 `.dark` 及其后代的选择器，与 `.dark` token 块同步，不再落进系统媒体查询。Example 和 CLI 模板删除重复的 `@custom-variant dark`，调用方自己声明的同名变体仍然优先。
 
 ## v3.0.2（2026-11-18）
 

@@ -1,6 +1,5 @@
 @import 'tailwindcss';
 @plugin '@expcat/tigercat-core/tailwind';
-@custom-variant dark (&:where(.dark, .dark *));
 @source '../../../packages/react/dist';
 @source '../../../packages/core/dist';
 

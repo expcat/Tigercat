@@ -214,13 +214,18 @@ function asBase(value: Record<string, unknown>): Parameters<PluginAPI['addBase']
   return value as Parameters<PluginAPI['addBase']>[0]
 }
 
+function addDarkVariant(addVariant: PluginAPI['addVariant']): void {
+  addVariant('dark', '&:where(.dark, .dark *)')
+}
+
 const semanticPluginTheme = {
   theme: {
     extend: tigercatSemanticTheme
   }
 }
 
-export const tigercatPlugin = plugin(function ({ addBase }: PluginAPI) {
+export const tigercatPlugin = plugin(function ({ addBase, addVariant }: PluginAPI) {
+  addDarkVariant(addVariant)
   addBase(asBase(mergeBase([pluginBase(defaultTheme), parseLayoutCss(LAYOUT_GRID_CSS)])))
 }, semanticPluginTheme)
 
@@ -231,7 +236,8 @@ export interface TigercatPluginOptions {
 
 export function createTigercatPlugin(options: TigercatPluginOptions = {}) {
   const preset = options.preset ?? defaultTheme
-  return plugin(function ({ addBase }: PluginAPI) {
+  return plugin(function ({ addBase, addVariant }: PluginAPI) {
+    addDarkVariant(addVariant)
     addBase(asBase(mergeBase([pluginBase(preset), parseLayoutCss(LAYOUT_GRID_CSS)])))
   }, semanticPluginTheme)
 }

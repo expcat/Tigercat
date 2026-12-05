@@ -31,16 +31,30 @@ describe('Modern theme preset', () => {
 
 describe('createTigercatPlugin presets', () => {
   type AddBaseFn = (rules: Record<string, Record<string, string>>) => void
-  type PluginCallback = (api: { addBase: AddBaseFn }) => void
+  type AddVariantFn = (name: string, selector: string) => void
+  type PluginCallback = (api: { addBase: AddBaseFn; addVariant: AddVariantFn }) => void
   type PluginInstance = { handler: PluginCallback }
 
   function captureRules(p: PluginInstance) {
     const rules: Record<string, Record<string, string>> = {}
     p.handler({
-      addBase: (rule) => Object.assign(rules, rule)
+      addBase: (rule) => Object.assign(rules, rule),
+      addVariant: () => {}
     })
     return rules
   }
+
+  it('registers the class-based dark variant once through both entry points', () => {
+    for (const p of [tigercatPlugin, createTigercatPlugin({ preset: modernTheme })]) {
+      const variants: Array<[string, string]> = []
+      const instance = p as PluginInstance
+      instance.handler({
+        addBase: () => {},
+        addVariant: (name, selector) => variants.push([name, selector])
+      })
+      expect(variants).toEqual([['dark', '&:where(.dark, .dark *)']])
+    }
+  })
 
   it('default plugin writes the default preset and no second style layer', () => {
     const rules = captureRules(tigercatPlugin as PluginInstance)

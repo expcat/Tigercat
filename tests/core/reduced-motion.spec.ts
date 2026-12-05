@@ -172,7 +172,8 @@ describe('getAccessibleTransitionClasses()', () => {
 describe('createTigercatPlugin() — reduced-motion CSS block', () => {
   type CssBlock = Record<string, string>
   type AddBaseFn = (rule: Record<string, unknown>) => void
-  type PluginCallback = (api: { addBase: AddBaseFn }) => void
+  type AddVariantFn = (name: string, selector: string) => void
+  type PluginCallback = (api: { addBase: AddBaseFn; addVariant: AddVariantFn }) => void
   type PluginInstance = { handler: PluginCallback }
 
   function captureRules(p: PluginInstance) {
@@ -196,7 +197,8 @@ describe('createTigercatPlugin() — reduced-motion CSS block', () => {
             rules[sel] = body as CssBlock
           }
         }
-      }
+      },
+      addVariant: () => {}
     })
     return rules
   }
