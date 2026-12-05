@@ -10,6 +10,7 @@ import {
   notificationActionButtonTypeClasses,
   notificationActionsClasses,
   notificationBaseClasses,
+  notificationCardClickableClasses,
   notificationCloseButtonClasses,
   notificationCloseIconClasses,
   notificationCloseIconPath,
@@ -19,6 +20,7 @@ import {
   notificationIconClasses,
   notificationPositionClasses,
   notificationTitleClasses,
+  shouldHandleToastSurfaceEvent,
   type NotificationInstance,
   type NotificationPosition
 } from '@expcat/tigercat-core'
@@ -80,6 +82,7 @@ export const NotificationContainer = /* @__PURE__ */ defineComponent({
         notificationBaseClasses,
         colorScheme.bg,
         colorScheme.border,
+        notification.onCardClick ? notificationCardClickableClasses : null,
         notification.className
       )
       const iconPath = notification.icon || getNotificationIconPath(notification.type)
@@ -195,6 +198,10 @@ export const NotificationContainer = /* @__PURE__ */ defineComponent({
           key: notification.id,
           class: notificationClasses,
           role: a11yRole,
+          onClick: (event: MouseEvent) => {
+            if (!notification.onCardClick || !shouldHandleToastSurfaceEvent(event)) return
+            notification.onCardClick({ id: notification.id, close })
+          },
           onPointerenter: () => emit('pause', notification.id),
           onPointerleave: () => emit('resume', notification.id),
           onFocusin: (event: FocusEvent) => {

@@ -96,11 +96,13 @@ describe('notification (Vue)', () => {
 
   it('does not fire toast onClick when an action is activated', async () => {
     const onClick = vi.fn()
+    const onCardClick = vi.fn()
     const onAction = vi.fn()
     notification.info({
       title: 'Clickable',
       duration: 0,
       onClick,
+      onCardClick,
       actionLabel: 'Open',
       actions: [{ label: 'View', onClick: onAction }]
     })
@@ -113,9 +115,61 @@ describe('notification (Vue)', () => {
     await flushHost()
     expect(onAction).toHaveBeenCalled()
     expect(onClick).not.toHaveBeenCalled()
+    expect(onCardClick).not.toHaveBeenCalled()
     primary?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await flushHost()
     expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onCardClick).not.toHaveBeenCalled()
+  })
+
+  it('keeps card, primary, action, and close clicks independent', async () => {
+    const onCardClick = vi.fn()
+    const onClick = vi.fn()
+    const onAction = vi.fn()
+    const onClose = vi.fn()
+    notification.info({
+      key: 'card-id',
+      title: 'Clickable',
+      description: 'Body',
+      duration: 0,
+      onCardClick,
+      onClick,
+      actionLabel: 'Open',
+      actions: [{ label: 'View', onClick: onAction }],
+      closable: true,
+      onClose
+    })
+    await flushHost()
+    const toast = getToasts()[0]
+    const body = Array.from(toast.querySelectorAll('div')).find(
+      (node) => node.textContent === 'Body'
+    )
+    const buttons = Array.from(toast.querySelectorAll('button'))
+    const primary = buttons.find((node) => node.textContent === 'Open')
+    const action = buttons.find((node) => node.textContent === 'View')
+
+    body?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+    expect(onCardClick.mock.calls[0][0].id).toBe('card-id')
+    expect(onCardClick.mock.calls[0][0].close).toBeTypeOf('function')
+    expect(onClick).not.toHaveBeenCalled()
+    expect(onAction).not.toHaveBeenCalled()
+
+    primary?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+
+    action?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(onAction).toHaveBeenCalledTimes(1)
+    expect(onAction.mock.calls[0][0].id).toBe('card-id')
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+
+    toast
+      .querySelector('button[aria-label="Close notification"]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushHost()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onCardClick).toHaveBeenCalledTimes(1)
   })
 
   it('renders actionNode after action buttons in the same action area', async () => {

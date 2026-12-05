@@ -29,7 +29,7 @@ LoadingBar.finish()
 - `Message` 和 `notification` 只改当前 `ConfigProvider` 渲染的队列，读这一层的文案和方向。调用点不另开 React root 或 Vue app。服务端调用什么都不做。先挂上 `ConfigProvider`。
 - 同一个 `key` 替换那一条。`onClose` 抛错也不会把条目留在界面上。
 - `Message` 默认可关闭。指针或焦点在条目上时暂停计时。同一位置超出上限时丢掉最旧的一条。`loading` 不自动关。负时长和 `NaN` 不自动关。
-- `notification` 的主动作是一颗按钮（`actionLabel`，默认 locale 的查看文案），整张卡片不是点击目标。`actions` 是另外的按钮，不会触发主动作。用 `closeOnClick` 或回调里的 `close()` 关掉这一条。
+- `notification` 的主动作是一颗按钮（`actionLabel`，默认 locale 的查看文案）。`onCardClick` 可另外处理非交互卡片区域的点击，上下文同 `actions` 的 `{ id, close }`；按钮和链接不触发它，卡片不获得键盘焦点，也不自动关闭。需要「整条点击加一个按钮」时只传 `onCardClick` 与 `actions`，需要关闭时调用 `close()` 或用 `closeOnClick`。
 - 声明式容器：Vue 发 `close`（`@close`），不要只绑 `:on-close`。
 - 关闭名走 locale：`common.closeMessageAriaLabel` / `closeNotificationAriaLabel`。LoadingBar 默认名是 `common.loadingText`。
 - `Message.loading({ duration })` 尊重传入 duration。`LoadingBar` 省略选项的 `start()` 沿用上次 color，直到 hide 或 clear。`error` 和 `finish` 共用 `start` 计数；还有未结束的 `start` 时保持加载。

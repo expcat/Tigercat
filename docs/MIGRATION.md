@@ -16,6 +16,10 @@ CronEditor 的数值子字段（值、范围起止、步长）草稿现在参与
 
 直接调用 `seedCronFieldDraft` 或 `seedCronFieldDrafts` 并传入 sticky 模式的调用方注意：数值模式只在该字段 token 的形状与它一致时保留，`custom` 照旧保留任意 token。受控 CronEditor 里用户选过数值模式后，父级把该字段重置为 `*` 或另一种形状时，编辑器按外部表达式显示模式并校验，不再报整数错误。
 
+通知 toast 新增 `onCardClick` 字段，React 与 Vue 的声明式容器和命令式 `notification.*` 都能用。它在点击卡片的非交互区域时收到 `{ id, close }`，与 `actions[].onClick` 的上下文一致。主按钮、`actions` 按钮、`actionNode` 里的按钮和链接、关闭按钮的点击不会触发它。顶层 `onClick` 仍是主按钮，含义不变。
+
+需要「点整条 toast 跳转，另留操作按钮」时，传 `onCardClick` 与 `actions`，不要再给主按钮和 action 配置同一个导航动作。卡片点击不自动关闭，需要时在回调里调用 `close()`。卡片不是焦点目标，同一动作的键盘路径由主按钮或 `actions` 提供。
+
 ## v3.0.2
 
 本次是 3.0.1 的复查修复，调用方式不用改。

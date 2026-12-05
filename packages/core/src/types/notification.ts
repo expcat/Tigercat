@@ -120,6 +120,15 @@ export interface NotificationInstance {
   onClick?: () => void
 
   /**
+   * Card surface click with the same context as inline actions.
+   * Can be combined with `onClick`, `actions`, and `actionNode`; use their
+   * buttons or links for keyboard activation.
+   * Buttons and links do not trigger it. The card stays unfocusable and does
+   * not close automatically; call `context.close()` when needed.
+   */
+  onCardClick?: (context: NotificationActionContext) => void
+
+  /**
    * Label for the primary action button.
    */
   actionLabel?: string
@@ -201,6 +210,15 @@ export interface NotificationProps {
    * Primary action. Rendered as a button, not a click on the card.
    */
   onClick?: () => void
+
+  /**
+   * Card surface click with the same context as inline actions.
+   * Can be combined with `onClick`, `actions`, and `actionNode`; use their
+   * buttons or links for keyboard activation.
+   * Buttons and links do not trigger it. The card stays unfocusable and does
+   * not close automatically; call `context.close()` when needed.
+   */
+  onCardClick?: (context: NotificationActionContext) => void
 
   /**
    * Label for the primary action button. Defaults to locale `common.viewText`.

@@ -205,6 +205,7 @@ export function enqueueNotification(
     closable: normalized.closable ?? true,
     onClose: normalized.onClose,
     onClick: normalized.onClick,
+    onCardClick: normalized.onCardClick,
     actionLabel: normalized.actionLabel,
     actions: normalized.actions,
     icon: normalized.icon,

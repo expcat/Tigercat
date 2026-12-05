@@ -9,6 +9,7 @@ import {
   notificationActionButtonTypeClasses,
   notificationActionsClasses,
   notificationBaseClasses,
+  notificationCardClickableClasses,
   notificationCloseButtonClasses,
   notificationCloseIconClasses,
   notificationCloseIconPath,
@@ -18,6 +19,7 @@ import {
   notificationIconClasses,
   notificationPositionClasses,
   notificationTitleClasses,
+  shouldHandleToastSurfaceEvent,
   type NotificationInstance,
   type NotificationPosition,
   type TigerLocale
@@ -55,6 +57,7 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
     notificationBaseClasses,
     colorScheme.bg,
     colorScheme.border,
+    notification.onCardClick ? notificationCardClickableClasses : null,
     notification.className
   )
   const iconPath = notification.icon || getNotificationIconPath(notification.type)
@@ -70,6 +73,10 @@ const NotificationItem: React.FC<NotificationItemProps> = ({
       data-tiger-notification=""
       data-tiger-notification-type={notification.type}
       data-tiger-notification-id={String(notification.id)}
+      onClick={(event) => {
+        if (!notification.onCardClick || !shouldHandleToastSurfaceEvent(event)) return
+        notification.onCardClick({ id: notification.id, close })
+      }}
       onPointerEnter={() => onPause?.(notification.id)}
       onPointerLeave={() => onResume?.(notification.id)}
       onFocus={(event) => {

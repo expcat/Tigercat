@@ -37,6 +37,8 @@ export const notificationPositionClasses: Record<NotificationPosition, string> =
 export const notificationBaseClasses =
   'flex gap-3 p-[var(--tiger-spacing-lg)] rounded-[var(--tiger-radius-lg)] shadow-[var(--tiger-shadow-lg)] border pointer-events-auto tiger-motion-aware [transition:var(--tiger-transition-base)]'
 
+export const notificationCardClickableClasses = 'cursor-pointer'
+
 /**
  * Notification type color schemes
  */

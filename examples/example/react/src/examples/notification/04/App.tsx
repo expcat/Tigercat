@@ -13,6 +13,7 @@ export default function App() {
       title: '发现新版本',
       description: '可先查看更新内容，再决定是否升级。',
       duration: 0,
+      onCardClick: () => setStatus('已点击整条通知'),
       actions: [
         {
           label: '查看详情',

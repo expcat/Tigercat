@@ -92,12 +92,14 @@ describe('notification (React)', () => {
 
   it('does not turn the toast into a widget; action Enter does not fire toast onClick', () => {
     const onClick = vi.fn()
+    const onCardClick = vi.fn()
     const onAction = vi.fn()
     act(() => {
       notification.info({
         title: 'Clickable',
         duration: 0,
         onClick,
+        onCardClick,
         actionLabel: 'Open',
         actions: [{ label: 'View', onClick: onAction }]
       })
@@ -110,8 +112,51 @@ describe('notification (React)', () => {
     fireEvent.click(action)
     expect(onAction).toHaveBeenCalled()
     expect(onClick).not.toHaveBeenCalled()
+    expect(onCardClick).not.toHaveBeenCalled()
     fireEvent.click(primary)
     expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onCardClick).not.toHaveBeenCalled()
+  })
+
+  it('keeps card, primary, action, and close clicks independent', () => {
+    const onCardClick = vi.fn()
+    const onClick = vi.fn()
+    const onAction = vi.fn()
+    const onClose = vi.fn()
+    act(() => {
+      notification.info({
+        key: 'card-id',
+        title: 'Clickable',
+        description: 'Body',
+        duration: 0,
+        onCardClick,
+        onClick,
+        actionLabel: 'Open',
+        actions: [{ label: 'View', onClick: onAction }],
+        closable: true,
+        onClose
+      })
+    })
+
+    fireEvent.click(screen.getByText('Body'))
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+    expect(onCardClick.mock.calls[0][0].id).toBe('card-id')
+    expect(onCardClick.mock.calls[0][0].close).toBeTypeOf('function')
+    expect(onClick).not.toHaveBeenCalled()
+    expect(onAction).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+    expect(onAction).toHaveBeenCalledTimes(1)
+    expect(onAction.mock.calls[0][0].id).toBe('card-id')
+    expect(onCardClick).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close notification' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onCardClick).toHaveBeenCalledTimes(1)
   })
 
   it('uses official locale close names', () => {

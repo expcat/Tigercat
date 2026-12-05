@@ -13,6 +13,7 @@
 - **CronEditor 数值草稿校验（Core / React / Vue，T30）**：值、范围起止和步长的草稿现在参与校验，非整数或空草稿立即显示该字段的本地化错误。失焦后 React `onChange` 与 Vue `update:modelValue` 给出 `null`，`onValidate` 与 `validate` 事件发出带字段的无效结果，隐藏表单值清空，改正后恢复有效。数值输入失焦时总会发一次校验事件。
 - **Cron 不可能的日期（Core，T30）**：`0 0 31 2 *` 这类日期组合判为无效并给出本地化文案，`cronFormValue`、`describeCronExpression`、`nextCronRun` 对它返回 `null`。带显式星期分支的 OR 语义不变。新增导出 `validateCronDraft`。
 - **CronEditor 外部值同步（Core，T30）**：`seedCronFieldDraft` 与 `seedCronFieldDrafts` 的数值 sticky 模式只在与该字段 token 形状一致时保留，`custom` 照旧。父级重置受控值后，编辑器按外部表达式显示并校验。
+- **通知卡片点击（Core / React / Vue，T31）**：新增 `onCardClick`，以 `{ id, close }` 处理卡片非交互区域的点击，可与主按钮 `onClick`、`actions`、`actionNode` 同时使用。按钮和链接的点击不触发它，卡片不成为焦点目标，也不自动关闭。命令式 `notification.*` 同样支持。
 
 ## v3.0.2（2026-11-18）
 

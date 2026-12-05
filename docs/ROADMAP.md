@@ -4,7 +4,7 @@
 type: active-roadmap
 scope: 3.0.0 之后的修复阶段；本文件是入口，任务表在 docs/plan/
 input: 2026-11-05 全项目 Review；2026-12-06 Tigercat_Admin 上游需求
-tasks: 0 条 Review 发现 + 0 条证据任务 + 5 条上游需求任务
+tasks: 0 条 Review 发现 + 0 条证据任务 + 4 条上游需求任务
 verified-date: 2026-12-06
 -->
 
@@ -33,7 +33,7 @@ verified-date: 2026-12-06
 | [04 布局组件](plan/04-layout.md)                        | C033–C051                                                     |    0 |
 | [05 表单组件](plan/05-form.md)                          | C052–C081                                                     |    1 |
 | [06 导航组件](plan/06-navigation.md)                    | C082–C116                                                     |    0 |
-| [07 反馈组件](plan/07-feedback.md)                      | C117–C130                                                     |    1 |
+| [07 反馈组件](plan/07-feedback.md)                      | C117–C130                                                     |    0 |
 | [08 数据展示组件](plan/08-data.md)                      | C131–C137                                                     |    1 |
 | [09 图表组件](plan/09-charts.md)                        | C138–C158                                                     |    0 |
 | [10 高级组件](plan/10-advanced.md)                      | C159–C169                                                     |    0 |
