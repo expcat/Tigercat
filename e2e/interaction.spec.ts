@@ -1,22 +1,27 @@
 import { expect, test } from '@playwright/test'
-import { exampleApps, openDemo, revealDemoIframe } from './example-helpers'
+import { exampleApps, nativeControlTabKey, openDemo, revealDemoIframe } from './example-helpers'
 
 for (const { framework, baseUrl } of exampleApps) {
   test.describe(`${framework} — Interaction flows`, () => {
     // Overlay iframes plus page chrome need more than Playwright Desktop 1280x720.
     test.use({ viewport: { width: 1280, height: 1400 } })
-    test('gallery preview advances focus immediately after keyboard opening', async ({ page }) => {
+    test('gallery preview advances focus immediately after keyboard opening', async ({
+      page,
+      browserName
+    }) => {
       const { preview } = await openDemo(page, baseUrl, 'gallery', 'gallery-01')
+      const reverseTab = nativeControlTabKey(browserName, true)
+      const tabKey = nativeControlTabKey(browserName)
       await preview.getByRole('button', { name: '湖面', exact: true }).focus()
       await page.keyboard.press('Enter')
-      await page.keyboard.press('Shift+Tab')
-      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press(reverseTab)
+      await page.keyboard.press(reverseTab)
       await expect(preview.getByRole('button', { name: '打开预览', exact: true })).toBeFocused()
       await page.keyboard.press('Enter')
-      const dialog = page.getByRole('dialog', { name: '图片预览', exact: true })
+      const dialog = preview.getByRole('dialog', { name: '图片预览', exact: true })
       await expect(dialog.locator('img')).toHaveAttribute('alt', '湖面')
       await expect(dialog.getByRole('button', { name: '关闭预览', exact: true })).toBeFocused()
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey)
       await expect(dialog.getByRole('button', { name: '上一张图片', exact: true })).toBeFocused()
     })
 
@@ -95,8 +100,7 @@ for (const { framework, baseUrl } of exampleApps) {
           .poll(async () => (await pageItem.isVisible()) || (await frameItem.isVisible()))
           .toBe(true)
         await ((await pageItem.isVisible()) ? pageItem : frameItem).click()
-        // Anchored confirmations leave the demo iframe to avoid host clipping.
-        const dialog = page.getByRole('dialog', { name: '确认退回？', exact: true })
+        const dialog = preview.getByRole('dialog', { name: '确认退回？', exact: true })
         await expect(dialog).toBeVisible()
         await expect(more).toHaveAttribute('aria-controls', (await dialog.getAttribute('id')) ?? '')
         await expect
@@ -126,7 +130,8 @@ for (const { framework, baseUrl } of exampleApps) {
     test('spotlight focuses the mounted input and restores focus on Escape', async ({ page }) => {
       const { preview } = await openDemo(page, baseUrl, 'spotlight', 'spotlight-01')
       const trigger = preview.getByRole('button', { name: '打开命令面板', exact: true })
-      await trigger.click()
+      await trigger.focus()
+      await trigger.press('Enter')
       const input = preview.getByRole('combobox')
       await expect(input).toBeFocused()
       await input.fill('邀请')

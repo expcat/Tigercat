@@ -17,6 +17,20 @@ export function demoUrl(baseUrl: string, route: string): string {
   return new URL(`#/${route}`, baseUrl).toString()
 }
 
+/**
+ * Playwright WebKit follows macOS Safari's default: plain Tab skips buttons,
+ * while Alt (Option) includes them, as confirmed by the demo-iframe probe.
+ * Use the equivalent key to assert focus order in all three engines, not to
+ * bypass a failing assertion.
+ */
+export function nativeControlTabKey(
+  browserName: string,
+  reverse = false
+): 'Tab' | 'Shift+Tab' | 'Alt+Tab' | 'Alt+Shift+Tab' {
+  if (browserName === 'webkit') return reverse ? 'Alt+Shift+Tab' : 'Alt+Tab'
+  return reverse ? 'Shift+Tab' : 'Tab'
+}
+
 export async function openDemo(
   page: Page,
   baseUrl: string,

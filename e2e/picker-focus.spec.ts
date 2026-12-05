@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { exampleApps, openDemo } from './example-helpers'
+import { exampleApps, nativeControlTabKey, openDemo } from './example-helpers'
 
 for (const { framework, baseUrl } of exampleApps) {
   test(`${framework} SplitButton opens at the menu edge and tabs to the trigger successor`, async ({
-    page
+    page,
+    browserName
   }) => {
+    const tabKey = nativeControlTabKey(browserName)
     const { moduleRoot, preview } = await openDemo(page, baseUrl, 'button', 'button-01')
     const imports = ['SplitButton', 'DropdownMenu', 'DropdownItem', 'Drawer']
       .map(
@@ -28,7 +30,7 @@ for (const { framework, baseUrl } of exampleApps) {
         : preview.getByRole('region', { name: 'Page actions' })
       await expect(scope).toBeVisible()
       const trigger = scope.locator('[data-split-button-trigger]')
-      const menu = nested ? preview.getByRole('menu') : page.getByRole('menu')
+      const menu = preview.getByRole('menu')
       for (const [key, label] of [
         ['ArrowDown', 'Draft'],
         ['ArrowUp', 'Publish']
@@ -36,10 +38,10 @@ for (const { framework, baseUrl } of exampleApps) {
         await trigger.focus()
         await trigger.press(key)
         await expect(menu.getByRole('menuitem', { name: label, exact: true })).toBeFocused()
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(tabKey)
         await expect(menu).toHaveCount(0)
         await expect(scope.getByRole('button', { name: 'After save' })).toBeFocused()
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(tabKey)
         await expect(scope.getByRole('button', { name: 'Last action' })).toBeFocused()
       }
       await trigger.focus()
@@ -52,8 +54,10 @@ for (const { framework, baseUrl } of exampleApps) {
   })
 
   test(`${framework} pickers restore focus inside a Drawer and preserve the next Tab stop`, async ({
-    page
+    page,
+    browserName
   }) => {
+    const tabKey = nativeControlTabKey(browserName)
     await page.setViewportSize({ width: 1280, height: 1400 })
     const { moduleRoot, preview } = await openDemo(page, baseUrl, 'button', 'button-01')
     const imports = ['Drawer', 'DatePicker', 'TimePicker', 'TreeSelect']
@@ -105,9 +109,9 @@ for (const { framework, baseUrl } of exampleApps) {
       await expect(panel).toHaveCount(0)
       await expect(drawer).toBeVisible()
       await expect(input).toBeFocused()
-      await input.press('Tab')
+      await input.press(tabKey)
       await expect(input.locator('..').getByRole('button')).toBeFocused()
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey)
       await expect(
         drawer.getByRole('button', { name: `After ${name.toLowerCase()}`, exact: true })
       ).toBeFocused()
@@ -118,7 +122,7 @@ for (const { framework, baseUrl } of exampleApps) {
     await page.keyboard.press('Escape')
     await expect(tree).toHaveAttribute('aria-expanded', 'false')
     await expect(tree).toBeFocused()
-    await tree.press('Tab')
+    await tree.press(tabKey)
     await expect(drawer.getByRole('button', { name: 'After tree', exact: true })).toBeFocused()
   })
 }

@@ -20,6 +20,7 @@
 - **待办准入判定（Core，T33）**：导出 `isWorkflowTaskActionable(node, task, allTasks)`，与运行时内部使用的是同一个判定。
 - **DataExport 多格式点击事件（Vue，T34）**：多格式触发器把真实的点击事件交给调用方 `onClick`，与 React 一致。此前是在下拉打开时用一个合成的 `MouseEvent` 调用，事件没有 `target`，用方向键打开下拉也会触发。
 - **Upload 实例类型（Vue，T36）**：`@expcat/tigercat-vue` 导出 `UploadRef`（`focus`、`submit`、`abort`、`retry`），与 React 同名同字段。
+- **e2e 对齐沙箱隔离（Example / 测试，T38）**：`pnpm e2e` 与 `pnpm e2e:full` 恢复零失败。demo 沙箱在 3.0.1 去掉 `allow-same-origin` 后浮层留在预览 iframe，ContextMenu 子菜单、Gallery 预览、Workflow 的 More 确认层、SplitButton 菜单四个场景改为在 iframe 内查找，断言不变。Playwright 的 WebKit 沿用 macOS Safari 的默认行为，普通 Tab 跳过按钮、点击不聚焦按钮，相关用例改用 Alt+Tab 的等效按键或键盘打开。
 
 ## v3.0.2（2026-11-18）
 

@@ -11,7 +11,7 @@ for (const { framework, baseUrl } of exampleApps) {
       await expect(surface).toBeVisible()
 
       await surface.click({ button: 'right' })
-      // Anchored menus can leave the preview iframe through the shared overlay host.
+      // Support both sandboxed previews and examples mounted directly on the host.
       const hostMenu = page.locator('[data-tiger-context-menu]')
       const frameMenu = preview.locator('[data-tiger-context-menu]')
       await expect
@@ -50,7 +50,7 @@ for (const { framework, baseUrl } of exampleApps) {
       await subTrigger.focus()
       await page.keyboard.press('ArrowRight')
       await expect(subTrigger).toHaveAttribute('aria-expanded', 'true')
-      const mail = page.getByRole('menuitem', { name: '邮件' })
+      const mail = preview.getByRole('menuitem', { name: '邮件' })
       await expect(mail).toBeVisible()
       await mail.focus()
       await page.keyboard.press('Enter')
