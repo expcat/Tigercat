@@ -41,10 +41,6 @@ feedback 组 14 个组件（C117–C130）。这一组没有截图，视觉与�
 
 报告 `groups/feedback/Modal.md`，队列状态 needs-evidence。另受 S01、S04 影响。
 
-### C125 NotificationContainer
-
-报告 `groups/feedback/NotificationContainer.md`，队列状态 needs-evidence。
-
 ### C128 Progress
 
 报告 `groups/feedback/Progress.md`，队列状态 needs-evidence。另受 S01、S08 影响。

@@ -105,6 +105,30 @@ describe('DataExport', () => {
     )
   })
 
+  it('passes the real multi-format click to onClick without calling it for keyboard open', async () => {
+    const onClick = vi.fn()
+    const props = { columns, dataSource: data }
+    const view = render(DataExport, { props, attrs: { onClick } })
+    const trigger = screen.getByRole('button', { name: 'Export data' })
+    const click = new MouseEvent('click', { bubbles: true })
+
+    await fireEvent(trigger, click)
+    await screen.findByRole('menuitem', { name: 'Export Excel' })
+    await waitFor(() => expect(onClick).toHaveBeenCalledTimes(1))
+    const clickArgument = onClick.mock.calls[0]?.[0] as MouseEvent
+    const callsAfterClick = onClick.mock.calls.length
+    view.unmount()
+
+    render(DataExport, { props, attrs: { onClick } })
+    const keyboardTrigger = screen.getByRole('button', { name: 'Export data' })
+    await fireEvent.keyDown(keyboardTrigger, { key: 'ArrowDown' })
+    await screen.findByRole('menuitem', { name: 'Export Excel' })
+
+    expect(clickArgument).toBe(click)
+    expect(clickArgument.target).toBe(trigger)
+    expect(onClick.mock.calls.slice(callsAfterClick)).toEqual([])
+  })
+
   it('exports on click and emits export with the format', async () => {
     const { emitted } = render(DataExport, {
       props: { columns, dataSource: data, formats: ['markdown'] }

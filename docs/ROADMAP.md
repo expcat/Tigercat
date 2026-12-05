@@ -4,7 +4,7 @@
 type: active-roadmap
 scope: 3.0.0 之后的修复阶段；本文件是入口，任务表在 docs/plan/
 input: 2026-11-05 全项目 Review；2026-12-06 Tigercat_Admin 上游需求
-tasks: 0 条 Review 发现 + 0 条证据任务 + 2 条上游需求任务
+tasks: 0 条 Review 发现 + 0 条证据任务 + 0 条上游需求任务
 verified-date: 2026-12-06
 -->
 
@@ -31,10 +31,10 @@ verified-date: 2026-12-06
 | [02 共享 Core、主题与 i18n](plan/02-core-theme-i18n.md) | X01、X02：表单引擎、浮层触发器、工作流权限、菜单 schema、文案 |    0 |
 | [03 基础组件](plan/03-basic.md)                         | C001–C032                                                     |    0 |
 | [04 布局组件](plan/04-layout.md)                        | C033–C051                                                     |    0 |
-| [05 表单组件](plan/05-form.md)                          | C052–C081                                                     |    1 |
+| [05 表单组件](plan/05-form.md)                          | C052–C081                                                     |    0 |
 | [06 导航组件](plan/06-navigation.md)                    | C082–C116                                                     |    0 |
 | [07 反馈组件](plan/07-feedback.md)                      | C117–C130                                                     |    0 |
-| [08 数据展示组件](plan/08-data.md)                      | C131–C137                                                     |    1 |
+| [08 数据展示组件](plan/08-data.md)                      | C131–C137                                                     |    0 |
 | [09 图表组件](plan/09-charts.md)                        | C138–C158                                                     |    0 |
 | [10 高级组件](plan/10-advanced.md)                      | C159–C169                                                     |    0 |
 | [11 组合组件](plan/11-composite.md)                     | C170–C185                                                     |    0 |

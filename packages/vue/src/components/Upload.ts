@@ -98,6 +98,13 @@ export interface VueUploadProps {
 
 export type UploadProps = VueUploadProps
 
+export interface UploadRef {
+  focus: () => void
+  submit: () => Promise<void>
+  abort: (uid?: string) => void
+  retry: (file: UploadFile) => Promise<void>
+}
+
 export const Upload = defineComponent({
   name: 'TigerUpload',
   inheritAttrs: false,
@@ -376,7 +383,7 @@ export const Upload = defineComponent({
       submit: () => controller.submit(),
       abort: (uid?: string) => controller.abort(uid),
       retry: (file: UploadFile) => controller.retry(file)
-    })
+    } satisfies UploadRef)
 
     const statusIcon = (fileStatus: UploadFile['status'], size: 'sm' | 'lg') => {
       if (fileStatus === 'success') {

@@ -18,6 +18,8 @@
 - **NotificationBell 焦点规则（React / Vue，T32）**：面板关闭后，焦点没有落点时才回到触发器，回调里移走的焦点和用户点到的外部元素上的焦点保留。`defaultOpen` 挂载时不移动焦点，双端一致。自定义触发器支持键盘打开，Esc 关闭后焦点回到触发器。
 - **显式空加签位置（Core / React / Vue，T33）**：`addsignPositions={[]}` 现在表示不允许加签，动作栏与「更多」菜单里的加签项都不渲染，直接传 `items` 与由 `buttonPolicy` 推导两种来源都生效。省略时仍回落到策略或默认的前后两项，`buttonPolicy.addsign.positions` 为空数组的含义不变。
 - **待办准入判定（Core，T33）**：导出 `isWorkflowTaskActionable(node, task, allTasks)`，与运行时内部使用的是同一个判定。
+- **DataExport 多格式点击事件（Vue，T34）**：多格式触发器把真实的点击事件交给调用方 `onClick`，与 React 一致。此前是在下拉打开时用一个合成的 `MouseEvent` 调用，事件没有 `target`，用方向键打开下拉也会触发。
+- **Upload 实例类型（Vue，T36）**：`@expcat/tigercat-vue` 导出 `UploadRef`（`focus`、`submit`、`abort`、`retry`），与 React 同名同字段。
 
 ## v3.0.2（2026-11-18）
 

@@ -247,7 +247,9 @@ export const DataExport = defineComponent({
               ? (event: MouseEvent) => {
                   void handleExport(offeredFormats.value[0]).finally(() => callerClick?.(event))
                 }
-              : undefined
+              : (event: MouseEvent) => {
+                  queueMicrotask(() => callerClick?.(event))
+                }
         },
         triggerText
       )
@@ -267,10 +269,7 @@ export const DataExport = defineComponent({
             trigger: 'click' as const,
             disabled: triggerDisabled.value,
             asChild: true,
-            showArrow: false,
-            onOpenChange: (open: boolean) => {
-              if (open) callerClick?.(new MouseEvent('click'))
-            }
+            showArrow: false
           },
           {
             default: () => [

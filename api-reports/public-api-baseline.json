@@ -12264,6 +12264,7 @@
       "TreeSelectValue",
       "Upload",
       "UploadProps",
+      "UploadRef",
       "useBreadcrumbContext",
       "useChartInteraction",
       "UseChartInteractionOptions",

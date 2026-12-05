@@ -32,6 +32,10 @@ NotificationBell 新增 `onItemClick`、`onMarkAllRead` / `markAllReadText`、`o
 
 调用方可以从 `@expcat/tigercat-core` 导入 `isWorkflowTaskActionable(node, task, allTasks)`，替换自行复刻的待办准入判定：任务未结束才可能可操作；依次签署的节点上有被前加签暂停的任务时，后面的任务不可操作。
 
+Vue 多格式 DataExport 的 `onClick` 现在只在触发器被点击时触发，收到的是真实的点击事件，可以读取 `target`。3.0.2 里它是在下拉打开时用一个合成的 `MouseEvent` 调用的，事件没有 `target`，用方向键打开下拉也会触发。需要知道用户选了哪种格式时用 `onExport`。Enter 和空格在原生按钮上本来就会产生点击事件，双端的 `onClick` 都会触发。
+
+Vue 调用方可以从 `@expcat/tigercat-vue` 导入 `UploadRef` 标注模板 ref，不再自己声明 `focus`、`submit`、`abort`、`retry`。已有的实例调用方式不用改。
+
 ## v3.0.2
 
 本次是 3.0.1 的复查修复，调用方式不用改。
