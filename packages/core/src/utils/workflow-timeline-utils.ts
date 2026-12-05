@@ -1190,6 +1190,7 @@ export function workflowButtonConfigsToActionBarItems(
 export function resolveWorkflowActionBarItems(options: {
   items?: readonly WorkflowActionBarItem[]
   buttonPolicy?: WorkflowNodeButtonPolicy
+  addsignPositions?: readonly WorkflowAddsignPosition[]
   labels?: Partial<TigerLocaleWorkflowTimeline>
   isStarter?: boolean
   viewerRole?: WorkflowActionBarViewerRole
@@ -1201,17 +1202,19 @@ export function resolveWorkflowActionBarItems(options: {
       viewerRole,
       permission: item.permission
     })
+  let resolved: WorkflowActionBarItem[] = []
   if (options.items !== undefined) {
-    if (options.viewerRole == null) return [...options.items]
-    return options.items.filter(visible)
-  }
-  if (options.buttonPolicy) {
-    return workflowButtonConfigsToActionBarItems(options.buttonPolicy.buttons, options.labels, {
+    resolved = options.viewerRole == null ? [...options.items] : options.items.filter(visible)
+  } else if (options.buttonPolicy) {
+    resolved = workflowButtonConfigsToActionBarItems(options.buttonPolicy.buttons, options.labels, {
       isStarter: options.isStarter,
       viewerRole
     }).filter(visible)
   }
-  return []
+  if (resolveAddsignPositions(options.addsignPositions, options.buttonPolicy).length > 0) {
+    return resolved
+  }
+  return resolved.filter((item) => item.action !== 'addsign')
 }
 
 export function isWorkflowActionBarItemDisabled(
@@ -1254,7 +1257,7 @@ export function resolveAddsignPositions(
   explicit?: readonly WorkflowAddsignPosition[],
   policy?: WorkflowNodeButtonPolicy
 ): WorkflowAddsignPosition[] {
-  if (explicit && explicit.length > 0) return [...explicit]
+  if (explicit !== undefined) return [...explicit]
   const fromPolicy = policy?.addsign?.positions
   if (fromPolicy && fromPolicy.length > 0) return [...fromPolicy]
   return ['before', 'after']

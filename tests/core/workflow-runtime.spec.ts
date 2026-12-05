@@ -9,6 +9,7 @@ import {
   FULL_WORKFLOW_BUTTONS,
   getWorkflowReturnCandidates,
   isWorkflowAddsignAfterAllowed,
+  isWorkflowTaskActionable,
   listWorkflowReturnTargets,
   reduceWorkflowAction,
   resolveWorkflowButtonPolicy,
@@ -107,6 +108,28 @@ describe('assertWorkflowActionComment', () => {
       'request_changes'
     ])
     expect(createFullWorkflowButtonPolicy().addsign?.positions).toEqual(['before', 'after'])
+  })
+})
+
+describe('isWorkflowTaskActionable', () => {
+  it('exposes open-task admission including sequential blocked predecessors', () => {
+    const node: WorkflowTimelineStep = {
+      key: 'review',
+      title: 'Review',
+      status: 'active',
+      signMode: 'sequential'
+    }
+    const active = task({ id: 'active', nodeKey: 'review', assignee: ada, status: 'active' })
+    const waiting = task({ id: 'waiting', nodeKey: 'review', assignee: lin })
+    const blocked = task({ id: 'blocked', nodeKey: 'review', assignee: chen, status: 'blocked' })
+
+    expect(isWorkflowTaskActionable(node, active, [active, waiting])).toBe(true)
+    expect(isWorkflowTaskActionable(node, waiting, [active, waiting])).toBe(false)
+    expect(isWorkflowTaskActionable(node, waiting, [waiting, blocked])).toBe(false)
+    expect(isWorkflowTaskActionable(node, waiting, [waiting])).toBe(true)
+    expect(isWorkflowTaskActionable(node, { ...waiting, status: 'approved' }, [waiting])).toBe(
+      false
+    )
   })
 })
 

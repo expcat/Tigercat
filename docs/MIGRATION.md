@@ -28,6 +28,10 @@ NotificationBell 新增 `onItemClick`、`onMarkAllRead` / `markAllReadText`、`o
 
 自定义 trigger 的可访问名、布局与 `data-tour` 由调用方在自己的原生按钮或链接上提供。
 
+需要禁止加签时，显式传 `addsignPositions={[]}`，Vue 写 `:addsign-positions="[]"`。此前这种写法仍按策略或默认位置显示加签项，现在动作栏与「更多」菜单里的加签项都不渲染。要保留加签就不要传这个 prop，或传具体的位置数组。`buttonPolicy.addsign.positions` 为空数组仍视为未配置，采用默认的前后两项。
+
+调用方可以从 `@expcat/tigercat-core` 导入 `isWorkflowTaskActionable(node, task, allTasks)`，替换自行复刻的待办准入判定：任务未结束才可能可操作；依次签署的节点上有被前加签暂停的任务时，后面的任务不可操作。
+
 ## v3.0.2
 
 本次是 3.0.1 的复查修复，调用方式不用改。

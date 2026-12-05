@@ -509,7 +509,8 @@ export interface WorkflowTimelineProps {
    */
   returnTargets?: WorkflowReturnTarget[]
   /**
-   * Forwarded to the nested action bar.
+   * Forwarded to the nested action bar. An explicit empty array disables
+   * add-sign actions.
    */
   addsignPositions?: WorkflowAddsignPosition[]
   /**

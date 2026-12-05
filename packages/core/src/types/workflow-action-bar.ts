@@ -47,7 +47,7 @@ export interface WorkflowActionBarProps {
   buttonPolicy?: WorkflowNodeButtonPolicy
   /** Eligible return-to nodes for the built-in radio list. */
   returnTargets?: WorkflowReturnTarget[]
-  /** Add-sign positions offered in the confirm dialog. */
+  /** Add-sign positions offered in the confirm dialog. Empty disables add-sign actions. */
   addsignPositions?: WorkflowAddsignPosition[]
   /** Current node sign mode. */
   currentSignMode?: WorkflowSignMode

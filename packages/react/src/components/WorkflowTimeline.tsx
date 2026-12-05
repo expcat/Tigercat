@@ -306,11 +306,12 @@ export const WorkflowActionBar: React.FC<WorkflowActionBarProps> = ({
       resolveWorkflowActionBarItems({
         items,
         buttonPolicy,
+        addsignPositions,
         labels: stepLabels,
         isStarter,
         viewerRole
       }),
-    [items, buttonPolicy, stepLabels, isStarter, viewerRole]
+    [items, buttonPolicy, addsignPositions, stepLabels, isStarter, viewerRole]
   )
   const { bar, more } = useMemo(() => splitWorkflowActionBarItems(resolvedItems), [resolvedItems])
   const targets = returnTargets ?? []
@@ -755,11 +756,12 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
       resolveWorkflowActionBarItems({
         items: actions,
         buttonPolicy,
+        addsignPositions,
         labels: stepLabels,
         isStarter,
         viewerRole
       }),
-    [actions, buttonPolicy, stepLabels, isStarter, viewerRole]
+    [actions, buttonPolicy, addsignPositions, stepLabels, isStarter, viewerRole]
   )
   const sortedActions = useMemo(
     () => sortWorkflowActionBarItems(resolvedActions),

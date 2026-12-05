@@ -30,7 +30,7 @@ Note: 完整审批按钮条。默认视觉序同意→拒绝→转交→退回�
 - `ariaLabel?`: `string`; default `-`. Accessible name for the toolbar. Defaults to "Workflow actions".
 - `commentInput?`: `boolean`; default `-`. Show a comment field in the confirm dialog.
 - `returnTargets?`: `WorkflowReturnTarget[]`; default `-`. Eligible return-to nodes for the built-in radio list.
-- `addsignPositions?`: `WorkflowAddsignPosition[]`; default `-`. Add-sign positions offered in the confirm dialog.
+- `addsignPositions?`: `WorkflowAddsignPosition[]`; default `-`. Add-sign positions offered in the confirm dialog. Empty disables add-sign actions.
 - `currentSignMode?`: `WorkflowSignMode`; default `-`. Current node sign mode.
 - `isStarter?`: `boolean`; default `-`. When true, `cancel` stays visible while deriving items from `buttonPolicy`.
 - `viewerRole?`: `WorkflowActionBarViewerRole`; default `'readonly'`. Viewer role used when deriving items from `buttonPolicy`.

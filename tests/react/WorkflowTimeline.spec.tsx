@@ -282,6 +282,51 @@ describe('WorkflowTimeline (React)', () => {
       )
     })
 
+    it('omits direct and More addsign items when positions are explicitly empty', async () => {
+      const user = userEvent.setup()
+      const renderAssigneePicker = vi.fn(() => <button type="button">Pick person</button>)
+      const directItems: WorkflowActionBarItem[] = [
+        { key: 'approve', label: 'Approve', action: 'approve' },
+        { key: 'add-bar', label: 'Add on bar', action: 'addsign' },
+        { key: 'add-more', label: 'Add in More', action: 'addsign', placement: 'more' },
+        { key: 'comment', label: 'Comment', action: 'comment', placement: 'more' }
+      ]
+      const view = render(
+        <WorkflowActionBar
+          viewerRole="approver"
+          items={directItems}
+          addsignPositions={[]}
+          confirm
+          renderAssigneePicker={renderAssigneePicker}
+        />
+      )
+      expect(screen.queryByText('Add on bar')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'More' }))
+      expect(screen.queryByRole('menuitem', { name: 'Add in More' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('menuitem', { name: 'Comment' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(renderAssigneePicker).not.toHaveBeenCalled()
+
+      view.rerender(
+        <WorkflowActionBar
+          viewerRole="approver"
+          buttonPolicy={{
+            buttons: [
+              { action: 'addsign', enabled: true, label: 'Policy add' },
+              { action: 'approve', enabled: true }
+            ],
+            addsign: { positions: ['before'] }
+          }}
+          addsignPositions={[]}
+          confirm
+          renderAssigneePicker={renderAssigneePicker}
+        />
+      )
+      expect(screen.queryByText('Policy add')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+      expect(renderAssigneePicker).not.toHaveBeenCalled()
+    })
+
     it('sorts items approve → reject → transfer → cancel → comment and keeps variants', () => {
       const shuffled: WorkflowActionBarItem[] = [
         { key: 'comment', label: 'Comment', action: 'comment' },

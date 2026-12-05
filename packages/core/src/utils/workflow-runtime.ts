@@ -371,7 +371,7 @@ function currentTask(
     if (!found || !sameActorId(found.assignee.id, action.actorId)) return undefined
     // Explicit selection obeys the same actionable rule as the default pick:
     // a blocked or out-of-turn task cannot be booked, whatever the action.
-    return isTaskActionable(node, found, draft.tasks) ? found : undefined
+    return isWorkflowTaskActionable(node, found, draft.tasks) ? found : undefined
   }
   return ownedActionableTask(draft, node, action.actorId)
 }
@@ -388,11 +388,17 @@ function ownedActionableTask(
 ): WorkflowTask | undefined {
   if (actorId == null) return undefined
   return nodeTasks(draft, node.key).find(
-    (task) => sameActorId(task.assignee.id, actorId) && isTaskActionable(node, task, draft.tasks)
+    (task) =>
+      sameActorId(task.assignee.id, actorId) && isWorkflowTaskActionable(node, task, draft.tasks)
   )
 }
 
-function isTaskActionable(
+/**
+ * Returns whether an open task may act. Non-sequential tasks are actionable;
+ * sequential nodes allow the active task, or the first open task when no
+ * same-node task is blocked.
+ */
+export function isWorkflowTaskActionable(
   node: WorkflowTimelineStep,
   task: WorkflowTask,
   allTasks: readonly WorkflowTask[] | undefined
@@ -942,7 +948,7 @@ function applyApproveTask(
   task: WorkflowTask,
   action: WorkflowRuntimeAction
 ): boolean {
-  if (!isTaskActionable(node, task, draft.tasks)) return false
+  if (!isWorkflowTaskActionable(node, task, draft.tasks)) return false
   patchTask(draft, task.id, (item) => ({
     ...item,
     status: 'approved',
@@ -1017,7 +1023,9 @@ function isBeforeAddsignDerivedFrom(
 }
 
 function hasActionableTask(draft: WorkflowInstance, step: WorkflowTimelineStep): boolean {
-  return nodeTasks(draft, step.key).some((task) => isTaskActionable(step, task, draft.tasks))
+  return nodeTasks(draft, step.key).some((task) =>
+    isWorkflowTaskActionable(step, task, draft.tasks)
+  )
 }
 
 function findReturnTargetWaitingSpot(
@@ -1108,7 +1116,7 @@ function applyReject(
   action: WorkflowRuntimeAction
 ): boolean {
   if (task) {
-    if (!isTaskActionable(node, task, draft.tasks)) return false
+    if (!isWorkflowTaskActionable(node, task, draft.tasks)) return false
     patchTask(draft, task.id, (item) => ({
       ...item,
       status: 'rejected',
@@ -1138,7 +1146,7 @@ function applyTransfer(
   const assignee = action.assignee
   if (!assignee || actorIdOf(assignee) == null) return false
   if (task) {
-    if (!isTaskActionable(node, task, draft.tasks)) return false
+    if (!isWorkflowTaskActionable(node, task, draft.tasks)) return false
     if (sameActorId(task.assignee.id, assignee.id)) return false
     patchTask(draft, task.id, (item) => ({
       ...item,
@@ -1203,7 +1211,7 @@ function applyAddsign(
       return false
     }
     if (task) {
-      if (!isTaskActionable(node, task, draft.tasks)) return false
+      if (!isWorkflowTaskActionable(node, task, draft.tasks)) return false
       patchTask(draft, task.id, (item) => ({
         ...item,
         status: 'approved',
@@ -1245,7 +1253,7 @@ function applyAddsign(
   }
 
   if (task) {
-    if (!isTaskActionable(node, task, draft.tasks)) return false
+    if (!isWorkflowTaskActionable(node, task, draft.tasks)) return false
     patchTask(draft, task.id, (item) => ({
       ...item,
       status: 'blocked',

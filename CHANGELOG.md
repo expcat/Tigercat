@@ -16,6 +16,8 @@
 - **通知卡片点击（Core / React / Vue，T31）**：新增 `onCardClick`，以 `{ id, close }` 处理卡片非交互区域的点击，可与主按钮 `onClick`、`actions`、`actionNode` 同时使用。按钮和链接的点击不触发它，卡片不成为焦点目标，也不自动关闭。命令式 `notification.*` 同样支持。
 - **NotificationBell 组合操作（Core / React / Vue，T32）**：支持单项点击、批量已读、查看全部、受控与非受控打开、加载与空态，以及 trigger / footer 扩展点，保留 `onItemReadChange`。单项点击与查看全部先关闭面板再回调，查看全部入口只在提供回调时出现，文案缺省取 locale 的 `notificationCenter.viewAllText`。Vue 补齐 `update:open`、`open-change`、`item-click`、`mark-all-read` 与 `view-all` 事件，取代 3.0 的 C177-F04，根节点仍然没有 `open` 属性。
 - **NotificationBell 焦点规则（React / Vue，T32）**：面板关闭后，焦点没有落点时才回到触发器，回调里移走的焦点和用户点到的外部元素上的焦点保留。`defaultOpen` 挂载时不移动焦点，双端一致。自定义触发器支持键盘打开，Esc 关闭后焦点回到触发器。
+- **显式空加签位置（Core / React / Vue，T33）**：`addsignPositions={[]}` 现在表示不允许加签，动作栏与「更多」菜单里的加签项都不渲染，直接传 `items` 与由 `buttonPolicy` 推导两种来源都生效。省略时仍回落到策略或默认的前后两项，`buttonPolicy.addsign.positions` 为空数组的含义不变。
+- **待办准入判定（Core，T33）**：导出 `isWorkflowTaskActionable(node, task, allTasks)`，与运行时内部使用的是同一个判定。
 
 ## v3.0.2（2026-11-18）
 

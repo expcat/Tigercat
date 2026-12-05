@@ -375,6 +375,7 @@ export const WorkflowActionBar = defineComponent({
       resolveWorkflowActionBarItems({
         items: props.items,
         buttonPolicy: props.buttonPolicy,
+        addsignPositions: props.addsignPositions,
         labels: stepLabels.value,
         isStarter: props.isStarter,
         viewerRole: props.viewerRole
@@ -935,6 +936,7 @@ export const WorkflowTimeline = defineComponent({
       resolveWorkflowActionBarItems({
         items: props.actions,
         buttonPolicy: props.buttonPolicy,
+        addsignPositions: props.addsignPositions,
         labels: stepLabels.value,
         isStarter: props.isStarter,
         viewerRole: props.viewerRole

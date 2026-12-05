@@ -22,6 +22,8 @@ import {
   isWorkflowStepTerminal,
   isWorkflowTimelineTerminal,
   normalizeWorkflowTimelineSteps,
+  resolveAddsignPositions,
+  resolveWorkflowActionBarItems,
   resolveWorkflowActionButtonProps,
   resolveWorkflowSignMode,
   resolveWorkflowStepActors,
@@ -52,6 +54,7 @@ import {
   workflowViewerCardReturnTargetClasses,
   WORKFLOW_STEP_STATUS_COLORS,
   type WorkflowActionBarItem,
+  type WorkflowNodeButtonPolicy,
   type WorkflowTimeline,
   type WorkflowTimelineStep
 } from '@expcat/tigercat-core'
@@ -875,6 +878,41 @@ describe('workflow action confirm recipe', () => {
     ).toEqual(['cancel'])
     expect(isWorkflowActionVisible('cancel', { viewerRole: 'approver' })).toBe(false)
     expect(isWorkflowActionVisible('approve', { viewerRole: 'cc' })).toBe(false)
+  })
+
+  it('treats explicit empty addsign positions as disabling every addsign action item', () => {
+    const buttonPolicy: WorkflowNodeButtonPolicy = {
+      buttons: [
+        { action: 'addsign' as const, enabled: true, label: 'Policy add' },
+        { action: 'approve' as const, enabled: true }
+      ],
+      addsign: { positions: ['before'] }
+    }
+    expect(resolveAddsignPositions([], buttonPolicy)).toEqual([])
+    expect(
+      resolveWorkflowActionBarItems({
+        items: [
+          { key: 'add', label: 'Add', action: 'addsign' },
+          { key: 'approve', label: 'Approve', action: 'approve' }
+        ],
+        buttonPolicy,
+        addsignPositions: [],
+        viewerRole: 'approver'
+      }).map((item) => item.action)
+    ).toEqual(['approve'])
+    expect(
+      resolveWorkflowActionBarItems({
+        buttonPolicy,
+        addsignPositions: [],
+        viewerRole: 'approver'
+      }).map((item) => item.action)
+    ).toEqual(['approve'])
+    expect(
+      resolveAddsignPositions(undefined, {
+        buttons: [],
+        addsign: { positions: [] }
+      })
+    ).toEqual(['before', 'after'])
   })
 
   it('hides an action unless every permission code matches the viewer role', () => {

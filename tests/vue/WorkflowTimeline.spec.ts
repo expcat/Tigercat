@@ -272,6 +272,47 @@ describe('WorkflowTimeline (Vue)', () => {
       expect(emitted().action?.[0]?.[1]).toBeUndefined()
     })
 
+    it('omits direct and More addsign items when positions are explicitly empty', async () => {
+      const user = userEvent.setup()
+      const renderAssigneePicker = vi.fn(() => h('button', { type: 'button' }, 'Pick person'))
+      const directItems: WorkflowActionBarItem[] = [
+        { key: 'approve', label: 'Approve', action: 'approve' },
+        { key: 'add-bar', label: 'Add on bar', action: 'addsign' },
+        { key: 'add-more', label: 'Add in More', action: 'addsign', placement: 'more' },
+        { key: 'comment', label: 'Comment', action: 'comment', placement: 'more' }
+      ]
+      const view = render(WorkflowActionBar, {
+        props: {
+          viewerRole: 'approver',
+          items: directItems,
+          addsignPositions: [],
+          confirm: true,
+          renderAssigneePicker
+        }
+      })
+      expect(screen.queryByText('Add on bar')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'More' }))
+      expect(screen.queryByRole('menuitem', { name: 'Add in More' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('menuitem', { name: 'Comment' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(renderAssigneePicker).not.toHaveBeenCalled()
+
+      await view.rerender({
+        items: undefined,
+        buttonPolicy: {
+          buttons: [
+            { action: 'addsign', enabled: true, label: 'Policy add' },
+            { action: 'approve', enabled: true }
+          ],
+          addsign: { positions: ['before'] }
+        },
+        addsignPositions: []
+      })
+      expect(screen.queryByText('Policy add')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+      expect(renderAssigneePicker).not.toHaveBeenCalled()
+    })
+
     it('sorts items approve → reject → transfer → cancel → comment and keeps variants', () => {
       const shuffled: WorkflowActionBarItem[] = [
         { key: 'comment', label: 'Comment', action: 'comment' },

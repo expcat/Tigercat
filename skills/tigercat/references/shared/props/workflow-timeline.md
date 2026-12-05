@@ -33,7 +33,7 @@ Note: 把 `WorkflowTimelineStep[]` 经 `workflowStepsToTimelineItems` 映射到�
 - `commentRequired?`: `boolean`; default `-`. Forwarded to the nested action bar. Empty required comments are blocked.
 - `buttonPolicy?`: `WorkflowNodeButtonPolicy`; default `-`. Forwarded to the nested action bar when `actions` is omitted.
 - `returnTargets?`: `WorkflowReturnTarget[]`; default `-`. Forwarded to the nested action bar. Omitted: derived from `steps`.
-- `addsignPositions?`: `WorkflowAddsignPosition[]`; default `-`. Forwarded to the nested action bar.
+- `addsignPositions?`: `WorkflowAddsignPosition[]`; default `-`. Forwarded to the nested action bar. An explicit empty array disables add-sign actions.
 - `isStarter?`: `boolean`; default `-`. Forwarded to the nested action bar.
 - `viewerRole?`: `WorkflowActionBarViewerRole`; default `-`. Forwarded to the nested action bar.
 - `pendingDot?`: `unknown`; default `-`. Pending item dot content. Passed through to Timeline.
