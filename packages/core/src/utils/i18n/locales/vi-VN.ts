@@ -573,6 +573,7 @@ export const viVN: TigerLocale = {
     unreadLabel: 'Chưa đọc',
     readLabel: 'Đã đọc',
     markAllReadText: 'Đánh dấu tất cả là đã đọc',
+    viewAllText: 'Xem tất cả thông báo',
     markReadText: 'Đánh dấu đã đọc',
     markUnreadText: 'Đánh dấu chưa đọc',
     defaultGroupTitle: 'Mặc định',

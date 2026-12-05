@@ -20,6 +20,14 @@ CronEditor 的数值子字段（值、范围起止、步长）草稿现在参与
 
 需要「点整条 toast 跳转，另留操作按钮」时，传 `onCardClick` 与 `actions`，不要再给主按钮和 action 配置同一个导航动作。卡片点击不自动关闭，需要时在回调里调用 `close()`。卡片不是焦点目标，同一动作的键盘路径由主按钮或 `actions` 提供。
 
+NotificationBell 新增 `onItemClick`、`onMarkAllRead` / `markAllReadText`、`onViewAll` / `viewAllText`、`open` / `defaultOpen` / `onOpenChange`、`trigger`、`footer`，以及转发给 NotificationCenter 的 `loading`、`loadingText`、`emptyText`。Vue 对应的写法是 `@item-click`、`@mark-all-read`、`@view-all`、`v-model:open` 或 `@open-change`，`trigger` 与 `footer` 是同名作用域插槽，参数分别是 `{ open, unread }` 与 `{ close }`。现有 `items`、`locale`、`onItemReadChange` / `@item-read-change` 不用改。查看全部入口只在提供回调时出现。数据请求、路由与 toast 仍由调用方负责。
+
+这次取代 C177-F04：Vue NotificationBell 现在会发 `update:open` 和 `open-change`，支持 `v-model:open`，根节点仍不透出 `open` 属性。依赖「点开后收不到 `update:open`」的逻辑需要改为按自己维护的打开状态处理。
+
+焦点规则有两处变化。面板关闭后，只有焦点落在 `body` 或没有落点时才回到触发器。3.0.2 里任何关闭都会把焦点移回触发器，包括用户点到外部可聚焦元素，以及 `onItemClick`、`onViewAll` 或 footer 回调里已经移动了焦点的情况；现在这些焦点保留。`defaultOpen` 挂载时不再把焦点移进面板，之后发生的打开与关闭照常管理焦点。
+
+自定义 trigger 的可访问名、布局与 `data-tour` 由调用方在自己的原生按钮或链接上提供。
+
 ## v3.0.2
 
 本次是 3.0.1 的复查修复，调用方式不用改。

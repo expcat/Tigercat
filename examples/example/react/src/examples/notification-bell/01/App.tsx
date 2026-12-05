@@ -9,14 +9,23 @@ const seed: NotificationItem[] = [
 
 export default function App() {
   const [items, setItems] = useState(seed)
+  const [status, setStatus] = useState('Waiting for an action')
   return (
-    <NotificationBell
-      items={items}
-      onItemReadChange={(item, read) => {
-        setItems((current) =>
-          current.map((entry) => (entry.id === item.id ? { ...entry, read } : entry))
-        )
-      }}
-    />
+    <div>
+      <NotificationBell
+        items={items}
+        onItemClick={(item) => setStatus(`Clicked: ${item.title}`)}
+        onMarkAllRead={() => {
+          setItems((current) => current.map((entry) => ({ ...entry, read: true })))
+        }}
+        onViewAll={() => setStatus('View all notifications')}
+        onItemReadChange={(item, read) => {
+          setItems((current) =>
+            current.map((entry) => (entry.id === item.id ? { ...entry, read } : entry))
+          )
+        }}
+      />
+      <p role="status">{status}</p>
+    </div>
   )
 }

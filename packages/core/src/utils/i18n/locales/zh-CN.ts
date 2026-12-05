@@ -573,6 +573,7 @@ export const zhCN: TigerLocale = {
     unreadLabel: '未读',
     readLabel: '已读',
     markAllReadText: '全部标记已读',
+    viewAllText: '查看全部通知',
     markReadText: '标记已读',
     markUnreadText: '标记未读',
     defaultGroupTitle: '默认',

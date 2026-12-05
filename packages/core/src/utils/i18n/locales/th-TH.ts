@@ -573,6 +573,7 @@ export const thTH: TigerLocale = {
     unreadLabel: 'ยังไม่อ่าน',
     readLabel: 'อ่านแล้ว',
     markAllReadText: 'ทำเครื่องหมายว่าอ่านแล้วทั้งหมด',
+    viewAllText: 'ดูการแจ้งเตือนทั้งหมด',
     markReadText: 'ทำเครื่องหมายว่าอ่านแล้ว',
     markUnreadText: 'ทำเครื่องหมายว่ายังไม่อ่าน',
     defaultGroupTitle: 'ค่าเริ่มต้น',

@@ -11,11 +11,23 @@ description: Compact generated Tigercat Composite props reference
 
 ## NotificationBell
 
-`packages/core/src/types/notification-bell.ts` · `NotificationBellProps`
+`packages/core/src/types/notification-bell.ts` · `NotificationBellProps` · 4/11 compact props · [Complete props](#remaining-props-complete-public-api)
 
-| Prop      | Type                   | Default | Notes                                               |
-| --------- | ---------------------- | ------- | --------------------------------------------------- |
-| `items?`  | `NotificationItem[]`   | `-`     | Inbox rows. The bell does not read the toast queue. |
-| `locale?` | `Partial<TigerLocale>` | `-`     | Locale object for unread copy.                      |
+| Prop       | Type                   | Default | Notes                                               |
+| ---------- | ---------------------- | ------- | --------------------------------------------------- |
+| `items?`   | `NotificationItem[]`   | `-`     | Inbox rows. The bell does not read the toast queue. |
+| `locale?`  | `Partial<TigerLocale>` | `-`     | Locale object for unread copy.                      |
+| `open?`    | `boolean`              | `-`     | Controlled popover open state.                      |
+| `loading?` | `boolean`              | `-`     | Loading state forwarded to NotificationCenter.      |
 
-Events/callback props: `onItemReadChange?`.
+### Remaining props (complete public API)
+
+- `defaultOpen?`: `boolean`; default `-`. Initial uncontrolled open state.
+- `loadingText?`: `string`; default `-`. Loading copy forwarded to NotificationCenter.
+- `emptyText?`: `string`; default `-`. Empty-state copy forwarded to NotificationCenter.
+- `markAllReadText?`: `string`; default `-`. Mark-all-read action copy forwarded to NotificationCenter.
+- `viewAllText?`: `string`; default `-`. Text for the optional view-all button. Defaults to notificationCenter.viewAllText.
+- `trigger?`: `unknown | ((state: { open: boolean; unread: number }) => unknown)`; default `-`. Custom trigger node or render function. Vue exposes the equivalent trigger slot.
+- `footer?`: `unknown | ((state: { close: () => void }) => unknown)`; default `-`. Custom footer node or render function. Vue exposes the equivalent footer slot.
+
+Events/callback props: `onOpenChange?`, `onItemClick?`, `onItemReadChange?`, `onMarkAllRead?`, `onViewAll?`.

@@ -697,6 +697,25 @@ React \`filtersExtra\` age range:
 `
 }
 
+const COMPONENT_EXAMPLE_USAGE = {
+  NotificationBell: `
+### Composition bindings
+
+React \`trigger\` and \`footer\` accept nodes or render functions. Vue exposes the same-named scoped slots with \`{ open, unread }\` and \`{ close }\` respectively.
+
+| Vue event | React callback prop |
+| --------- | ------------------- |
+| \`item-click\` | \`onItemClick\` |
+| \`mark-all-read\` | \`onMarkAllRead\` |
+| \`view-all\` | \`onViewAll\` |
+| \`update:open\` / \`open-change\` | \`onOpenChange\` |
+
+For controlled opening, React uses \`open={open}\` with \`onOpenChange={setOpen}\`. Vue uses \`open\` with \`v-model:open=\"open\"\` or \`@open-change=\"onOpenChange\"\`. The view-all action appears only when its callback is provided. \`viewAllText\` defaults to \`notificationCenter.viewAllText\`.
+
+Fetching, routing, and toast behavior remain the caller's responsibility.
+`
+}
+
 const COMPONENT_SNIPPETS = {
   Vue: {
     Button: '<Button type="submit">Save</Button>',
@@ -1503,6 +1522,8 @@ function generateExamples(
     markdownText += getComponentUsageText(component)
     markdownText += `Vue: \`${codeText(vue)}\`\n\n`
     markdownText += `React: \`${codeText(react)}\`\n\n`
+    const componentUsage = COMPONENT_EXAMPLE_USAGE[component]
+    if (componentUsage) markdownText += `${componentUsage.trim()}\n\n`
   }
 
   markdownText +=

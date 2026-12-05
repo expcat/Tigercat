@@ -573,6 +573,7 @@ export const jaJP: TigerLocale = {
     unreadLabel: '未読',
     readLabel: '既読',
     markAllReadText: 'すべて既読にする',
+    viewAllText: 'すべての通知を表示',
     markReadText: '既読にする',
     markUnreadText: '未読にする',
     defaultGroupTitle: 'デフォルト',

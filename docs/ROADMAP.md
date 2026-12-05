@@ -4,7 +4,7 @@
 type: active-roadmap
 scope: 3.0.0 之后的修复阶段；本文件是入口，任务表在 docs/plan/
 input: 2026-11-05 全项目 Review；2026-12-06 Tigercat_Admin 上游需求
-tasks: 0 条 Review 发现 + 0 条证据任务 + 4 条上游需求任务
+tasks: 0 条 Review 发现 + 0 条证据任务 + 3 条上游需求任务
 verified-date: 2026-12-06
 -->
 
@@ -37,7 +37,7 @@ verified-date: 2026-12-06
 | [08 数据展示组件](plan/08-data.md)                      | C131–C137                                                     |    1 |
 | [09 图表组件](plan/09-charts.md)                        | C138–C158                                                     |    0 |
 | [10 高级组件](plan/10-advanced.md)                      | C159–C169                                                     |    0 |
-| [11 组合组件](plan/11-composite.md)                     | C170–C185                                                     |    1 |
+| [11 组合组件](plan/11-composite.md)                     | C170–C185                                                     |    0 |
 | [12 工具链、文档与示例平台](plan/12-tooling-docs.md)    | X03–X07：CLI、MCP、生成器、Example、发布配置、项目文档        |    0 |
 | [13 证据补采与复验](plan/13-evidence.md)                | E06 已关闭：用户接受读屏缺口                                  |    0 |
 | [14 波次与执行顺序](plan/14-waves.md)                   | 各波条数、硬依赖、开工前要先定方向的条目                      |    — |

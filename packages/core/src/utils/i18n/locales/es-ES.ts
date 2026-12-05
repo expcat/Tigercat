@@ -574,6 +574,7 @@ export const esES: TigerLocale = {
     unreadLabel: 'No leídas',
     readLabel: 'Leídas',
     markAllReadText: 'Marcar todas como leídas',
+    viewAllText: 'Ver todas las notificaciones',
     markReadText: 'Marcar como leída',
     markUnreadText: 'Marcar como no leída',
     defaultGroupTitle: 'Predeterminado',

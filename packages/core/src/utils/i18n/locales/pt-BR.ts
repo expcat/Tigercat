@@ -573,6 +573,7 @@ export const ptBR: TigerLocale = {
     unreadLabel: 'Não lidas',
     readLabel: 'Lidas',
     markAllReadText: 'Marcar todas como lidas',
+    viewAllText: 'Ver todas as notificações',
     markReadText: 'Marcar como lida',
     markUnreadText: 'Marcar como não lida',
     defaultGroupTitle: 'Padrão',

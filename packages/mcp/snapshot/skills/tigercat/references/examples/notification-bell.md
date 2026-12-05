@@ -19,6 +19,21 @@ Vue: `<NotificationBell />`
 
 React: `<NotificationBell />`
 
+### Composition bindings
+
+React `trigger` and `footer` accept nodes or render functions. Vue exposes the same-named scoped slots with `{ open, unread }` and `{ close }` respectively.
+
+| Vue event                     | React callback prop |
+| ----------------------------- | ------------------- |
+| `item-click`                  | `onItemClick`       |
+| `mark-all-read`               | `onMarkAllRead`     |
+| `view-all`                    | `onViewAll`         |
+| `update:open` / `open-change` | `onOpenChange`      |
+
+For controlled opening, React uses `open={open}` with `onOpenChange={setOpen}`. Vue uses `open` with `v-model:open="open"` or `@open-change="onOpenChange"`. The view-all action appears only when its callback is provided. `viewAllText` defaults to `notificationCenter.viewAllText`.
+
+Fetching, routing, and toast behavior remain the caller's responsibility.
+
 Imports: use PascalCase subpaths such as `@expcat/tigercat-vue/Button` and `@expcat/tigercat-react/Button`. Hooks and `notification` use the same subpath rule. Shared types and helpers come from `@expcat/tigercat-core`.
 
 ## DataTableWithToolbar Custom Filters

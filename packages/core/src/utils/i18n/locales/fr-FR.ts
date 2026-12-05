@@ -573,6 +573,7 @@ export const frFR: TigerLocale = {
     unreadLabel: 'Non lues',
     readLabel: 'Lues',
     markAllReadText: 'Tout marquer comme lu',
+    viewAllText: 'Voir toutes les notifications',
     markReadText: 'Marquer comme lu',
     markUnreadText: 'Marquer comme non lu',
     defaultGroupTitle: 'Par défaut',

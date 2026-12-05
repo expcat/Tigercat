@@ -573,6 +573,7 @@ export const arSA: TigerLocale = {
     unreadLabel: 'غير مقروء',
     readLabel: 'مقروء',
     markAllReadText: 'وضع علامة مقروء على الكل',
+    viewAllText: 'عرض جميع الإشعارات',
     markReadText: 'وضع علامة مقروء',
     markUnreadText: 'وضع علامة غير مقروء',
     defaultGroupTitle: 'افتراضي',

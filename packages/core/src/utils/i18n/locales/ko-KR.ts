@@ -573,6 +573,7 @@ export const koKR: TigerLocale = {
     unreadLabel: '읽지 않음',
     readLabel: '읽음',
     markAllReadText: '모두 읽음으로 표시',
+    viewAllText: '모든 알림 보기',
     markReadText: '읽음으로 표시',
     markUnreadText: '읽지 않음으로 표시',
     defaultGroupTitle: '기본',

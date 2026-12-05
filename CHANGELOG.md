@@ -14,6 +14,8 @@
 - **Cron 不可能的日期（Core，T30）**：`0 0 31 2 *` 这类日期组合判为无效并给出本地化文案，`cronFormValue`、`describeCronExpression`、`nextCronRun` 对它返回 `null`。带显式星期分支的 OR 语义不变。新增导出 `validateCronDraft`。
 - **CronEditor 外部值同步（Core，T30）**：`seedCronFieldDraft` 与 `seedCronFieldDrafts` 的数值 sticky 模式只在与该字段 token 形状一致时保留，`custom` 照旧。父级重置受控值后，编辑器按外部表达式显示并校验。
 - **通知卡片点击（Core / React / Vue，T31）**：新增 `onCardClick`，以 `{ id, close }` 处理卡片非交互区域的点击，可与主按钮 `onClick`、`actions`、`actionNode` 同时使用。按钮和链接的点击不触发它，卡片不成为焦点目标，也不自动关闭。命令式 `notification.*` 同样支持。
+- **NotificationBell 组合操作（Core / React / Vue，T32）**：支持单项点击、批量已读、查看全部、受控与非受控打开、加载与空态，以及 trigger / footer 扩展点，保留 `onItemReadChange`。单项点击与查看全部先关闭面板再回调，查看全部入口只在提供回调时出现，文案缺省取 locale 的 `notificationCenter.viewAllText`。Vue 补齐 `update:open`、`open-change`、`item-click`、`mark-all-read` 与 `view-all` 事件，取代 3.0 的 C177-F04，根节点仍然没有 `open` 属性。
+- **NotificationBell 焦点规则（React / Vue，T32）**：面板关闭后，焦点没有落点时才回到触发器，回调里移走的焦点和用户点到的外部元素上的焦点保留。`defaultOpen` 挂载时不移动焦点，双端一致。自定义触发器支持键盘打开，Esc 关闭后焦点回到触发器。
 
 ## v3.0.2（2026-11-18）
 

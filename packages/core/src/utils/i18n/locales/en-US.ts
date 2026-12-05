@@ -573,6 +573,7 @@ export const enUS: TigerLocale = {
     unreadLabel: 'Unread',
     readLabel: 'Read',
     markAllReadText: 'Mark all as read',
+    viewAllText: 'View all notifications',
     markReadText: 'Mark as read',
     markUnreadText: 'Mark as unread',
     defaultGroupTitle: 'Default',

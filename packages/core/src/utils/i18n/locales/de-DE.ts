@@ -574,6 +574,7 @@ export const deDE: TigerLocale = {
     unreadLabel: 'Ungelesen',
     readLabel: 'Gelesen',
     markAllReadText: 'Alle als gelesen markieren',
+    viewAllText: 'Alle Benachrichtigungen anzeigen',
     markReadText: 'Als gelesen markieren',
     markUnreadText: 'Als ungelesen markieren',
     defaultGroupTitle: 'Standard',

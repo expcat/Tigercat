@@ -859,6 +859,7 @@ export interface TigerLocaleNotificationCenter {
   unreadLabel?: string
   readLabel?: string
   markAllReadText?: string
+  viewAllText?: string
   markReadText?: string
   markUnreadText?: string
   /** Fallback tab title when `groupBy` returns an empty key */

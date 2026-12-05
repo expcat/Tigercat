@@ -7894,7 +7894,24 @@
     },
     "NotificationBellProps": {
       "extends": [],
-      "props": ["items", "locale", "onItemReadChange"]
+      "props": [
+        "defaultOpen",
+        "emptyText",
+        "footer",
+        "items",
+        "loading",
+        "loadingText",
+        "locale",
+        "markAllReadText",
+        "onItemClick",
+        "onItemReadChange",
+        "onMarkAllRead",
+        "onOpenChange",
+        "onViewAll",
+        "open",
+        "trigger",
+        "viewAllText"
+      ]
     },
     "NotificationCenterProps": {
       "extends": [],

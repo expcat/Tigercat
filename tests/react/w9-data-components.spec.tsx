@@ -4,6 +4,7 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { WaterfallChart } from '../../packages/react/src/components/WaterfallChart'
 import { SankeyChart } from '../../packages/react/src/components/SankeyChart'
@@ -112,6 +113,153 @@ describe('W9 react data components', () => {
       expect(active?.textContent ?? '').not.toContain('Mark all as read')
       expect((active as HTMLButtonElement).disabled).toBe(false)
     })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(bells[1]).toHaveFocus())
+  })
+
+  it('does not move callback focus back to the bell when actions close the panel', async () => {
+    let other: HTMLInputElement | null = null
+    const items = [{ id: '1', title: 'Unread item', read: false }]
+    const view = render(
+      <>
+        <input
+          aria-label="Other"
+          ref={(node) => {
+            other = node
+          }}
+        />
+        <NotificationBell
+          items={items}
+          onItemClick={() => other?.focus()}
+          onViewAll={() => other?.focus()}
+        />
+      </>
+    )
+    const otherInput = view.getByRole('textbox', { name: 'Other' })
+    const trigger = view.getByRole('button', { name: '1 unread' })
+
+    fireEvent.click(trigger)
+    fireEvent.click(await view.findByRole('button', { name: /Unread item/ }))
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    await waitFor(() => expect(otherInput).toHaveFocus())
+
+    fireEvent.click(trigger)
+    fireEvent.click((await view.findByText('View all notifications')).closest('button')!)
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    await waitFor(() => expect(otherInput).toHaveFocus())
+  })
+
+  it('leaves mount focus outside a default-open bell and focuses later opens', async () => {
+    const view = render(
+      <NotificationBell items={[{ id: '1', title: 'Unread item', read: false }]} defaultOpen />
+    )
+    expect(await view.findByRole('dialog')).toBeInTheDocument()
+    expect(document.body).toHaveFocus()
+
+    const trigger = view.getByRole('button', { name: '1 unread' })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(trigger).toHaveFocus())
+
+    fireEvent.click(trigger)
+    await waitFor(() => {
+      const panel = document.querySelector<HTMLElement>('[role="dialog"]')
+      if (!panel) throw new Error('Bell panel did not open')
+      const candidates = [
+        ...panel.querySelectorAll<HTMLElement>('button, [href], input, [tabindex]')
+      ]
+      const firstEnabled = candidates.find(
+        (element) =>
+          !element.hasAttribute('disabled') &&
+          element.getAttribute('aria-disabled') !== 'true' &&
+          element.tabIndex >= 0
+      )
+      expect(document.activeElement).toBe(firstEnabled)
+    })
+  })
+
+  it('wires notification bell items, mark all, view all, and footer', async () => {
+    const items = [
+      { id: '1', title: 'Unread item', read: false },
+      { id: '2', title: 'Read item', read: true }
+    ]
+    const onItemClick = vi.fn()
+    const onMarkAllRead = vi.fn()
+    const onViewAll = vi.fn()
+    const view = render(
+      <NotificationBell
+        items={items}
+        onItemClick={onItemClick}
+        onMarkAllRead={onMarkAllRead}
+        markAllReadText="Read everything"
+        onViewAll={onViewAll}
+        footer={({ close }) => <button onClick={close}>Close footer</button>}
+      />
+    )
+
+    fireEvent.click(view.getByRole('button', { name: '1 unread' }))
+    fireEvent.click(await view.findByRole('button', { name: 'Read everything' }))
+    expect(onMarkAllRead).toHaveBeenCalledWith(undefined, [items[0]])
+
+    fireEvent.click(view.getByText('Unread item').closest('button')!)
+    expect(onItemClick).toHaveBeenLastCalledWith(items[0])
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+
+    fireEvent.click(view.getByRole('button', { name: '1 unread' }))
+    fireEvent.click(view.getByText('Read item').closest('button')!)
+    expect(onItemClick).toHaveBeenLastCalledWith(items[1])
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+
+    fireEvent.click(view.getByRole('button', { name: '1 unread' }))
+    fireEvent.click(view.getByText('View all notifications').closest('button')!)
+    expect(onViewAll).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+
+    fireEvent.click(view.getByRole('button', { name: '1 unread' }))
+    fireEvent.click(view.getByText('Close footer').closest('button')!)
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+  })
+
+  it('supports controlled notification bell open state', async () => {
+    const onOpenChange = vi.fn()
+    const view = render(<NotificationBell open={false} onOpenChange={onOpenChange} />)
+    fireEvent.click(view.getByRole('button', { name: '0 unread' }))
+    expect(onOpenChange).toHaveBeenCalledWith(true)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    view.rerender(<NotificationBell open onOpenChange={onOpenChange} />)
+    expect(document.querySelector('[role="dialog"]')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    view.rerender(<NotificationBell open={false} onOpenChange={onOpenChange} />)
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+  })
+
+  it('opens from a custom trigger by keyboard and restores focus on Escape', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const view = render(
+      <NotificationBell
+        items={[{ id: '1', title: 'One', read: false }]}
+        onOpenChange={onOpenChange}
+        trigger={({ open, unread }) => (
+          <button aria-label="Custom alerts" data-tour="alerts">
+            {unread}:{open ? 'Open' : 'Closed'}
+          </button>
+        )}
+      />
+    )
+    const trigger = view.getByRole('button', { name: 'Custom alerts' })
+    expect(trigger).toHaveAttribute('data-tour', 'alerts')
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    expect(onOpenChange).toHaveBeenCalledWith(true)
+    expect(document.querySelector('[role="dialog"]')).toBeInTheDocument()
+    expect(trigger).toHaveTextContent('1:Open')
+
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('filters assignees and emits selected ids', () => {

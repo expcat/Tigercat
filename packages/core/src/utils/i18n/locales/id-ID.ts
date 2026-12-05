@@ -573,6 +573,7 @@ export const idID: TigerLocale = {
     unreadLabel: 'Belum dibaca',
     readLabel: 'Sudah dibaca',
     markAllReadText: 'Tandai semua sudah dibaca',
+    viewAllText: 'Lihat semua notifikasi',
     markReadText: 'Tandai sudah dibaca',
     markUnreadText: 'Tandai belum dibaca',
     defaultGroupTitle: 'Bawaan',
