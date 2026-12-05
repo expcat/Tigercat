@@ -9,6 +9,7 @@
 - **浮层 `initialFocus` 首次聚焦（React，T28）**：Drawer 与 Modal 经 outlet 首次打开及再次打开都会聚焦指定元素，Tour 共用挂载后的选择器解析。选择器未命中时仍聚焦对话框，关闭后焦点回到触发器。
 - **Drawer 与 Modal `tabIndex` 类型（React，T35）**：props 类型移除无效的 `tabIndex`，对话框继续固定使用 `tabIndex={-1}`。
 - **Tailwind dark 变体（Core / CLI / Example，T29）**：两个插件入口默认把 `dark:` 工具类编译为 `.dark` 及其后代的选择器，与 `.dark` token 块同步，不再落进系统媒体查询。Example 和 CLI 模板删除重复的 `@custom-variant dark`，调用方自己声明的同名变体仍然优先。
+- **Tag 关闭事件名（Vue，T37）**：关闭时发出的 `open-change` 与 `emits` 声明、文档统一为 kebab-case，`pnpm api:validate` 恢复通过。模板里的 `@open-change` 与 `@openChange` 都编译成 `onOpenChange`，监听方不受影响。
 
 ## v3.0.2（2026-11-18）
 

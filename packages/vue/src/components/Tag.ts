@@ -134,7 +134,7 @@ export const Tag = defineComponent({
       default: undefined
     }
   },
-  emits: ['close', 'openChange'],
+  emits: ['close', 'open-change'],
   setup(props, { slots, emit, attrs }) {
     const config = useTigerConfig()
     const labels = computed(() =>
@@ -159,7 +159,7 @@ export const Tag = defineComponent({
     const handleClose = (event: MouseEvent) => {
       event.stopPropagation()
       emit('close', event)
-      emit('openChange', false)
+      emit('open-change', false)
     }
 
     const visibleText = (nodes: unknown): string => {

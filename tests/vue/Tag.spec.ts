@@ -82,6 +82,25 @@ describe('Tag', () => {
     expect(screen.getByText('Closable Tag')).toBeInTheDocument()
   })
 
+  it('emits open-change once and preserves the onOpenChange listener contract', async () => {
+    const onOpenChange = vi.fn()
+    const wrapper = render(Tag, {
+      props: {
+        closable: true,
+        onOpenChange
+      },
+      slots: {
+        default: 'Closable Tag'
+      }
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Close Closable Tag' }))
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.emitted('open-change')).toEqual([[false]])
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('hides when the parent removes the item after close', async () => {
     const Host = defineComponent({
       setup() {
