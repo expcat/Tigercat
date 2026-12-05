@@ -1235,6 +1235,8 @@ export interface TigerLocaleCronEditor {
   fieldRangeError?: string
   rangeOrderError?: string
   invalidFieldError?: string
+  fieldIntegerError?: string
+  dateCombinationError?: string
 }
 
 /**

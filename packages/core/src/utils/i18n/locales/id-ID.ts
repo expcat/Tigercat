@@ -814,7 +814,9 @@ export const idID: TigerLocale = {
     stepRangeError: 'Langkah {field} harus antara 1 dan {max}',
     fieldRangeError: '{field} harus antara {min} dan {max}',
     rangeOrderError: 'Awal rentang {field} harus lebih kecil atau sama dengan akhir',
-    invalidFieldError: '{field} harus *, angka, rentang, langkah, atau daftar dipisah koma'
+    invalidFieldError: '{field} harus *, angka, rentang, langkah, atau daftar dipisah koma',
+    fieldIntegerError: '{field} harus berupa bilangan bulat',
+    dateCombinationError: '{field} tidak ada pada bulan yang dipilih'
   },
   formValidation: {
     errorSummary: 'Perbaiki kesalahan berikut',

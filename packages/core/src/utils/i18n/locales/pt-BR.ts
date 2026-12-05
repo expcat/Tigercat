@@ -815,7 +815,9 @@ export const ptBR: TigerLocale = {
     fieldRangeError: '{field} deve estar entre {min} e {max}',
     rangeOrderError: 'O início do intervalo de {field} deve ser menor ou igual ao fim',
     invalidFieldError:
-      '{field} deve ser *, um número, um intervalo, um passo ou uma lista separada por vírgulas'
+      '{field} deve ser *, um número, um intervalo, um passo ou uma lista separada por vírgulas',
+    fieldIntegerError: '{field} deve ser um número inteiro',
+    dateCombinationError: '{field} não existe no mês selecionado'
   },
   formValidation: {
     errorSummary: 'Corrija os seguintes erros',

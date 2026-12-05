@@ -10,6 +10,12 @@ React Drawer 与 Modal 的 props 类型不再接受 `tabIndex`。该属性此前
 
 加载 Tigercat Tailwind 插件后，`dark:` 工具类默认跟随根节点的 `.dark` 类，与插件写入的 `.dark` token 块同步，不再编译成系统 `prefers-color-scheme` 媒体查询。此前手写了 `@custom-variant dark (&:where(.dark, .dark *));` 的项目可以删除这一行，行为不变。调用方自己声明的同名 `@custom-variant dark` 优先于插件，放在 `@plugin` 前后都一样，重复声明不报错。需要 `dark:` 继续跟随系统的项目，在样式入口写 `@custom-variant dark (@media (prefers-color-scheme: dark));`。应用需要跟随系统时，按 `prefers-color-scheme` 在根节点切换 `.dark`，token 与 `dark:` 工具类会一起切换。
 
+CronEditor 的数值子字段（值、范围起止、步长）草稿现在参与校验。草稿不是整数时立即显示该字段的错误，隐藏表单值变为空串；失焦后 React 的 `onChange` 与 Vue 的 `update:modelValue` 给出 `null`，`onValidate` 与 `validate` 事件发出 `valid: false` 和出错的字段。空草稿同样无效：清空数值框后错误立刻出现，失焦后保持无效。3.0.2 里清空后失焦不发事件，表达式和表单值保持原样。数值输入失焦时总会发一次校验事件，值和草稿都没变时也发，按事件里的校验结果处理。调用方此前在提交前遍历 CronEditor 内 `inputmode="numeric"` 的输入、用 `parseOptionalInt` 检查并手动聚焦的拦截可以删除，改用校验事件和表单错误。
+
+`validateCronExpression('0 0 31 2 *')` 现在返回 `valid: false`，`cronFormValue`、`describeCronExpression`、`nextCronRun` 对它返回 `null`。星期字段不是 `*` 时仍按 cron 的 OR 语义处理，`0 0 31 2 1` 保持有效。保存过这类表达式的调用方需要修正表达式。
+
+直接调用 `seedCronFieldDraft` 或 `seedCronFieldDrafts` 并传入 sticky 模式的调用方注意：数值模式只在该字段 token 的形状与它一致时保留，`custom` 照旧保留任意 token。受控 CronEditor 里用户选过数值模式后，父级把该字段重置为 `*` 或另一种形状时，编辑器按外部表达式显示模式并校验，不再报整数错误。
+
 ## v3.0.2
 
 本次是 3.0.1 的复查修复，调用方式不用改。

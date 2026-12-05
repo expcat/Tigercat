@@ -814,7 +814,9 @@ export const arSA: TigerLocale = {
     stepRangeError: 'يجب أن تكون خطوة {field} بين 1 و {max}',
     fieldRangeError: 'يجب أن يكون {field} بين {min} و {max}',
     rangeOrderError: 'يجب أن تكون بداية نطاق {field} أقل من النهاية أو تساويها',
-    invalidFieldError: 'يجب أن يكون {field} * أو رقمًا أو نطاقًا أو خطوة أو قائمة مفصولة بفواصل'
+    invalidFieldError: 'يجب أن يكون {field} * أو رقمًا أو نطاقًا أو خطوة أو قائمة مفصولة بفواصل',
+    fieldIntegerError: '{field} يجب أن يكون عددًا صحيحًا',
+    dateCombinationError: '{field} غير موجود في الشهر المحدد'
   },
   formValidation: {
     errorSummary: 'صحح الأخطاء التالية',

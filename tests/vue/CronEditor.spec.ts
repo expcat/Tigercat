@@ -27,6 +27,39 @@ describe('CronEditor', () => {
     expect(screen.getByLabelText('Hour mode')).toHaveValue('specific')
   })
 
+  it('reseeds numeric sticky modes from compatible external token shapes', async () => {
+    const onUpdate = vi.fn()
+    const onValidate = vi.fn()
+    const props = { name: 'job', 'onUpdate:modelValue': onUpdate, onValidate }
+    const { container, rerender } = render(CronEditor, {
+      props: { ...props, modelValue: '0 2 * * *' }
+    })
+    const setExternalValue = (modelValue: string) => rerender({ ...props, modelValue })
+    const expectValidExternalValue = (value: string) => {
+      expect(screen.getByLabelText('Cron expression')).toHaveValue(value)
+      expect(screen.queryByText('Month must use integer values')).not.toBeInTheDocument()
+      expect(container.querySelector('input[name="job"]')).toHaveValue(value)
+    }
+
+    await fireEvent.update(screen.getByLabelText('Month mode'), 'specific')
+    await setExternalValue('0 2 * 1 *')
+    await setExternalValue('0 2 * * *')
+    expectValidExternalValue('0 2 * * *')
+
+    await fireEvent.update(screen.getByLabelText('Month mode'), 'range')
+    await setExternalValue('0 2 * 1-12 *')
+    await setExternalValue('0 2 * * *')
+    expectValidExternalValue('0 2 * * *')
+
+    await fireEvent.update(screen.getByLabelText('Month mode'), 'specific')
+    await setExternalValue('0 2 * 1 *')
+    await setExternalValue('0 2 * 1-5 *')
+    expectValidExternalValue('0 2 * 1-5 *')
+
+    expect(onUpdate).not.toHaveBeenCalledWith(null)
+    expect(onValidate).not.toHaveBeenCalledWith(expect.objectContaining({ valid: false }))
+  })
+
   it('keeps the controlled expression when the parent rejects a preset', async () => {
     const onUpdate = vi.fn()
     const { container } = render(CronEditor, {
@@ -109,6 +142,46 @@ describe('CronEditor', () => {
     expect(onUpdate).toHaveBeenLastCalledWith('*/1 * * * *')
     await fireEvent.update(screen.getByLabelText('Minute step'), '15')
     expect(onUpdate).toHaveBeenLastCalledWith('*/15 * * * *')
+  })
+
+  it('invalidates a numeric draft on blur and recovers when corrected', async () => {
+    const onUpdate = vi.fn()
+    const onValidate = vi.fn()
+    const { container } = render(CronEditor, {
+      props: {
+        defaultValue: '0 2 * * *',
+        name: 'job',
+        'onUpdate:modelValue': onUpdate,
+        onValidate
+      }
+    })
+    const input = screen.getByLabelText('Minute value')
+
+    await fireEvent.update(input, 'bad')
+    expect(onValidate).not.toHaveBeenCalled()
+    await fireEvent.blur(input)
+
+    const invalid = expect.objectContaining({
+      valid: false,
+      issues: [expect.objectContaining({ field: 'minute' })]
+    })
+    expect(onValidate).toHaveBeenLastCalledWith(invalid)
+    expect(onUpdate).toHaveBeenLastCalledWith(null)
+    expect(screen.getByText('Minute must use integer values')).toBeInTheDocument()
+    expect(container.querySelector('input[name="job"]')).toHaveValue('')
+
+    await fireEvent.update(input, '5')
+    expect(screen.queryByText('Minute must use integer values')).not.toBeInTheDocument()
+    expect(onValidate).toHaveBeenLastCalledWith(expect.objectContaining({ valid: true }))
+    expect(onUpdate).toHaveBeenLastCalledWith('5 2 * * *')
+    expect(container.querySelector('input[name="job"]')).toHaveValue('5 2 * * *')
+
+    await fireEvent.update(input, '')
+    expect(screen.getByText('Minute must use integer values')).toBeInTheDocument()
+    expect(container.querySelector('input[name="job"]')).toHaveValue('')
+    await fireEvent.blur(input)
+    expect(onUpdate).toHaveBeenLastCalledWith(null)
+    expect(screen.getByText('Minute must use integer values')).toBeInTheDocument()
   })
 
   it('supports range editing', async () => {

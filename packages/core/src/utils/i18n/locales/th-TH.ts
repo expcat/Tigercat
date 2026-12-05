@@ -814,7 +814,9 @@ export const thTH: TigerLocale = {
     stepRangeError: 'ขั้นของ {field} ต้องอยู่ระหว่าง 1 ถึง {max}',
     fieldRangeError: '{field} ต้องอยู่ระหว่าง {min} ถึง {max}',
     rangeOrderError: 'จุดเริ่มช่วงของ {field} ต้องน้อยกว่าหรือเท่ากับจุดสิ้น',
-    invalidFieldError: '{field} ต้องเป็น *, ตัวเลข, ช่วง, ขั้น หรือรายการคั่นด้วยจุลภาค'
+    invalidFieldError: '{field} ต้องเป็น *, ตัวเลข, ช่วง, ขั้น หรือรายการคั่นด้วยจุลภาค',
+    fieldIntegerError: '{field} ต้องเป็นจำนวนเต็ม',
+    dateCombinationError: '{field} ไม่มีในเดือนที่เลือก'
   },
   formValidation: {
     errorSummary: 'แก้ไขข้อผิดพลาดต่อไปนี้',

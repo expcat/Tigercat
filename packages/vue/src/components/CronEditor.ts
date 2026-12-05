@@ -49,6 +49,7 @@ import {
   parseOptionalInt,
   seedCronFieldDrafts,
   updateCronExpressionField,
+  validateCronDraft,
   validateCronExpressionWithLabels,
   describeCronExpression,
   describeNextCronRun
@@ -147,14 +148,16 @@ export const CronEditor = markFormItemGroupControl(
       })
 
       const validation = computed(() =>
-        validateCronExpressionWithLabels(expressionDraft.value, labels.value, fieldLabels.value)
+        validateCronDraft(expressionDraft.value, drafts, labels.value, fieldLabels.value)
       )
       const fieldsReady = computed(
         () =>
           !isCronExpressionEmpty(expressionDraft.value) &&
           isCronFieldCountValid(expressionDraft.value)
       )
-      const submittedValue = computed(() => cronFormValue(expressionDraft.value) ?? '')
+      const submittedValue = computed(() =>
+        validation.value.valid ? (cronFormValue(expressionDraft.value) ?? '') : ''
+      )
 
       watch(
         () => cronDraftErrorMessage(expressionDraft.value, validation.value),
@@ -165,14 +168,12 @@ export const CronEditor = markFormItemGroupControl(
         { immediate: true }
       )
 
-      function writeValue(nextValue: string) {
+      function writeValue(nextValue: string, nextDrafts?: Record<CronFieldKey, CronFieldDraft>) {
         if (effectiveDisabled.value || props.readOnly) return
-        const stored = cronFormValue(nextValue)
-        const nextValidation = validateCronExpressionWithLabels(
-          nextValue,
-          labels.value,
-          fieldLabels.value
-        )
+        const nextValidation = nextDrafts
+          ? validateCronDraft(nextValue, nextDrafts, labels.value, fieldLabels.value)
+          : validateCronExpressionWithLabels(nextValue, labels.value, fieldLabels.value)
+        const stored = nextValidation.valid ? cronFormValue(nextValue) : null
         const currentStored = cronFormValue(modelRaw.value)
         if (!valueControlled.value) expressionDraft.value = nextValue
         if (currentStored !== stored) {
@@ -199,18 +200,19 @@ export const CronEditor = markFormItemGroupControl(
       }
 
       function writeField(meta: CronFieldMeta, draft: CronFieldDraft) {
+        const nextDrafts = { ...drafts, [meta.key]: draft }
         if (!fieldsReady.value && isCronExpressionEmpty(expressionDraft.value)) {
           const parts = ['*', '*', '*', '*', '*']
           const index = cronFieldMetas.findIndex((item) => item.key === meta.key)
           parts[index] = buildCronFieldValueFromDraft(draft, meta)
-          writeValue(parts.join(' '))
+          writeValue(parts.join(' '), nextDrafts)
           return
         }
         if (!fieldsReady.value) return
         const raw = buildCronFieldValueFromDraft(draft, meta)
         const updated = updateCronExpressionField(expressionDraft.value, meta.key, raw)
         if (updated == null) return
-        writeValue(updated)
+        writeValue(updated, nextDrafts)
       }
 
       function handleModeChange(meta: CronFieldMeta, mode: CronFieldMode) {
@@ -245,6 +247,7 @@ export const CronEditor = markFormItemGroupControl(
             disabled: effectiveDisabled.value || !fieldsReady.value,
             readonly: props.readOnly,
             'aria-label': formatCronControlLabel(labels.value.stepAriaLabel, meta.label),
+            onBlur: () => writeField(meta, draft),
             onInput: (event: Event) => {
               if (props.readOnly) return
               const input = event.target as HTMLInputElement
@@ -267,6 +270,7 @@ export const CronEditor = markFormItemGroupControl(
             disabled: effectiveDisabled.value || !fieldsReady.value,
             readonly: props.readOnly,
             'aria-label': formatCronControlLabel(labels.value.valueAriaLabel, meta.label),
+            onBlur: () => writeField(meta, draft),
             onInput: (event: Event) => {
               if (props.readOnly) return
               const input = event.target as HTMLInputElement
@@ -290,6 +294,7 @@ export const CronEditor = markFormItemGroupControl(
               disabled: effectiveDisabled.value || !fieldsReady.value,
               readonly: props.readOnly,
               'aria-label': formatCronControlLabel(labels.value.rangeStartAriaLabel, meta.label),
+              onBlur: () => writeField(meta, draft),
               onInput: (event: Event) => {
                 if (props.readOnly) return
                 const input = event.target as HTMLInputElement
@@ -310,6 +315,7 @@ export const CronEditor = markFormItemGroupControl(
               disabled: effectiveDisabled.value || !fieldsReady.value,
               readonly: props.readOnly,
               'aria-label': formatCronControlLabel(labels.value.rangeEndAriaLabel, meta.label),
+              onBlur: () => writeField(meta, draft),
               onInput: (event: Event) => {
                 if (props.readOnly) return
                 const input = event.target as HTMLInputElement

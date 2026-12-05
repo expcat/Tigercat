@@ -816,7 +816,9 @@ export const deDE: TigerLocale = {
     fieldRangeError: '{field} muss zwischen {min} und {max} liegen',
     rangeOrderError: '{field}-Bereichsstart muss kleiner oder gleich dem Ende sein',
     invalidFieldError:
-      '{field} muss *, eine Zahl, ein Bereich, ein Schritt oder eine Kommaliste sein'
+      '{field} muss *, eine Zahl, ein Bereich, ein Schritt oder eine Kommaliste sein',
+    fieldIntegerError: '{field} muss eine Ganzzahl sein',
+    dateCombinationError: '{field} existiert nicht im ausgewählten Monat'
   },
   formValidation: {
     errorSummary: 'Folgende Fehler beheben',

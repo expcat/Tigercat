@@ -816,7 +816,9 @@ export const esES: TigerLocale = {
     fieldRangeError: '{field} debe estar entre {min} y {max}',
     rangeOrderError: 'El inicio del rango de {field} debe ser menor o igual que el fin',
     invalidFieldError:
-      '{field} debe ser *, un número, un rango, un paso o una lista separada por comas'
+      '{field} debe ser *, un número, un rango, un paso o una lista separada por comas',
+    fieldIntegerError: '{field} debe ser un número entero',
+    dateCombinationError: '{field} no existe en el mes seleccionado'
   },
   formValidation: {
     errorSummary: 'Corrige los siguientes errores',

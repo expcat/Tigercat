@@ -5557,6 +5557,7 @@
       "uploadSubmitValues",
       "UseDragOptions",
       "UseFullscreenOptions",
+      "validateCronDraft",
       "validateCronExpression",
       "validateCronExpressionWithLabels",
       "validateCronField",

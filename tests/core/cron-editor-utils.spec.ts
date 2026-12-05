@@ -19,6 +19,7 @@ import {
   seedCronFieldDraft,
   seedCronFieldDrafts,
   updateCronExpressionField,
+  validateCronDraft,
   validateCronExpression,
   validateCronField
 } from '@expcat/tigercat-core'
@@ -100,6 +101,43 @@ describe('cron-editor-utils', () => {
     )
   })
 
+  it('validates specific, range, and step drafts as integers', () => {
+    const cases = [
+      { expression: '0 2 * * *', patch: { valueText: 'bad' } },
+      { expression: '1-5 2 * * *', patch: { startText: 'bad' } },
+      { expression: '1-5 2 * * *', patch: { endText: 'bad' } },
+      { expression: '*/5 2 * * *', patch: { stepText: 'bad' } }
+    ]
+
+    for (const { expression, patch } of cases) {
+      const drafts = seedCronFieldDrafts(expression)
+      const result = validateCronDraft(expression, {
+        ...drafts,
+        minute: { ...drafts.minute, ...patch }
+      })
+      expect(result.valid).toBe(false)
+      expect(result.issues).toEqual([
+        { field: 'minute', message: 'Minute must use integer values' }
+      ])
+    }
+  })
+
+  it('keeps only custom or shape-compatible sticky modes when reseeding', () => {
+    const cases = [
+      { sticky: 'specific', token: '*', mode: 'any' },
+      { sticky: 'range', token: '*', mode: 'any' },
+      { sticky: 'specific', token: '1-5', mode: 'range' }
+    ] as const
+
+    for (const { sticky, token, mode } of cases) {
+      const expression = `0 2 * ${token} *`
+      const drafts = seedCronFieldDrafts(expression, { month: sticky })
+      expect(drafts.month.mode).toBe(mode)
+      expect(validateCronDraft(expression, drafts).valid).toBe(true)
+    }
+    expect(seedCronFieldDraft('*', 'custom').mode).toBe('custom')
+  })
+
   it('validates common cron expressions', () => {
     expect(validateCronExpression('* * * * *').valid).toBe(true)
     expect(validateCronExpression('*/5 9-17 * * 1-5').valid).toBe(true)
@@ -136,6 +174,21 @@ describe('cron-editor-utils', () => {
   it('finds the next leap day beyond a two-year window', () => {
     expect(nextCronRun('0 0 29 2 *', new Date(2024, 2, 1))).toEqual(new Date(2028, 1, 29))
     expect(nextCronRun('0 0 29 2 *', new Date(2096, 2, 1))).toEqual(new Date(2104, 1, 29))
+  })
+
+  it('rejects impossible calendar dates without rejecting the weekday OR branch', () => {
+    const expression = '0 0 31 2 *'
+    const result = validateCronExpression(expression)
+
+    expect(result.valid).toBe(false)
+    expect(result.issues).toEqual([
+      { field: 'dayOfMonth', message: 'Day does not occur in the selected month' }
+    ])
+    expect(cronFormValue(expression)).toBeNull()
+    expect(describeCronExpression(expression)).toBeNull()
+    expect(nextCronRun(expression)).toBeNull()
+    expect(validateCronExpression('0 0 29 2 *').valid).toBe(true)
+    expect(validateCronExpression('0 0 31 2 1').valid).toBe(true)
   })
 
   it('rejects expressions with the wrong number of fields without rewriting them', () => {

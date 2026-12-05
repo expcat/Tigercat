@@ -815,7 +815,9 @@ export const frFR: TigerLocale = {
     fieldRangeError: '{field} doit être entre {min} et {max}',
     rangeOrderError: 'Le début de plage de {field} doit être inférieur ou égal à la fin',
     invalidFieldError:
-      '{field} doit être *, un nombre, une plage, un pas ou une liste séparée par des virgules'
+      '{field} doit être *, un nombre, une plage, un pas ou une liste séparée par des virgules',
+    fieldIntegerError: '{field} doit être un nombre entier',
+    dateCombinationError: '{field} n’existe pas dans le mois sélectionné'
   },
   formValidation: {
     errorSummary: 'Corrigez les erreurs suivantes',

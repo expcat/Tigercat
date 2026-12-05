@@ -814,7 +814,9 @@ export const koKR: TigerLocale = {
     stepRangeError: '{field} 간격은 1에서 {max} 사이여야 합니다',
     fieldRangeError: '{field}은(는) {min}에서 {max} 사이여야 합니다',
     rangeOrderError: '{field} 시작은 끝보다 작거나 같아야 합니다',
-    invalidFieldError: '{field}은(는) *, 숫자, 범위, 간격 또는 쉼표 목록이어야 합니다'
+    invalidFieldError: '{field}은(는) *, 숫자, 범위, 간격 또는 쉼표 목록이어야 합니다',
+    fieldIntegerError: '{field}은(는) 정수여야 합니다',
+    dateCombinationError: '{field}은(는) 선택한 월에 존재하지 않습니다'
   },
   formValidation: {
     errorSummary: '다음 오류를 수정하세요',

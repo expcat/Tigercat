@@ -204,7 +204,8 @@ export function seedCronFieldDraft(
     return stickyMode ? { ...empty, mode: stickyMode } : empty
   }
   const parsed = parseCronFieldControl(raw)
-  const mode = stickyMode ?? parsed.mode
+  // Numeric sticky modes belong to the previous token shape; custom can show any raw token.
+  const mode = stickyMode === 'custom' || stickyMode === parsed.mode ? stickyMode : parsed.mode
   return {
     mode,
     raw: parsed.raw,
@@ -355,7 +356,65 @@ export function validateCronExpressionWithLabels(
     if (message) issues.push({ field: meta.key, message })
   })
 
+  if (issues.length === 0 && parts[2].trim() !== '*' && parts[4].trim() === '*') {
+    const days = cronFieldMatches(parts[2], 1, 31)
+    const months = cronFieldMatches(parts[3], 1, 12)
+    if (days && months && !hasPossibleCronDayOfMonth(days, months)) {
+      const meta = cronFieldMetas[2]
+      const localizedMeta = { ...meta, label: fieldLabels?.[meta.key] ?? meta.label }
+      issues.push({
+        field: meta.key,
+        message: formatCronValidationMessage(
+          labels?.dateCombinationError ?? '{field} does not occur in the selected month',
+          localizedMeta
+        )
+      })
+    }
+  }
+
   return { valid: issues.length === 0, issues }
+}
+
+/** Validate the visible expression together with its uncommitted numeric field drafts. */
+export function validateCronDraft(
+  expression: string,
+  drafts: Record<CronFieldKey, CronFieldDraft>,
+  labels?: CronEditorValidationLabels,
+  fieldLabels?: Partial<Record<CronFieldKey, string>>
+): CronValidationResult {
+  const expressionResult = validateCronExpressionWithLabels(expression, labels, fieldLabels)
+  const draftIssues: CronValidationIssue[] = []
+
+  for (const meta of cronFieldMetas) {
+    const draft = drafts[meta.key]
+    const values =
+      draft.mode === 'specific'
+        ? [draft.valueText]
+        : draft.mode === 'range'
+          ? [draft.startText, draft.endText]
+          : draft.mode === 'every'
+            ? [draft.stepText]
+            : []
+    if (!values.some((value) => parseOptionalInt(value) === null)) continue
+    const localizedMeta = { ...meta, label: fieldLabels?.[meta.key] ?? meta.label }
+    draftIssues.push({
+      field: meta.key,
+      message: formatCronValidationMessage(
+        labels?.fieldIntegerError ?? '{field} must use integer values',
+        localizedMeta
+      )
+    })
+  }
+
+  if (draftIssues.length === 0) return expressionResult
+  const draftFields = new Set(draftIssues.map((issue) => issue.field))
+  return {
+    valid: false,
+    issues: [
+      ...draftIssues,
+      ...expressionResult.issues.filter((issue) => !draftFields.has(issue.field))
+    ]
+  }
 }
 
 export function validateCronField(
@@ -520,6 +579,19 @@ function cronFieldMatches(part: string, min: number, max: number): Set<number> |
     next.forEach((value) => values.add(value))
   }
   return values
+}
+
+const cronMonthMaxDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function hasPossibleCronDayOfMonth(days: Set<number>, months: Set<number>): boolean {
+  for (const month of months) {
+    const maxDay = cronMonthMaxDays[month - 1]
+    if (!maxDay) continue
+    for (const day of days) {
+      if (day <= maxDay) return true
+    }
+  }
+  return false
 }
 
 export interface CronSchedule {

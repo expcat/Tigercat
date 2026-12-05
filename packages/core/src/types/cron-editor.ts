@@ -52,6 +52,8 @@ export interface CronEditorValidationLabels {
   fieldRangeError?: string
   rangeOrderError?: string
   invalidFieldError?: string
+  fieldIntegerError?: string
+  dateCombinationError?: string
 }
 
 export interface CronPreset {

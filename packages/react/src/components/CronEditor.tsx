@@ -39,6 +39,7 @@ import {
   parseOptionalInt,
   seedCronFieldDrafts,
   updateCronExpressionField,
+  validateCronDraft,
   validateCronExpressionWithLabels
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
@@ -157,19 +158,19 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
     setDrafts(seedCronFieldDrafts(next, stickyModes.current))
   }, [externalRaw, valueControlled])
 
-  const validation = useMemo(
-    () => validateCronExpressionWithLabels(expressionDraft, labels, fieldLabels),
-    [expressionDraft, labels, fieldLabels]
-  )
-  const fieldsReady =
-    !isCronExpressionEmpty(expressionDraft) && isCronFieldCountValid(expressionDraft)
-  const submittedValue = cronFormValue(expressionDraft) ?? ''
   const instanceId = useId()
   const errorId = `${instanceId}-error`
   const stickyModes = useRef<Partial<Record<CronFieldKey, CronFieldMode>>>({})
   const [drafts, setDrafts] = useState<Record<CronFieldKey, CronFieldDraft>>(() =>
     seedCronFieldDrafts(expressionDraft, stickyModes.current)
   )
+  const validation = useMemo(
+    () => validateCronDraft(expressionDraft, drafts, labels, fieldLabels),
+    [expressionDraft, drafts, labels, fieldLabels]
+  )
+  const fieldsReady =
+    !isCronExpressionEmpty(expressionDraft) && isCronFieldCountValid(expressionDraft)
+  const submittedValue = validation.valid ? (cronFormValue(expressionDraft) ?? '') : ''
   const lastErrorRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -181,10 +182,12 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
     else if (previous) formItemControl?.setError?.(null)
   }, [expressionDraft, formItemControl, validation])
 
-  function commit(nextValue: string) {
+  function commit(nextValue: string, nextDrafts?: Record<CronFieldKey, CronFieldDraft>) {
     if (effectiveDisabled || readOnly) return
-    const stored = cronFormValue(nextValue)
-    const nextValidation = validateCronExpressionWithLabels(nextValue, labels, fieldLabels)
+    const nextValidation = nextDrafts
+      ? validateCronDraft(nextValue, nextDrafts, labels, fieldLabels)
+      : validateCronExpressionWithLabels(nextValue, labels, fieldLabels)
+    const stored = nextValidation.valid ? cronFormValue(nextValue) : null
     const currentStored = cronFormValue(valueControlled ? externalRaw : expression)
     if (!valueControlled) setExpressionDraft(nextValue)
     if (currentStored !== stored) {
@@ -203,18 +206,19 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
   }
 
   function writeField(meta: CronFieldMeta, draft: CronFieldDraft) {
+    const nextDrafts = { ...drafts, [meta.key]: draft }
     if (!fieldsReady && isCronExpressionEmpty(expressionDraft)) {
       const parts = ['*', '*', '*', '*', '*']
       const index = cronFieldMetas.findIndex((item) => item.key === meta.key)
       parts[index] = buildCronFieldValueFromDraft(draft, meta)
-      commit(parts.join(' '))
+      commit(parts.join(' '), nextDrafts)
       return
     }
     if (!fieldsReady) return
     const raw = buildCronFieldValueFromDraft(draft, meta)
     const updated = updateCronExpressionField(expressionDraft, meta.key, raw)
     if (updated == null) return
-    commit(updated)
+    commit(updated, nextDrafts)
   }
 
   function handleModeChange(meta: CronFieldMeta, mode: CronFieldMode) {
@@ -269,6 +273,7 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
           disabled={effectiveDisabled || !fieldsReady}
           readOnly={readOnly}
           aria-label={formatCronControlLabel(labels.stepAriaLabel, meta.label)}
+          onBlur={() => writeField(meta, draft)}
           onChange={(event) => {
             if (readOnly) return
             const text = event.target.value
@@ -293,6 +298,7 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
           disabled={effectiveDisabled || !fieldsReady}
           readOnly={readOnly}
           aria-label={formatCronControlLabel(labels.valueAriaLabel, meta.label)}
+          onBlur={() => writeField(meta, draft)}
           onChange={(event) => {
             if (readOnly) return
             const text = event.target.value
@@ -318,6 +324,7 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
             disabled={effectiveDisabled || !fieldsReady}
             readOnly={readOnly}
             aria-label={formatCronControlLabel(labels.rangeStartAriaLabel, meta.label)}
+            onBlur={() => writeField(meta, draft)}
             onChange={(event) => {
               if (readOnly) return
               const text = event.target.value
@@ -337,6 +344,7 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
             disabled={effectiveDisabled || !fieldsReady}
             readOnly={readOnly}
             aria-label={formatCronControlLabel(labels.rangeEndAriaLabel, meta.label)}
+            onBlur={() => writeField(meta, draft)}
             onChange={(event) => {
               if (readOnly) return
               const text = event.target.value

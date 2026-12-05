@@ -10,6 +10,9 @@
 - **Drawer 与 Modal `tabIndex` 类型（React，T35）**：props 类型移除无效的 `tabIndex`，对话框继续固定使用 `tabIndex={-1}`。
 - **Tailwind dark 变体（Core / CLI / Example，T29）**：两个插件入口默认把 `dark:` 工具类编译为 `.dark` 及其后代的选择器，与 `.dark` token 块同步，不再落进系统媒体查询。Example 和 CLI 模板删除重复的 `@custom-variant dark`，调用方自己声明的同名变体仍然优先。
 - **Tag 关闭事件名（Vue，T37）**：关闭时发出的 `open-change` 与 `emits` 声明、文档统一为 kebab-case，`pnpm api:validate` 恢复通过。模板里的 `@open-change` 与 `@openChange` 都编译成 `onOpenChange`，监听方不受影响。
+- **CronEditor 数值草稿校验（Core / React / Vue，T30）**：值、范围起止和步长的草稿现在参与校验，非整数或空草稿立即显示该字段的本地化错误。失焦后 React `onChange` 与 Vue `update:modelValue` 给出 `null`，`onValidate` 与 `validate` 事件发出带字段的无效结果，隐藏表单值清空，改正后恢复有效。数值输入失焦时总会发一次校验事件。
+- **Cron 不可能的日期（Core，T30）**：`0 0 31 2 *` 这类日期组合判为无效并给出本地化文案，`cronFormValue`、`describeCronExpression`、`nextCronRun` 对它返回 `null`。带显式星期分支的 OR 语义不变。新增导出 `validateCronDraft`。
+- **CronEditor 外部值同步（Core，T30）**：`seedCronFieldDraft` 与 `seedCronFieldDrafts` 的数值 sticky 模式只在与该字段 token 形状一致时保留，`custom` 照旧。父级重置受控值后，编辑器按外部表达式显示并校验。
 
 ## v3.0.2（2026-11-18）
 

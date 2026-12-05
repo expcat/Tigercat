@@ -814,7 +814,9 @@ export const jaJP: TigerLocale = {
     stepRangeError: '{field}の間隔は 1 から {max} の間にしてください',
     fieldRangeError: '{field}は {min} から {max} の間にしてください',
     rangeOrderError: '{field}の開始は終了以下にしてください',
-    invalidFieldError: '{field}は *、数値、範囲、間隔、またはカンマ区切りにしてください'
+    invalidFieldError: '{field}は *、数値、範囲、間隔、またはカンマ区切りにしてください',
+    fieldIntegerError: '{field}には整数を入力してください',
+    dateCombinationError: '{field}は選択した月に存在しません'
   },
   formValidation: {
     errorSummary: '次のエラーを修正してください',

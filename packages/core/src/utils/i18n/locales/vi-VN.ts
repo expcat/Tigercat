@@ -814,7 +814,9 @@ export const viVN: TigerLocale = {
     stepRangeError: 'Bước {field} phải từ 1 đến {max}',
     fieldRangeError: '{field} phải từ {min} đến {max}',
     rangeOrderError: 'Đầu khoảng {field} phải nhỏ hơn hoặc bằng cuối',
-    invalidFieldError: '{field} phải là *, số, khoảng, bước hoặc danh sách cách nhau bởi dấu phẩy'
+    invalidFieldError: '{field} phải là *, số, khoảng, bước hoặc danh sách cách nhau bởi dấu phẩy',
+    fieldIntegerError: '{field} phải là số nguyên',
+    dateCombinationError: '{field} không tồn tại trong tháng đã chọn'
   },
   formValidation: {
     errorSummary: 'Sửa các lỗi sau',

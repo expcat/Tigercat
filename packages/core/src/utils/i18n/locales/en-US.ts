@@ -814,7 +814,9 @@ export const enUS: TigerLocale = {
     stepRangeError: '{field} step must be between 1 and {max}',
     fieldRangeError: '{field} must be between {min} and {max}',
     rangeOrderError: '{field} range start must be less than or equal to end',
-    invalidFieldError: '{field} must be *, a number, a range, a step, or a comma list'
+    invalidFieldError: '{field} must be *, a number, a range, a step, or a comma list',
+    fieldIntegerError: '{field} must use integer values',
+    dateCombinationError: '{field} does not occur in the selected month'
   },
   formValidation: {
     errorSummary: 'Fix the following errors',

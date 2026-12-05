@@ -814,7 +814,9 @@ export const zhTW: TigerLocale = {
     stepRangeError: '{field}步長必須在 1 到 {max} 之間',
     fieldRangeError: '{field}必須在 {min} 到 {max} 之間',
     rangeOrderError: '{field}範圍開始值必須小於或等於結束值',
-    invalidFieldError: '{field}必須是 *、數字、範圍、步長或逗號清單'
+    invalidFieldError: '{field}必須是 *、數字、範圍、步長或逗號清單',
+    fieldIntegerError: '{field}必須使用整數',
+    dateCombinationError: '{field}在所選月份中不存在'
   },
   formValidation: {
     errorSummary: '請修正以下錯誤',
