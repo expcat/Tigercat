@@ -2,7 +2,9 @@
 
 从 2.x 升级到 3.0 请先读 [3.0 迁移指南](MIGRATION-3.0.md)，再按下方版本补充调整。当前组件用法以 [Tigercat Skill](../skills/tigercat/SKILL.md) 为准；历史版本的兼容说明不适用于 3.0。
 
-## Unreleased
+## v3.0.3
+
+本次修复 Tigercat_Admin 消费 3.0.2 时汇总的上游问题。行为变化涉及工作流归约、Tailwind dark 变体、CronEditor、通知与 NotificationBell，新增的 prop 与导出见下面各段。
 
 工作流归约（`reduceWorkflowAction`）在后加签和退回点上变了三处行为。会签节点的任务被前加签暂停（`blocked`）时，后加签不再提前开启，原节点保持进行中，等暂停的任务解除并走完才插入后加签节点。或签节点被同意时，挂在它上面的多层前加签连同未完成的待办一起置为 `canceled`，节点的人员状态同步为 `canceled`。`direct` 退回的退回点被这次取消连带作废时，`resumeToNodeKey` 清空，游标停在退回目标或它上面的加签等待位置，这次通过的节点之后的节点保持原状；退回目标已走完、被取消或没有等待位置时，按普通同意的顺序推进。调用方为此写的补正逻辑可以删除。
 
