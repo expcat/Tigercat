@@ -10849,6 +10849,36 @@
       "WorkflowTimelineProps",
       "WorkflowViewer",
       "WorkflowViewerProps"
+    ],
+    "runtimeSubpaths": [
+      {
+        "subpath": "./notification",
+        "target": "components/NotificationRoot"
+      },
+      {
+        "subpath": "./useChartInteraction",
+        "target": "hooks/useChartInteraction"
+      },
+      {
+        "subpath": "./useControlledState",
+        "target": "hooks/useControlledState"
+      },
+      {
+        "subpath": "./useDrag",
+        "target": "hooks/useDrag"
+      },
+      {
+        "subpath": "./useFormController",
+        "target": "hooks/useFormController"
+      },
+      {
+        "subpath": "./useFullscreen",
+        "target": "hooks/useFullscreen"
+      },
+      {
+        "subpath": "./useResponsiveChartSize",
+        "target": "hooks/useResponsiveChartSize"
+      }
     ]
   },
   "vue": {
@@ -12497,6 +12527,32 @@
       "WorkflowTimelineProps",
       "WorkflowViewer",
       "WorkflowViewerProps"
+    ],
+    "runtimeSubpaths": [
+      {
+        "subpath": "./notification",
+        "target": "components/NotificationRoot"
+      },
+      {
+        "subpath": "./useChartInteraction",
+        "target": "composables/useChartInteraction"
+      },
+      {
+        "subpath": "./useDrag",
+        "target": "composables/useDrag"
+      },
+      {
+        "subpath": "./useFormController",
+        "target": "composables/useFormController"
+      },
+      {
+        "subpath": "./useFullscreen",
+        "target": "composables/useFullscreen"
+      },
+      {
+        "subpath": "./useResponsiveChartSize",
+        "target": "composables/useResponsiveChartSize"
+      }
     ]
   }
 }

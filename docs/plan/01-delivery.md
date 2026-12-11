@@ -16,7 +16,6 @@
 | ---- | ---- | ----------- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | O001 | W1   | 双端        | Vue 和 React 根入口按名消费单个组件时，拆包会提前载入反馈容器 | T02-F01 | 根导入 Button 不静态加载三个反馈容器，显式调用仍能加载。           |
 | O002 | W1   | Core        | Core 根入口只取主题或 tokens 时仍保留英文预设及无关组件初始化 | T02-F02 | 主题与 tokens 单独导入接近叶入口，完整根导出与对象恒等。           |
-| O004 | W1   | 测试        | 源码别名通过时，运行时发布子路径仍可能从清单消失              | T02-F04 | 移除发货子路径时安装包检查失败；源码别名仍独立验证。               |
 | O005 | W1   | 文档·生成器 | API 生成模块保留无调用的导出，包含 CLI 从未消费的别名表       | T02-F05 | 生成物逐字节相同，CLI 对已有名、别名和未知名的解析一致。           |
 | O006 | W1   | 文档·生成器 | 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程  | T02-F06 | Button 和语言样本仍能分别发现串包，压缩统计口径相同。              |
 | O068 | W1   | 双端        | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现        | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
@@ -48,14 +47,6 @@
 - **收益（估算依据）**　现有两个单符号消费各约 27–28 kB gzip。保留 4,246 个运行时导出名的内存对照已做到各小于 3 kB。正式 tsup 与声明产物仍需验证。
 - **消费方与回归**　涉及两端依赖的 Core 根、主题范围及 Tailwind、token 文档、CLI doctor 的现有入口清单、SSR 和独立 locale 子路径。用一轮多入口编译共享同一主题对象，确认例如根 `defaultTheme` 与原路径共用同一个对象。公开的 `index.d.ts` 和 `tokens.css`、主题及 locale 契约应继续照常工作。聚合保持单一来源，脚本沿 `scripts/lib/public-components.mjs:666–739` 管理入口。Core 源文件里的星号和 `api:baseline` 扫描逻辑可一并保持，避免因入口重排引入声明漂移。
 - **本地验证**　`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm tokens:check`、`pnpm exec vitest run tests/core/design-tokens.spec.ts tests/core/themes-manager.spec.ts`、`pnpm quality:release`。
-
-### O004 源码别名通过时，运行时发布子路径仍可能从清单消失
-
-- **现状**　`tests/core/published-subpath-aliases.spec.ts:2–11` 加载 React `useFullscreen` 和两端 `notification`。`vitest.config.ts:27–64,74–81` 手写指到源码的运行时别名。仅在内存将 React barrel 中的 `useFullscreen` 来源从 `./hooks/useFullscreen` 改为 `./components/FullscreenButton` 后，根名和 componentSubpaths 仍相同，`buildFrameworkPackageExports` 从 7 个 runtime 路径降到 6，丢失 `./useFullscreen`。
-- **实施**　在既有安装 smoke 用现成 `importFromTemp` 验证这 8 个路径（两端 `/useFullscreen`、`/notification`、`/Message`、`/LoadingBar`）的固定导出名与可调用成员，覆盖原 3 个断言在真实包上的语义后移除专门源码 spec。API 快照利用当前 facts 收录已有 framework runtime 子路径，让后续主动增删显式进入 diff。hook 与命令式的生命周期、焦点、ARIA 和 axe 用例仍由现有组件层测试承担。可直接归因的源码用例窗口以上限约 1.5 ms 计，完整进程墙钟变化未测。
-- **收益（实测依据）**　现有 1 个 source spec 的三条 typeof 断言看不到发布路径失效。两个框架的 13 个 runtime 子路径也未在当前公共 API 快照形成独立条目。改动价值是防止生成后静默丢出口，源码用例只减少 1 个。
-- **消费方与回归**　两个框架的 manifest、Vitest 别名、SSR/真实 tarball 消费、FullscreenButton 和命令式 feedback 消费方、生成的 API 快照与已有类型检查。Vitest 别名按实际源码使用方核对，测试模式见 O251。命令式反馈的安装包隔离和双端行为分别按 O174 与现有组件 spec 验收。`/Message` 与 `/LoadingBar` 已有两端源码行为 spec，保持这些 spec 对源绑定的覆盖。包级检查只取导出和值，避免在 SSR 上触发 DOM。
-- **本地验证**　`pnpm quality:release`、`pnpm test:coverage:report`。
 
 ### O005 API 生成模块保留无调用的导出，包含 CLI 从未消费的别名表
 

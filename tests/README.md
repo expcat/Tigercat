@@ -134,7 +134,8 @@ React 入口外置 `@expcat/tigercat-core`、`react`、`react-dom`、`react-dom/
 `react/jsx-runtime`、`react/jsx-dev-runtime`，Core 入口外置 `@floating-ui/dom` 和
 `tailwindcss`。两端的列表与 `publish:check` 的 Button smoke 相同，同包入口之间可以互相
 比较，跨 `ignore` 口径的前后数字不能相减。真实 tarball 消费、Button 子路径预算与
-tree-shaking 检查继续由发布门禁中的 `publish:check` 执行。
+tree-shaking 检查，以及 hook 与命令式 API 子路径的导出检查，继续由发布门禁中的
+`publish:check` 执行。
 
 ## 按改动范围验证
 

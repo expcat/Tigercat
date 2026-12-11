@@ -643,6 +643,7 @@ async function verifyInstalledPackages(tempDir, version) {
 
   await verifyFrameworkButtonTreeShaking(tempDir)
   await verifyI18nTreeShaking(tempDir)
+  await verifyFrameworkApiSubpaths(tempDir)
 
   const cliEntry = path.join(tempDir, 'node_modules', '@expcat', 'tigercat-cli', 'dist', 'index.js')
   const cliResult = spawnSync(process.execPath, [cliEntry, '--version'], {
@@ -990,6 +991,51 @@ function assertBundleExcludesMarkers(name, bundle, markers) {
     throw new Error(
       `${name} should tree-shake unused i18n data, but included: ${includedMarkers.join(', ')}`
     )
+  }
+}
+
+// `./useFullscreen` and `./notification` are `exports` entries derived from where the
+// root barrel re-exports a name. `./Message` and `./LoadingBar` are component entries
+// that ship an API object. A Vitest source alias keeps passing when one of them is
+// dropped from the manifest, so resolve each from the installed package. Only values
+// are read and nothing is called, so this needs no DOM.
+async function verifyFrameworkApiSubpaths(tempDir) {
+  const cases = [
+    { subpath: 'useFullscreen', exportName: 'useFullscreen', members: [] },
+    {
+      subpath: 'notification',
+      exportName: 'notification',
+      members: ['success', 'warning', 'error', 'info', 'clear']
+    },
+    {
+      subpath: 'Message',
+      exportName: 'Message',
+      members: ['success', 'warning', 'error', 'info', 'loading', 'clear']
+    },
+    {
+      subpath: 'LoadingBar',
+      exportName: 'LoadingBar',
+      members: ['start', 'set', 'inc', 'finish', 'error', 'clear']
+    }
+  ]
+
+  for (const framework of ['vue', 'react']) {
+    for (const apiCase of cases) {
+      const specifier = `@expcat/tigercat-${framework}/${apiCase.subpath}`
+      const namespace = await importFromTemp(tempDir, specifier)
+      const exported = namespace[apiCase.exportName]
+      const expectedType = apiCase.members.length > 0 ? 'object' : 'function'
+      const missingMembers = apiCase.members.filter(
+        (member) => typeof exported?.[member] !== 'function'
+      )
+
+      if (typeof exported !== expectedType || missingMembers.length > 0) {
+        throw new Error(
+          `${specifier} should export ${expectedType} ${apiCase.exportName}` +
+            (missingMembers.length > 0 ? ` with callable ${missingMembers.join(', ')}` : '')
+        )
+      }
+    }
   }
 }
 
