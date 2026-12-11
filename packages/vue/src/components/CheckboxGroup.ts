@@ -43,8 +43,10 @@ export interface VueCheckboxGroupProps {
   style?: Record<string, string | number>
 }
 
-export const CheckboxGroup = markFormItemGroupControl(
-  defineComponent({
+// PURE on both calls lets a bundle that only uses Checkbox drop this construction.
+// A used group is still marked, because defineComponent returns the options object as is.
+export const CheckboxGroup = /* @__PURE__ */ markFormItemGroupControl(
+  /* @__PURE__ */ defineComponent({
     name: 'TigerCheckboxGroup',
     inheritAttrs: false,
     props: {

@@ -59,8 +59,10 @@ export interface VueRadioGroupProps {
   style?: Record<string, string | number>
 }
 
-export const RadioGroup = markFormItemGroupControl(
-  defineComponent({
+// PURE on both calls lets a bundle that only uses Radio drop this construction.
+// A used group is still marked, because defineComponent returns the options object as is.
+export const RadioGroup = /* @__PURE__ */ markFormItemGroupControl(
+  /* @__PURE__ */ defineComponent({
     name: 'TigerRadioGroup',
     inheritAttrs: false,
     props: {

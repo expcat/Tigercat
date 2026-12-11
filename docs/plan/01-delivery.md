@@ -12,23 +12,14 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                 | 来源    | 可观察验收                                                     |
-| ---- | ---- | ---- | ---------------------------------------------------- | ------- | -------------------------------------------------------------- |
-| O083 | W1   | 双端 | 单独消费 Radio 或 Checkbox 时仍打入相应 Group        | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。 |
-| O122 | W1   | 双端 | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏 | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。           |
-| O136 | W1   | 双端 | Vue 菜单具名消费保留未使用的组合组件初始化           | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。         |
+| 编号 | 波次 | 端   | 任务                                                 | 来源    | 可观察验收                                             |
+| ---- | ---- | ---- | ---------------------------------------------------- | ------- | ------------------------------------------------------ |
+| O122 | W1   | 双端 | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏 | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。   |
+| O136 | W1   | 双端 | Vue 菜单具名消费保留未使用的组合组件初始化           | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O083 单独消费 Radio 或 Checkbox 时仍打入相应 Group
-
-- **现状**　`packages/vue/src/components/RadioGroup.ts:34`、`packages/vue/src/components/RadioGroup.ts:62`、`packages/vue/src/components/CheckboxGroup.ts:21`、`packages/vue/src/components/CheckboxGroup.ts:46` 将上下文与 `markFormItemGroupControl(defineComponent(...))` 放在同一组合文件。React 对应 `packages/react/src/components/RadioGroup.tsx:44`、`packages/react/src/components/RadioGroup.tsx:197`、`packages/react/src/components/CheckboxGroup.tsx:30`、`packages/react/src/components/CheckboxGroup.tsx:139`，随后给组设置 displayName。Vue Radio 实测 6,456 B / gzip 2,529 B，Checkbox 5,804 / 2,220。
-- **实施**　只让没有外部可观察副作用的组构造可被 tree-shaking 消除，同时保留已消费 Group 的标记、名称和上下文。已有 dist 内存对照：给 Vue 外层标记和内层 defineComponent 标纯。React 将标记及 displayName 合到带纯标记的初始化表达式。子组件消费者的组渲染标记消失，Vue Radio 变 3,984 / 1,739、Checkbox 4,058 / 1,713。React Radio 3,230 / 1,534、Checkbox 3,469 / 1,664，分别少 gzip 790、507、718、422 B。相应 Group 单独消费的 Vue 体积不变，React 增 10、9 gzip B。这只是对 dist 的内存试作，不是完成实现。
-- **收益（估算依据）**　已实测当前消费者包及仅改变组初始化表达式的内存试作。正式构建与真实安装收益尚未验证。四个结果对应四个独立单组件消费者，不能相加。
-- **消费方与回归**　需保留 FormItem 对 group 的静态识别及组内 children/options、焦点与 ARIA。关注两端组件子路径、根入口、SSR 和 `examples/example/react/src/examples/checkbox/02/App.tsx:20` 等组合用法。构建器必须保留标纯注释，不能以删除公开组或抽离第二套组实现换体积。最终需核查导出、类型及生成的 API 文档/基线。
-- **本地验证**　`pnpm quality:release`。
 
 ### O122 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏
 

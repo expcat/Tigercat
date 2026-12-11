@@ -136,5 +136,10 @@ const CheckboxGroupInner: React.FC<CheckboxGroupProps> = ({
   )
 }
 
-export const CheckboxGroup = markFormItemGroupControl(CheckboxGroupInner)
-CheckboxGroup.displayName = 'CheckboxGroup'
+// PURE on both calls lets a bundle that only uses Checkbox drop the group construction.
+// A used group keeps the FormItem mark and displayName. The type annotation keeps the
+// published declaration at React.FC<CheckboxGroupProps>; Object.assign returns an intersection.
+export const CheckboxGroup: React.FC<CheckboxGroupProps> = /* @__PURE__ */ Object.assign(
+  /* @__PURE__ */ markFormItemGroupControl(CheckboxGroupInner),
+  { displayName: 'CheckboxGroup' }
+)

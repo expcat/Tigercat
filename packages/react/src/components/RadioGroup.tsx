@@ -194,7 +194,12 @@ const RadioGroupInner: React.FC<RadioGroupProps> = ({
   )
 }
 
-export const RadioGroup = markFormItemGroupControl(RadioGroupInner)
-RadioGroup.displayName = 'RadioGroup'
+// PURE on both calls lets a bundle that only uses Radio drop the group construction.
+// A used group keeps the FormItem mark and displayName. The type annotation keeps the
+// published declaration at React.FC<RadioGroupProps>; Object.assign returns an intersection.
+export const RadioGroup: React.FC<RadioGroupProps> = /* @__PURE__ */ Object.assign(
+  /* @__PURE__ */ markFormItemGroupControl(RadioGroupInner),
+  { displayName: 'RadioGroup' }
+)
 
 export { RadioGroupContext }
