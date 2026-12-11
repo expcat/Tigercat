@@ -12,15 +12,14 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端          | 任务                                                          | 来源    | 可观察验收                                                         |
-| ---- | ---- | ----------- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
-| O001 | W1   | 双端        | Vue 和 React 根入口按名消费单个组件时，拆包会提前载入反馈容器 | T02-F01 | 根导入 Button 不静态加载三个反馈容器，显式调用仍能加载。           |
-| O002 | W1   | Core        | Core 根入口只取主题或 tokens 时仍保留英文预设及无关组件初始化 | T02-F02 | 主题与 tokens 单独导入接近叶入口，完整根导出与对象恒等。           |
-| O006 | W1   | 文档·生成器 | 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程  | T02-F06 | Button 和语言样本仍能分别发现串包，压缩统计口径相同。              |
-| O068 | W1   | 双端        | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现        | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
-| O083 | W1   | 双端        | 单独消费 Radio 或 Checkbox 时仍打入相应 Group                 | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。     |
-| O122 | W1   | 双端        | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏          | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。               |
-| O136 | W1   | 双端        | Vue 菜单具名消费保留未使用的组合组件初始化                    | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。             |
+| 编号 | 波次 | 端   | 任务                                                          | 来源    | 可观察验收                                                         |
+| ---- | ---- | ---- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| O001 | W1   | 双端 | Vue 和 React 根入口按名消费单个组件时，拆包会提前载入反馈容器 | T02-F01 | 根导入 Button 不静态加载三个反馈容器，显式调用仍能加载。           |
+| O002 | W1   | Core | Core 根入口只取主题或 tokens 时仍保留英文预设及无关组件初始化 | T02-F02 | 主题与 tokens 单独导入接近叶入口，完整根导出与对象恒等。           |
+| O068 | W1   | 双端 | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现        | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
+| O083 | W1   | 双端 | 单独消费 Radio 或 Checkbox 时仍打入相应 Group                 | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。     |
+| O122 | W1   | 双端 | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏          | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。               |
+| O136 | W1   | 双端 | Vue 菜单具名消费保留未使用的组合组件初始化                    | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。             |
 
 ## 实施与验证
 
@@ -46,14 +45,6 @@
 - **收益（估算依据）**　现有两个单符号消费各约 27–28 kB gzip。保留 4,246 个运行时导出名的内存对照已做到各小于 3 kB。正式 tsup 与声明产物仍需验证。
 - **消费方与回归**　涉及两端依赖的 Core 根、主题范围及 Tailwind、token 文档、CLI doctor 的现有入口清单、SSR 和独立 locale 子路径。用一轮多入口编译共享同一主题对象，确认例如根 `defaultTheme` 与原路径共用同一个对象。公开的 `index.d.ts` 和 `tokens.css`、主题及 locale 契约应继续照常工作。聚合保持单一来源，脚本沿 `scripts/lib/public-components.mjs:666–739` 管理入口。Core 源文件里的星号和 `api:baseline` 扫描逻辑可一并保持，避免因入口重排引入声明漂移。
 - **本地验证**　`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm tokens:check`、`pnpm exec vitest run tests/core/design-tokens.spec.ts tests/core/themes-manager.spec.ts`、`pnpm quality:release`。
-
-### O006 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程
-
-- **现状**　`scripts/publish-check.mjs:802–826` 的 `bundleInstalledImport` 从 `specifier` 与 `importName` 组成一段 JS。`:942–963` 的 `bundleInstalledSource` 接收 JS。
-- **实施**　保留 `bundleInstalledSource` 为共同执行点，Button 调用只负责提供原入口字符串。为当前 4 个 Button 和 5 个 i18n 场景继续使用原 external 和断言。减少一份易漂移的配置与错误分支，无 bundle 节省或测试提速结论。
-- **收益（实测依据）**　两处编译设置和错误处理完全重叠，现有 helper 可承接两个调用点。预计省 15–20 行，运行次数不变。
-- **消费方与回归**　双端根及 Button 子路径、Core `defineText` 和带或不带中文 locale 的 DatePicker、真实安装与 SSR 仍从原 smoke 调用。根/子路径预算与语言禁止标记保留。
-- **本地验证**　`pnpm quality:release`。
 
 ### O068 Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现
 

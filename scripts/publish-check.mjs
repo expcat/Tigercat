@@ -744,8 +744,10 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
   const cases = [
     {
       name: 'React root Button import',
-      specifier: '@expcat/tigercat-react',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-react';
+        export default Button;
+      `,
       framework: 'react',
       mode: 'root',
       externals: [
@@ -759,8 +761,10 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
     },
     {
       name: 'React Button subpath import',
-      specifier: '@expcat/tigercat-react/Button',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-react/Button';
+        export default Button;
+      `,
       framework: 'react',
       mode: 'button-subpath',
       externals: [
@@ -774,16 +778,20 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
     },
     {
       name: 'Vue root Button import',
-      specifier: '@expcat/tigercat-vue',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-vue';
+        export default Button;
+      `,
       framework: 'vue',
       mode: 'root',
       externals: ['@expcat/tigercat-core', 'vue']
     },
     {
       name: 'Vue Button subpath import',
-      specifier: '@expcat/tigercat-vue/Button',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-vue/Button';
+        export default Button;
+      `,
       framework: 'vue',
       mode: 'button-subpath',
       externals: ['@expcat/tigercat-core', 'vue']
@@ -791,39 +799,13 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
   ]
 
   for (const bundleCase of cases) {
-    const bundle = await bundleInstalledImport(tempDir, bundleCase)
+    const bundle = await bundleInstalledSource(tempDir, bundleCase)
     assertBundleExcludesImperativeApis(bundleCase.name, bundle)
     if (bundleCase.mode === 'button-subpath') {
       assertButtonSubpathBundleBudget(bundleCase, bundle)
       assertButtonSubpathBundleIsIsolated(bundleCase.name, bundle)
     }
   }
-}
-
-async function bundleInstalledImport(tempDir, { name, specifier, importName, externals }) {
-  const entryPath = path.join(tempDir, `.tigercat-bundle-${esmImportCounter++}.mjs`)
-  writeFileSync(
-    entryPath,
-    `import { ${importName} } from ${JSON.stringify(specifier)};\nexport default ${importName};\n`
-  )
-
-  const result = await esbuild({
-    entryPoints: [entryPath],
-    absWorkingDir: tempDir,
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    write: false,
-    logLevel: 'silent',
-    external: externals
-  })
-
-  const output = result.outputFiles?.[0]?.text
-  if (!output) {
-    throw new Error(`${name} did not produce a bundle`)
-  }
-
-  return output
 }
 
 function assertBundleExcludesImperativeApis(name, bundle) {
