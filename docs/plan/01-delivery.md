@@ -16,7 +16,6 @@
 | ---- | ---- | ----------- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | O001 | W1   | 双端        | Vue 和 React 根入口按名消费单个组件时，拆包会提前载入反馈容器 | T02-F01 | 根导入 Button 不静态加载三个反馈容器，显式调用仍能加载。           |
 | O002 | W1   | Core        | Core 根入口只取主题或 tokens 时仍保留英文预设及无关组件初始化 | T02-F02 | 主题与 tokens 单独导入接近叶入口，完整根导出与对象恒等。           |
-| O005 | W1   | 文档·生成器 | API 生成模块保留无调用的导出，包含 CLI 从未消费的别名表       | T02-F05 | 生成物逐字节相同，CLI 对已有名、别名和未知名的解析一致。           |
 | O006 | W1   | 文档·生成器 | 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程  | T02-F06 | Button 和语言样本仍能分别发现串包，压缩统计口径相同。              |
 | O068 | W1   | 双端        | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现        | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
 | O083 | W1   | 双端        | 单独消费 Radio 或 Checkbox 时仍打入相应 Group                 | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。     |
@@ -47,14 +46,6 @@
 - **收益（估算依据）**　现有两个单符号消费各约 27–28 kB gzip。保留 4,246 个运行时导出名的内存对照已做到各小于 3 kB。正式 tsup 与声明产物仍需验证。
 - **消费方与回归**　涉及两端依赖的 Core 根、主题范围及 Tailwind、token 文档、CLI doctor 的现有入口清单、SSR 和独立 locale 子路径。用一轮多入口编译共享同一主题对象，确认例如根 `defaultTheme` 与原路径共用同一个对象。公开的 `index.d.ts` 和 `tokens.css`、主题及 locale 契约应继续照常工作。聚合保持单一来源，脚本沿 `scripts/lib/public-components.mjs:666–739` 管理入口。Core 源文件里的星号和 `api:baseline` 扫描逻辑可一并保持，避免因入口重排引入声明漂移。
 - **本地验证**　`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm tokens:check`、`pnpm exec vitest run tests/core/design-tokens.spec.ts tests/core/themes-manager.spec.ts`、`pnpm quality:release`。
-
-### O005 API 生成模块保留无调用的导出，包含 CLI 从未消费的别名表
-
-- **现状**　全跟踪路径引用中，`scripts/lib/public-components.mjs:560–565,593–598,741,1040–1042,1085–1089` 的 `kebabToPascal`、`propsToPublicComponents`、`REQUIRED_CORE_PACKAGE_EXPORTS`、`getDocTarget`、`CLI_ADD_RESOLUTIONS` 及 `scripts/lib/docs-api.mjs:1220–1222` 的 `isCommandApiComponent` 只命中定义。公共面由 `scripts/generate-api-baseline.mjs:188–214` 读取三包源码入口及子路径事实。
-- **实施**　删除以上 6 个已确认无消费者的声明，CLI 现行映射是唯一生效的来源。`scripts/sync-package-exports.mjs` 已有的 CLI JSON 流程继续承载组件清单和迁移映射。约 24 条源码行及相关失效注释，无运行时或 tarball 字节收益。
-- **收益（实测依据）**　可移除 6 个内部闲置声明约 24 行，并清除会被误当作事实源的 CLI 映射。
-- **消费方与回归**　docs/API、exports、CLI add 与 doctor、两个 Demo、Vitest 别名及其发布 config 改写。生成物应保持一致。用现有 CLI 的 add、doctor 和模板测试核对交互结果、兼容别名顺序、大小写与输出。
-- **本地验证**　`pnpm docs:api:check`、`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm exec vitest run tests/core/docs-api.spec.ts tests/core/cli.spec.ts`。
 
 ### O006 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程
 

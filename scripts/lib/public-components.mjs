@@ -557,13 +557,6 @@ export const FRAMEWORK_ROOT_PACKAGE_EXPORT = {
   default: './dist/index.mjs'
 }
 
-export function kebabToPascal(value) {
-  return value
-    .split('-')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join('')
-}
-
 export function pascalToKebab(value) {
   return value
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
@@ -588,13 +581,6 @@ export function propsInterfaceToComponentName(propsInterface) {
   if (NON_COMPONENT_TYPE_NAMES.has(name)) return null
   if (/^(Base|Generic|Use|Tiger|React|Vue)$/.test(name)) return null
   return name
-}
-
-export function propsToPublicComponents(propsInterfaces, publicComponentNames) {
-  return propsInterfaces
-    .map(propsInterfaceToComponentName)
-    .filter(Boolean)
-    .filter((name) => publicComponentNames.has(name))
 }
 
 export function getCategoryForTypeName(typeName) {
@@ -737,8 +723,6 @@ export function buildCoreTsupEntries() {
       ])
   )
 }
-
-export const REQUIRED_CORE_PACKAGE_EXPORTS = Object.keys(buildCorePackageExports())
 
 function frameworkFileExport(dir, file) {
   return {
@@ -1037,10 +1021,6 @@ export function formatComponentIndexType(typeSource) {
     .replace(/ and /g, ', ')
 }
 
-export function getDocTarget(componentName) {
-  return componentName
-}
-
 export function componentSlug(component) {
   return pascalToKebab(component)
 }
@@ -1049,10 +1029,6 @@ export function categoryTestGroup(category) {
   return CATEGORY_SLUGS[category] || String(category || 'other').toLowerCase()
 }
 
-/**
- * Names the CLI may resolve but must not offer as addable components.
- * Grid is Row + Col. Notification is the imperative API. DonutChart is PieChart.
- */
 /**
  * Deleted compat names. `tigercat migrate` reads this list. Do not copy it.
  * Values are the 3.0 names. Import specifier replacements are separate.
@@ -1080,10 +1056,4 @@ export const REMOVED_PUBLIC_NAMES_BY_PACKAGE = {
 export const REMOVED_IMPORT_SPECIFIERS = {
   '@expcat/tigercat-core/tailwind/modern': '@expcat/tigercat-core/tailwind',
   '@expcat/tigercat-core/datepicker-locales': '@expcat/tigercat-core/locales'
-}
-
-export const CLI_ADD_RESOLUTIONS = {
-  Grid: ['Row', 'Col'],
-  Notification: [],
-  DonutChart: ['PieChart']
 }

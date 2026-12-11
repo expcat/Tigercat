@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **删除 API 生成模块的无调用导出（文档·生成器，O005）**：`scripts/lib/public-components.mjs` 去掉 `kebabToPascal`、`propsToPublicComponents`、`REQUIRED_CORE_PACKAGE_EXPORTS`、`getDocTarget`、`CLI_ADD_RESOLUTIONS`，`scripts/lib/docs-api.mjs` 去掉 `isCommandApiComponent`，并删除一段与声明分离的注释。重跑 `docs:api`、`api:baseline`、`exports:sync`、`mcp:build` 后 822 个生成文件逐字节不变，CLI `add` 对已有名、别名和未知名的 18 个场景及 `doctor` 的 5 个场景与基线一致。
 - **发布 smoke 验证 hook 与命令式 API 子路径（测试，O004）**：`publish:check` 在真实安装包上检查两端 `/useFullscreen`、`/notification`、`/Message`、`/LoadingBar` 的导出名与可调用成员。8 个发货子路径逐一移除时均以退出码 1 点名缺失路径，正常检查通过；API 快照新增 Vue 6 条、React 7 条 runtime 子路径。删除只验证源码别名的 spec，组件层源码行为测试保留。
 - **Size Limit 统一 external（文档·生成器，O003）**：48 项诊断按入口所在包统一外置依赖，与发布 Button smoke 一致，并按同口径重记 45 项预算。复算后超限由 9 项降为 3 项；Core (full) 273,955 / 230,000 B、Core tailwind 14,519 / 8,000 B、zh-CN 10,087 / 8,000 B 保留旧预算，因此 `pnpm size` 与 `pnpm size:check` 仍退出 1。
 
