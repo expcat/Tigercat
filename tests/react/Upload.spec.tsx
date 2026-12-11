@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, render, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
@@ -23,16 +23,21 @@ const previewLabels = getImageViewerLabels()
 
 // 预览实现按需加载，这里记录它的模块第一次被求值的时机。
 // failNextLoad 让下一次读取 ImagePreview 导出失败，等于加载它的 promise 拒绝一次，之后恢复真实实现。
-// failNextRender 让下一次读取 ImagePreview 导出拿到一个渲染即抛错的替身，之后恢复真实实现。
+// 预览组件加载成功后被缓存，读取导出固定拿到下面这个替身。failOnRender 为 true 时替身每次渲染都抛错，
+// 因为只在第一次渲染抛错的替身到不了任何错误边界。
 const previewModule = vi.hoisted(() => ({
   loads: vi.fn(),
   failNextLoad: false,
-  failNextRender: false
+  failOnRender: false
 }))
 
 vi.mock('@expcat/tigercat-react/ImagePreview', async (importOriginal) => {
   previewModule.loads()
   const actual = await importOriginal<typeof import('@expcat/tigercat-react/ImagePreview')>()
+  const ImagePreview: typeof actual.ImagePreview = (props) => {
+    if (previewModule.failOnRender) throw new Error('ImagePreview render failed')
+    return React.createElement(actual.ImagePreview, props)
+  }
   return {
     ...actual,
     get ImagePreview() {
@@ -40,13 +45,7 @@ vi.mock('@expcat/tigercat-react/ImagePreview', async (importOriginal) => {
         previewModule.failNextLoad = false
         throw new Error('Failed to fetch dynamically imported module')
       }
-      if (previewModule.failNextRender) {
-        previewModule.failNextRender = false
-        return function BrokenImagePreview(): never {
-          throw new Error('ImagePreview render failed')
-        }
-      }
-      return actual.ImagePreview
+      return ImagePreview
     }
   }
 })
@@ -1241,9 +1240,15 @@ describe('Upload', () => {
       }
     }
 
+    // 预览组件加载成功后缓存在模块级，每个用例都重新导入 Upload，从还没加载过的状态开始。
+    beforeEach(() => {
+      vi.resetModules()
+    })
+
     it('loads the preview implementation on the first preview and restores focus on close', async () => {
       const user = userEvent.setup()
-      render(<Upload fileList={fileList} listType="picture-card" />)
+      const { Upload: FreshUpload } = await import('@expcat/tigercat-react/Upload')
+      render(<FreshUpload fileList={fileList} listType="picture-card" />)
 
       expect(previewModule.loads).not.toHaveBeenCalled()
       const previewButton = screen.getByRole('button', { name: 'Preview test.jpg' })
@@ -1267,9 +1272,10 @@ describe('Upload', () => {
     it('keeps Upload mounted after a failed preview load and lets render errors reach the app boundary', async () => {
       const onCaughtError = vi.fn()
       const user = userEvent.setup()
+      const { Upload: FreshUpload } = await import('@expcat/tigercat-react/Upload')
       render(
         <AppErrorBoundary>
-          <Upload fileList={fileList} listType="picture-card" />
+          <FreshUpload fileList={fileList} listType="picture-card" />
         </AppErrorBoundary>,
         { onCaughtError }
       )
@@ -1293,7 +1299,7 @@ describe('Upload', () => {
       // ImagePreview 渲染时抛出的错误不由库内边界接住，冒到应用的边界。
       await user.click(screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      previewModule.failNextRender = true
+      previewModule.failOnRender = true
       await user.click(previewButton)
 
       await screen.findByText('App error boundary')

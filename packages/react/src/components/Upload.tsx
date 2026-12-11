@@ -1,7 +1,5 @@
 import React, {
   forwardRef,
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -112,30 +110,42 @@ function UploadStatusIcon({
   return null
 }
 
-// 预览实现懒载入。加载失败的原因记在 previewLoadFailures 里，
-// PreviewLoadBoundary 据此只接住加载失败，不让它冒到根卸载整个应用，错误仍会经根的 onCaughtError 上报。
-const previewLoadFailures = new WeakSet<object>()
+// 预览实现按需加载，加载成功后一直缓存，失败时清掉，下次点预览重新 import。
+// 加载只在点击里发起。用 lazy 加 Suspense 在渲染里加载的话，每次打开都挂起一次，
+// React 对挂起后的重试节流提交，模块已加载时也要等约 300 ms。
+type ImagePreviewComponent = (typeof import('./ImagePreview'))['ImagePreview']
 
-const loadImagePreview = () =>
-  import('./ImagePreview')
-    .then((module) => ({ default: module.ImagePreview }))
+let imagePreviewComponent: ImagePreviewComponent | null = null
+let imagePreviewPromise: Promise<ImagePreviewComponent> | null = null
+
+function loadImagePreview(): Promise<ImagePreviewComponent> {
+  imagePreviewPromise ??= import('./ImagePreview')
+    .then((module) => {
+      imagePreviewComponent = module.ImagePreview
+      return imagePreviewComponent
+    })
     .catch((error: unknown) => {
-      if (typeof error === 'object' && error !== null) previewLoadFailures.add(error)
+      imagePreviewPromise = null
       throw error
     })
+  return imagePreviewPromise
+}
 
-const isPreviewLoadFailure = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && previewLoadFailures.has(error)
+// 加载失败只能经根的 onCaughtError 上报，这要求错误在渲染里抛出并被错误边界接住，
+// 所以 PreviewLoadBoundary 接住的只有抛出加载错误的 PreviewLoadFailure。
+// ImagePreview 不放进这个边界，它渲染时抛出的错误照旧冒到应用最近的错误边界。
+function PreviewLoadFailure({ error }: { error: unknown }): never {
+  throw error
+}
 
-// ImagePreview 渲染时抛出的错误不在这里接住，照旧冒到应用最近的错误边界。
 class PreviewLoadBoundary extends React.Component<
   { onFail: () => void; children: React.ReactNode },
-  { failed: boolean; error: unknown }
+  { failed: boolean }
 > {
-  state = { failed: false, error: null as unknown }
+  state = { failed: false }
 
-  static getDerivedStateFromError(error: unknown) {
-    return { failed: true, error }
+  static getDerivedStateFromError() {
+    return { failed: true }
   }
 
   componentDidCatch() {
@@ -143,9 +153,7 @@ class PreviewLoadBoundary extends React.Component<
   }
 
   render() {
-    if (!this.state.failed) return this.props.children
-    if (!isPreviewLoadFailure(this.state.error)) throw this.state.error
-    return null
+    return this.state.failed ? null : this.props.children
   }
 }
 
@@ -233,8 +241,8 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
   const seededRef = useRef(false)
   const [isDragging, setIsDragging] = useState(false)
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
-  // lazy 把加载结果缓存在组件对象上，失败后同一个对象一直抛错，所以每次打开都新建。
-  const [PreviewComponent, setPreviewComponent] = useState(() => lazy(loadImagePreview))
+  const [previewLoadFailure, setPreviewLoadFailure] = useState<{ error: unknown } | null>(null)
+  const PreviewComponent = imagePreviewComponent
   const [, refreshPreviewUrls] = useState(0)
   const [showSingleFileNote, setShowSingleFileNote] = useState(false)
 
@@ -433,8 +441,11 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
     }
     const url = previewUrlFor(file)
     if (url && isImageUploadFile(file)) {
-      setPreviewComponent(lazy(loadImagePreview))
-      setPreviewSrc(url)
+      // 模块已加载时只晚一个微任务，之后的渲染不挂起。
+      void loadImagePreview().then(
+        () => setPreviewSrc(url),
+        (error: unknown) => setPreviewLoadFailure({ error })
+      )
     }
   }
 
@@ -746,16 +757,17 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
       ) : null}
       {renderTrigger()}
       {renderFileList()}
-      {previewSrc ? (
-        <Suspense fallback={null}>
-          <PreviewLoadBoundary onFail={() => setPreviewSrc(null)}>
-            <PreviewComponent
-              images={[previewSrc]}
-              open
-              onOpenChange={(open) => !open && setPreviewSrc(null)}
-            />
-          </PreviewLoadBoundary>
-        </Suspense>
+      {previewSrc && PreviewComponent ? (
+        <PreviewComponent
+          images={[previewSrc]}
+          open
+          onOpenChange={(open) => !open && setPreviewSrc(null)}
+        />
+      ) : null}
+      {previewLoadFailure ? (
+        <PreviewLoadBoundary onFail={() => setPreviewLoadFailure(null)}>
+          <PreviewLoadFailure error={previewLoadFailure.error} />
+        </PreviewLoadBoundary>
       ) : null}
     </div>
   )
