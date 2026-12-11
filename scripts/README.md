@@ -13,7 +13,7 @@
 | `pnpm example:all`                          | `scripts/run-examples.mjs`                  | 同时运行 Vue3 与 React 示例                                                                     |
 | `pnpm quality:static`                       | 根 package scripts                          | 静态门禁：格式、lint、公开类型/API、生成文档漂移、文档链接与示例索引                            |
 | `pnpm quality:quick`                        | 根 package scripts                          | 静态门禁与 core 单测                                                                            |
-| `pnpm size`                                 | size-limit                                  | 按需包体积诊断，保留原预算并使用当前构建产物                                                    |
+| `pnpm size`                                 | size-limit                                  | 按需包体积诊断，外置入口所在包的依赖后测 gzip，口径见 [tests/README.md](../tests/README.md)     |
 | `pnpm quality:examples`                     | 根 package scripts                          | 校验示例来源与全部模块编译，再构建 React 与 Vue3 example                                        |
 | `pnpm quality:release`                      | 根 package scripts                          | 发布元数据与静态/漂移检查 → 示例来源/全部编译 → 一次包构建 → 完整单测与 a11y → tarball 示例/SSR |
 | `pnpm release:check`                        | `scripts/check-release-readiness.mjs`       | 检查版本、ESM、sideEffects、仓库元数据、Changesets fixed group 与版本变更记录                   |

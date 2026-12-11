@@ -3,302 +3,490 @@
     "name": "Core (full)",
     "path": "packages/core/dist/index.js",
     "limit": "230 kB",
-    "gzip": true
+    "gzip": true,
+    "ignore": ["@floating-ui/dom", "tailwindcss"]
   },
   {
     "name": "Vue (full)",
     "path": "packages/vue/dist/index.mjs",
-    "limit": "434 kB",
-    "gzip": true
-  },
-  {
-    "name": "React (full)",
-    "path": "packages/react/dist/index.mjs",
-    "limit": "477 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue Button subpath",
-    "path": "packages/vue/dist/components/Button.mjs",
-    "limit": "38 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Button subpath",
-    "path": "packages/react/dist/components/Button.mjs",
-    "limit": "36 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue Menu subpath",
-    "path": "packages/vue/dist/components/Menu.mjs",
-    "limit": "62 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Menu subpath",
-    "path": "packages/react/dist/components/Menu.mjs",
-    "limit": "56 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue DatePicker subpath",
-    "path": "packages/vue/dist/components/DatePicker.mjs",
-    "limit": "31 kB",
-    "gzip": true,
-    "ignore": ["@expcat/tigercat-core", "@floating-ui/dom"]
-  },
-  {
-    "name": "React DatePicker subpath",
-    "path": "packages/react/dist/components/DatePicker.mjs",
-    "limit": "25 kB",
-    "gzip": true,
-    "ignore": ["@expcat/tigercat-core", "@floating-ui/dom"]
-  },
-  {
-    "name": "Vue Table subpath",
-    "path": "packages/vue/dist/components/Table.mjs",
-    "limit": "48 kB",
-    "gzip": true,
-    "ignore": ["@expcat/tigercat-core", "@floating-ui/dom"]
-  },
-  {
-    "name": "React Table subpath",
-    "path": "packages/react/dist/components/Table.mjs",
-    "limit": "41 kB",
-    "gzip": true,
-    "ignore": ["@expcat/tigercat-core", "@floating-ui/dom"]
-  },
-  {
-    "name": "Vue Tree subpath",
-    "path": "packages/vue/dist/components/Tree.mjs",
-    "limit": "59 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Tree subpath",
-    "path": "packages/react/dist/components/Tree.mjs",
-    "limit": "53 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue TimePicker subpath",
-    "path": "packages/vue/dist/components/TimePicker.mjs",
-    "limit": "31 kB",
-    "gzip": true,
-    "ignore": ["@expcat/tigercat-core", "@floating-ui/dom"]
-  },
-  {
-    "name": "React TimePicker subpath",
-    "path": "packages/react/dist/components/TimePicker.mjs",
-    "limit": "25 kB",
-    "gzip": true,
-    "ignore": ["@expcat/tigercat-core", "@floating-ui/dom"]
-  },
-  {
-    "name": "Vue InputOTP subpath",
-    "path": "packages/vue/dist/components/InputOTP.mjs",
-    "limit": "46 kB",
-    "gzip": true
-  },
-  {
-    "name": "React InputOTP subpath",
-    "path": "packages/react/dist/components/InputOTP.mjs",
-    "limit": "40 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue TagsInput subpath",
-    "path": "packages/vue/dist/components/TagsInput.mjs",
-    "limit": "48 kB",
-    "gzip": true
-  },
-  {
-    "name": "React TagsInput subpath",
-    "path": "packages/react/dist/components/TagsInput.mjs",
-    "limit": "42 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue MaskInput subpath",
-    "path": "packages/vue/dist/components/MaskInput.mjs",
-    "limit": "48 kB",
-    "gzip": true
-  },
-  {
-    "name": "React MaskInput subpath",
-    "path": "packages/react/dist/components/MaskInput.mjs",
-    "limit": "41 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue ScrollArea subpath",
-    "path": "packages/vue/dist/components/ScrollArea.mjs",
-    "limit": "47 kB",
-    "gzip": true
-  },
-  {
-    "name": "React ScrollArea subpath",
-    "path": "packages/react/dist/components/ScrollArea.mjs",
-    "limit": "41 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue Masonry subpath",
-    "path": "packages/vue/dist/components/Masonry.mjs",
-    "limit": "43 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Masonry subpath",
-    "path": "packages/react/dist/components/Masonry.mjs",
-    "limit": "36 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue AspectRatio subpath",
-    "path": "packages/vue/dist/components/AspectRatio.mjs",
-    "limit": "35 kB",
-    "gzip": true
-  },
-  {
-    "name": "React AspectRatio subpath",
-    "path": "packages/react/dist/components/AspectRatio.mjs",
-    "limit": "35 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue ContextMenu subpath",
-    "path": "packages/vue/dist/components/ContextMenu.mjs",
-    "limit": "56 kB",
-    "gzip": true
-  },
-  {
-    "name": "React ContextMenu subpath",
-    "path": "packages/react/dist/components/ContextMenu.mjs",
-    "limit": "50 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue NavigationMenu subpath",
-    "path": "packages/vue/dist/components/NavigationMenu.mjs",
-    "limit": "58 kB",
-    "gzip": true
-  },
-  {
-    "name": "React NavigationMenu subpath",
-    "path": "packages/react/dist/components/NavigationMenu.mjs",
-    "limit": "51 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue PageHeader subpath",
-    "path": "packages/vue/dist/components/PageHeader.mjs",
-    "limit": "47 kB",
-    "gzip": true
-  },
-  {
-    "name": "React PageHeader subpath",
-    "path": "packages/react/dist/components/PageHeader.mjs",
-    "limit": "40 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue Kbd subpath",
-    "path": "packages/vue/dist/components/Kbd.mjs",
-    "limit": "36 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Kbd subpath",
-    "path": "packages/react/dist/components/Kbd.mjs",
-    "limit": "35 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue Highlight subpath",
-    "path": "packages/vue/dist/components/Highlight.mjs",
-    "limit": "37 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Highlight subpath",
-    "path": "packages/react/dist/components/Highlight.mjs",
-    "limit": "36 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue Marquee subpath",
-    "path": "packages/vue/dist/components/Marquee.mjs",
-    "limit": "40 kB",
-    "gzip": true
-  },
-  {
-    "name": "React Marquee subpath",
-    "path": "packages/react/dist/components/Marquee.mjs",
-    "limit": "36 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue ImageCompare subpath",
-    "path": "packages/vue/dist/components/ImageCompare.mjs",
-    "limit": "47 kB",
-    "gzip": true
-  },
-  {
-    "name": "React ImageCompare subpath",
-    "path": "packages/react/dist/components/ImageCompare.mjs",
-    "limit": "40 kB",
-    "gzip": true
-  },
-  {
-    "name": "Vue LoadingBar subpath",
-    "path": "packages/vue/dist/components/LoadingBarRoot.mjs",
-    "limit": "19 kB",
+    "limit": "262 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
   {
-    "name": "React LoadingBar subpath",
-    "path": "packages/react/dist/components/LoadingBarRoot.mjs",
-    "limit": "19 kB",
+    "name": "React (full)",
+    "path": "packages/react/dist/index.mjs",
+    "limit": "259 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",
       "react",
       "react-dom",
       "react-dom/client",
-      "react/jsx-runtime"
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Button subpath",
+    "path": "packages/vue/dist/components/Button.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Button subpath",
+    "path": "packages/react/dist/components/Button.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Menu subpath",
+    "path": "packages/vue/dist/components/Menu.mjs",
+    "limit": "11 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Menu subpath",
+    "path": "packages/react/dist/components/Menu.mjs",
+    "limit": "12 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue DatePicker subpath",
+    "path": "packages/vue/dist/components/DatePicker.mjs",
+    "limit": "9 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React DatePicker subpath",
+    "path": "packages/react/dist/components/DatePicker.mjs",
+    "limit": "10 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Table subpath",
+    "path": "packages/vue/dist/components/Table.mjs",
+    "limit": "33 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Table subpath",
+    "path": "packages/react/dist/components/Table.mjs",
+    "limit": "32 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Tree subpath",
+    "path": "packages/vue/dist/components/Tree.mjs",
+    "limit": "8 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Tree subpath",
+    "path": "packages/react/dist/components/Tree.mjs",
+    "limit": "9 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue TimePicker subpath",
+    "path": "packages/vue/dist/components/TimePicker.mjs",
+    "limit": "7 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React TimePicker subpath",
+    "path": "packages/react/dist/components/TimePicker.mjs",
+    "limit": "8 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue InputOTP subpath",
+    "path": "packages/vue/dist/components/InputOTP.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React InputOTP subpath",
+    "path": "packages/react/dist/components/InputOTP.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue TagsInput subpath",
+    "path": "packages/vue/dist/components/TagsInput.mjs",
+    "limit": "5 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React TagsInput subpath",
+    "path": "packages/react/dist/components/TagsInput.mjs",
+    "limit": "5 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue MaskInput subpath",
+    "path": "packages/vue/dist/components/MaskInput.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React MaskInput subpath",
+    "path": "packages/react/dist/components/MaskInput.mjs",
+    "limit": "4 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue ScrollArea subpath",
+    "path": "packages/vue/dist/components/ScrollArea.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React ScrollArea subpath",
+    "path": "packages/react/dist/components/ScrollArea.mjs",
+    "limit": "4 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Masonry subpath",
+    "path": "packages/vue/dist/components/Masonry.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Masonry subpath",
+    "path": "packages/react/dist/components/Masonry.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue AspectRatio subpath",
+    "path": "packages/vue/dist/components/AspectRatio.mjs",
+    "limit": "1 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React AspectRatio subpath",
+    "path": "packages/react/dist/components/AspectRatio.mjs",
+    "limit": "1 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue ContextMenu subpath",
+    "path": "packages/vue/dist/components/ContextMenu.mjs",
+    "limit": "7 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React ContextMenu subpath",
+    "path": "packages/react/dist/components/ContextMenu.mjs",
+    "limit": "7 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue NavigationMenu subpath",
+    "path": "packages/vue/dist/components/NavigationMenu.mjs",
+    "limit": "7 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React NavigationMenu subpath",
+    "path": "packages/react/dist/components/NavigationMenu.mjs",
+    "limit": "7 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue PageHeader subpath",
+    "path": "packages/vue/dist/components/PageHeader.mjs",
+    "limit": "4 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React PageHeader subpath",
+    "path": "packages/react/dist/components/PageHeader.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Kbd subpath",
+    "path": "packages/vue/dist/components/Kbd.mjs",
+    "limit": "1 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Kbd subpath",
+    "path": "packages/react/dist/components/Kbd.mjs",
+    "limit": "1 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Highlight subpath",
+    "path": "packages/vue/dist/components/Highlight.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Highlight subpath",
+    "path": "packages/react/dist/components/Highlight.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue Marquee subpath",
+    "path": "packages/vue/dist/components/Marquee.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React Marquee subpath",
+    "path": "packages/react/dist/components/Marquee.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue ImageCompare subpath",
+    "path": "packages/vue/dist/components/ImageCompare.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React ImageCompare subpath",
+    "path": "packages/react/dist/components/ImageCompare.mjs",
+    "limit": "3 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
+  },
+  {
+    "name": "Vue LoadingBar subpath",
+    "path": "packages/vue/dist/components/LoadingBarRoot.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
+  },
+  {
+    "name": "React LoadingBar subpath",
+    "path": "packages/react/dist/components/LoadingBarRoot.mjs",
+    "limit": "2 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
     ]
   },
   {
     "name": "Vue SplitButton subpath",
     "path": "packages/vue/dist/components/SplitButton.mjs",
-    "limit": "61 kB",
-    "gzip": true
+    "limit": "8 kB",
+    "gzip": true,
+    "ignore": ["@expcat/tigercat-core", "vue"]
   },
   {
     "name": "React SplitButton subpath",
     "path": "packages/react/dist/components/SplitButton.mjs",
-    "limit": "54 kB",
-    "gzip": true
+    "limit": "9 kB",
+    "gzip": true,
+    "ignore": [
+      "@expcat/tigercat-core",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime"
+    ]
   },
   {
     "name": "Core tailwind subpath",
     "path": "packages/core/dist/tailwind.js",
     "limit": "8 kB",
-    "gzip": true
+    "gzip": true,
+    "ignore": ["@floating-ui/dom", "tailwindcss"]
   },
   {
     "name": "Core locale (zh-CN) subpath",
     "path": "packages/core/dist/locales/zh-CN.js",
     "limit": "8 kB",
-    "gzip": true
+    "gzip": true,
+    "ignore": ["@floating-ui/dom", "tailwindcss"]
   },
   {
     "name": "Core icons (common) subpath",
     "path": "packages/core/dist/icons/common.js",
     "limit": "1 kB",
-    "gzip": true
+    "gzip": true,
+    "ignore": ["@floating-ui/dom", "tailwindcss"]
   }
 ]

@@ -12,18 +12,17 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端          | 任务                                                                   | 来源    | 可观察验收                                                         |
-| ---- | ---- | ----------- | ---------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
-| O001 | W1   | 双端        | Vue 和 React 根入口按名消费单个组件时，拆包会提前载入反馈容器          | T02-F01 | 根导入 Button 不静态加载三个反馈容器，显式调用仍能加载。           |
-| O002 | W1   | Core        | Core 根入口只取主题或 tokens 时仍保留英文预设及无关组件初始化          | T02-F02 | 主题与 tokens 单独导入接近叶入口，完整根导出与对象恒等。           |
-| O003 | W1   | 文档·生成器 | Size Limit 对同类入口使用不同 external，超限定位混入框架与 Core 的成本 | T02-F03 | 同类入口使用一致 external，逐项复算九个超限。                      |
-| O004 | W1   | 测试        | 源码别名通过时，运行时发布子路径仍可能从清单消失                       | T02-F04 | 移除发货子路径时安装包检查失败；源码别名仍独立验证。               |
-| O005 | W1   | 文档·生成器 | API 生成模块保留无调用的导出，包含 CLI 从未消费的别名表                | T02-F05 | 生成物逐字节相同，CLI 对已有名、别名和未知名的解析一致。           |
-| O006 | W1   | 文档·生成器 | 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程           | T02-F06 | Button 和语言样本仍能分别发现串包，压缩统计口径相同。              |
-| O068 | W1   | 双端        | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现                 | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
-| O083 | W1   | 双端        | 单独消费 Radio 或 Checkbox 时仍打入相应 Group                          | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。     |
-| O122 | W1   | 双端        | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏                   | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。               |
-| O136 | W1   | 双端        | Vue 菜单具名消费保留未使用的组合组件初始化                             | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。             |
+| 编号 | 波次 | 端          | 任务                                                          | 来源    | 可观察验收                                                         |
+| ---- | ---- | ----------- | ------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| O001 | W1   | 双端        | Vue 和 React 根入口按名消费单个组件时，拆包会提前载入反馈容器 | T02-F01 | 根导入 Button 不静态加载三个反馈容器，显式调用仍能加载。           |
+| O002 | W1   | Core        | Core 根入口只取主题或 tokens 时仍保留英文预设及无关组件初始化 | T02-F02 | 主题与 tokens 单独导入接近叶入口，完整根导出与对象恒等。           |
+| O004 | W1   | 测试        | 源码别名通过时，运行时发布子路径仍可能从清单消失              | T02-F04 | 移除发货子路径时安装包检查失败；源码别名仍独立验证。               |
+| O005 | W1   | 文档·生成器 | API 生成模块保留无调用的导出，包含 CLI 从未消费的别名表       | T02-F05 | 生成物逐字节相同，CLI 对已有名、别名和未知名的解析一致。           |
+| O006 | W1   | 文档·生成器 | 发布 smoke 为 Button 与 i18n 维护两份等价的 esbuild 执行流程  | T02-F06 | Button 和语言样本仍能分别发现串包，压缩统计口径相同。              |
+| O068 | W1   | 双端        | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现        | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
+| O083 | W1   | 双端        | 单独消费 Radio 或 Checkbox 时仍打入相应 Group                 | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。     |
+| O122 | W1   | 双端        | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏          | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。               |
+| O136 | W1   | 双端        | Vue 菜单具名消费保留未使用的组合组件初始化                    | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。             |
 
 ## 实施与验证
 
@@ -49,14 +48,6 @@
 - **收益（估算依据）**　现有两个单符号消费各约 27–28 kB gzip。保留 4,246 个运行时导出名的内存对照已做到各小于 3 kB。正式 tsup 与声明产物仍需验证。
 - **消费方与回归**　涉及两端依赖的 Core 根、主题范围及 Tailwind、token 文档、CLI doctor 的现有入口清单、SSR 和独立 locale 子路径。用一轮多入口编译共享同一主题对象，确认例如根 `defaultTheme` 与原路径共用同一个对象。公开的 `index.d.ts` 和 `tokens.css`、主题及 locale 契约应继续照常工作。聚合保持单一来源，脚本沿 `scripts/lib/public-components.mjs:666–739` 管理入口。Core 源文件里的星号和 `api:baseline` 扫描逻辑可一并保持，避免因入口重排引入声明漂移。
 - **本地验证**　`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm tokens:check`、`pnpm exec vitest run tests/core/design-tokens.spec.ts tests/core/themes-manager.spec.ts`、`pnpm quality:release`。
-
-### O003 Size Limit 对同类入口使用不同 external，超限定位混入框架与 Core 的成本
-
-- **现状**　`.size-limit.json:20–43` 的两端 Button、Menu 无 `ignore`。`:44–70,84–97` 的 DatePicker、Table、TimePicker 与 `:254–273` 的 LoadingBar 排除 Core 和 Floating UI。以 Vue Button 的同一组件入口为例，Size Limit 为 34,555 B gzip，B00 外置 Core/Vue、独立文件压缩口径下为 1,710 B。 定位于 `tests/README.md:125–132`、`scripts/publish-check.mjs:78–81,742–817,847–855`。
-- **实施**　明确诊断配置中每种检查的依赖边界，同类组件与现有发布 smoke 使用一致的对应框架/Core external。若保留含依赖的 full 场景，显式标明它覆盖的成本。按同提交同口径重新记录代表入口与阈值，再处理具体超限。48 项的采样面可继续使用，缺失的 319 个去重目标不构成独立缺陷。本发现量化的是可比性和覆盖数，预计节省生产 bundle 字节为 0。
-- **收益（实测依据）**　目前 48 条诊断中 8 条显式配置 `ignore`、40 条省略。统一口径后，同类入口可比较打包体积，9 个超限可按相同的依赖边界逐项复核。
-- **消费方与回归**　Size Limit 诊断用户、Release Skill 及 `tests/README.md:129–132` 的发布约定。复用 `exports.import` 检查采样路径与已有 alias 一致。避免把诊断的预算边界变更传入 tarball 的 Button 隔离检查，类型、E2E 和 SSR 契约不涉及修改。
-- **本地验证**　`pnpm size`、`pnpm size:check`、`pnpm quality:release`。
 
 ### O004 源码别名通过时，运行时发布子路径仍可能从清单消失
 

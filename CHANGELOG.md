@@ -2,6 +2,10 @@
 
 本文档记录 Tigercat UI 组件库的所有版本变更。
 
+## Unreleased
+
+- **Size Limit 统一 external（文档·生成器，O003）**：48 项诊断按入口所在包统一外置依赖，与发布 Button smoke 一致，并按同口径重记 45 项预算。复算后超限由 9 项降为 3 项；Core (full) 273,955 / 230,000 B、Core tailwind 14,519 / 8,000 B、zh-CN 10,087 / 8,000 B 保留旧预算，因此 `pnpm size` 与 `pnpm size:check` 仍退出 1。
+
 ## v3.0.3（2026-12-06）
 
 - **工作流后加签与前加签取消（Core，T27）**：后加签把被前加签暂停的 `blocked` 任务计入未完成，原节点保持进行中，等暂停的任务解除并走完才开启后加签。或签通过时沿 `origin.fromNodeKey` 递归取消全部派生前加签，未完成的待办与人员状态同步为 `canceled`。

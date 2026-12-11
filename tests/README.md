@@ -128,8 +128,13 @@ API 基线、exports 与生成文档分别由对应的 `--check` 负责，生成
 
 Coverage 与全量 size-limit 是按需诊断，不阻塞 `quality:release`。Coverage 阈值仍由
 `vitest.config.ts` 统一维护：lines 85%、statements 83%、functions 84%、branches 76%；
-`pnpm size` 使用现有 `.size-limit.json` 与当前构建产物。真实 tarball 消费、Button
-子路径预算与 tree-shaking 检查继续由发布门禁中的 `publish:check` 执行。
+`pnpm size` 使用现有 `.size-limit.json` 与当前构建产物，每项的 `ignore` 外置入口所在包
+的依赖，测得入口自身代码的 gzip 体积。Vue 入口外置 `@expcat/tigercat-core` 和 `vue`，
+React 入口外置 `@expcat/tigercat-core`、`react`、`react-dom`、`react-dom/client`、
+`react/jsx-runtime`、`react/jsx-dev-runtime`，Core 入口外置 `@floating-ui/dom` 和
+`tailwindcss`。两端的列表与 `publish:check` 的 Button smoke 相同，同包入口之间可以互相
+比较，跨 `ignore` 口径的前后数字不能相减。真实 tarball 消费、Button 子路径预算与
+tree-shaking 检查继续由发布门禁中的 `publish:check` 执行。
 
 ## 按改动范围验证
 
