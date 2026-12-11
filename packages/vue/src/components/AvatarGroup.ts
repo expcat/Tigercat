@@ -24,17 +24,11 @@ import {
   type TigerLocale,
   type TigerLocaleAvatarGroup
 } from '@expcat/tigercat-core'
+import { AVATAR_GROUP_INJECTION_KEY, type AvatarGroupContext } from './AvatarGroupContext'
+export { AVATAR_GROUP_INJECTION_KEY, type AvatarGroupContext } from './AvatarGroupContext'
 import { Popover } from './Popover'
 import { flattenSlotVNodes } from '../utils/flatten-vnodes'
 import { useTigerConfig } from './tiger-config'
-
-export const AVATAR_GROUP_INJECTION_KEY = Symbol('TigerAvatarGroup')
-
-export interface AvatarGroupContext {
-  size?: AvatarSize
-  shape?: AvatarShape
-  itemClass: string
-}
 
 export interface VueAvatarGroupProps {
   max?: number

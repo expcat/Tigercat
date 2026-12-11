@@ -18,7 +18,7 @@ import {
   type AvatarSize,
   type AvatarShape
 } from '@expcat/tigercat-core'
-import { AVATAR_GROUP_INJECTION_KEY, type AvatarGroupContext } from './AvatarGroup'
+import { AVATAR_GROUP_INJECTION_KEY, type AvatarGroupContext } from './AvatarGroupContext'
 
 export interface VueAvatarProps {
   size?: AvatarSize

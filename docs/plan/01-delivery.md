@@ -12,24 +12,15 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                                         |
-| ---- | ---- | ---- | ------------------------------------------------------ | ------- | ------------------------------------------------------------------ |
-| O068 | W1   | 双端 | Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现 | C02-F01 | 只导入 Vue Avatar 不携带 Popover；组内注入 Symbol 与现有导出同一。 |
-| O083 | W1   | 双端 | 单独消费 Radio 或 Checkbox 时仍打入相应 Group          | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。     |
-| O122 | W1   | 双端 | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏   | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。               |
-| O136 | W1   | 双端 | Vue 菜单具名消费保留未使用的组合组件初始化             | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。             |
+| 编号 | 波次 | 端   | 任务                                                 | 来源    | 可观察验收                                                     |
+| ---- | ---- | ---- | ---------------------------------------------------- | ------- | -------------------------------------------------------------- |
+| O083 | W1   | 双端 | 单独消费 Radio 或 Checkbox 时仍打入相应 Group        | C06-F01 | 只导入 Radio 或 Checkbox 不保留相应 Group，显式 Group 仍工作。 |
+| O122 | W1   | 双端 | 仅在预览时使用的 ImagePreview 进入 Upload 子路径首屏 | C15-F08 | 首次默认预览前不请求预览实现，打开一次且可恢复焦点。           |
+| O136 | W1   | 双端 | Vue 菜单具名消费保留未使用的组合组件初始化           | C17-F08 | 正式产物单取子项可剪去未用构造，同时导入父子行为一致。         |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O068 Vue 单独消费 Avatar 仍带入 AvatarGroup 的 Popover 实现
-
-- **现状**　`packages/vue/src/components/Avatar.ts:21,106` 仅为注入组上下文引用 AvatarGroup。`packages/vue/src/components/AvatarGroup.ts:27,31,48,94,144` 在同一模块创建 Symbol 和 `defineComponent`，并引用 Popover。React 为 2,222 / 1,015 B。
-- **实施**　将 Vue 的组注入键和类型移到一个轻量模块，让 Avatar 与 AvatarGroup 引用同一键，并从现有 AvatarGroup 子路径继续再导出该键。保留组内 size、shape、itemClass、溢出 Popover 和 SSR 契约。内存试验以单 Symbol 虚拟模块替换 Avatar 一条导入，源码输出从 17,688 / 6,580 B 降到 2,737 / 1,159 B。它没有实现真实共享模块，需正式构建验证。
-- **收益（估算依据）**　相同参数的 Vue 源码单组件内存对照从 6,580 降到 1,159 gzip B，相差 5,421 B。这是只替换 Avatar 的依赖边的归因试验，不是正式构建后的实测节省。实际消费 AvatarGroup 或同一浮层时，共享代码可能已被应用使用，不能重复累计。
-- **消费方与回归**　`packages/vue/src/components/AvatarGroup.ts:82-94` 与 `packages/vue/src/components/Avatar.ts:105-117` 必须取得同一 Symbol。已有组级 size/shape、单头像覆盖、溢出名单、Popover 键盘及焦点行为不可丢失。检查双端 Avatar spec、Vue 真实子路径、SSR、示例、声明和导出生成。通过 Popover 的现有组件测试复验溢出名单打开、Escape 关闭与焦点恢复。发货产物的实际 chunk 划分及依赖去重仍待测。
-- **本地验证**　`pnpm exec vitest run tests/vue/Avatar.spec.ts tests/react/Avatar.spec.tsx`、`pnpm test:group:basic --framework vue`、`pnpm quality:release`。
 
 ### O083 单独消费 Radio 或 Checkbox 时仍打入相应 Group
 

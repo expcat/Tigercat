@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **拆出 Vue Avatar 的组注入键（Vue，O068）**：`AVATAR_GROUP_INJECTION_KEY` 与 `AvatarGroupContext` 移到独立模块，Avatar 与 AvatarGroup 共用同一个键，`./AvatarGroup` 子路径继续导出两者。真实 tarball 按 O003 口径复打包，只导入 Avatar 从 17,663 / 6,585 B 降到 2,737 / 1,159 B（raw / gzip），不再带入 Popover；只导入 AvatarGroup 时 gzip 增加 5 B，同时消费两者时增加 14 B。子路径、根入口混用和 splitting 后的注入键同一，组内继承、溢出 Popover 与 SSR 回归通过。
 - **Core 根入口只取主题或 tokens 时不再带入聚合代码（Core，O002）**：defaultTheme 与 designTokens 改从各自的构建入口再导出。真实安装包按 O003 口径从根按名导入 defaultTheme 的 gzip 由 27,171 B 降到 2,486 B，designTokens 由 28,144 B 降到 1,431 B，分别与叶入口相差 2 B。4,246 个根导出、类型内容与主题和 tokens 对象恒等保持不变，全量根消费由 309,612 B 变为 309,610 B。
 - **根入口按名导入不再带入反馈容器（Vue 与 React，O001）**：Message 与 notification 命令模块去掉容器的值再导出，LoadingBar 懒加载块使用私有容器副本。根导入 Button 的静态闭包由 6 个文件降到 2 个，gzip 由 Vue 6,230 B、React 5,321 B 降到 1,872 B、1,459 B；三个命令式 API 仍在首次调用时加载。两端各 166 个入口的导出集合不变，真实安装包的 14 个场景与 112 条运行时检查通过；Vue (full) 为 261,956 / 262,000 B，React (full) 为 258,448 / 259,000 B。
 - **合并发布 smoke 的 esbuild 执行流程（文档·生成器，O006）**：`scripts/publish-check.mjs` 删除 `bundleInstalledImport`，Button 的 4 个场景改为提供入口源码，与 5 个语言场景共用 `bundleInstalledSource`，文件少 18 行。9 个场景的产物字节与 SHA-256、external 列表、gzip 统计和 10 种串包注入的报错信息都与改动前相同，真实发布 smoke 及 Button、语言样本的故障注入验证通过。
