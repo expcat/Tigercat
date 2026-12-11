@@ -2,17 +2,23 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent, waitFor } from '@testing-library/vue'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, fireEvent, waitFor, screen } from '@testing-library/vue'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Upload } from '@expcat/tigercat-vue/Upload'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
-import type { UploadFile, UploadRequestOptions } from '@expcat/tigercat-core'
+import {
+  getImageViewerLabels,
+  type UploadFile,
+  type UploadRequestOptions
+} from '@expcat/tigercat-core'
 import { defineComponent, h } from 'vue'
 import { axe, renderWithProps, expectNoA11yViolations } from '../utils'
+
+const previewLabels = getImageViewerLabels()
 
 describe('Upload', () => {
   describe('Rendering', () => {
@@ -1032,6 +1038,94 @@ describe('Upload', () => {
       })
 
       await expectNoA11yViolations(container)
+    })
+  })
+
+  describe('Built-in preview', () => {
+    const fileList: UploadFile[] = [
+      { uid: 'file-1', name: 'test.jpg', status: 'success', url: 'https://example.com/test.jpg' }
+    ]
+
+    // 预览实现按需加载，这里记录它的模块第一次被求值的时机。
+    // failNextLoad 让下一次读取 ImagePreview 导出失败，等于加载它的 promise 拒绝一次，之后恢复真实实现。
+    const previewModule = { loads: vi.fn(), failNextLoad: false }
+
+    const mockImagePreview = async (importOriginal: <T>() => Promise<T>) => {
+      previewModule.loads()
+      const actual = await importOriginal<typeof import('@expcat/tigercat-vue/ImagePreview')>()
+      return {
+        ...actual,
+        get ImagePreview() {
+          if (previewModule.failNextLoad) {
+            previewModule.failNextLoad = false
+            throw new Error('Failed to fetch dynamically imported module')
+          }
+          return actual.ImagePreview
+        }
+      }
+    }
+
+    // 预览组件在模块级缓存，mock 模块也只求值一次，所以每个用例都重新注册 mock 并重新导入 Upload。
+    beforeEach(() => {
+      vi.resetModules()
+      vi.doMock('@expcat/tigercat-vue/ImagePreview', mockImagePreview)
+    })
+
+    it('loads the preview implementation on the first preview and restores focus on close', async () => {
+      const { Upload: FreshUpload } = await import('@expcat/tigercat-vue/Upload')
+      const { container } = render(FreshUpload, {
+        props: { fileList, listType: 'picture-card' }
+      })
+
+      expect(previewModule.loads).not.toHaveBeenCalled()
+      const previewButton = container.querySelector(
+        '[aria-label="Preview test.jpg"]'
+      ) as HTMLButtonElement
+      previewButton.focus()
+      await fireEvent.click(previewButton)
+
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+      const dialog = document.querySelector('[role="dialog"]') as HTMLElement
+      expect(previewModule.loads).toHaveBeenCalledTimes(1)
+      expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/test.jpg')
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel })
+      )
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument())
+      expect(previewButton).toHaveFocus()
+
+      await fireEvent.click(previewButton)
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+      expect(previewModule.loads).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps Upload mounted after a failed preview load and retries on the next preview', async () => {
+      const errorHandler = vi.fn()
+      const { Upload: FreshUpload } = await import('@expcat/tigercat-vue/Upload')
+      const { container } = render(FreshUpload, {
+        props: { fileList, listType: 'picture-card' },
+        global: { config: { errorHandler } }
+      })
+      const previewButton = container.querySelector(
+        '[aria-label="Preview test.jpg"]'
+      ) as HTMLButtonElement
+
+      previewModule.failNextLoad = true
+      await fireEvent.click(previewButton)
+
+      await waitFor(() => expect(errorHandler).toHaveBeenCalledTimes(1))
+      expect(errorHandler.mock.calls[0][0]).toHaveProperty(
+        'message',
+        'Failed to fetch dynamically imported module'
+      )
+      expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument()
+      expect(container.querySelector('[aria-label="Preview test.jpg"]')).toBeInTheDocument()
+
+      await fireEvent.click(previewButton)
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+      expect(errorHandler).toHaveBeenCalledTimes(1)
     })
   })
 })

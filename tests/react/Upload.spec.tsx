@@ -3,17 +3,53 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Upload, type UploadRef } from '@expcat/tigercat-react/Upload'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import type { UploadFile, UploadRequestOptions } from '@expcat/tigercat-core'
+import {
+  getImageViewerLabels,
+  type UploadFile,
+  type UploadRequestOptions
+} from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { axe, expectNoA11yViolations } from '../utils/react'
+
+const previewLabels = getImageViewerLabels()
+
+// 预览实现按需加载，这里记录它的模块第一次被求值的时机。
+// failNextLoad 让下一次读取 ImagePreview 导出失败，等于加载它的 promise 拒绝一次，之后恢复真实实现。
+// failNextRender 让下一次读取 ImagePreview 导出拿到一个渲染即抛错的替身，之后恢复真实实现。
+const previewModule = vi.hoisted(() => ({
+  loads: vi.fn(),
+  failNextLoad: false,
+  failNextRender: false
+}))
+
+vi.mock('@expcat/tigercat-react/ImagePreview', async (importOriginal) => {
+  previewModule.loads()
+  const actual = await importOriginal<typeof import('@expcat/tigercat-react/ImagePreview')>()
+  return {
+    ...actual,
+    get ImagePreview() {
+      if (previewModule.failNextLoad) {
+        previewModule.failNextLoad = false
+        throw new Error('Failed to fetch dynamically imported module')
+      }
+      if (previewModule.failNextRender) {
+        previewModule.failNextRender = false
+        return function BrokenImagePreview(): never {
+          throw new Error('ImagePreview render failed')
+        }
+      }
+      return actual.ImagePreview
+    }
+  }
+})
 
 async function dispatchUploadEvent(action: () => Promise<boolean>): Promise<void> {
   await act(async () => {
@@ -1181,6 +1217,89 @@ describe('Upload', () => {
       const { container } = render(<Upload fileList={fileList} />)
 
       await expectNoA11yViolations(container)
+    })
+  })
+
+  describe('Built-in preview', () => {
+    const fileList: UploadFile[] = [
+      { uid: 'file-1', name: 'test.jpg', status: 'success', url: 'https://example.com/test.jpg' }
+    ]
+
+    // 最小的应用错误边界，用来确认 ImagePreview 渲染时的错误冒到了应用这边。
+    class AppErrorBoundary extends React.Component<
+      { children: React.ReactNode },
+      { failed: boolean }
+    > {
+      state = { failed: false }
+
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      render() {
+        return this.state.failed ? <p>App error boundary</p> : this.props.children
+      }
+    }
+
+    it('loads the preview implementation on the first preview and restores focus on close', async () => {
+      const user = userEvent.setup()
+      render(<Upload fileList={fileList} listType="picture-card" />)
+
+      expect(previewModule.loads).not.toHaveBeenCalled()
+      const previewButton = screen.getByRole('button', { name: 'Preview test.jpg' })
+
+      await user.click(previewButton)
+
+      const dialog = await screen.findByRole('dialog')
+      expect(previewModule.loads).toHaveBeenCalledTimes(1)
+      expect(within(dialog).getByRole('img')).toHaveAttribute('src', 'https://example.com/test.jpg')
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+
+      await user.click(screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(previewButton).toHaveFocus()
+
+      await user.click(previewButton)
+      await screen.findByRole('dialog')
+      expect(previewModule.loads).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps Upload mounted after a failed preview load and lets render errors reach the app boundary', async () => {
+      const onCaughtError = vi.fn()
+      const user = userEvent.setup()
+      render(
+        <AppErrorBoundary>
+          <Upload fileList={fileList} listType="picture-card" />
+        </AppErrorBoundary>,
+        { onCaughtError }
+      )
+
+      const previewButton = screen.getByRole('button', { name: 'Preview test.jpg' })
+      previewModule.failNextLoad = true
+      await user.click(previewButton)
+
+      await waitFor(() => expect(onCaughtError).toHaveBeenCalledTimes(1))
+      expect(onCaughtError.mock.calls[0][0]).toHaveProperty(
+        'message',
+        'Failed to fetch dynamically imported module'
+      )
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Preview test.jpg' })).toBeInTheDocument()
+
+      await user.click(previewButton)
+      await screen.findByRole('dialog')
+      expect(onCaughtError).toHaveBeenCalledTimes(1)
+
+      // ImagePreview 渲染时抛出的错误不由库内边界接住，冒到应用的边界。
+      await user.click(screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      previewModule.failNextRender = true
+      await user.click(previewButton)
+
+      await screen.findByText('App error boundary')
+      expect(screen.queryByRole('button', { name: 'Preview test.jpg' })).not.toBeInTheDocument()
+      expect(onCaughtError).toHaveBeenCalledTimes(2)
+      expect(onCaughtError.mock.calls[1][0]).toHaveProperty('message', 'ImagePreview render failed')
     })
   })
 })

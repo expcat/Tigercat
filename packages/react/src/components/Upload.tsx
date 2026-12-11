@@ -1,5 +1,7 @@
 import React, {
   forwardRef,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -52,7 +54,6 @@ import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
 import { useFormItemControlContext } from './FormItemContext'
 import { Icon } from './Icon'
-import { ImagePreview } from './ImagePreview'
 
 export interface UploadProps
   extends
@@ -109,6 +110,43 @@ function UploadStatusIcon({
     )
   }
   return null
+}
+
+// 预览实现懒载入。加载失败的原因记在 previewLoadFailures 里，
+// PreviewLoadBoundary 据此只接住加载失败，不让它冒到根卸载整个应用，错误仍会经根的 onCaughtError 上报。
+const previewLoadFailures = new WeakSet<object>()
+
+const loadImagePreview = () =>
+  import('./ImagePreview')
+    .then((module) => ({ default: module.ImagePreview }))
+    .catch((error: unknown) => {
+      if (typeof error === 'object' && error !== null) previewLoadFailures.add(error)
+      throw error
+    })
+
+const isPreviewLoadFailure = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && previewLoadFailures.has(error)
+
+// ImagePreview 渲染时抛出的错误不在这里接住，照旧冒到应用最近的错误边界。
+class PreviewLoadBoundary extends React.Component<
+  { onFail: () => void; children: React.ReactNode },
+  { failed: boolean; error: unknown }
+> {
+  state = { failed: false, error: null as unknown }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error }
+  }
+
+  componentDidCatch() {
+    this.props.onFail()
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    if (!isPreviewLoadFailure(this.state.error)) throw this.state.error
+    return null
+  }
 }
 
 export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
@@ -195,6 +233,8 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
   const seededRef = useRef(false)
   const [isDragging, setIsDragging] = useState(false)
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
+  // lazy 把加载结果缓存在组件对象上，失败后同一个对象一直抛错，所以每次打开都新建。
+  const [PreviewComponent, setPreviewComponent] = useState(() => lazy(loadImagePreview))
   const [, refreshPreviewUrls] = useState(0)
   const [showSingleFileNote, setShowSingleFileNote] = useState(false)
 
@@ -392,7 +432,10 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
       return
     }
     const url = previewUrlFor(file)
-    if (url && isImageUploadFile(file)) setPreviewSrc(url)
+    if (url && isImageUploadFile(file)) {
+      setPreviewComponent(lazy(loadImagePreview))
+      setPreviewSrc(url)
+    }
   }
 
   const handleFocusOut = (event: React.FocusEvent<HTMLDivElement>) => {
@@ -704,11 +747,15 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
       {renderTrigger()}
       {renderFileList()}
       {previewSrc ? (
-        <ImagePreview
-          images={[previewSrc]}
-          open
-          onOpenChange={(open) => !open && setPreviewSrc(null)}
-        />
+        <Suspense fallback={null}>
+          <PreviewLoadBoundary onFail={() => setPreviewSrc(null)}>
+            <PreviewComponent
+              images={[previewSrc]}
+              open
+              onOpenChange={(open) => !open && setPreviewSrc(null)}
+            />
+          </PreviewLoadBoundary>
+        </Suspense>
       ) : null}
     </div>
   )

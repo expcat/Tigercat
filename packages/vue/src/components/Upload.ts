@@ -1,4 +1,5 @@
 import {
+  defineAsyncComponent,
   defineComponent,
   ref,
   computed,
@@ -59,7 +60,6 @@ import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { Button } from './Button'
 import { Icon } from './Icon'
-import { ImagePreview } from './ImagePreview'
 
 export interface VueUploadProps {
   accept?: string
@@ -104,6 +104,11 @@ export interface UploadRef {
   abort: (uid?: string) => void
   retry: (file: UploadFile) => Promise<void>
 }
+
+// 预览实现只在打开预览时加载。加载失败由 Vue 上报，下次点击换一个 key 重新挂载，才会再次加载。
+const AsyncImagePreview = defineAsyncComponent(() =>
+  import('./ImagePreview').then((module) => module.ImagePreview)
+)
 
 export const Upload = defineComponent({
   name: 'TigerUpload',
@@ -169,6 +174,7 @@ export const Upload = defineComponent({
     const rootRef = ref<HTMLElement | null>(null)
     const isDragging = ref(false)
     const previewSrc = ref<string | null>(null)
+    const previewKey = ref(0)
     const showSingleFileNote = ref(false)
     const seeded = ref(false)
     const previewUrls = createUploadPreviewUrlCache()
@@ -364,7 +370,10 @@ export const Upload = defineComponent({
         return
       }
       const url = previewUrlFor(file)
-      if (url && isImageUploadFile(file)) previewSrc.value = url
+      if (url && isImageUploadFile(file)) {
+        previewKey.value += 1
+        previewSrc.value = url
+      }
     }
 
     const handleFocusOut = (event: FocusEvent) => {
@@ -779,7 +788,8 @@ export const Upload = defineComponent({
           trigger,
           list,
           previewSrc.value
-            ? h(ImagePreview, {
+            ? h(AsyncImagePreview, {
+                key: previewKey.value,
                 images: [previewSrc.value],
                 open: true,
                 'onUpdate:open': (open: boolean) => {
