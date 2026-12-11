@@ -12,36 +12,37 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                      |
-| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | --------------------------------------------------------------- |
-| O039 | W1   | 双端 | Vue 计算属性从控制器读到的校验状态停留在初始值                 | K06-F01 | Vue 显示的状态随控制器首次及后续校验更新。                      |
-| O040 | W1   | Core | 插入或删除数组行后，按触发器校验会读取旧行的结果               | K06-F02 | 数组增删后按触发器读当前行的校验结果。                          |
-| O041 | W1   | Core | 数字规则在 Core 中维护两份有限数字解析                         | K06-F03 | 同一数字输入在两条规则得到相同有限值判定。                      |
-| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。            |
-| O084 | W2   | 双端 | Vue 同名 RadioGroup 位于不同表单时会改写另一表单选中项         | C06-F02 | 不同表单同名 RadioGroup 相互独立，组内仍互斥。                  |
-| O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                           |
-| O086 | W2   | 双端 | NumberKeyboard 按键路径重复验证已规范化的值                    | C07-F03 | 一次按键只校验已规范化值一次，禁用和拒绝路径一致。              |
-| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。        |
-| O088 | W2   | 双端 | 虚拟 Select 活动项远离视窗时连续渲染中间全部选项               | C08-F01 | 活动行远离窗口时只挂可视行和独立活动项，ARIA 引用唯一。         |
-| O089 | W2   | 双端 | 分组虚拟 Select 用固定行高对齐导致活动项离开可视区域           | C08-F02 | 不等高组内 End 导航后活动项在真实视窗内。                       |
-| O090 | W2   | 双端 | 混合分组的选项被归到前一组且逐项重复回扫                       | C08-F03 | 未分组选项不继承前组，解析分组不逐项回扫。                      |
-| O091 | W2   | 双端 | 双端 TagsInput 粘贴完整标签后丢弃末尾未完成文本                | C08-F04 | 粘贴后完整标签提交，保留末尾半成品文字和光标。                  |
-| O092 | W2   | 双端 | Vue TagsInput 接受只读状态下来自外部的空拖放数据               | C08-F05 | 只读 TagsInput 拒绝外部空拖放，现有标签不重排。                 |
-| O093 | W2   | 双端 | Vue 多选折叠标签在一次渲染中反复解析同一组值                   | C08-F08 | 同一轮折叠多选只解析一次；展示次序和标签保持。                  |
-| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                  |
-| O095 | W2   | 双端 | Mentions 提取与解析各复制一次已经新建的前缀数组                | C09-F09 | 提取与解析保留同一前缀优先级，不复制新建数组。                  |
-| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。              |
-| O097 | W2   | 双端 | TreeSelect 对每个搜索命中从根重找祖先                          | C10-F01 | 大树一次查询复用祖先信息，保持有类型的键、首次 DFS 与展开顺序。 |
-| O098 | W2   | 双端 | Transfer 滚动时重建整栏虚拟偏移表                              | C10-F03 | 只滚动 Transfer 不重建整栏偏移表，内容和行高变化仍失效。        |
-| O099 | W2   | 双端 | TreeSelect 多选标签逐键重扫树，React 父级更新还会重复求值      | C10-F04 | 多选标签只遍历一次，重复键、空名和异步标签仍正确。              |
-| O100 | W2   | 双端 | Transfer 渲染时重复分割同一栏的已选项                          | C10-F05 | 同一栏选择集合只分割一次，两端移动结果相同。                    |
-| O101 | W2   | 双端 | Cascader 搜索扁平化随 React 挂载和双端配置身份重做             | C10-F06 | 真实配置变化才重建 Cascader 扁平索引，懒加载与搜索有效。        |
-| O102 | W2   | 双端 | React Cascader 从不渲染面板内的第二个搜索框                    | C10-F07 | 去掉 React 不可达的第二搜索框，面板搜索/键盘仍可用。            |
-| O103 | W2   | 双端 | TreeSelect 为判断是否有节点在挂载时遍历整树                    | C10-F10 | 挂载空/非空树时不为判空全树遍历。                               |
-| O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。         |
-| O105 | W2   | 双端 | Calendar 在每个日期格重扫全部事件                              | C11-F01 | 同一月的事件按日期准备一次，格内顺序与时区一致。                |
-| O106 | W2   | 双端 | Vue Countdown 同批更新目标和格式时重复重建定时器               | C11-F06 | 同批更换目标和格式只重建一次倒计时，完成事件仍一次。            |
-| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                    |
+| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
+| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| O039 | W1   | 双端 | Vue 计算属性从控制器读到的校验状态停留在初始值                 | K06-F01 | Vue 显示的状态随控制器首次及后续校验更新。                                                                        |
+| O040 | W1   | Core | 插入或删除数组行后，按触发器校验会读取旧行的结果               | K06-F02 | 数组增删后按触发器读当前行的校验结果。                                                                            |
+| O041 | W1   | Core | 数字规则在 Core 中维护两份有限数字解析                         | K06-F03 | 同一数字输入在两条规则得到相同有限值判定。                                                                        |
+| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
+| O084 | W2   | 双端 | Vue 同名 RadioGroup 位于不同表单时会改写另一表单选中项         | C06-F02 | 不同表单同名 RadioGroup 相互独立，组内仍互斥。                                                                    |
+| O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                             |
+| O086 | W2   | 双端 | NumberKeyboard 按键路径重复验证已规范化的值                    | C07-F03 | 一次按键只校验已规范化值一次，禁用和拒绝路径一致。                                                                |
+| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                          |
+| O088 | W2   | 双端 | 虚拟 Select 活动项远离视窗时连续渲染中间全部选项               | C08-F01 | 活动行远离窗口时只挂可视行和独立活动项，ARIA 引用唯一。                                                           |
+| O089 | W2   | 双端 | 分组虚拟 Select 用固定行高对齐导致活动项离开可视区域           | C08-F02 | 不等高组内 End 导航后活动项在真实视窗内。                                                                         |
+| O090 | W2   | 双端 | 混合分组的选项被归到前一组且逐项重复回扫                       | C08-F03 | 未分组选项不继承前组，解析分组不逐项回扫。                                                                        |
+| O091 | W2   | 双端 | 双端 TagsInput 粘贴完整标签后丢弃末尾未完成文本                | C08-F04 | 粘贴后完整标签提交，保留末尾半成品文字和光标。                                                                    |
+| O092 | W2   | 双端 | Vue TagsInput 接受只读状态下来自外部的空拖放数据               | C08-F05 | 只读 TagsInput 拒绝外部空拖放，现有标签不重排。                                                                   |
+| O093 | W2   | 双端 | Vue 多选折叠标签在一次渲染中反复解析同一组值                   | C08-F08 | 同一轮折叠多选只解析一次；展示次序和标签保持。                                                                    |
+| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                    |
+| O095 | W2   | 双端 | Mentions 提取与解析各复制一次已经新建的前缀数组                | C09-F09 | 提取与解析保留同一前缀优先级，不复制新建数组。                                                                    |
+| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                |
+| O097 | W2   | 双端 | TreeSelect 对每个搜索命中从根重找祖先                          | C10-F01 | 大树一次查询复用祖先信息，保持有类型的键、首次 DFS 与展开顺序。                                                   |
+| O098 | W2   | 双端 | Transfer 滚动时重建整栏虚拟偏移表                              | C10-F03 | 只滚动 Transfer 不重建整栏偏移表，内容和行高变化仍失效。                                                          |
+| O099 | W2   | 双端 | TreeSelect 多选标签逐键重扫树，React 父级更新还会重复求值      | C10-F04 | 多选标签只遍历一次，重复键、空名和异步标签仍正确。                                                                |
+| O100 | W2   | 双端 | Transfer 渲染时重复分割同一栏的已选项                          | C10-F05 | 同一栏选择集合只分割一次，两端移动结果相同。                                                                      |
+| O101 | W2   | 双端 | Cascader 搜索扁平化随 React 挂载和双端配置身份重做             | C10-F06 | 真实配置变化才重建 Cascader 扁平索引，懒加载与搜索有效。                                                          |
+| O102 | W2   | 双端 | React Cascader 从不渲染面板内的第二个搜索框                    | C10-F07 | 去掉 React 不可达的第二搜索框，面板搜索/键盘仍可用。                                                              |
+| O103 | W2   | 双端 | TreeSelect 为判断是否有节点在挂载时遍历整树                    | C10-F10 | 挂载空/非空树时不为判空全树遍历。                                                                                 |
+| O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                           |
+| O105 | W2   | 双端 | Calendar 在每个日期格重扫全部事件                              | C11-F01 | 同一月的事件按日期准备一次，格内顺序与时区一致。                                                                  |
+| O106 | W2   | 双端 | Vue Countdown 同批更新目标和格式时重复重建定时器               | C11-F06 | 同批更换目标和格式只重建一次倒计时，完成事件仍一次。                                                              |
+| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                      |
+| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。 |
 
 ## 实施与验证
 
@@ -277,6 +278,14 @@
 - **收益（估算依据）**　可合并 2 个测试用例，保留原断言覆盖，其中 Calendar 一次 React 挂载。当前定向运行 22 个文件、402 例全部通过。
 - **消费方与回归**　保留 `tests/react/Calendar.spec.tsx:53` 同日新 `Date` 的测试、Vue 受控跟随、两端交互与 axe、正式 locale 对象和 Core option ARIA 的不同路径。`BASELINE.md:5305–5306`、5501 的 branches 分别为 69.57%、68.01%、62.16%，选择器和解析的边界用例应继续保留。
 - **本地验证**　`pnpm exec vitest run tests/{core/i18n-locales.spec.ts,core/pagination-utils.spec.ts,core/timepicker-utils.spec.ts,react/Calendar.spec.tsx,vue/Calendar.spec.ts}`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm test`。
+
+### O272 FormItem 对组合控件的静态识别没有用例守住
+
+- **现状**　Core `packages/core/src/utils/form-control-utils.ts:69–80` 的 `markFormItemGroupControl` 与 `isFormItemGroupControl` 是 FormItem 识别组合控件的唯一通道。Vue `packages/vue/src/components/FormItem.ts:333,394` 与 React `packages/react/src/components/FormItem.tsx:220,373` 据此省略 label 的 `for`，两端共 5 个组带标记：RadioGroup、CheckboxGroup、Transfer、ColorSwatch、CronEditor。`tests/` 下没有引用 `isFormItemGroupControl` 或 `TIGER_FORM_ITEM_LABEL_MODE` 的用例。`tests/vue/Form.spec.ts:1672–1674,2198` 与 `tests/react/Form.spec.tsx:1307–1309,1692` 的 `for` 断言只针对原生 input。`tests/vue/RadioGroup.spec.ts:9–18` 与 `tests/react/RadioGroup.spec.tsx:9–20` 已渲染 `FormItem` 包 `RadioGroup`，只用可访问名称取组，不断言 label 的 `for`。来源是 O083 实现报告（2026-12-11）的范围外发现。
+- **实施**　只加断言，不改源码，不新增测试文件。先去掉一个组上的 `markFormItemGroupControl` 复现：现有用例全部通过。再在两端 `RadioGroup.spec` 现有的 `FormItem` 用例里补两条断言，label 没有 `for`、组的 `aria-labelledby` 等于 label 的 `id`；`CheckboxGroup` 在两端 `Checkbox.spec` 的 `FormItem` 用例里补同样两条。去掉标记后这些断言必须失败。
+- **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
+- **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
+- **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
 
 ## 测试空档与折并
 
