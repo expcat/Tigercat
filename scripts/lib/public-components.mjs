@@ -655,7 +655,7 @@ export function buildCorePackageEntries() {
       subpath: '.',
       types: './dist/index.d.ts',
       import: './dist/index.js',
-      source: 'src/index.ts'
+      source: 'src/root-entry.ts'
     },
     {
       subpath: './tailwind',
@@ -713,8 +713,20 @@ export function buildCorePackageExports() {
   return exports
 }
 
+// Build-only entries behind the published root. They are not package exports.
+// The aggregate stays the single source of exports, and the theme leaf and the
+// token barrel get their own output so the root can re-export them directly.
+// Splitting moves the shared code into chunks that the root imports directly,
+// so the emitted `internal/*.js` files end up unreferenced. The entries still
+// decide the chunk boundaries and must stay.
+const CORE_INTERNAL_BUILD_ENTRIES = {
+  'internal/aggregate': 'src/index.ts',
+  'internal/theme': 'src/themes/default/theme.ts',
+  'internal/tokens': 'src/tokens/index.ts'
+}
+
 export function buildCoreTsupEntries() {
-  return Object.fromEntries(
+  const published = Object.fromEntries(
     buildCorePackageEntries()
       .filter((entry) => entry.source)
       .map((entry) => [
@@ -722,6 +734,8 @@ export function buildCoreTsupEntries() {
         entry.source
       ])
   )
+  const { index, ...rest } = published
+  return { index, ...CORE_INTERNAL_BUILD_ENTRIES, ...rest }
 }
 
 function frameworkFileExport(dir, file) {

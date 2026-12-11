@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **Core 根入口只取主题或 tokens 时不再带入聚合代码（Core，O002）**：defaultTheme 与 designTokens 改从各自的构建入口再导出。真实安装包按 O003 口径从根按名导入 defaultTheme 的 gzip 由 27,171 B 降到 2,486 B，designTokens 由 28,144 B 降到 1,431 B，分别与叶入口相差 2 B。4,246 个根导出、类型内容与主题和 tokens 对象恒等保持不变，全量根消费由 309,612 B 变为 309,610 B。
 - **根入口按名导入不再带入反馈容器（Vue 与 React，O001）**：Message 与 notification 命令模块去掉容器的值再导出，LoadingBar 懒加载块使用私有容器副本。根导入 Button 的静态闭包由 6 个文件降到 2 个，gzip 由 Vue 6,230 B、React 5,321 B 降到 1,872 B、1,459 B；三个命令式 API 仍在首次调用时加载。两端各 166 个入口的导出集合不变，真实安装包的 14 个场景与 112 条运行时检查通过；Vue (full) 为 261,956 / 262,000 B，React (full) 为 258,448 / 259,000 B。
 - **合并发布 smoke 的 esbuild 执行流程（文档·生成器，O006）**：`scripts/publish-check.mjs` 删除 `bundleInstalledImport`，Button 的 4 个场景改为提供入口源码，与 5 个语言场景共用 `bundleInstalledSource`，文件少 18 行。9 个场景的产物字节与 SHA-256、external 列表、gzip 统计和 10 种串包注入的报错信息都与改动前相同，真实发布 smoke 及 Button、语言样本的故障注入验证通过。
 - **删除 API 生成模块的无调用导出（文档·生成器，O005）**：`scripts/lib/public-components.mjs` 去掉 `kebabToPascal`、`propsToPublicComponents`、`REQUIRED_CORE_PACKAGE_EXPORTS`、`getDocTarget`、`CLI_ADD_RESOLUTIONS`，`scripts/lib/docs-api.mjs` 去掉 `isCommandApiComponent`，并删除一段与声明分离的注释。重跑 `docs:api`、`api:baseline`、`exports:sync`、`mcp:build` 后 822 个生成文件逐字节不变，CLI `add` 对已有名、别名和未知名的 18 个场景及 `doctor` 的 5 个场景与基线一致。
