@@ -801,6 +801,10 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
   for (const bundleCase of cases) {
     const bundle = await bundleInstalledSource(tempDir, bundleCase)
     assertBundleExcludesImperativeApis(bundleCase.name, bundle)
+    assertStaticClosureExcludesFeedbackContainers(
+      bundleCase.name,
+      await bundleInstalledStaticClosure(tempDir, bundleCase)
+    )
     if (bundleCase.mode === 'button-subpath') {
       assertButtonSubpathBundleBudget(bundleCase, bundle)
       assertButtonSubpathBundleIsIsolated(bundleCase.name, bundle)
@@ -823,6 +827,71 @@ function assertBundleExcludesImperativeApis(name, bundle) {
   if (includedMarkers.length > 0) {
     throw new Error(
       `${name} should tree-shake imperative Message/notification APIs, but included: ${includedMarkers.join(', ')}`
+    )
+  }
+}
+
+// With code splitting, a module that both the root entry and a lazy chunk reach stays in the
+// root's static closure. Bundling without splitting hides that, so this follows the static
+// import edges from the entry chunk and returns what a root import loads up front.
+async function bundleInstalledStaticClosure(tempDir, { source, externals = [] }) {
+  const caseDir = path.join(tempDir, `.tigercat-split-${esmImportCounter++}`)
+  mkdirSync(caseDir)
+  const entryPath = path.join(caseDir, 'entry.mjs')
+  writeFileSync(entryPath, source)
+
+  const result = await esbuild({
+    entryPoints: [entryPath],
+    absWorkingDir: tempDir,
+    outdir: path.join(caseDir, 'out'),
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    platform: 'browser',
+    metafile: true,
+    write: false,
+    logLevel: 'silent',
+    external: externals
+  })
+
+  const { outputs } = result.metafile
+  const entryOutput = Object.keys(outputs).find((output) => outputs[output].entryPoint)
+  const staticOutputs = []
+  const collect = (output) => {
+    if (staticOutputs.includes(output)) return
+    staticOutputs.push(output)
+    for (const imported of outputs[output].imports) {
+      if (imported.kind === 'import-statement' && !imported.external) collect(imported.path)
+    }
+  }
+  if (!entryOutput) throw new Error('esbuild metafile has no entry chunk')
+  collect(entryOutput)
+
+  // All outputs of one build share a directory, so their names are unique. esbuild keys the
+  // metafile by a path that need not match `outputFiles[].path` on a symlinked temp directory.
+  const textByName = new Map(
+    result.outputFiles.map((file) => [path.basename(file.path), file.text])
+  )
+  return staticOutputs
+    .map((output) => {
+      const text = textByName.get(path.basename(output))
+      if (text === undefined) throw new Error(`esbuild returned no text for ${output}`)
+      return text
+    })
+    .join('\n')
+}
+
+function assertStaticClosureExcludesFeedbackContainers(name, staticClosure) {
+  const forbiddenMarkers = [
+    'data-tiger-message-container',
+    'data-tiger-notification-container',
+    'data-tiger-loading-bar-container'
+  ]
+
+  const includedMarkers = forbiddenMarkers.filter((marker) => staticClosure.includes(marker))
+  if (includedMarkers.length > 0) {
+    throw new Error(
+      `${name} should load feedback containers on first call only, but its static closure included: ${includedMarkers.join(', ')}`
     )
   }
 }

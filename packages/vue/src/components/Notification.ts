@@ -6,7 +6,6 @@ import {
   type NotificationPosition
 } from '@expcat/tigercat-core'
 
-export { NotificationContainer } from './NotificationContainer'
 export type { VueNotificationContainerProps } from './NotificationContainer'
 
 function open(

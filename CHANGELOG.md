@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **根入口按名导入不再带入反馈容器（Vue 与 React，O001）**：Message 与 notification 命令模块去掉容器的值再导出，LoadingBar 懒加载块使用私有容器副本。根导入 Button 的静态闭包由 6 个文件降到 2 个，gzip 由 Vue 6,230 B、React 5,321 B 降到 1,872 B、1,459 B；三个命令式 API 仍在首次调用时加载。两端各 166 个入口的导出集合不变，真实安装包的 14 个场景与 112 条运行时检查通过；Vue (full) 为 261,956 / 262,000 B，React (full) 为 258,448 / 259,000 B。
 - **合并发布 smoke 的 esbuild 执行流程（文档·生成器，O006）**：`scripts/publish-check.mjs` 删除 `bundleInstalledImport`，Button 的 4 个场景改为提供入口源码，与 5 个语言场景共用 `bundleInstalledSource`，文件少 18 行。9 个场景的产物字节与 SHA-256、external 列表、gzip 统计和 10 种串包注入的报错信息都与改动前相同，真实发布 smoke 及 Button、语言样本的故障注入验证通过。
 - **删除 API 生成模块的无调用导出（文档·生成器，O005）**：`scripts/lib/public-components.mjs` 去掉 `kebabToPascal`、`propsToPublicComponents`、`REQUIRED_CORE_PACKAGE_EXPORTS`、`getDocTarget`、`CLI_ADD_RESOLUTIONS`，`scripts/lib/docs-api.mjs` 去掉 `isCommandApiComponent`，并删除一段与声明分离的注释。重跑 `docs:api`、`api:baseline`、`exports:sync`、`mcp:build` 后 822 个生成文件逐字节不变，CLI `add` 对已有名、别名和未知名的 18 个场景及 `doctor` 的 5 个场景与基线一致。
 - **发布 smoke 验证 hook 与命令式 API 子路径（测试，O004）**：`publish:check` 在真实安装包上检查两端 `/useFullscreen`、`/notification`、`/Message`、`/LoadingBar` 的导出名与可调用成员。8 个发货子路径逐一移除时均以退出码 1 点名缺失路径，正常检查通过；API 快照新增 Vue 6 条、React 7 条 runtime 子路径。删除只验证源码别名的 spec，组件层源码行为测试保留。

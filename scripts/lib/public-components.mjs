@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export const CATEGORIES = {
   Basic: [
@@ -763,6 +763,40 @@ export function collectFrameworkRuntimeSubpaths(indexContent, framework) {
   }
 
   return exports
+}
+
+/**
+ * esbuild plugin for the framework tsup build. The lazy LoadingBar host renders
+ * `LoadingBarContainer`, which the root entry also re-exports. With `splitting`, a module
+ * reached from both the root entry and a dynamic chunk stays in the root's static closure,
+ * so any named root import would load the container. The host reads a private copy that
+ * only its own chunk reaches. The copy keeps the real path, so its imports still resolve
+ * to the shared modules.
+ */
+export function createLazyLoadingBarHostPlugin() {
+  const namespace = 'tigercat-lazy-loading-bar-host'
+
+  return {
+    name: namespace,
+    setup(build) {
+      build.onResolve({ filter: /^\.\/LoadingBarContainer$/ }, (args) => {
+        const host = /[/\\]src[/\\]components[/\\]LoadingBar(\.tsx?)$/.exec(args.importer)
+        if (!host) return null
+        return {
+          // esbuild writes `namespace:path` as a comment into the chunk, so keep the checkout
+          // directory out of it and pass the real file through pluginData.
+          path: `src/components/LoadingBarContainer${host[1]}`,
+          namespace,
+          pluginData: `${args.importer.slice(0, -host[1].length)}Container${host[1]}`
+        }
+      })
+      build.onLoad({ filter: /\.tsx?$/, namespace }, (args) => ({
+        contents: readFileSync(args.pluginData, 'utf8'),
+        loader: args.pluginData.endsWith('.tsx') ? 'tsx' : 'ts',
+        resolveDir: dirname(args.pluginData)
+      }))
+    }
+  }
 }
 
 export function buildFrameworkTsupEntries(components, framework, indexContent) {

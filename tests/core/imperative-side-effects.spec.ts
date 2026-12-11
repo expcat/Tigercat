@@ -81,9 +81,15 @@ describe('imperative API sideEffects regression', () => {
     ],
     ['Vue Message', 'packages/vue/src/components/Message.ts', './MessageContainer'],
     ['Vue notification', 'packages/vue/src/components/Notification.ts', './NotificationContainer']
-  ])('%s singleton imports its pure container module', (_label, sourcePath, importPath) => {
-    expect(readText(sourcePath)).toContain(importPath)
-  })
+  ])(
+    '%s singleton references its container module as types only',
+    (_label, sourcePath, importPath) => {
+      // The singleton is a lazy chunk and the root entry re-exports the container. A static
+      // reference from the singleton puts the container back into the root's static closure.
+      const typeOnlyExports = new RegExp(`export type \\{[^}]*\\} from '${importPath}'`, 'g')
+      expect(readText(sourcePath).replace(typeOnlyExports, '')).not.toContain(importPath)
+    }
+  )
 
   it.each([
     [
