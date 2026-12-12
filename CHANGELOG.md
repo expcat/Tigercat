@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **migrate 保留需手工迁移的旧日期导入（文档·生成器，O257）**：裸 `datepicker-locales`、`datepicker-locales/registry` 与未发布语言导入原样保留并逐条报告；已发布语言的副作用导入改写为 `locales/<id>`，其余绑定形式提示读取 `locale.datePicker` 或使用 `getDatePickerLabels(locale)`。成品 CLI 对 15 个样例的 `--write` 改写文件由 12 降为 5，新写入的真实包不可解析路径由 4 降为 0，改写导致的 Node 加载失败由 6 降为 0；连续两次写入结果一致，手工项仍逐条列出。
 - **单独消费 Vue ContextMenu 与 Dropdown 的子件时不再打入整组组件（Vue，O136）**：给两个文件的 8 处组件构造添加可保留到 ESM 的纯标记。真实安装包按 O003 口径复打包，子路径具名 ContextMenu 的 gzip 从 6,233 降到 5,243 B，ContextMenuItem 从 6,235 降到 1,092 B，DropdownItem 从 5,705 降到 1,440 B，DropdownMenu 从 5,706 降到 798 B。ContextMenu 与三个子件、Dropdown 根与条目一起使用的产物逐字节不变，SSR 与 Chromium 组合行为也和基线一致。
 - **Upload 的内置图片预览改为按需加载（双端，O122）**：Upload 子路径首次预览前不再静态带入 ImagePreview，关闭后焦点回到预览按钮，ImagePreview 的渲染错误仍冒到应用最近的错误边界。加载失败后可重试，但真实浏览器对请求失败的模块地址在同一文档内不再发请求，再点预览会再上报一次错误且对话框不出现，Chromium 刷新后恢复，WebKit 需在同一浏览器上下文新开页面恢复。单元测试里的重试成功是因为替身的下一次读取成功。按 O003 口径复打包，只导入 Upload 的首屏 gzip Vue 9,267 → 6,030 B、React 9,023 → 6,134 B，打开过预览后的合计 Vue 9,991 B、React 9,982 B；同时静态导入 Upload 与 ImagePreview 的首屏反而增加 604 B 与 849 B。根入口整包的 size-limit 代价为 Vue (full) +253 B、React (full) +459 B，分别为 262,205 / 263,000 B 与 258,923 / 259,000 B，Vue 预算因本次异步接线超旧预算 205 B 而重记到 263 kB。
 - **单独消费 Radio 或 Checkbox 时不再打入相应 Group（双端，O083）**：给 RadioGroup 与 CheckboxGroup 的组构造加可保留到 ESM 的纯标记。真实 tarball 按 O003 口径复打包，Vue Radio gzip 2,529 → 1,739 B、Checkbox 2,220 → 1,713 B，React Radio 2,252 → 1,534 B、Checkbox 2,086 → 1,664 B；显式 Group 的 FormItem 静态标记、组件名、displayName、SSR 与组合行为保持不变，只导入 Group 时 Vue 体积不变，React 增加 9 到 10 B。

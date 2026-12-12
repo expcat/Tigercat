@@ -1171,18 +1171,34 @@ export const otherText = "import '@expcat/tigercat-react/Kanban'"
 
   it('rewrites side-effect and dynamic import specifiers', () => {
     const source = `import '@expcat/tigercat-core/tailwind/modern'
-const locales = import('@expcat/tigercat-core/datepicker-locales')
+const locales = import('@expcat/tigercat-core/tailwind/modern')
 `
     const next = rewriteSource(source)
 
     expect(next).toContain(`import '@expcat/tigercat-core/tailwind'`)
-    expect(next).toContain(`import('@expcat/tigercat-core/locales')`)
+    expect(next).toContain(`import('@expcat/tigercat-core/tailwind')`)
 
-    const jsxExpr = `<div>{import('@expcat/tigercat-core/datepicker-locales')}</div>\n`
-    expect(rewriteSource(jsxExpr, false, true)).toContain(`import('@expcat/tigercat-core/locales')`)
+    const jsxExpr = `<div>{import('@expcat/tigercat-core/tailwind/modern')}</div>\n`
+    expect(rewriteSource(jsxExpr, false, true)).toContain(
+      `import('@expcat/tigercat-core/tailwind')`
+    )
 
     const similarlyNamed = `import { locale } from '@expcat/tigercat-core/datepicker-locales-legacy/zh-CN'\n`
     expect(rewriteSource(similarlyNamed)).toBe(similarlyNamed)
+  })
+
+  it('keeps declarations on removed DatePicker locale paths except side-effect imports', () => {
+    const kept = [
+      `import '@expcat/tigercat-core/datepicker-locales'`,
+      `import { ZH_CN_DATEPICKER_LOCALE as labels } from '@expcat/tigercat-core/datepicker-locales/zh-CN'`,
+      `const locales = await import('@expcat/tigercat-core/datepicker-locales/registry')`,
+      `import '@expcat/tigercat-core/datepicker-locales/xx-XX'`,
+      `export { default as de } from '@expcat/tigercat-core/datepicker-locales/de-DE'`
+    ].join('\n')
+    const sideEffect = `import '@expcat/tigercat-core/datepicker-locales/zh-CN'`
+
+    expect(rewriteSource(kept)).toBe(kept)
+    expect(rewriteSource(sideEffect)).toBe(`import '@expcat/tigercat-core/locales/zh-CN'`)
   })
 
   it('only rewrites script blocks in Vue SFCs', () => {
@@ -1200,6 +1216,8 @@ import { Kanban } from '@expcat/tigercat-vue/Kanban'
   it('is idempotent', () => {
     const source = `import { Kanban, type KanbanProps } from '@expcat/tigercat-react'
 import '@expcat/tigercat-core/tailwind/modern'
+import '@expcat/tigercat-core/datepicker-locales/zh-CN'
+import { ZH_CN_DATEPICKER_LOCALE } from '@expcat/tigercat-core/datepicker-locales/zh-CN'
 `
     const once = rewriteSource(source)
 

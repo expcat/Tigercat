@@ -2,7 +2,7 @@
 
 3.0 不向前兼容。本文只列从 2.x 调用点改到 3.0 要换的导入、prop，以及会改变默认结果的约定。组件的完整 props 在 `skills/tigercat`，示例在 `examples`。
 
-`tigercat migrate` 只改导入说明符和 `scripts/lib/public-components.mjs` 里的 `REMOVED_PUBLIC_NAMES` / `REMOVED_PUBLIC_NAMES_BY_PACKAGE`。它不改 props，运行时也不留旧名字。
+`tigercat migrate` 按 `scripts/lib/public-components.mjs` 里的 `REMOVED_IMPORT_SPECIFIERS`、`REMOVED_PUBLIC_NAMES`、`REMOVED_PUBLIC_NAMES_BY_PACKAGE` 和 `REMOVED_DATEPICKER_LOCALES` 改导入说明符与旧名称。无法自动迁移的旧日期声明会原样保留并逐条报告。它不改 props，运行时也不留旧名字。
 
 下面没有点名的公开组件，导入名和 prop 名与 2.x 相同。
 

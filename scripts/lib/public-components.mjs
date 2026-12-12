@@ -1102,6 +1102,18 @@ export const REMOVED_PUBLIC_NAMES_BY_PACKAGE = {
 
 /** Old import specifiers rewritten by `tigercat migrate`. */
 export const REMOVED_IMPORT_SPECIFIERS = {
-  '@expcat/tigercat-core/tailwind/modern': '@expcat/tigercat-core/tailwind',
-  '@expcat/tigercat-core/datepicker-locales': '@expcat/tigercat-core/locales'
+  '@expcat/tigercat-core/tailwind/modern': '@expcat/tigercat-core/tailwind'
+}
+
+/**
+ * Removed DatePicker locale paths. Each `locales/<id>` module exports one
+ * locale object whose `datePicker` field is the old preset, and the registry
+ * is gone, so `tigercat migrate` keeps declarations on these paths and
+ * reports them. A side-effect import of a published locale id is the only
+ * form it rewrites, to `replacement/<id>`.
+ */
+export const REMOVED_DATEPICKER_LOCALES = {
+  specifier: '@expcat/tigercat-core/datepicker-locales',
+  replacement: '@expcat/tigercat-core/locales',
+  localeIds: CORE_LOCALE_IDS
 }

@@ -2,7 +2,7 @@ import { Command } from 'commander'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import removed from '../removed-names.json' with { type: 'json' }
-import { logError, logInfo, logSuccess } from '../utils/logger'
+import { logError, logInfo, logSuccess, logWarn } from '../utils/logger'
 import { writeFileSafe } from '../utils/fs'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-ssr', '.git', 'coverage'])
@@ -17,6 +17,11 @@ const REMOVED_NAMES_BY_PACKAGE = removed.namesByPackage as Record<
   Record<TigercatPackage, string>
 >
 const REMOVED_SPECIFIERS = removed.specifiers as Record<string, string>
+const DATEPICKER_LOCALES = removed.datepickerLocales as {
+  specifier: string
+  replacement: string
+  localeIds: string[]
+}
 
 function tigercatPackage(specifier: string): TigercatPackage | null {
   const match = /^@expcat\/tigercat-(core|vue|react)(?:\/|$)/.exec(specifier)
@@ -70,6 +75,8 @@ interface ModuleDeclaration {
   specifier: Span
   /** `{ ... }` clause entries; empty for the other import forms. */
   bindings: NamedBinding[]
+  /** `import '...'`: the declaration binds no name. */
+  sideEffect?: boolean
 }
 
 /**
@@ -216,7 +223,7 @@ function readFromSpecifier(cursor: Cursor): Span | null {
 function parseImportTail(cursor: Cursor): ModuleDeclaration | null {
   // `import '...'` and `import('...')` with a static string.
   const direct = cursor.readString()
-  if (direct) return { end: cursor.pos, specifier: direct, bindings: [] }
+  if (direct) return { end: cursor.pos, specifier: direct, bindings: [], sideEffect: true }
   if (cursor.readPunct('(')) {
     const argument = cursor.readString()
     if (!argument || !cursor.readPunct(')')) return null
@@ -291,6 +298,49 @@ function parseModuleDeclaration(
   return keyword === 'import' ? parseImportTail(cursor) : parseExportTail(cursor)
 }
 
+/** A declaration copied as it is because no automatic rewrite would load. */
+interface KeptDeclaration {
+  /** Offset of the declaration in the scanned source. */
+  start: number
+  /** Source text of the declaration. */
+  source: string
+  /** Why it was kept and how to migrate it by hand. */
+  hint: string
+}
+
+/**
+ * Old DatePicker locale paths. Their modules exported DatePicker presets, while
+ * `locales/<id>` exports the whole locale object and has no registry, so only
+ * a side-effect import can change path. Every other declaration is kept and
+ * reported with a hint.
+ */
+function rewriteDatePickerLocale(
+  specifier: string,
+  declaration: ModuleDeclaration
+): { next: string; hint: string | null } | null {
+  const { specifier: oldSpecifier, replacement, localeIds } = DATEPICKER_LOCALES
+  if (specifier !== oldSpecifier && !specifier.startsWith(`${oldSpecifier}/`)) return null
+  const kept = (hint: string) => ({ next: specifier, hint })
+  const id = specifier.slice(oldSpecifier.length + 1)
+  if (id === '') {
+    return kept(
+      "No automatic replacement: pick a locale, e.g. `import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'`, then read `zhCN.datePicker` or call `getDatePickerLabels(zhCN)` from `@expcat/tigercat-core`."
+    )
+  }
+  if (id === 'registry') {
+    return kept(
+      'No automatic replacement: the DatePicker locale registry is gone. `getDatePickerLabels` from `@expcat/tigercat-core` takes a locale object such as `zhCN` instead of a locale string.'
+    )
+  }
+  if (!localeIds.includes(id))
+    return kept(`No automatic replacement: '${id}' is not a published locale.`)
+  const localePath = `${replacement}/${id}`
+  if (declaration.sideEffect) return { next: localePath, hint: null }
+  return kept(
+    `No automatic replacement: this path exported DatePicker presets only. '${localePath}' exports the locale object instead. Read its \`datePicker\` field, or pass the locale object to \`getDatePickerLabels\` from \`@expcat/tigercat-core\`.`
+  )
+}
+
 /**
  * Rewrites the declaration at `start`; non-Tigercat declarations are returned
  * unchanged so the scanner can skip them. Local bindings are preserved: an
@@ -301,7 +351,7 @@ function rewriteDeclaration(
   text: string,
   start: number,
   keyword: 'import' | 'export'
-): { next: string; end: number } | null {
+): { next: string; end: number; kept?: KeptDeclaration } | null {
   const declaration = parseModuleDeclaration(text, start, keyword)
   if (!declaration) return null
   const end = declaration.end
@@ -309,8 +359,17 @@ function rewriteDeclaration(
   const pkg = tigercatPackage(specifier)
   if (!pkg) return { next: text.slice(start, end), end }
 
+  const datepickerLocale = rewriteDatePickerLocale(specifier, declaration)
+  if (datepickerLocale?.hint) {
+    return {
+      next: text.slice(start, end),
+      end,
+      kept: { start, source: text.slice(start, end), hint: datepickerLocale.hint }
+    }
+  }
+
   const edits: Array<{ span: Span; text: string }> = []
-  const nextSpecifier = rewriteSpecifier(specifier)
+  const nextSpecifier = datepickerLocale ? datepickerLocale.next : rewriteSpecifier(specifier)
   if (nextSpecifier !== specifier) {
     edits.push({ span: declaration.specifier, text: nextSpecifier })
   }
@@ -364,8 +423,10 @@ const BLOCK_PREFIX_WORDS = new Set(['else', 'do', 'try', 'finally'])
  * rendered imports such as `const text = "import ..."` or
  * `<code>import '...'</code>` are never touched. Template `${...}`
  * expressions and JSX `{...}` expressions are code and are scanned.
+ * `base` is the offset of `text` in the file, so kept declarations report file
+ * offsets.
  */
-function rewriteCode(text: string, isJsx: boolean): string {
+function rewriteCode(text: string, isJsx: boolean, base = 0, kept: KeptDeclaration[] = []): string {
   let out = ''
   let i = 0
   let state: 'code' | 'line' | 'block' | 'string' | 'regex' | 'template' | 'jsxtext' | 'jsxtag' =
@@ -650,6 +711,7 @@ function rewriteCode(text: string, isJsx: boolean): string {
         if (rewritten) {
           out += rewritten.next
           i = rewritten.end
+          if (rewritten.kept) kept.push({ ...rewritten.kept, start: base + rewritten.kept.start })
           expressionAllowed = text[i - 1] !== ')'
           previousToken = expressionAllowed ? ';' : 'value'
           continue
@@ -694,7 +756,7 @@ function rewriteCode(text: string, isJsx: boolean): string {
  * Vue SFCs are only rewritten inside their <script> blocks; template, style
  * and other sections are copied byte for byte.
  */
-function rewriteVueSfc(source: string): string {
+function rewriteVueSfc(source: string, kept: KeptDeclaration[] = []): string {
   const SCRIPT_OPEN_RE = /<script\b[^>]*>/gi
   let result = ''
   let copiedUntil = 0
@@ -706,7 +768,7 @@ function rewriteVueSfc(source: string): string {
     if (!close) break
     const contentEnd = contentStart + close.index
     result += source.slice(copiedUntil, contentStart)
-    result += rewriteCode(source.slice(contentStart, contentEnd), false)
+    result += rewriteCode(source.slice(contentStart, contentEnd), false, contentStart, kept)
     copiedUntil = contentEnd
     SCRIPT_OPEN_RE.lastIndex = contentEnd
   }
@@ -717,10 +779,16 @@ function rewriteVueSfc(source: string): string {
  * Rewrite deleted Tigercat import/export names and module specifiers. Only
  * `@expcat/tigercat-*` declarations are touched: relative imports such as
  * `./other`, ordinary strings, comments, JSX text and props are never
- * rewritten.
+ * rewritten. Declarations that must be migrated by hand are copied as they
+ * are and appended to `kept`.
  */
-export function rewriteSource(source: string, isVue = false, isJsx = false): string {
-  return isVue ? rewriteVueSfc(source) : rewriteCode(source, isJsx)
+export function rewriteSource(
+  source: string,
+  isVue = false,
+  isJsx = false,
+  kept: KeptDeclaration[] = []
+): string {
+  return isVue ? rewriteVueSfc(source, kept) : rewriteCode(source, isJsx, 0, kept)
 }
 
 export function collectMigrateFiles(root: string): string[] {
@@ -738,14 +806,41 @@ export function collectMigrateFiles(root: string): string[] {
   return files
 }
 
-export function planMigrate(root: string): Array<{ file: string; next: string }> {
-  const planned: Array<{ file: string; next: string }> = []
+interface MigratePlan {
+  /** Files whose content changes, with the content to write. */
+  files: Array<{ file: string; next: string }>
+  /** Declarations left as they are because they must be migrated by hand. */
+  manual: ManualMigration[]
+}
+
+interface ManualMigration {
+  file: string
+  /** 1-based line of the declaration in the file. */
+  line: number
+  /** Source text of the declaration. */
+  source: string
+  /** Why it was kept and how to migrate it by hand. */
+  hint: string
+}
+
+/** Plans a migration: rewrites that load, and the declarations that need a hand. */
+export function planMigrate(root: string): MigratePlan {
+  const plan: MigratePlan = { files: [], manual: [] }
   for (const file of collectMigrateFiles(root)) {
     const source = readFileSync(file, 'utf8')
-    const next = rewriteSource(source, file.endsWith('.vue'), JSX_FILE_RE.test(file))
-    if (next !== source) planned.push({ file, next })
+    const kept: KeptDeclaration[] = []
+    const next = rewriteSource(source, file.endsWith('.vue'), JSX_FILE_RE.test(file), kept)
+    if (next !== source) plan.files.push({ file, next })
+    for (const item of kept) {
+      plan.manual.push({
+        file,
+        line: source.slice(0, item.start).split('\n').length,
+        source: item.source,
+        hint: item.hint
+      })
+    }
   }
-  return planned
+  return plan
 }
 
 export function createMigrateCommand() {
@@ -755,24 +850,36 @@ export function createMigrateCommand() {
     .description('Rewrite deleted import names and specifiers. Does not change props.')
     .action((opts: { write?: boolean; dir?: string }) => {
       const root = opts.dir ?? process.cwd()
-      let planned: Array<{ file: string; next: string }>
+      let plan: MigratePlan
       try {
-        planned = planMigrate(root)
+        plan = planMigrate(root)
       } catch (error) {
         logError(error instanceof Error ? error.message : String(error))
         process.exit(1)
       }
-      if (planned.length === 0) {
-        logSuccess('No import specifiers or deleted names to rewrite.')
+      if (plan.manual.length > 0) {
+        logWarn(
+          `${plan.manual.length} import(s) of removed DatePicker locale paths need manual migration:`
+        )
+        for (const item of plan.manual) {
+          console.log(
+            `  ${relative(root, item.file)}:${item.line}  ${item.source.replace(/\s+/g, ' ')}`
+          )
+          console.log(`      ${item.hint}`)
+        }
+      }
+      if (plan.files.length === 0) {
+        if (plan.manual.length === 0)
+          logSuccess('No import specifiers or deleted names to rewrite.')
         return
       }
       logInfo('Files:')
-      for (const item of planned) console.log(`  ${relative(root, item.file)}`)
+      for (const item of plan.files) console.log(`  ${relative(root, item.file)}`)
       if (!opts.write) {
         logInfo('Preview only. Re-run with --write to update these files.')
         return
       }
-      for (const item of planned) writeFileSafe(item.file, item.next)
-      logSuccess(`Updated ${planned.length} file(s).`)
+      for (const item of plan.files) writeFileSafe(item.file, item.next)
+      logSuccess(`Updated ${plan.files.length} file(s).`)
     })
 }

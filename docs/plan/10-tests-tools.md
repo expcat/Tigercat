@@ -20,7 +20,6 @@
 | O254 | W5   | 测试        | React W9 T07 单独收集一例只调用共享 Core 函数的测试          | T01-F04 | 共享计算只在 Core 验一次，React W9 接线用例保留。                   |
 | O255 | W5   | 测试        | Vue NotificationBell 两例用同一未读项重复挂载与打开          | T01-F05 | 单次打开覆盖同一未读项与事件，保留真实 Bell 交互。                  |
 | O256 | W5   | 测试        | 主题测试 helper 只有导入，帧调度器两个类型无人消费           | T01-F06 | 四个未发包名字从 tests/utils 退出，无悬空导入。                     |
-| O257 | W4   | 文档·生成器 | migrate 会把旧日期导入写成无法加载的路径或绑定               | T03-F01 | 迁移后的旧日期导入在真实包可解析并读到正确绑定。                    |
 | O258 | W4   | 文档·生成器 | add 跳过 5 个随包示例组件，包内另有 9 个命令不可达的示例文件 | T03-F02 | 安装包 add 能复制五个现存家族，双端编号 Demo 的路由与 ID 保持有效。 |
 | O259 | W4   | 文档·生成器 | MCP 本地多组件路由会重复读取共享的框架引用                   | T03-F04 | 同一请求内共享框架引用只读一次，顺序与错误传递相同。                |
 | O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access         | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。       |
@@ -80,14 +79,6 @@
 - **收益（实测依据）**　移除两个无调用 helper 与两个无消费者类型，释放 12 份 spec 的闲置导入；套件墙钟变化待测。
 - **消费方与回归**　除 12 份表单 spec 外，React Switch 仍在 `:157` 调普通 axe，Vue Drawer 仍在 `:672` 调 isolated axe、在 `:681–692` 调普通 axe。两端卸载、portal/Teleport 残留、帧调度恢复与 node 环境守卫均由现有清理链保护。 `tests/react/Switch.spec.tsx:153` · `tests/vue/Drawer.spec.ts:663` · `tests/setup.ts:1`
 - **本地验证**　`pnpm test:group:form`、`pnpm test:group:feedback`、`pnpm exec vitest run tests/core/dom-cleanup.spec.ts tests/core/focus-utils.spec.ts`、`pnpm test:coverage:report`。
-
-### O257 migrate 会把旧日期导入写成无法加载的路径或绑定
-
-- **现状**　`scripts/lib/public-components.mjs:1080–1083` 经 `scripts/sync-package-exports.mjs:153–170` 生成 `packages/cli/src/removed-names.json:22–25`。`packages/cli/src/commands/migrate.ts:35–49,300–325` 对旧前缀替换路径，具名绑定按另一张旧名称表处理。
-- **实施**　删除旧日期路径的无条件前缀替换。遇到未选语言、旧 registry 或需要提取成员的绑定，预览和 `--write` 均报告文件及应手工迁移的声明，保留相应原文。已知语言改用发布的 locale 对象及 `locale.datePicker` 或 `getDatePickerLabels(locale)`。自动改写只适用于已核实目标路径和绑定的形式。消除 3 种已复现的无效输出，收益以迁移正确性计。
-- **收益（实测依据）**　成品 CLI 修改 4 个文件并报告成功，其中 3 个日期场景的输出无法由 Node 加载。修复可避免自动改写后应用在 TSC 或模块链接阶段失败。
-- **消费方与回归**　影响 JS/TS 的静态、动态、具名别名与再导出，以及 JSX 表达式和 Vue 的 script 改写。混合文件仍应只写可安全迁移的部分。旧声明与相邻注释要可识别，连续执行两次应稳定。单独核实了现有 Tailwind 路径改写可加载，Modern preset 的配置步骤见 `docs/MIGRATION-3.0.md:17–18,47–49`。新规则改事实源，再由 `exports:sync` 生成 JSON。
-- **本地验证**　`pnpm exports:check`、`pnpm exec vitest run tests/core/cli.spec.ts tests/core/w10-shell.spec.ts`。
 
 ### O258 add 跳过 5 个随包示例组件，包内另有 9 个命令不可达的示例文件
 
