@@ -74,7 +74,9 @@ import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-
 
 export interface VueContextMenuMenuProps extends CoreContextMenuMenuProps {}
 
-export const ContextMenuMenu = defineComponent({
+// PURE on each component in this file lets a bundle drop the ones it does not import.
+// An imported component is unchanged, because defineComponent returns the options object as is.
+export const ContextMenuMenu = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuMenu',
   inheritAttrs: false,
   props: {
@@ -132,7 +134,7 @@ export interface ContextMenuContext {
 
 export type VueContextMenuItemProps = CoreContextMenuItemProps
 
-export const ContextMenuItem = defineComponent({
+export const ContextMenuItem = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuItem',
   inheritAttrs: false,
   props: {
@@ -220,7 +222,7 @@ export const ContextMenuItem = defineComponent({
 
 export interface VueContextMenuSubProps extends CoreContextMenuSubProps {}
 
-export const ContextMenuSub = defineComponent({
+export const ContextMenuSub = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuSub',
   inheritAttrs: false,
   props: {
@@ -531,7 +533,7 @@ export const ContextMenuSub = defineComponent({
  * Schema popup branch. Each nesting level owns its open key so opening a
  * nested submenu keeps its ancestors open and closes only its siblings.
  */
-const ContextMenuPopupBranch = defineComponent({
+const ContextMenuPopupBranch = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuPopupBranch',
   props: {
     entries: { type: Array as PropType<PopupMenuItem[]>, required: true },
@@ -716,7 +718,7 @@ export interface VueContextMenuProps extends CoreContextMenuProps {
 
 export type ContextMenuProps = VueContextMenuProps
 
-export const ContextMenu = defineComponent({
+export const ContextMenu = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenu',
   inheritAttrs: false,
   props: {

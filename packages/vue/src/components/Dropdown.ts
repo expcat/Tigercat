@@ -65,7 +65,9 @@ import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-
 
 export interface VueDropdownMenuProps extends CoreDropdownMenuProps {}
 
-export const DropdownMenu = defineComponent({
+// PURE on each component in this file lets a bundle drop the ones it does not import.
+// An imported component is unchanged, because defineComponent returns the options object as is.
+export const DropdownMenu = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdownMenu',
   inheritAttrs: false,
   props: {
@@ -123,7 +125,7 @@ export interface DropdownContext {
 
 export type VueDropdownItemProps = CoreDropdownItemProps
 
-export const DropdownItem = defineComponent({
+export const DropdownItem = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdownItem',
   inheritAttrs: false,
   props: {
@@ -332,7 +334,7 @@ function renderPopupItems(
 
 export type DropdownProps = VueDropdownProps
 
-export const Dropdown = defineComponent({
+export const Dropdown = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdown',
   inheritAttrs: false,
   props: {
