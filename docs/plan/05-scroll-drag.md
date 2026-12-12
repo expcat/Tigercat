@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                   |
 | ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
-| O053 | W1   | Core | 拖动默认配置维护两份相同的七个字段                                               | K08-F05 | 默认七个字段在共享控制器和适配入口一致。                     |
 | O079 | W2   | 双端 | Vue Masonry 数值或响应式列配置变化都会重绑根观察器                               | C05-F03 | 只改列数时复用根观察器，真实宽度变化仍响应。                 |
 | O080 | W2   | 双端 | Vue List 空数据加载时提前插入 Empty                                              | C05-F04 | Vue 空数据 loading 不提前渲染 Empty，结束后可见。            |
 | O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。            |
@@ -66,14 +65,6 @@
 - **收益（估算依据）**　Core `drag` 58→54、Vue `useDrag` 13→11，React 保留 9 条。基线 B00 相关文件窗口为 54.722、24.286、29.237 ms，都是改动前文件窗口，未把用例削减折算成可省的毫秒。
 - **消费方与回归**　双端都保留真实 DOM 接线与数据传输。React `:155,179,219` 分别覆盖 props/class、原生 DragEvent 和 StrictMode。Vue `:37,144,158,171` 分别覆盖旧 ARIA 不输出、跨容器、同一对象更新 disabled 与 Vue DOM 事件名。Core 移动数组的纯算法可独立于这些用例验证。两个 hook 的 `moveBetween` 胶水同样未覆盖，现有 Core 测试仍保留结果断言。组件级键盘、a11y、浏览器、Demo、SSR/发布类型照原验证入口执行。 `tests/react/useDrag.spec.tsx:155` · `tests/vue/useDrag.spec.ts:144` · `tests/core/drag.spec.ts:320`
 - **本地验证**　`pnpm exec vitest run`、`pnpm exec vitest run tests/core/drag.spec.ts tests/react/useDrag.spec.tsx tests/vue/useDrag.spec.ts`、`pnpm test:coverage:report`。
-
-### O053 拖动默认配置维护两份相同的七个字段
-
-- **现状**　Core `getDefaultDragConfig:310–320` 与 `resolveDragConfig:326–336` 在无配置时同为 `axis='vertical'`、`handleSelector=''`、`dragClass='tiger-drag-active'`、`disabled=false`、`crossContainer=false`、`lockAxis='y'`、`dragThreshold=5`。Node 导入当前 Core 根，两值深相等。 定位于 `packages/core/src/utils/drag.ts:310`、`tests/core/drag.spec.ts:440`。
-- **实施**　让 `getDefaultDragConfig()` 返回 `resolveDragConfig()`，保留每次调用的新对象与两个函数名。把 9 行对象字面量换为 1 行，约少 8 行源码。自定义 axis、显式 lockAxis 和默认值继续由解析器决定。
-- **收益（实测依据）**　两份默认值当前相等，可把维护点收敛为一处。
-- **消费方与回归**　两端 Drag、List、Tree、FileManager 及 useDrag Demo 经重排控制器使用解析结果，鼠标/触控手柄、键盘和跨组拖动都依赖原默认值。SDK 消费者可以继续导入两个函数。无 DOM/SSR 读取、新组件、subpath 或生成物变更。 `skills/tigercat/references/component-index.md:25`
-- **本地验证**　`pnpm exec vitest run tests/core/{drag,list-reorder}.spec.ts tests/react/useDrag.spec.tsx tests/vue/useDrag.spec.ts`、`pnpm test:group:layout`、`pnpm test:group:navigation`、`pnpm test:group:advanced`。
 
 ### O079 Vue Masonry 数值或响应式列配置变化都会重绑根观察器
 

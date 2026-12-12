@@ -308,15 +308,7 @@ function lockAxisForDirection(axis: DragConfig['axis']): DragConfig['lockAxis'] 
  * Default drag config. Vertical lists lock to Y; `axis: 'both'` does not lock.
  */
 export function getDefaultDragConfig(): ResolvedDragConfig {
-  return {
-    axis: 'vertical',
-    handleSelector: '',
-    dragClass: 'tiger-drag-active',
-    disabled: false,
-    crossContainer: false,
-    lockAxis: 'y',
-    dragThreshold: 5
-  }
+  return resolveDragConfig()
 }
 
 /**

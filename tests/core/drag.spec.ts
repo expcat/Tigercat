@@ -440,11 +440,15 @@ describe('isValidDragHandle', () => {
 describe('getDefaultDragConfig', () => {
   it('returns vertical defaults with a matching Y lock', () => {
     const config = getDefaultDragConfig()
-    expect(config.axis).toBe('vertical')
-    expect(config.disabled).toBe(false)
-    expect(config.lockAxis).toBe('y')
-    expect(config.dragThreshold).toBeGreaterThan(0)
-    expect(typeof config.dragClass).toBe('string')
+    expect(config).toEqual({
+      axis: 'vertical',
+      handleSelector: '',
+      dragClass: 'tiger-drag-active',
+      disabled: false,
+      crossContainer: false,
+      lockAxis: 'y',
+      dragThreshold: 5
+    })
     expect(config).not.toHaveProperty('ghostClass')
     expect(config).not.toHaveProperty('scrollSpeed')
   })
