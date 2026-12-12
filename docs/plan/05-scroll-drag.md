@@ -35,7 +35,6 @@
 | O169 | W2   | 双端 | Carousel 的 fade 向后切页沿用滚动预摆位并跳过透明度过渡                          | C21-F06 | fade 向后也有 opacity 过渡，reduce 或 speed=0 仍即时。       |
 | O170 | W2   | 双端 | Marquee 的工具类覆盖了 reduced-motion 的隐藏克隆与手动滚动                       | C21-F07 | 减少动效时不显示克隆，原稿可以手动滚动。                     |
 | O171 | W2   | 双端 | React Carousel 缩短后恢复页数会跳回已经截断的非受控索引                          | C21-F08 | 缩短再恢复页数后，非受控轮播保持已钳制的位置。               |
-| O179 | W1   | 测试 | 树微基准的三个搜索 case 跳过真实祖先查找                                         | C23-F01 | 树基准确实查祖先并执行真实类名计算，返回样本有效。           |
 | O180 | W2   | 双端 | Tree 懒加载的 busy 状态落到键带前缀的另一行                                      | C23-F02 | 键含前缀时 busy 只落到正在加载的树行。                       |
 | O181 | W2   | 双端 | React Tree 把未命中按键两次写入字母导航缓冲                                      | C23-F03 | 一个未命中字符只写入一次缓冲，后续字母查找正确。             |
 | O182 | W2   | 双端 | Vue VirtualList 卸载后仍保留滚动容器的尺寸观察                                   | C23-F04 | Vue 动态列表卸载时断开实际滚动容器的尺寸观察。               |
@@ -225,14 +224,6 @@
 - **收益（实测依据）**　相同三页非受控轮播，在选中 C 后缩到 A/B 并再恢复 C，React 显示 C→B→C，Vue 显示 C→B→B。设 speed=0 仍有差异。两端受控 `currentIndex={2}` 都显示 C→B→C。
 - **消费方与回归**　直接消费者为 React Carousel、`carousel/02` ref 控制和更新子项的父组件。保留受控→非受控交接、命令方法、`onBeforeChange/onChange/onCurrentIndexChange` 顺序、零/单页、页数增加时的合法受控值、无限/有限及 RTL。Vue `tests/vue/Carousel.spec.ts:146–189` 的缩长回归已存在。React `tests/react/Carousel.spec.tsx:121–139,209–228,391–460` 覆盖另外三条状态路径。
 - **本地验证**　`pnpm exec vitest run tests/core/carousel-utils.spec.ts tests/react/Carousel.spec.tsx tests/vue/Carousel.spec.ts`。
-
-### O179 树微基准的三个搜索 case 跳过真实祖先查找
-
-- **现状**　`benchmarks/tree-virtualization.bench.ts:47–48,60–66` 把命中 Set 当成 `getAutoExpandKeys` 的节点数组，又把匹配范围缩成单个手填 key。`packages/core/src/utils/tree-utils.ts:523–540,785–799` 在这种 JS 调用下遍历的是字符串，三个样本均返回 0 个祖先。其余 3 个展平 case 签名一致，5 层树的根键样本只展平 5 个根。
-- **实施**　三个搜索传 `getAutoExpandKeys(tree, matched)`，类名采样用 `getTreeNodeClasses(false, Boolean(node.disabled), false, { active: false, interactive: true })`。副本的 3,905／1,000／5,000 节点样本命中 157／50／100 个键，得到 32／1／1 个祖先。中位数 / p99 由 B00 unit 的 0.134791 / 0.146500、0.022542 / 0.023583、0.106000 / 0.113583 ms，修正后为 2.543709 / 3.008666、0.124708 / 0.133416、2.750021 / 2.807708 ms。修正后依次采样 197／4,005／182 次，RME 0.47%／0.09%／0.17%。类名样本中位数仍为 0.000458 ms，夹具未含禁用行。测量差额描述工作量修正，运行时节省为 0。
-- **收益（实测依据）**　修复 7 个基准中 4 个的调用口径，恢复测量工具对树筛选工作的代表性。
-- **消费方与回归**　这是两端 Tree 和 TreeSelect 共用算法的基准。源类型已能拒绝旧调用，B00 的 Vitest 转译可执行这些参数。后续宜在基准准备阶段检查匹配和祖先规模，区分根节点样本与整树可见样本。Tree 的 SSR、键盘、i18n、Demo、组件子路径与生成物没有调用这份基准。
-- **本地验证**　`pnpm exec vitest bench --run benchmarks/tree-virtualization.bench.ts`。
 
 ### O180 Tree 懒加载的 busy 状态落到键带前缀的另一行
 
