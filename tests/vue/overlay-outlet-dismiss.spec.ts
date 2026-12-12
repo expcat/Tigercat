@@ -1,8 +1,8 @@
 /**
  * @vitest-environment happy-dom
  */
-import { defineComponent, h, nextTick, ref } from 'vue'
-import { fireEvent, render, screen } from '@testing-library/vue'
+import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
+import { fireEvent, render, screen, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { ContextMenu, ContextMenuItem, ContextMenuMenu } from '@expcat/tigercat-vue/ContextMenu'
@@ -11,6 +11,7 @@ import { Modal } from '@expcat/tigercat-vue/Modal'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { Spotlight } from '@expcat/tigercat-vue/Spotlight'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
+import { renderVueOverlayOutlet } from '../../packages/vue/src/utils/overlay-outlet'
 import { flushOverlayOutsideDismiss } from '../utils/frame-scheduler'
 
 const confirmName = enUS.common!.okText!
@@ -204,5 +205,98 @@ describe('overlay dismiss inside ConfigProvider', () => {
     await fireEvent.click(closeOuter)
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Outer' })).toBeNull()
+  })
+})
+
+describe('overlay outlet across documents', () => {
+  const layersPerDocument = (docs: Document[], selector: string) =>
+    docs.map((doc) => doc.querySelectorAll(selector).length)
+
+  it('renders a viewport layer in the document of its target and clears it on unmount', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const open = ref(false)
+    const Demo = defineComponent({
+      setup() {
+        return () =>
+          h(ConfigProvider, null, () =>
+            h(Teleport, { to: frameDocument.body }, [
+              h(Modal, { open: open.value, title: 'In frame' }, { default: () => 'Body' })
+            ])
+          )
+      }
+    })
+    const dialogs = () => [
+      screen.queryByRole('dialog', { name: 'In frame' }) !== null,
+      within(frameDocument.body).queryByRole('dialog', { name: 'In frame' }) !== null
+    ]
+    const modalRoots = () => layersPerDocument([document, frameDocument], '[data-tiger-modal-root]')
+
+    try {
+      const view = render(Demo)
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(dialogs()).toEqual([false, true])
+      expect(frameDocument.querySelector('[data-tiger-modal-root]')?.ownerDocument).toBe(
+        frameDocument
+      )
+      expect(document.querySelector('[data-tiger-overlay-root]')?.childElementCount).toBe(0)
+
+      open.value = false
+      await nextTick()
+      expect(dialogs()).toEqual([false, false])
+
+      open.value = true
+      await nextTick()
+      expect(dialogs()).toEqual([false, true])
+
+      view.unmount()
+      expect(modalRoots()).toEqual([0, 0])
+    } finally {
+      frame.remove()
+    }
+  })
+
+  it('keeps one copy of a layer whose target changes document while it is open', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const target = ref<HTMLElement>(document.body)
+    const Demo = defineComponent({
+      setup() {
+        return () =>
+          h(ConfigProvider, null, () =>
+            renderVueOverlayOutlet(
+              'probe',
+              h('div', { 'data-tiger-overlay-layer': '', role: 'dialog' }, 'Panel'),
+              target.value
+            )
+          )
+      }
+    })
+    const dialogs = () => layersPerDocument([document, frameDocument], '[role="dialog"]')
+
+    try {
+      const view = render(Demo)
+      await nextTick()
+      expect(dialogs()).toEqual([1, 0])
+
+      target.value = frameDocument.body
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(dialogs()).toEqual([0, 1])
+
+      target.value = document.body
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(dialogs()).toEqual([1, 0])
+
+      view.unmount()
+      expect(dialogs()).toEqual([0, 0])
+    } finally {
+      frame.remove()
+    }
   })
 })
