@@ -27,7 +27,6 @@
 | O017 | W1   | Core | 单独加载 tokens.css 时减少动态效果规则漏掉三项复位        | K02-F06 | 仅加载 tokens.css 时减少动效模式也复位动画延迟、过渡延迟和滚动行为。 |
 | O018 | W1   | Core | token 生成器保留已退出的 component registry 路径          | K02-F07 | 重跑生成器得到相同 token 文件，无退出路径。                          |
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                |
-| O020 | W1   | Core | 旧 DatePicker 语言注册表只由测试加载                      | K03-F01 | 正式单语言包与日期回退仍可加载，旧注册表无生产或测试导入。           |
 | O021 | W1   | Core | Gallery 或 ImageCropper 取一个标签时解析七个语言段        | K03-F02 | 单读 Gallery 或裁剪标签不解析无关段；默认和覆盖文本相同。            |
 | O022 | W1   | Core | 分页与徽标模板缺少占位符时仍创建 Intl 格式器              | K03-F03 | 模板无占位符时不创建 Intl，带占位符和零值仍正确格式化。              |
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案        | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。               |
@@ -174,14 +173,6 @@
 | 工厂可在 `:root` 使用 modern 半径                    | interaction `48–52`                          | Core modern-theme 已检查 `--tiger-radius-md:12px`，补入独有 `--tiger-radius-lg:16px`                                                            |
 | 用户可在文档切换 modern、default，主题属性和半径跟随 | interaction `54–69`                          | themes-manager 已检查同一切换和无额外 style 属性。旧 interaction 用例只调用 dispose，恢复行为由现有 manager 与 document-config 生命周期用例覆盖 |
 | 组件消费变量且无单独 modern class 层                 | interaction `73–79`，modern-style-components | 保留 ChatWindow 的渲染断言和两端 Button/Input/Card 各自的绑定，保留双端 ConfigProvider 生命周期及浏览器、a11y 用例                              |
-
-### O020 旧 DatePicker 语言注册表只由测试加载
-
-- **现状**　13 个正式 locale 各自直接引用相应日期文件的同一个 `datePicker` 对象，文案由每语言一个 29 行日期文件维护。已从各自 manifest ESM 目标导入，确认 13 个日期对象都含 18 个标签、嵌套 id 与顶层相同。旧 barrel 无调用，注册表另外导入全部 13 个日期文件，维护两张 Map，并按小写地区码、语言码选词，例如 `zh` 命中简体。 定位于 `packages/core/src/utils/i18n/locales/zh-CN.ts:6`、`packages/core/src/utils/i18n/datepicker-locales/registry.ts:32`、`packages/core/package.json:37`。
-- **实施**　删除这 72 行。把 `datepicker-i18n.spec.ts` 的标签覆盖循环改读已在 Core i18n spec 导入的正式包，可与该文件 13 包日期 id 的循环合并。保留相同键集合、非空、与英文相同的六个 `OK` 例外和直接传裸日期 preset 的验收。去掉仅校验旧 Map 的通用中文用例。以 `defineLocale(overrides, enUS)` 和 `frFR.datePicker` 代替源码别名里的旧法语入口。现有用例漏传必需的 base，运行时会直接返回 override，改后才验证继承。现有日期 spec 的 7 个用例窗口为 3.176 ms，删改后的时间未测。 `tests/core/datepicker-i18n.spec.ts:12` · `tests/core/i18n-locales.spec.ts:309` · `tests/core/i18n-locales.spec.ts:580` · `packages/core/src/utils/i18n/define-locale.ts:10` · `BASELINE.md:4369`
-- **收益（实测依据）**　旧 barrel 为 13 行，注册表为 59 行，合计 72 行可删。该分支已从发货 JS 移除，预计生产 gzip 收益为 0 B。
-- **消费方与回归**　两端 DatePicker、SchemaForm 的 DatePicker 接线、Core 的 `resolveDatePickerError` 继续使用同一英文日期叶。现用同一套日期键和翻译，保留默认日期、格式化、日历和快捷按钮的可访问名称。Vitest 的旧路径别名只有上述法语用例在运行时使用，在 O020 移除该用例时一并清理该别名，并用 O257 验证迁移后的导入。CLI 用例中的旧路径是迁移输入字符串，迁移逻辑、历史文档和安装 smoke 中的隔离检测继续有各自的作用。 `packages/core/src/utils/datepicker-controller.ts:374` · `vitest.config.ts:70` · `tests/core/w10-shell.spec.ts:17` · `docs/MIGRATION-3.0.md:18` · `docs/MIGRATION.md:1221` · `scripts/publish-check.mjs:965`
-- **本地验证**　`pnpm test:group:form -- --filter datepicker`、`pnpm exec vitest run tests/core/{datepicker-i18n,i18n-locales,define-locale}.spec.ts tests/vue/example-zh-cn-locale.spec.ts tests/react/example-zh-cn-locale.spec.tsx`、`pnpm quality:release`。
 
 ### O021 Gallery 或 ImageCropper 取一个标签时解析七个语言段
 

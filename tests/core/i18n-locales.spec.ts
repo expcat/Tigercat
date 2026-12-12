@@ -35,7 +35,6 @@ import {
   TIGER_LOCALE_KEYS
 } from '@expcat/tigercat-core'
 import { workflowDesignerIssueMessage } from '@expcat/tigercat-core/workflow-designer'
-import { FR_FR_DATEPICKER_LOCALE } from '@expcat/tigercat-core/datepicker-locales/fr-FR'
 
 const locales = { enUS, zhCN, zhTW, jaJP, koKR, thTH, viVN, idID, esES, frFR, deDE, ptBR, arSA }
 
@@ -90,6 +89,8 @@ const SAME_AS_ENGLISH_ALLOWLIST = new Set([
     `${locale}:workflowDesigner.branchExpressionPlaceholder`
   ])
 ])
+
+const DATEPICKER_OK_ALLOWLIST = new Set(['ja-JP', 'fr-FR', 'de-DE', 'pt-BR', 'id-ID', 'vi-VN'])
 
 function leafEntries(value: unknown, prefix = ''): Array<{ path: string; value: string }> {
   if (typeof value === 'string') {
@@ -306,11 +307,31 @@ describe('i18n locale presets', () => {
     }
   })
 
-  it('all locales carry their own DatePicker preset', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.datePicker?.locale).toBe(locale.locale)
-      expect(locale.datePicker?.labels?.today).toBeDefined()
+  it('all locales carry their own DatePicker preset with the same leaves as en-US', () => {
+    const enLabels = enUS.datePicker?.labels as Record<string, string>
+    const enLeaves = Object.keys(enLabels).sort()
+    const problems: string[] = []
+    for (const [name, locale] of Object.entries(locales)) {
+      const preset = locale.datePicker
+      if (!preset || !locale.locale || preset.locale !== locale.locale) {
+        problems.push(`${name} DatePicker id is ${preset?.locale}, not ${locale.locale}`)
+        continue
+      }
+      const labels = preset.labels as Record<string, string>
+      const keys = Object.keys(labels).sort()
+      if (keys.join() !== enLeaves.join()) {
+        problems.push(`${name} keys ${keys.join(',')} != ${enLeaves.join(',')}`)
+      }
+      for (const key of enLeaves) {
+        const value = labels[key]
+        if (!value) problems.push(`${name}.${key} missing`)
+        if (preset.locale !== 'en-US' && value === enLabels[key]) {
+          if (key === 'ok' && DATEPICKER_OK_ALLOWLIST.has(locale.locale)) continue
+          problems.push(`${name}.${key} equals en-US`)
+        }
+      }
     }
+    expect(problems).toEqual([])
   })
 
   it('enUS chatWindow.sendText is "Send" and zhCN is "发送"', () => {
@@ -578,14 +599,18 @@ describe('i18n locale presets', () => {
   })
 
   it('defineLocale accepts an explicit DatePicker preset without registry lookup', () => {
-    const locale = defineLocale({
-      locale: 'fr-FR',
-      datePicker: FR_FR_DATEPICKER_LOCALE,
-      common: { okText: 'Valider' }
-    })
+    const locale = defineLocale(
+      {
+        locale: 'fr-FR',
+        datePicker: frFR.datePicker,
+        common: { okText: 'Valider' }
+      },
+      enUS
+    )
 
     expect(locale.locale).toBe('fr-FR')
     expect(locale.common?.okText).toBe('Valider')
+    expect(locale.common?.cancelText).toBe('Cancel')
     expect(locale.datePicker?.labels?.today).toBe("Aujourd'hui")
   })
 })
