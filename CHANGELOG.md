@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **VirtualList 可变行高在条目数变化时重算偏移（Core，O049）**：`variableSizeStrategy.syncHeights` 只复用高度未变的前缀，从首个变化的索引补写余下偏移。两行 `[20, 40]` 同步为 `[80, 40, 30]` 时，偏移由 `[0, 20, 60, 90]` 修正为 `[0, 80, 120, 150]`，总高由 90 px 修正为 150 px。源码与 Core 构建产物的 20 个场景、48 步探针结果一致，37 个正常步骤都与逐项计算相同，11 个非法高度步骤都与朴素实现抛出相同的 `RangeError`。纯追加仍只写新尾部，前缀校验使 `[20, 40]` 追加为 `[20, 40, 30]` 的 getter 调用由 1 次增至 3 次；数量变化且保留行高度非法时，抛出与数量不变路径相同的 `RangeError`。Core (full) gzip 274,080 → 274,078 B，Vue (full) 262,545 B 与 React (full) 259,032 B 不变。Core (full) 原本已超过 230,000 B 预算，本次不调整预算。
 - **数字范围规则复用有限数字解析（Core，O041）**：带 `type: 'number'` 的 min/max 规则改为调用 `readFiniteFormNumber`，删除 Core 里第二份相同的私有解析。35 个输入在类型规则和范围规则下的判定与消息逐项不变，两个分支各自的解析次数保持原行为。Core (full) gzip 274,055 → 274,080 B，压缩前减少 178 B；Vue (full) 262,545 B 与 React (full) 259,032 B 不变。Core (full) 原本已超过 230,000 B 预算，本次不调整预算。
 - **数组行增删后按触发器校验读取当前行的结果（Core，O040）**：`insertFieldArrayItem` 和 `removeFieldArrayItem` 让规则结果随可见错误做同一个索引变换，避免合法的新行继承旧行的 `Required`，也避免保留行的必填错误被下一次 change 提前清除。Core (full) gzip 274,056 → 274,055 B，Vue (full) 262,545 B，React (full) 259,032 B。既有的 FormItem 注册限制仍会在部分保留行换路径时清掉随行迁移的 blur 结果，使第一次 change 只运行 change 规则。既有的撤销限制仍是 `undo()` 与 `redo()` 只恢复值，不重排可见错误或规则结果。
 - **Vue 表单控制器的校验状态随校验更新（Vue，O039）**：`useFormController` 的 `hasErrors` 与 `errorsByField` 改从响应式 `errors` 派生，computed 和模板在首次及后续校验后显示最新状态，`errorsByField` 仍每次读取返回新对象。两个属性现在和 `errors` 一样表示引擎最近一次通知时的状态，引擎内部错误变化但未通知时，直接读取不再返回比 `errors` 更新的内部值。Chromium 下三次校验及清除均与 `errors.length` 同轮写入 DOM，页面错误与警告为 0。Vue (full) gzip 262,541 → 262,545 B。

@@ -130,6 +130,29 @@ describe('variableSizeStrategy', () => {
     const range = strategy.getRange(60, 100, 5, 0)
     expect(range.startIndex).toBe(2)
   })
+
+  it('keeps offsets of unchanged rows and rewrites from the first changed row', () => {
+    let heights = [20, 40]
+    const read = (index: number) => heights[index] ?? 0
+    const synced = variableSizeStrategy(read, heights.length)
+
+    heights = [80, 40, 30]
+    synced.syncHeights!(read, heights.length)
+    expect([0, 1, 2, 3].map((i) => synced.getItemOffset(i))).toEqual([0, 80, 120, 150])
+
+    heights = [20, 40]
+    synced.syncHeights!(read, heights.length)
+    expect([0, 1, 2].map((i) => synced.getItemOffset(i))).toEqual([0, 20, 60])
+  })
+
+  it('rejects an invalid height on a kept row when the count changes', () => {
+    let heights = [20, 40]
+    const read = (index: number) => heights[index] ?? 0
+    const synced = variableSizeStrategy(read, heights.length)
+
+    heights = [20, 0, 30]
+    expect(() => synced.syncHeights!(read, heights.length)).toThrow(RangeError)
+  })
 })
 
 describe('dynamicSizeStrategy', () => {

@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                   |
 | ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
-| O049 | W1   | Core | 可变行高与条目数一起变更时复用旧偏移                                             | K08-F01 | 动态高度与数量一起变更时，新窗口偏移与逐项计算相同。         |
 | O050 | W1   | Core | 拖动结束回调抛错时文档监听和选区锁残留                                           | K08-F02 | 结束回调抛错后监听、选区锁和会话都释放。                     |
 | O051 | W1   | 双端 | 已卸载的 React hook 与已停止的 Vue scope 仍能启动拖动                            | K08-F03 | 已卸载 hook 或停止 scope 不能再启动拖动。                    |
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
@@ -61,14 +60,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O049 可变行高与条目数一起变更时复用旧偏移
-
-- **现状**　`syncHeights` 先采用新 getter，数量改变时直接复制旧前缀，只从旧、新数量的较小者开始写。数量相同时才比较已有行的高度。Node 25.5.0 用 B00 Core dist 构造两行 `[20,40]`，同步为 `[80,40,30]`，第 0 行高度已读到 80 px，第 1 行偏移仍为 20 px，总高 90 px。 定位于 `packages/core/src/utils/virtual-list-utils.ts:314`、`packages/react/src/components/VirtualList.tsx:97`、`packages/vue/src/components/VirtualList.ts:95`。
-- **实施**　让增长、收缩和数量不变共用一遍前缀校验。只复用高度一致的前缀，从首个变化索引补写余下偏移。纯追加仍只写新尾部，继续限制索引并校验输入高度。复现中可消除 60 px 的偏移与总高误差，覆盖范围以实际行数量和高度变化为准。
-- **收益（实测依据）**　一个列表更新可以让可见行、内容高度和索引定位同时偏离最新数据。React 与 Vue 的 `getItemHeight` 模式共用根因。
-- **消费方与回归**　双端 VirtualList 的 `getItemHeight` 与 `scrollToIndex` 在内。Select 可变选项与 Transfer 各自新建策略，检验构造、查询和零条目的既有契约。固定行高的下拉、Table、VirtualTable 用另一策略。两端 `virtual-list/02` Demo 用 2,000 个已知可变高度，适合复核键盘与定位，新增、删除场景由现有 spec 底下补最小回归。SSR 初始构造、公开类型、入口、生成器保持原契约。 `packages/core/src/utils/select-utils.ts:1002` · `packages/core/src/utils/transfer-utils.ts:51` · `skills/tigercat/references/component-index.md:33`
-- **本地验证**　`pnpm exec vitest run tests/core/virtual-list-strategies.spec.ts tests/react/VirtualList.spec.tsx tests/vue/VirtualList.spec.ts`、`pnpm test:group:form`、`pnpm test:group:advanced`。
 
 ### O050 拖动结束回调抛错时文档监听和选区锁残留
 
