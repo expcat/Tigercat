@@ -3,7 +3,29 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { render } from '@testing-library/vue'
+import { computed, defineComponent, h, nextTick } from 'vue'
 import { useFormController } from '@expcat/tigercat-vue/useFormController'
+import type { FormController, FormControllerOptions } from '@expcat/tigercat-core'
+
+// Mounts a component that renders errors.length | hasErrors | errorsByField.name,
+// each read through its own computed the way a template reads the controller.
+function mountValidationState(options: FormControllerOptions) {
+  let form!: FormController
+  const view = render(
+    defineComponent({
+      setup() {
+        form = useFormController(options)
+        const errorCount = computed(() => form.errors.length)
+        const hasErrors = computed(() => form.hasErrors)
+        const nameError = computed(() => form.errorsByField.name)
+        return () =>
+          h('output', [errorCount.value, hasErrors.value, nameError.value ?? '-'].join('|'))
+      }
+    })
+  )
+  return { form, state: () => view.container.textContent }
+}
 
 describe('useFormController (Vue)', () => {
   describe('values', () => {
@@ -52,16 +74,41 @@ describe('useFormController (Vue)', () => {
     })
 
     it('validate catches required field errors', async () => {
-      const form = useFormController({
+      const { form, state } = mountValidationState({
         initialValues: { name: '' },
         rules: { name: { required: true, message: 'Name is required' } }
       })
+      expect(state()).toBe('0|false|-')
 
       const valid = await form.validate()
+      await nextTick()
       expect(valid).toBe(false)
       expect(form.errors).toEqual([{ field: 'name', message: 'Name is required' }])
-      expect(form.errorsByField.name).toBe('Name is required')
-      expect(form.hasErrors).toBe(true)
+      expect(state()).toBe('1|true|Name is required')
+
+      form.clearValidate()
+      await nextTick()
+      expect(state()).toBe('0|false|-')
+    })
+
+    it('rendered state follows later validations', async () => {
+      const { form, state } = mountValidationState({
+        initialValues: { name: '' },
+        rules: { name: { required: true, message: 'Required' } }
+      })
+      await form.validate()
+      await nextTick()
+      expect(state()).toBe('1|true|Required')
+
+      form.setFieldValue('name', 'Ada')
+      await form.validate()
+      await nextTick()
+      expect(state()).toBe('0|false|-')
+
+      form.setFieldValue('name', '')
+      await form.validate()
+      await nextTick()
+      expect(state()).toBe('1|true|Required')
     })
 
     it('validateField validates a single field', async () => {

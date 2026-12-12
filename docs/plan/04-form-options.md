@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
 | ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| O039 | W1   | 双端 | Vue 计算属性从控制器读到的校验状态停留在初始值                 | K06-F01 | Vue 显示的状态随控制器首次及后续校验更新。                                                                        |
 | O040 | W1   | Core | 插入或删除数组行后，按触发器校验会读取旧行的结果               | K06-F02 | 数组增删后按触发器读当前行的校验结果。                                                                            |
 | O041 | W1   | Core | 数字规则在 Core 中维护两份有限数字解析                         | K06-F03 | 同一数字输入在两条规则得到相同有限值判定。                                                                        |
 | O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
@@ -47,14 +46,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O039 Vue 计算属性从控制器读到的校验状态停留在初始值
-
-- **现状**　`useFormController.ts:43–54` 订阅同一引擎并刷新 `errors` ref，`:66–74` 的 `errors` 读 ref，`hasErrors` 与 `errorsByField` 直接查 Core 普通状态。Core 通过当前错误长度和 `createFormErrorMap` 派生两属性。 定位于 `packages/vue/src/composables/useFormController.ts:43`、`packages/core/src/utils/form-controller.ts:779`、`tests/vue/useFormController.spec.ts:54`。
-- **实施**　两个 Vue getter 都使用现有 `errors` ref。分别返回 `errors.value.length > 0` 和 `createFormErrorMap(errors.value)`，复用 Core 映射规则。改两处读取并补一个现有 Core import。两个派生值都随已存在的一次错误通知更新。
-- **收益（实测依据）**　错误存在性和按字段取错两种读取均影响 Vue 消费方的条件渲染或计算属性。
-- **消费方与回归**　影响 Vue 首次在模板、computed 或 watcher 中读取公开 `FormController` 的调用。Vue Form 自身用 `computed(() => createFormErrorMap(errors.value))` 驱动 FormItem，提供了现成的接线参照。React 根入口和子路径共用订阅后触发渲染的 hook。验证保留两端的传入 controller、错误清除、reset、a11y 与卸载接线。技能文档的 Form/SchemaForm `controller` 和根/子路径类型继续有效。 `packages/vue/src/components/Form.ts:289` · `packages/vue/src/components/FormItem.ts:165` · `packages/react/src/hooks/useFormController.ts:34` · `skills/tigercat/references/shared/api-summary.md:10`
-- **本地验证**　`pnpm exec vitest run tests/vue/useFormController.spec.ts tests/react/useFormController.spec.tsx tests/vue/Form.spec.ts tests/vue/SchemaForm.spec.ts`。
 
 ### O040 插入或删除数组行后，按触发器校验会读取旧行的结果
 
