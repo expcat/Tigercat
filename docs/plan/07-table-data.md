@@ -17,7 +17,6 @@
 | O058 | W1   | Core | 本地表格没有过滤或排序时仍为原数组重建位置索引     | K10-F01          | 无筛选/排序时复用原行索引，选择、编辑及导出仍定位源行。                  |
 | O059 | W1   | Core | 分组表格对每行重复查找列并读取分组值               | K10-F02          | 每个分组键只解析所需列，组内顺序及行值相同。                             |
 | O060 | W1   | Core | CSV 子路径只需字段键却静态加载 68,459 B 表格工具块 | K10-F03          | 只导入 CSV 子路径时静态闭包脱离无关表格块。                              |
-| O061 | W1   | 测试 | 大表基准的固定列与可见行样本偏离真实管线           | K10-F04          | 固定列与窗口基准真实执行两条路径，有效输出可对照。                       |
 | O062 | W1   | Core | 列重排和横向窗口分别实现固定列三分区               | K10-F05          | 重排与窗口对左/中/右列排序及逻辑固定边结果一致。                         |
 | O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入              | K10-F06          | 同一行窗口输入只验一次，保留越界和不同 overscan。                        |
 | O191 | W3   | 双端 | 正数卡片行高裁掉窗口外数据却没有可滚动的卡片窗口   | C24-F01          | 正行高的卡片窗口滚动可达首尾，滚动位置与数据一起更新。                   |
@@ -58,14 +57,6 @@
 - **收益（估算依据）**　单独原生 ESM 消费的试作静态闭包少 91,977 B 原始、22,603 B 文件独立 gzip。只具名消费 `exportTableToCsv` 的浏览器复打包少 2,188 / 693 B。两组差额分属不同消费路径。
 - **消费方与回归**　React/Vue `Table/state.ts:44/38` 静态导入此子路径，B00 `:4219,4221` 证明框架产物各有一条静态外部边。DataTableWithToolbar 间接走 Table，独立 DataExport 的 CSV/XLSX/Markdown 共用字段规则。保留 CSV BOM、CRLF、文件名、可导出列判定、转义和 SSR 下载守卫。静态子路径没有动态 chunk，类型声明的 Floating UI 边单独关联 O027。
 - **本地验证**　`pnpm exec vitest run tests/core/{table-export-utils,data-export-utils,browser-only-guards}.spec.ts`、`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm quality:release`。
-
-### O061 大表基准的固定列与可见行样本偏离真实管线
-
-- **现状**　`benchmarks/virtual-table.bench.ts:15–23` 传 `left/right`，而 `packages/core/src/types/table.ts:27` 和 `table-utils.ts:536–591` 认 `start/end`。从真实成品用 1,000 列 × 120 px 验证，旧 fixture 得到空 offsets、`hasFixedColumns:false` 和 `undefined` sticky style。改用有效值后 start/end 各有 0、120 px 两个偏移。
-- **实施**　修正固定列值，计时前验证两个方向各有两个偏移与真实 sticky 样式。索引回退 fixture 用缺 id 的行，完整准备使用实际源下标或已解析键。一个 200 可见行的类名例足够表达固定规模。另用 O058/O059 的输入增加或替换一个真实 `resolveTableView` 用例。对照记录数据行数、列数、页、输出窗口与 overscan，保留有用的独立算法测量。
-- **收益（实测依据）**　修正固定列偏移、sticky 样式与大表数据处理对照的测量输入，生产代码预计节省 0 ms。
-- **消费方与回归**　两端 Table 行窗口走 React `Table.tsx:434–444`、Vue `Table.ts:444–451` 的 `getTableVirtualWindow`。React VirtualTable 缺省 2，Vue VirtualTable 经共享 props 实际为 5，默认过扫描量的契约选择见 D054。仅改基准时 props、API 和 Demo 的兼容语义继续由实际组件与现有 spec 验证。
-- **本地验证**　`pnpm exec vitest bench --run benchmarks/table-large-data.bench.ts benchmarks/virtual-table.bench.ts`。
 
 ### O062 列重排和横向窗口分别实现固定列三分区
 
