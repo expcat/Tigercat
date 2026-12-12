@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **同源 iframe 浮层响应 Escape（双端，O034）**：两端锚定浮层在面板进入同源 iframe 后登记面板所在 Document，覆盖首次挂载和打开期间换文档；换文档只解绑旧目标并登记新目标，Escape 关闭正确顶层、恢复焦点，卸载后释放应用与面板文档的监听。React 的处理器变化不再触发重登记。实施后的 112 条 Chromium 样本无页面错误，并完成同量基线对照。Vue (full) gzip 增加 64 B 至 262,269 B；React (full) 增加 103 B 至 259,026 B，React NavigationMenu 子路径增加 89 B 至 7,051 B。文档差量同步与提交后同步使后两项分别超旧预算 26 B、51 B，预算按实测向上重记为 260 kB 与 8 kB。
 - **移除旧 DatePicker 语言注册表（Core，O020）**：删除没有生产调用方的 `datepicker-locales` barrel 与 registry（72 行），测试改读正式单语言包。13 个语言包各 18 个日期文案不变，size-limit 48 项与三个根入口的 gzip 变化为 0 B。
 - **migrate 保留需手工迁移的旧日期导入（文档·生成器，O257）**：裸 `datepicker-locales`、`datepicker-locales/registry` 与未发布语言导入原样保留并逐条报告；已发布语言的副作用导入改写为 `locales/<id>`，其余绑定形式提示读取 `locale.datePicker` 或使用 `getDatePickerLabels(locale)`。成品 CLI 对 15 个样例的 `--write` 改写文件由 12 降为 5，新写入的真实包不可解析路径由 4 降为 0，改写导致的 Node 加载失败由 6 降为 0；连续两次写入结果一致，手工项仍逐条列出。
 - **单独消费 Vue ContextMenu 与 Dropdown 的子件时不再打入整组组件（Vue，O136）**：给两个文件的 8 处组件构造添加可保留到 ESM 的纯标记。真实安装包按 O003 口径复打包，子路径具名 ContextMenu 的 gzip 从 6,233 降到 5,243 B，ContextMenuItem 从 6,235 降到 1,092 B，DropdownItem 从 5,705 降到 1,440 B，DropdownMenu 从 5,706 降到 798 B。ContextMenu 与三个子件、Dropdown 根与条目一起使用的产物逐字节不变，SSR 与 Chromium 组合行为也和基线一致。

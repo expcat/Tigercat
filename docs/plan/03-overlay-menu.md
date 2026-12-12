@@ -18,7 +18,6 @@
 | O031 | W1   | 双端 | 两端浮层每次建立定位订阅都同步计算两次                                             | K05-F02 | 首次订阅只算一次位置，后续 resize/scroll 仍定位。         |
 | O032 | W1   | 双端 | React 打开状态替换锚点后仍监听旧滚动容器                                           | K05-F03 | 打开时替换锚点后，新滚动容器能触发定位，旧订阅退出。      |
 | O033 | W1   | Core | 六对组件在同一文档内获取两份滚动锁                                                 | K05-F04 | 同文档只持有一份锁，嵌套关闭和跨文档分别还原。            |
-| O034 | W1   | 双端 | 浮层进同源 iframe 后 Escape 订阅遗漏面板文档                                       | K05-F05 | 同源 iframe 内按 Escape 关闭正确顶层，并解绑两边订阅。    |
 | O035 | W1   | 双端 | Vue provider outlet 把跨文档的 viewport 层挂回应用文档                             | K05-F06 | Vue outlet 的 viewport 层挂到目标文档，卸载清理。         |
 | O036 | W1   | Core | 内层 Modal 禁用 Escape 时按键越过内层交给外层                                      | K05-F07 | 内层拒绝 Escape 时外层保持打开，关闭顺序正确。            |
 | O037 | W1   | 双端 | 双端源码各保留一个无调用的背景 inert hook                                          | K05-F08 | 无调用的适配 hook 退出后，焦点隔离和还原仍有效。          |
@@ -106,14 +105,6 @@
 | Modal          | `packages/react/src/components/Modal.tsx:348–349`                                                               | `packages/vue/src/components/Modal.ts:541` / `packages/vue/src/components/Modal.ts:530`                   | `open` / `overlayOpen` |
 | NumberKeyboard | `packages/react/src/components/NumberKeyboard.tsx:181` / `packages/react/src/components/NumberKeyboard.tsx:196` | `packages/vue/src/components/NumberKeyboard.ts:174` / `packages/vue/src/components/NumberKeyboard.ts:191` | `overlayEnabled`       |
 | Tour           | `packages/react/src/components/Tour.tsx:326–327`                                                                | `packages/vue/src/components/Tour.ts:343–344`                                                             | `overlayActive`        |
-
-### O034 浮层进同源 iframe 后 Escape 订阅遗漏面板文档
-
-- **现状**　Core 收集监听目标时可纳入层节点的 `ownerDocument`。Vue `bindOverlayEscape` 调用收集器时未传层，仅把 `getLayer` 给排序。 定位于 `packages/core/src/utils/anchored-overlay.ts:62`、`packages/react/src/utils/overlay.ts:95`、`packages/vue/src/utils/overlay.ts:45`。
-- **实施**　保持 Core 文档收集和栈排序。在两端适配器用已决议目标或实际面板的 `ownerDocument` 更新登记，覆盖首次挂载和打开期间换文档，仅更新发生变化的目标。 复核补充（2026-12-10）：iframe detach 后备观察器的 owner 接替只在显式传入不同 ownerView 时出现，两端生产调用都只传模块 window，不按 Document 另留观察器。Vue 的 ColorPicker 与 Select 一样只在应用文档登记 Escape 监听，iframe 内打开的面板按 Escape 不会关闭，React 不受影响。
-- **收益（实测依据）**　以现状的操作数为对照，实施后记录实际差值。
-- **消费方与回归**　锚定组件共有 15 个调用点/端，显式跨文档容器优先验收 Select、AutoComplete、Cascader、ColorPicker、DatePicker、Mentions、TimePicker、TreeSelect。另有两端 Drawer、FloatButton、ImagePreview、Modal、NumberKeyboard、Spotlight、Tour 直接消费 Escape hook。
-- **本地验证**　`pnpm test:core`、`pnpm test:group:basic`、`pnpm test:group:form`、`pnpm test:group:navigation`、`pnpm test:group:feedback`。
 
 ### O035 Vue provider outlet 把跨文档的 viewport 层挂回应用文档
 
@@ -513,4 +504,4 @@
 - **V-C22-01 · O175**　O175 的实际辅助技术朗读。已验证 status DOM 是否加入。实现后用真实屏读器在 reduce 模式下各执行一次首次 error 和一次已 start 的 finish，确认准确播报且无重复。 **复核（2026-12-10）**　仓内事实已核对。两端的 `error()` 在 `packages/vue/src/components/LoadingBar.ts:102`、`packages/react/src/components/LoadingBar.tsx:115`。其余取决于用户用真实读屏器验收：在 reduce 模式下各执行一次首次 `error` 和一次已 `start` 后的 `finish`，确认播报准确且无重复。验收前 O175 只申报 status DOM 的变化。
 - **V-C22-02 · O173、O174**　O173/O174 实施后的收益。以当前实测的增量闭包与 12 例时间窗口为基线，替换后采集相同打包模式、测试模式和覆盖率。 **复核（2026-12-10）**　原文事实已核对。冷启动 `clear()` 探针用 24 个进程重跑，各格的文件数与 gzip 和 O173 的表逐格相同，例如 Vue DOM 根为 3 个文件、979 B gzip；O174 的 54.596 ms 与 42.315 ms 与 B00 一致。留到 O173、O174 实现后，采集相同打包模式、测试模式和覆盖率，与本基线比较。
 - **V-C22-03 · D001**　D001 的仓外使用。公开根有现成消费者，当前仓无法证实第三方使用频度。用户逐项决定收窄范围后才做迁移与发布验证。 **复核（2026-12-10）**　仓内事实已核对。D001 列出的候选名在仓内都只出现在定义文件和测试里，源码里仍有引用的名字都是迁移表里保留的替代入口。抽 41 条迁移表达式在发货 dist 上做 316 个用例的新旧输出对照，0 处不一致。其余取决于用户逐项给出仓外使用情况并决定收窄范围，在此之前 D001 只登记，不迁移，不改发布面。
-- **V-K05-06 · O034**　ColorPicker 在 iframe 内开面板，先按内层 Escape，再在外层按，记录哪一层收到关闭以及卸载后的监听。菜单已有 iframe Escape 样本，ColorPicker 的绑定仍需独立验证。 **复核（2026-12-10）**　已验证。在应用文档和同源 iframe 文档里各放一个触发器，于 iframe 内打开 ColorPicker 面板后先在 iframe 内按 Escape，再到应用文档的触发器上按，并检查卸载后的监听。React 在两份文档各登记一个 Escape 监听，iframe 内按 Escape 时事件已 `defaultPrevented`、面板关闭、`onOpenChange(false)`、焦点回触发器。Vue 只在应用文档登记，iframe 内按 Escape 不处理，到应用文档再按才关闭并发 `update:open(false)`。有无 ConfigProvider 结果相同，卸载后两份文档都没有残留的 keydown 监听和面板。Vue 侧需要 O034 处理，React 侧不需要。附带事实：两端触发器都没有设 `inert`。
+- **V-K05-06 · O034**　ColorPicker 在 iframe 内开面板，先按内层 Escape，再在外层按，记录哪一层收到关闭以及卸载后的监听。菜单已有 iframe Escape 样本，ColorPicker 的绑定仍需独立验证。 **复核（2026-12-10）**　已验证。在应用文档和同源 iframe 文档里各放一个触发器，于 iframe 内打开 ColorPicker 面板后先在 iframe 内按 Escape，再到应用文档的触发器上按，并检查卸载后的监听。React 在两份文档各登记一个 Escape 监听，iframe 内按 Escape 时事件已 `defaultPrevented`、面板关闭、`onOpenChange(false)`、焦点回触发器。Vue 只在应用文档登记，iframe 内按 Escape 不处理，到应用文档再按才关闭并发 `update:open(false)`。有无 ConfigProvider 结果相同，卸载后两份文档都没有残留的 keydown 监听和面板。Vue 侧需要 O034 处理，React 侧不需要。附带事实：两端触发器都没有设 `inert`。 **复核（2026-12-12）**　已验证。O034 实施后，Vue 的 Select、AutoComplete、Cascader、ColorPicker、DatePicker、Mentions、TimePicker、TreeSelect 面板在同源 iframe 内时，应用文档与面板文档各登记 1 个 Escape 条目。Select 与 ColorPicker 的真实 Chromium Escape 均 `defaultPrevented`、发出 `update:open(false)`、关闭并回焦触发器，React 行为保持。打开期间换文档只解绑旧面板文档并登记新文档；锚定样本卸载后，应用文档与两个 iframe 文档的栈和原生 keydown 监听均为 0。

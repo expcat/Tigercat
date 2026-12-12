@@ -93,15 +93,46 @@ export interface UseEscapeKeyOptions {
 }
 
 export function useEscapeKey({ enabled, onEscape, layerRef }: UseEscapeKeyOptions): void {
+  const syncRef = useRef<(() => void) | null>(null)
+  const onEscapeRef = useRef(onEscape)
   useEffect(() => {
     if (!enabled) return
-    const releases = collectOverlayListenerDocuments([layerRef?.current]).map((doc) =>
-      registerEscapeDismiss(doc, onEscape, () => layerRef?.current ?? null)
-    )
-    return () => {
-      for (const release of releases) release()
+    const releases = new Map<Document, () => void>()
+    // The layer can mount or move to another document after this effect ran, so each
+    // sync only releases the documents that are no longer needed and registers new ones.
+    const sync = () => {
+      const documents = collectOverlayListenerDocuments([layerRef?.current])
+      for (const [doc, release] of releases) {
+        if (!documents.includes(doc)) {
+          release()
+          releases.delete(doc)
+        }
+      }
+      for (const doc of documents) {
+        if (!releases.has(doc)) {
+          releases.set(
+            doc,
+            registerEscapeDismiss(
+              doc,
+              () => onEscapeRef.current(),
+              () => layerRef?.current ?? null
+            )
+          )
+        }
+      }
     }
-  }, [enabled, layerRef, onEscape])
+    sync()
+    syncRef.current = sync
+    return () => {
+      syncRef.current = null
+      for (const release of releases.values()) release()
+    }
+  }, [enabled, layerRef])
+  // Refs are attached before layout effects run, so this sees the committed layer.
+  useLayoutEffect(() => {
+    onEscapeRef.current = onEscape
+    syncRef.current?.()
+  })
 }
 
 export interface UseBodyScrollLockOptions {

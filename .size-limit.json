@@ -16,7 +16,7 @@
   {
     "name": "React (full)",
     "path": "packages/react/dist/index.mjs",
-    "limit": "259 kB",
+    "limit": "260 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",
@@ -310,7 +310,7 @@
   {
     "name": "React NavigationMenu subpath",
     "path": "packages/react/dist/components/NavigationMenu.mjs",
-    "limit": "7 kB",
+    "limit": "8 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",

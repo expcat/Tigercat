@@ -42,15 +42,6 @@ import {
 
 const OVERLAY_LAYER_SELECTOR = '[data-tiger-overlay-layer]'
 
-function bindOverlayEscape(onEscape: () => void, getLayer: () => HTMLElement | null): () => void {
-  const releases = collectOverlayListenerDocuments().map((doc) =>
-    registerEscapeDismiss(doc, onEscape, getLayer)
-  )
-  return () => {
-    for (const release of releases) release()
-  }
-}
-
 function resolveOverlayLayer(element: HTMLElement | null): HTMLElement | null {
   return element?.closest<HTMLElement>(OVERLAY_LAYER_SELECTOR) ?? null
 }
@@ -113,29 +104,51 @@ export interface UseVueEscapeKeyOptions {
   enabled: Ref<boolean>
   onEscape: () => void
   layerRef?: Ref<HTMLElement | null>
+  /** Portal target of the layer. Teleport moves the same node, so the layer ref alone does not report a document change. */
+  targetRef?: Ref<HTMLElement | null>
 }
 
 export function useVueEscapeKey({
   enabled,
   onEscape,
-  layerRef
+  layerRef,
+  targetRef
 }: UseVueEscapeKeyOptions): () => void {
   if (!isBrowser()) return () => undefined
-  let removeEntry: (() => void) | undefined
-  const stop = watch(
-    enabled,
-    (isEnabled) => {
-      removeEntry?.()
-      removeEntry = isEnabled
-        ? bindOverlayEscape(onEscape, () => layerRef?.value ?? null)
-        : undefined
-    },
-    { immediate: true, flush: 'sync' }
+  const releases = new Map<Document, () => void>()
+  // The layer can mount or move to another document while enabled, so each sync only
+  // releases the documents that are no longer needed and registers new ones.
+  const sync = () => {
+    const documents = enabled.value
+      ? collectOverlayListenerDocuments([layerRef?.value, targetRef?.value])
+      : []
+    for (const [doc, release] of releases) {
+      if (!documents.includes(doc)) {
+        release()
+        releases.delete(doc)
+      }
+    }
+    for (const doc of documents) {
+      if (!releases.has(doc)) {
+        releases.set(
+          doc,
+          registerEscapeDismiss(doc, onEscape, () => layerRef?.value ?? null)
+        )
+      }
+    }
+  }
+  const stopEnabled = watch(enabled, sync, { immediate: true, flush: 'sync' })
+  // Post flush: Teleport has moved the layer node by then.
+  const stopDocuments = watch(
+    [() => layerRef?.value?.ownerDocument, () => targetRef?.value?.ownerDocument],
+    sync,
+    { flush: 'post' }
   )
 
   return () => {
-    stop()
-    removeEntry?.()
+    stopEnabled()
+    stopDocuments()
+    for (const release of releases.values()) release()
   }
 }
 
@@ -683,7 +696,8 @@ export function useVueAnchoredOverlay(options: UseVueAnchoredOverlayOptions) {
         escapeCleanup = useVueEscapeKey({
           enabled: options.enabled,
           onEscape: () => dismiss('escape'),
-          layerRef: floatingLayerRef
+          layerRef: floatingLayerRef,
+          targetRef: target
         })
       }
     },

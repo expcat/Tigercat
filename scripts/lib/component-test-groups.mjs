@@ -36,6 +36,7 @@ const FRAMEWORK_EXTRAS = {
   ],
   feedback: [
     'Notification',
+    'escape-key-document',
     'focus-trap-rebind',
     'feedback-ssr',
     'overlay-positioning',
