@@ -1,7 +1,9 @@
 import {
   computed,
   getCurrentInstance,
+  getCurrentScope,
   onBeforeUnmount,
+  onScopeDispose,
   reactive,
   toValue,
   type ComputedRef,
@@ -71,11 +73,15 @@ export function useDrag(options: MaybeRefOrGetter<UseDragOptions> = {}): UseDrag
   }
 
   const unsubscribe = controller.subscribe(syncState)
+  const dispose = () => {
+    unsubscribe()
+    controller.dispose()
+  }
   if (getCurrentInstance()) {
-    onBeforeUnmount(() => {
-      unsubscribe()
-      controller.dispose()
-    })
+    onBeforeUnmount(dispose)
+  } else if (getCurrentScope()) {
+    // A composable owned by a standalone effectScope ends with that scope.
+    onScopeDispose(dispose)
   }
 
   function startDrag(item: DragItem, event?: DragEvent) {

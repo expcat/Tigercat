@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                   |
 | ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
-| O051 | W1   | 双端 | 已卸载的 React hook 与已停止的 Vue scope 仍能启动拖动                            | K08-F03 | 已卸载 hook 或停止 scope 不能再启动拖动。                    |
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
 | O053 | W1   | Core | 拖动默认配置维护两份相同的七个字段                                               | K08-F05 | 默认七个字段在共享控制器和适配入口一致。                     |
 | O079 | W2   | 双端 | Vue Masonry 数值或响应式列配置变化都会重绑根观察器                               | C05-F03 | 只改列数时复用根观察器，真实宽度变化仍响应。                 |
@@ -59,14 +58,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O051 已卸载的 React hook 与已停止的 Vue scope 仍能启动拖动
-
-- **现状**　React cleanup 释放原控制器后立刻把活控制器写回旧 ref。保存的 `startDrag` 读取新 ref，再经 `list-reorder.ts:275–311` 把会话加入注册表。 定位于 `packages/react/src/hooks/useDrag.ts:73`、`packages/vue/src/composables/useDrag.ts:73`、`packages/core/src/utils/list-reorder.ts:275`。
-- **实施**　React 在 cleanup 清空控制器引用，由实际重跑的 effect 或下一次 render 重建。Vue 保留组件卸载钩子，给独立的活动 scope 注册同一 dispose。旧 `startDrag` 只应在所属生命周期内生效。可以避免每次真实卸载预先构造 1 个 React 控制器，并结束 Vue 在已停止 scope 内的 1 个订阅和对应的注册记录，未量化耗时。
-- **收益（实测依据）**　公开 hook 的废弃句柄可以重建共享会话。本次只在消费者保留旧句柄或用独立 Vue scope 时复现，仓内组件消费都在组件生命周期内。
-- **消费方与回归**　双端 Drag、List、Tree、FileManager 和从包根导入的 useDrag Demo 消费 hook，见调用图。保留 React StrictMode 回放、SSR 首次返回、稳定绑定，Vue `MaybeRefOrGetter` 和组件已有清理时机。根与子路径继续同函数，两端返回类型、Vue DOM 事件拼法、键盘映射和弃用 ARIA 回归均保留。 `packages/react/package.json:977` · `packages/vue/package.json:978` · `tests/react/useDrag.spec.tsx:219` · `skills/tigercat/references/shared/api-summary.md:10`
-- **本地验证**　`pnpm exec vitest run tests/react/useDrag.spec.tsx tests/vue/useDrag.spec.ts tests/core/list-reorder.spec.ts`、`pnpm test:group:advanced`、`pnpm test:group:layout`、`pnpm test:group:navigation`。
 
 ### O052 拖动状态与回调测试可合并六次重复准备
 

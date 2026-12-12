@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, effectScope, h, nextTick, ref } from 'vue'
 import { render, fireEvent } from '@testing-library/vue'
 import { useDrag } from '@expcat/tigercat-vue/useDrag'
 import { clearActiveListDrag, type DragItem } from '@expcat/tigercat-core'
@@ -164,6 +164,25 @@ describe('useDrag (Vue composable)', () => {
       options.config.disabled = true
       startDrag(item1, makeDragEvent())
       expect(isDragging.value).toBe(false)
+    })
+  })
+
+  describe('effect scope', () => {
+    it('does not start a drag after the owning scope stops', () => {
+      const onDragStart = vi.fn()
+      const scope = effectScope()
+      const drag = scope.run(() =>
+        setupDrag({ containerId: 'gone', config: { crossContainer: true }, onDragStart })
+      )!
+      const peer = setupDrag({ containerId: 'peer', config: { crossContainer: true } })
+      scope.stop()
+
+      drag.startDrag({ id: 'x', index: 0 })
+      drag.dragOver({ id: 'x', index: 0, containerId: 'peer' })
+
+      expect(onDragStart).not.toHaveBeenCalled()
+      expect(drag.isDragging.value).toBe(false)
+      expect(peer.state.isDragging).toBe(false)
     })
   })
 

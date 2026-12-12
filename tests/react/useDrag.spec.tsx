@@ -216,6 +216,29 @@ describe('useDrag', () => {
     expect(result.current.getDragItemProps(item).draggable).toBe(false)
   })
 
+  it('ignores handlers saved from an unmounted hook', () => {
+    const onDragStart = vi.fn()
+    const gone = renderHook(() =>
+      useDrag({ containerId: 'gone', config: { crossContainer: true }, onDragStart })
+    )
+    const saved = {
+      startDrag: gone.result.current.startDrag,
+      dragOver: gone.result.current.dragOver
+    }
+    gone.unmount()
+    const peer = renderHook(() =>
+      useDrag({ containerId: 'peer', config: { crossContainer: true } })
+    )
+
+    act(() => {
+      saved.startDrag({ id: 'x', index: 0 })
+      saved.dragOver({ id: 'x', index: 0, containerId: 'peer' })
+    })
+
+    expect(onDragStart).not.toHaveBeenCalled()
+    expect(peer.result.current.state.isDragging).toBe(false)
+  })
+
   it('keeps cross-container hover, drop, and cancel in sync under StrictMode', () => {
     const drags = {} as Record<'list-a' | 'list-b' | 'list-c', ReturnType<typeof useDrag>>
 
