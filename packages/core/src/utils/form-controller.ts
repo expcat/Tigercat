@@ -692,10 +692,23 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     emit()
   }
 
+  /** Move rule outcomes with the rows they describe, the same shift the visible errors get. */
+  function shiftRuleOutcomes(arrayPath: string, index: number, mode: 'insert' | 'remove'): void {
+    const shifted = shiftFieldArrayErrors(
+      Array.from(ruleOutcomes, ([field, outcome]) => ({ field, outcome })),
+      arrayPath,
+      index,
+      mode
+    )
+    ruleOutcomes.clear()
+    for (const { field, outcome } of shifted) ruleOutcomes.set(field, outcome)
+  }
+
   function insertArrayItem(path: string, index: number, item: unknown = {}): void {
     if (!path) return
     const next = insertFieldArrayItem(values, path, index, item)
     errors = shiftFieldArrayErrors(errors, path, index, 'insert')
+    shiftRuleOutcomes(path, index, 'insert')
     commitValues(next, true)
   }
 
@@ -704,9 +717,7 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     const next = removeFieldArrayItem(values, path, index)
     if (next === values) return
     errors = shiftFieldArrayErrors(errors, path, index, 'remove')
-    for (const name of Array.from(ruleOutcomes.keys())) {
-      if (name.startsWith(`${path}[${index}]`)) ruleOutcomes.delete(name)
-    }
+    shiftRuleOutcomes(path, index, 'remove')
     commitValues(next, true)
   }
 

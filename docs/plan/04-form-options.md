@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
 | ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| O040 | W1   | Core | 插入或删除数组行后，按触发器校验会读取旧行的结果               | K06-F02 | 数组增删后按触发器读当前行的校验结果。                                                                            |
 | O041 | W1   | Core | 数字规则在 Core 中维护两份有限数字解析                         | K06-F03 | 同一数字输入在两条规则得到相同有限值判定。                                                                        |
 | O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
 | O084 | W2   | 双端 | Vue 同名 RadioGroup 位于不同表单时会改写另一表单选中项         | C06-F02 | 不同表单同名 RadioGroup 相互独立，组内仍互斥。                                                                    |
@@ -46,14 +45,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O040 插入或删除数组行后，按触发器校验会读取旧行的结果
-
-- **现状**　`form-controller.ts:695–710` 已用 `shiftFieldArrayErrors` 迁移可见错误。插入没有同步迁移 `ruleOutcomes`，删除只清掉被删除索引。 定位于 `packages/core/src/utils/form-controller.ts:284`、`packages/core/src/utils/form-controller.ts:695`、`packages/core/src/utils/form-validation.ts:225`。
-- **实施**　在 Core 复用已有的泛型 `shiftFieldArrayErrors`，用 `{field, outcome}` 条目把规则结果随可见错误应用同一索引变换。两种数组操作各应用一次，删除仅丢弃已删除行的结果，插入的新行没有旧结果，额外工作量随已有规则结果条目数增长。保留规则列表核对和其它字段的 blur 结果。
-- **收益（实测依据）**　行编辑后可能给合法的新行加上错误，也可能提前清空保留行的必填错误。
-- **消费方与回归**　Core 公共控制器、两端 `useFormController`、Form 和 SchemaForm 暴露同一对方法。需保留嵌套 `path[i].field`、前插和后移、移除越界、其它字段结果及正在校验的过期检查。组件注册以路径为接口，由原组件生命周期处理。已查示例与技能文档的公开入口，无新增导出。 `packages/core/src/types/form.ts:461` · `packages/react/src/components/Form.tsx:255` · `packages/react/src/components/SchemaForm.tsx:417` · `packages/vue/src/components/Form.ts:369` · `packages/vue/src/components/SchemaForm.ts:350`
-- **本地验证**　`pnpm exec vitest run tests/core/w9-forms.spec.ts tests/core/form-controller.spec.ts tests/react/useFormController.spec.tsx tests/vue/useFormController.spec.ts`、`pnpm test:group:form`。
 
 ### O041 数字规则在 Core 中维护两份有限数字解析
 
