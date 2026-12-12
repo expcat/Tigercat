@@ -12,6 +12,7 @@ import {
   resolveTableKeyList,
   resolveTablePaginationTotal,
   resolveTableRecordKey,
+  resolveTableExportRecords,
   resolveTableView,
   shouldSkipTableLocalProcessing,
   DEFAULT_TABLE_PAGINATION,
@@ -29,6 +30,16 @@ const rows = [
   { id: 2, name: 'Alice', department: 'Design', age: 29 },
   { id: 3, name: 'Bob', department: 'Engineering', age: 35 },
   { id: 4, name: 'Dora', department: 'Design', age: 27 }
+]
+
+// Row ids differ from source indexes, so a key and a position stay distinguishable.
+const positionedRows = [
+  { id: 10, name: 'Ann', department: 'Design', age: 5 },
+  { id: 11, name: 'Ben', department: 'Engineering', age: 3 },
+  { id: 12, name: 'Cal', department: 'Design', age: 9 },
+  { id: 13, name: 'Dan', department: 'Engineering', age: 1 },
+  { id: 14, name: 'Eve', department: 'Design', age: 7 },
+  { id: 15, name: 'Fay', department: 'Engineering', age: 2 }
 ]
 
 describe('table controller', () => {
@@ -116,6 +127,67 @@ describe('table controller', () => {
 
       expect(view.pageSourceIndices).toEqual([0, 1])
       expect(view.pageRowKeys).toEqual(['tiger-row:0', 'tiger-row:1'])
+    }
+  )
+
+  it.each([
+    { situation: 'no filter or sort', query: {}, page: [2, 3], all: [0, 1, 2, 3, 4, 5] },
+    {
+      situation: 'a filter',
+      query: { filters: { nameCol: 'a' } },
+      page: [3, 5],
+      all: [0, 2, 3, 5]
+    },
+    {
+      situation: 'a sort',
+      query: { sort: { key: 'age', direction: 'desc' as const } },
+      page: [0, 1],
+      all: [2, 4, 0, 1, 5, 3]
+    }
+  ])(
+    'keeps selection, edits and exports on source rows with $situation',
+    ({ query, page, all }) => {
+      const view = resolveTableView({
+        columns,
+        dataSource: positionedRows,
+        pagination: { current: 2, pageSize: 2 },
+        currentPage: 2,
+        currentPageSize: 2,
+        rowKey: 'id',
+        ...query
+      })
+      const sourceRows = (indexes: number[]) => indexes.map((index) => positionedRows[index])
+      const sourceKeys = (indexes: number[]) => sourceRows(indexes).map((row) => row.id)
+
+      // Selection emits these keys, and each belongs to its page row's source record.
+      expect(view.pageSourceIndices).toEqual(page)
+      expect(view.pageRowKeys).toEqual(sourceKeys(page))
+      expect(view.processedRowKeys).toEqual(sourceKeys(all))
+
+      // Both frameworks pick export rows from the view's records and keys.
+      const exportRows = (scope: 'page' | 'selected' | 'all') =>
+        resolveTableExportRecords({
+          scope,
+          pageRecords: view.paginatedData,
+          processedRecords: view.processedData,
+          processedKeys: view.processedRowKeys,
+          selectedKeys: sourceKeys(page).slice(1)
+        })
+      expect(exportRows('all')).toEqual(sourceRows(all))
+      expect(exportRows('page')).toEqual(sourceRows(page))
+      expect(exportRows('selected')).toEqual(sourceRows(page).slice(1))
+
+      // An edit of the second page row changes that source row only.
+      const [editedRow] = sourceRows(page).slice(1)
+      const next = commitTableCellEdit(
+        positionedRows,
+        view.pageSourceIndices[1],
+        columns[0],
+        'Edited'
+      )
+      expect(next.filter((row, index) => row !== positionedRows[index])).toEqual([
+        { ...editedRow, name: 'Edited' }
+      ])
     }
   )
 

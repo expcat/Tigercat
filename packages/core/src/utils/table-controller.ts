@@ -460,7 +460,11 @@ export function resolveTableProcessedRows<T>(options: {
     )
   }
 
-  return toIndexedRows(dataSource, records)
+  // Nothing filtered or sorted leaves `records` as `dataSource` itself, so each
+  // position already is its source index and the per-record lookup is skipped.
+  return records === dataSource
+    ? indexTableDataSource(dataSource)
+    : toIndexedRows(dataSource, records)
 }
 
 export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
