@@ -18,11 +18,7 @@ import type {
 } from '../types/table'
 import { devWarn } from './dev-warn'
 import { filterDataAdvanced } from './table-filter-utils'
-import {
-  buildTableGroupBlocks,
-  resolveGroupCellValue,
-  type TableGroupBlock
-} from './table-group-utils'
+import { buildTableGroupBlocks, type TableGroupBlock } from './table-group-utils'
 import {
   calculatePagination,
   filterHiddenColumns,
@@ -499,15 +495,33 @@ export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
     sorts: input.sorts
   })
 
+  // Grouping reads every row's group value once. `groupKeys` lines up with the
+  // grouped rows, so the page blocks reuse it instead of reading each row again.
+  let groupKeys: string[] | null = null
   if (input.groupBy && !skipLocal) {
+    // Same field as `resolveGroupCellValue`: `dataKey || key`, else `groupBy`.
+    const groupColumn = columns.find((column) => column.key === input.groupBy)
+    const groupField = groupColumn ? getTableColumnDataKey(groupColumn) : input.groupBy
     const grouped = new Map<string, TableIndexedRow<T>[]>()
     for (const row of processedRows) {
-      const key = resolveGroupCellValue(row.record, input.groupBy, columns)
+      const key = String((row.record as Record<string, unknown>)[groupField] ?? '')
       const groupRows = grouped.get(key)
       if (groupRows) groupRows.push(row)
       else grouped.set(key, [row])
     }
-    processedRows = [...grouped.values()].flat()
+    // Flatten in first-appearance order, keeping each row's group key.
+    const groupedRows = new Array<TableIndexedRow<T>>(processedRows.length)
+    const groupedKeys = new Array<string>(processedRows.length)
+    let position = 0
+    for (const [key, groupRows] of grouped) {
+      for (const row of groupRows) {
+        groupedRows[position] = row
+        groupedKeys[position] = key
+        position += 1
+      }
+    }
+    processedRows = groupedRows
+    groupKeys = groupedKeys
   }
 
   const processedData = processedRows.map((row) => row.record)
@@ -532,17 +546,14 @@ export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
   const pageSourceIndices = pageRows.map((row) => row.sourceIndex)
   const pageRowKeys = pageRows.map((row) => sourceKeys[row.sourceIndex] ?? row.sourceIndex)
 
-  const groupBlocks =
-    input.groupBy && !skipLocal
-      ? buildTableGroupBlocks({
-          rows: processedData,
-          groupKeys: processedData.map((record) =>
-            resolveGroupCellValue(record, input.groupBy as string, columns)
-          ),
-          pageStart,
-          pageEnd: pageStart + pageRows.length
-        })
-      : null
+  const groupBlocks = groupKeys
+    ? buildTableGroupBlocks({
+        rows: processedData,
+        groupKeys,
+        pageStart,
+        pageEnd: pageStart + pageRows.length
+      })
+    : null
 
   const total = resolveTablePaginationTotal(pagination, processedData.length)
   const paginationInfo =

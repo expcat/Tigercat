@@ -152,4 +152,36 @@ describe('Table large data view resolution', () => {
       resolveTableView(groupedInput)
     }
   )
+
+  // Same rows and groups, read through a column whose key differs from its dataKey.
+  const groupColumnKey = 'groupCol'
+  const dataKeyColumns = columns.map((column, index) =>
+    index === columns.length - 1 ? { ...column, key: groupColumnKey, dataKey: groupField } : column
+  )
+  const dataKeyGroupedInput = { ...viewInput, columns: dataKeyColumns, groupBy: groupColumnKey }
+  const dataKeyGroupedView = resolveTableView(dataKeyGroupedInput)
+  expect(dataKeyGroupedView.displayColumns[columns.length - 1]).toMatchObject({
+    key: groupColumnKey,
+    dataKey: groupField
+  })
+  // A group key read from the column key instead of its dataKey would find no
+  // such field, put every row in one group and return source rows 0..49.
+  expect(dataKeyGroupedView.pageSourceIndices).toEqual(
+    expectedGroupedSourceIndices.slice(pageStart, pageStart + pageSize)
+  )
+  expect(dataKeyGroupedView.groupBlocks).toEqual([
+    {
+      key: 'G0',
+      count: rowsPerGroup,
+      continued: true,
+      records: dataKeyGroupedView.paginatedData
+    }
+  ])
+
+  bench(
+    `resolveTableView — ${rows.length} rows × ${columns.length} cols, group by ${groupColumnKey} with dataKey ${groupField} (${GROUP_COUNT} groups), page ${page} of ${totalPages} × ${pageSize} rows: source rows ${dataKeyGroupedView.pageSourceIndices[0]}..${dataKeyGroupedView.pageSourceIndices[pageSize - 1]} step ${dataKeyGroupedView.pageSourceIndices[1] - dataKeyGroupedView.pageSourceIndices[0]}, 1 continued block`,
+    () => {
+      resolveTableView(dataKeyGroupedInput)
+    }
+  )
 })

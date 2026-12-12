@@ -213,6 +213,66 @@ describe('table controller', () => {
     expect(view.groupBlocks?.[0]?.records).toHaveLength(5)
   })
 
+  it('reads each grouped row value once per view', () => {
+    let reads = 0
+    const data = Array.from({ length: 20 }, (_, index) => {
+      const row = { id: index + 1, name: `E${index}`, department: '', age: index }
+      // The getter counts how often the controller reads the grouped field.
+      Object.defineProperty(row, 'department', {
+        enumerable: true,
+        get: () => {
+          reads += 1
+          return index % 2 ? 'Design' : 'Engineering'
+        }
+      })
+      return row
+    })
+    const view = resolveTableView({
+      columns,
+      dataSource: data,
+      groupBy: 'dept',
+      pagination: { current: 2, pageSize: 8 },
+      currentPage: 2,
+      currentPageSize: 8,
+      rowKey: 'id'
+    })
+
+    // Grouping reads each value. The page blocks reuse them instead of reading again.
+    expect(reads).toBe(20)
+    expect(view.groupBlocks?.map((block) => [block.key, block.count, block.continued])).toEqual([
+      ['Engineering', 10, true],
+      ['Design', 10, false]
+    ])
+    expect(view.groupBlocks?.map((block) => block.records.map((row) => row.id))).toEqual([
+      [17, 19],
+      [2, 4, 6, 8, 10, 12]
+    ])
+  })
+
+  it('reads the record field named by groupBy when no column has that key', () => {
+    const view = resolveTableView({
+      columns,
+      // Null and missing values are blank and share the empty-string group.
+      dataSource: [
+        { id: 1, name: 'a', region: 'east' },
+        { id: 2, name: 'b', region: null },
+        { id: 3, name: 'c' },
+        { id: 4, name: 'd', region: '' }
+      ],
+      groupBy: 'region',
+      pagination: false,
+      currentPage: 1,
+      currentPageSize: 10,
+      rowKey: 'id'
+    })
+    expect(
+      view.groupBlocks?.map((block) => [block.key, block.records.map((row) => row.id)])
+    ).toEqual([
+      ['east', [1]],
+      ['', [2, 3, 4]]
+    ])
+  })
+
   it('reads advanced filters and groups through dataKey', () => {
     const filtered = resolveTableView({
       columns,
