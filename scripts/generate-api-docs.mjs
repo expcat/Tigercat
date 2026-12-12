@@ -143,15 +143,15 @@ const COMPONENT_USAGE_NOTES = {
   },
   Modal: {
     notes:
-      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。确定可返回 Promise 或 `preventDefault`：进行中不可再点，拒绝则不关闭。层本身不滚动，只有正文滚动。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。'
+      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。确定可返回 Promise 或 `preventDefault`：进行中不可再点，拒绝则不关闭。层本身不滚动，只有正文滚动。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。'
   },
   Drawer: {
     notes:
-      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
+      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
   },
   Tour: {
     notes:
-      '`current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。只在打开和换步时把目标滚进视口一次。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。'
+      '`current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。只在打开和换步时把目标滚进视口一次。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。`keyboard={false}` 时 Esc 被当前层消费，下面的层也不关。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。'
   },
   ChartCanvas: {
     notes:

@@ -291,7 +291,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     }
   }, [open, resolvedPlacement, zIndex])
 
-  useEscapeKey({ enabled: open && keyboard, onEscape: handleClose, layerRef: rootRef })
+  useEscapeKey({ enabled: open, onEscape: keyboard ? handleClose : undefined, layerRef: rootRef })
 
   const resolvedCloseAriaLabel = drawerLabels.closeAriaLabel
 

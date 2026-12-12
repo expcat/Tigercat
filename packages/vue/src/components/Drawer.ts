@@ -486,7 +486,6 @@ export const Drawer = defineComponent({
     }
 
     const overlayOpen = computed(() => props.open)
-    const escapeEnabled = computed(() => props.open && props.keyboard)
     let cleanupEscape: (() => void) | undefined
 
     useVueBodyScrollLock(overlayOpen)
@@ -510,8 +509,10 @@ export const Drawer = defineComponent({
 
     onMounted(() => {
       cleanupEscape = useVueEscapeKey({
-        enabled: escapeEnabled,
-        onEscape: handleClose,
+        enabled: overlayOpen,
+        onEscape: () => {
+          if (props.keyboard) handleClose()
+        },
         layerRef: rootRef
       })
     })

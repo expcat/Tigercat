@@ -18,7 +18,6 @@
 | O031 | W1   | 双端 | 两端浮层每次建立定位订阅都同步计算两次                                             | K05-F02 | 首次订阅只算一次位置，后续 resize/scroll 仍定位。         |
 | O032 | W1   | 双端 | React 打开状态替换锚点后仍监听旧滚动容器                                           | K05-F03 | 打开时替换锚点后，新滚动容器能触发定位，旧订阅退出。      |
 | O033 | W1   | Core | 六对组件在同一文档内获取两份滚动锁                                                 | K05-F04 | 同文档只持有一份锁，嵌套关闭和跨文档分别还原。            |
-| O036 | W1   | Core | 内层 Modal 禁用 Escape 时按键越过内层交给外层                                      | K05-F07 | 内层拒绝 Escape 时外层保持打开，关闭顺序正确。            |
 | O037 | W1   | 双端 | 双端源码各保留一个无调用的背景 inert hook                                          | K05-F08 | 无调用的适配 hook 退出后，焦点隔离和还原仍有效。          |
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。          |
 | O124 | W2   | 双端 | React Drawer 每次渲染面板时重复扫描同一层栈                                        | C16-F01 | 每次 Drawer 面板更新复用同一层栈快照。                    |
@@ -104,14 +103,6 @@
 | Modal          | `packages/react/src/components/Modal.tsx:348–349`                                                               | `packages/vue/src/components/Modal.ts:541` / `packages/vue/src/components/Modal.ts:530`                   | `open` / `overlayOpen` |
 | NumberKeyboard | `packages/react/src/components/NumberKeyboard.tsx:181` / `packages/react/src/components/NumberKeyboard.tsx:196` | `packages/vue/src/components/NumberKeyboard.ts:174` / `packages/vue/src/components/NumberKeyboard.ts:191` | `overlayEnabled`       |
 | Tour           | `packages/react/src/components/Tour.tsx:326–327`                                                                | `packages/vue/src/components/Tour.ts:343–344`                                                             | `overlayActive`        |
-
-### O036 内层 Modal 禁用 Escape 时按键越过内层交给外层
-
-- **现状**　无障碍文档把 Modal、Drawer 等共用的 `createFocusScope` 与 Escape 只到达栈顶 scope 写在同一条。Core 的 focus keydown 负责 Tab，只有 scope 传入 `onEscape` 才会登记 Escape。基线在内层禁用时外层每次收到 1 个关闭回调。 定位于 `skills/tigercat/references/accessibility.md:25`、`packages/core/src/utils/overlay-utils.ts:379`、`packages/core/src/utils/overlay-utils.ts:748`。
-- **实施**　让可见顶层模态层继续登记 Escape 所有权，禁用键盘关闭时消费按键且不触发关闭。沿现有共享 dismiss 栈传递，保留更深的菜单先关闭、焦点归还和组件各自的关闭回调。同步明确文档中 Tab 和 Escape 的登记各自负责什么。
-- **收益（实测依据）**　以现状的操作数为对照，实施后记录实际差值。
-- **消费方与回归**　Modal、Drawer、Tour 的 keyboard 入口优先，保留 ImagePreview、Spotlight 现有可关闭行为和子菜单优先级。仅 trap 的全屏 Loading 另按其现有产品契约验收。 `skills/tigercat/references/shared/props/modal.md:16`
-- **本地验证**　`pnpm test:a11y`、`pnpm docs:links`、`pnpm docs:api:check`、`pnpm example:sources:check`、`pnpm test:group:basic`、`pnpm test:group:feedback`、`pnpm test:group:navigation`。
 
 ### O037 双端源码各保留一个无调用的背景 inert hook
 

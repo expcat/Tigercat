@@ -88,7 +88,8 @@ export function useClickOutside({
 
 export interface UseEscapeKeyOptions {
   enabled: boolean
-  onEscape: () => void
+  /** Omit to keep owning Escape without closing, so the key does not reach an outer layer. */
+  onEscape?: () => void
   layerRef?: React.RefObject<HTMLElement | null>
 }
 
@@ -114,7 +115,7 @@ export function useEscapeKey({ enabled, onEscape, layerRef }: UseEscapeKeyOption
             doc,
             registerEscapeDismiss(
               doc,
-              () => onEscapeRef.current(),
+              () => onEscapeRef.current?.(),
               () => layerRef?.current ?? null
             )
           )

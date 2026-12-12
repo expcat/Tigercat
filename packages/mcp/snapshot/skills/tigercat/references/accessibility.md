@@ -22,7 +22,8 @@ Keyboard helpers read `event.key` only. Space is the `' '` key.
 
 ## Focus scope and live regions
 
-- Modal, Drawer, and other traps share one stacked scope, `createFocusScope`. Tab cycles in sequential focus order (positive `tabindex` first), focus that leaves is pulled back, Escape reaches only the topmost scope, lower modals are `inert`, and closing restores focus and scroll. Toast layers use `data-tiger-toast` and stay interactive.
+- Modal, Drawer, and other traps share one stacked scope, `createFocusScope`. It owns `Tab` and `Shift+Tab`. Tab cycles in sequential focus order (positive `tabindex` first), focus that leaves is pulled back, lower modals are `inert`, and closing restores focus and scroll. Toast layers use `data-tiger-toast` and stay interactive.
+- `Esc` is owned by the shared dismiss stack, `registerEscapeDismiss`. Each press goes to the top entry only, so a deeper menu such as Select closes before the layer under it. Modal, Drawer, and Tour stay registered while open even with `keyboard={false}`. They consume the key and stay open, and the layers below them do not close either.
 - Announcements are caller-owned. `manageLiveRegion()` creates one region per caller; `destroy` removes that node and cancels a pending frame. `polite` is `role="status"`. `assertive` is `aria-live="assertive"` only. Components that are not live regions stay quiet until the caller sets `role` / `aria-live`.
 - Arrow keys: move within composite widgets.
 - `Home` / `End`: move to the first or last item in a composite widget.

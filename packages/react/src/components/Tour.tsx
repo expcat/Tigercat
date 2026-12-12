@@ -322,7 +322,11 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
 
   const showError = open && loadPhase === 'error'
   const overlayActive = visible || showError
-  useEscapeKey({ enabled: overlayActive && keyboard, onEscape: close, layerRef: rootRef })
+  useEscapeKey({
+    enabled: overlayActive,
+    onEscape: keyboard ? close : undefined,
+    layerRef: rootRef
+  })
   useBodyScrollLock({ enabled: overlayActive })
   useFocusTrap({
     enabled: overlayActive,

@@ -344,7 +344,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
   const swipeAllowedRef = useRef(false)
   const [sheetOffset, setSheetOffset] = useState(0)
 
-  useEscapeKey({ enabled: open && keyboard, onEscape: handleClose, layerRef: rootRef })
+  useEscapeKey({ enabled: open, onEscape: keyboard ? handleClose : undefined, layerRef: rootRef })
   useBodyScrollLock({ enabled: open })
   useFocusTrap({
     enabled: open,

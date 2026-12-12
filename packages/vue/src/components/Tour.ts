@@ -333,10 +333,11 @@ export const Tour = defineComponent({
     const prev = () => applyNavEvents(tourPrevEvents(nav.value))
     const close = () => applyNavEvents(tourCloseEvents())
 
-    const escapeEnabled = computed(() => overlayActive.value && props.keyboard)
     const detachEscape = useVueEscapeKey({
-      enabled: escapeEnabled,
-      onEscape: close,
+      enabled: overlayActive,
+      onEscape: () => {
+        if (props.keyboard) close()
+      },
       layerRef: rootRef
     })
     onBeforeUnmount(detachEscape)

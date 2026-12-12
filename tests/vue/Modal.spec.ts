@@ -840,6 +840,33 @@ describe('Modal', () => {
       expect(onOuter).not.toHaveBeenCalled()
     })
 
+    it('keeps Escape on a nested modal with keyboard false and leaves the outer modal open', async () => {
+      const user = userEvent.setup()
+      const onOuter = vi.fn()
+      const onInner = vi.fn()
+      render({
+        components: { Modal },
+        setup: () => ({ onOuter, onInner }),
+        template:
+          '<Modal open title="Outer" @update:open="onOuter"><Modal open title="Inner" :keyboard="false" @update:open="onInner"><button type="button">Nested action</button></Modal></Modal>'
+      })
+      const inner = await screen.findByRole('dialog', { name: 'Inner' })
+      const outer = screen.getByRole('dialog', { name: 'Outer' })
+      const trigger = screen.getByRole('button', { name: 'Nested action' })
+      trigger.focus()
+      await waitFor(() => {
+        expect(inner.closest('[data-tiger-overlay-host]')?.id).toBe(outer.getAttribute('aria-owns'))
+      })
+
+      await user.keyboard('{Escape}')
+
+      expect(onInner).not.toHaveBeenCalled()
+      expect(onOuter).not.toHaveBeenCalled()
+      expect(inner).toBeVisible()
+      expect(outer).toBeVisible()
+      expect(trigger).toHaveFocus()
+    })
+
     it('closes a default-open nested overlay before the modal on Escape', async () => {
       const user = userEvent.setup()
       const { emitted } = render(Modal, {
