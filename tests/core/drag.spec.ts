@@ -485,6 +485,15 @@ function dispatchPointer(
   document.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, ...init }))
 }
 
+function captureThrow(run: () => void): unknown {
+  try {
+    run()
+  } catch (error) {
+    return error
+  }
+  return undefined
+}
+
 describe('createDocumentDragSession', () => {
   it('emits movement payloads with deltas from the start point', () => {
     const onMove = vi.fn()
@@ -663,6 +672,105 @@ describe('createDocumentDragSession', () => {
     expect(root.style.userSelect).toBe('text')
 
     root.style.userSelect = ''
+  })
+
+  it.each<[string, () => Event]>([
+    ['pointerup', () => new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })],
+    ['pointercancel', () => new PointerEvent('pointercancel', { bubbles: true, pointerId: 1 })],
+    ['Escape', () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })]
+  ])('releases the session when onEnd throws on %s', (_, createEndEvent) => {
+    const root = document.documentElement
+    const target = document.createElement('div')
+    const releasePointerCapture = vi.fn()
+    target.setPointerCapture = vi.fn()
+    target.releasePointerCapture = releasePointerCapture
+    root.style.userSelect = 'text'
+    const boom = new Error('onEnd failed')
+    const onMove = vi.fn()
+    const userSelectAtEnd: string[] = []
+    const addEventListener = vi.spyOn(document, 'addEventListener')
+    const removeEventListener = vi.spyOn(document, 'removeEventListener')
+    const session = createDocumentDragSession({
+      startX: 10,
+      startY: 20,
+      ownerDocument: document,
+      pointerTarget: target,
+      pointerId: 1,
+      onMove,
+      onEnd: () => {
+        userSelectAtEnd.push(root.style.userSelect)
+        throw boom
+      }
+    })
+    const event = createEndEvent()
+    const endListener = addEventListener.mock.calls.find(
+      ([type]) => type === event.type
+    )?.[1] as EventListener
+
+    try {
+      // Called directly: a dispatched listener error is reported, not rethrown.
+      expect(captureThrow(() => endListener(event))).toBe(boom)
+      expect(userSelectAtEnd).toEqual(['none'])
+      expect(root.style.userSelect).toBe('text')
+      expect(new Set(removeEventListener.mock.calls.map(([type]) => type))).toEqual(
+        new Set(['pointermove', 'pointerup', 'pointercancel', 'keydown'])
+      )
+      dispatchPointer('pointermove', { clientX: 30, clientY: 40 })
+      expect(onMove).not.toHaveBeenCalled()
+      expect(releasePointerCapture).toHaveBeenCalledTimes(1)
+      expect(releasePointerCapture).toHaveBeenCalledWith(1)
+    } finally {
+      session.dispose()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('keeps an overlapping session locked when the other ends with a throwing onEnd', () => {
+    const root = document.documentElement
+    root.style.userSelect = 'text'
+    const boom = new Error('onEnd failed')
+    const onMoveA = vi.fn()
+    const onMoveB = vi.fn()
+    const addEventListener = vi.spyOn(document, 'addEventListener')
+    const a = createDocumentDragSession({
+      startX: 0,
+      startY: 0,
+      ownerDocument: document,
+      pointerId: 1,
+      onMove: onMoveA,
+      onEnd: () => {
+        throw boom
+      }
+    })
+    const b = createDocumentDragSession({
+      startX: 0,
+      startY: 0,
+      ownerDocument: document,
+      pointerId: 2,
+      onMove: onMoveB
+    })
+    const endListenerA = addEventListener.mock.calls.find(
+      ([type]) => type === 'pointerup'
+    )?.[1] as EventListener
+
+    try {
+      const endA = () =>
+        endListenerA(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }))
+      expect(captureThrow(endA)).toBe(boom)
+      expect(root.style.userSelect).toBe('none')
+      dispatchPointer('pointermove', { clientX: 10, clientY: 10, pointerId: 2 })
+      expect(onMoveB).toHaveBeenCalledTimes(1)
+
+      dispatchPointer('pointerup', { clientX: 10, clientY: 10, pointerId: 2 })
+
+      expect(root.style.userSelect).toBe('text')
+      dispatchPointer('pointermove', { clientX: 10, clientY: 10 })
+      expect(onMoveA).not.toHaveBeenCalled()
+    } finally {
+      a.dispose()
+      b.dispose()
+      vi.restoreAllMocks()
+    }
   })
 })
 

@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                   |
 | ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
-| O050 | W1   | Core | 拖动结束回调抛错时文档监听和选区锁残留                                           | K08-F02 | 结束回调抛错后监听、选区锁和会话都释放。                     |
 | O051 | W1   | 双端 | 已卸载的 React hook 与已停止的 Vue scope 仍能启动拖动                            | K08-F03 | 已卸载 hook 或停止 scope 不能再启动拖动。                    |
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
 | O053 | W1   | Core | 拖动默认配置维护两份相同的七个字段                                               | K08-F05 | 默认七个字段在共享控制器和适配入口一致。                     |
@@ -60,14 +59,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O050 拖动结束回调抛错时文档监听和选区锁残留
-
-- **现状**　`pointerup`、`pointercancel`、Escape 都进入 `finish`。它先调 `onEnd` 再 `dispose`。同一异常透出，4 个监听仍在，`userSelect='none'`，后发一次 `pointermove` 仍触发 `onMove`，释放捕获调用 0 次。 定位于 `packages/core/src/utils/drag.ts:474,499`、`packages/core/src/utils/list-reorder.ts:419`。
-- **实施**　在共享 `finish` 的 `finally` 执行现有 `dispose`，保留回调顺序和异常传播。每次失败收尾恢复 1 个选区锁引用、清除 4 个监听，有捕获时尝试释放 1 次。原生浏览器能隐式释放捕获，探针计的是程序自身的调用。
-- **收益（实测依据）**　共享指针会话有 10 对组件直接使用，另有重排控制器。一次结束异常会让 4 个监听和选区锁继续存活，后续移动仍派发回调。
-- **消费方与回归**　直接消费者是两端 ColorPicker、ImageAnnotation、ImageCompare、ImageCropper、Modal、Resizable、ScrollArea、Signature、Slider、Splitter。重排还到两端 Drag、FileManager、List、Tree 及 `use-drag/01` Demo，逐行见调用表。保留 SSR 空句柄、指针 ID、阈值、Escape 与多会话引用计数。原生拖动、键盘、ARIA 和 `e2e/scroll-area.spec.ts` 的行为照测。无公开类型或生成物变更。 `tests/core/drag.spec.ts:488` · `e2e/scroll-area.spec.ts:13`
-- **本地验证**　`pnpm exec vitest run tests/core/{drag,list-reorder}.spec.ts`、`pnpm exec playwright test e2e/scroll-area.spec.ts --project=chromium`。
 
 ### O051 已卸载的 React hook 与已停止的 Vue scope 仍能启动拖动
 

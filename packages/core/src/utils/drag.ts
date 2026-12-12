@@ -498,8 +498,13 @@ export function createDocumentDragSession(
 
   const finish = (event: Event, clientX: number, clientY: number, cancelled: boolean) => {
     if (disposed) return
-    options.onEnd?.(createPayload(event, clientX, clientY, cancelled))
-    dispose()
+    try {
+      options.onEnd?.(createPayload(event, clientX, clientY, cancelled))
+    } finally {
+      // A throwing onEnd must not leave listeners, the user-select lock or
+      // the pointer capture behind.
+      dispose()
+    }
   }
 
   const handlePointerMove = (event: PointerEvent) => {
