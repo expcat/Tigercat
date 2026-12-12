@@ -653,15 +653,6 @@ function validateType(
  * @param customMessage - Custom error message
  * @returns Error message if validation fails, null otherwise
  */
-function numericRuleValue(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (typeof value === 'string' && value.trim() !== '') {
-    const numeric = Number(value.trim())
-    return Number.isFinite(numeric) ? numeric : null
-  }
-  return null
-}
-
 function validateRange(
   value: unknown,
   min: number | undefined,
@@ -671,7 +662,7 @@ function validateRange(
   ruleType?: FormRule['type']
 ): string | null {
   if (ruleType === 'number') {
-    const numeric = numericRuleValue(value)
+    const numeric = readFiniteFormNumber(value)
     if (numeric === null) return null
     if (min !== undefined && numeric < min) {
       return customMessage || messages.minValue.replace('{min}', String(min))

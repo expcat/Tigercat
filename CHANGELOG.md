@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **数字范围规则复用有限数字解析（Core，O041）**：带 `type: 'number'` 的 min/max 规则改为调用 `readFiniteFormNumber`，删除 Core 里第二份相同的私有解析。35 个输入在类型规则和范围规则下的判定与消息逐项不变，两个分支各自的解析次数保持原行为。Core (full) gzip 274,055 → 274,080 B，压缩前减少 178 B；Vue (full) 262,545 B 与 React (full) 259,032 B 不变。Core (full) 原本已超过 230,000 B 预算，本次不调整预算。
 - **数组行增删后按触发器校验读取当前行的结果（Core，O040）**：`insertFieldArrayItem` 和 `removeFieldArrayItem` 让规则结果随可见错误做同一个索引变换，避免合法的新行继承旧行的 `Required`，也避免保留行的必填错误被下一次 change 提前清除。Core (full) gzip 274,056 → 274,055 B，Vue (full) 262,545 B，React (full) 259,032 B。既有的 FormItem 注册限制仍会在部分保留行换路径时清掉随行迁移的 blur 结果，使第一次 change 只运行 change 规则。既有的撤销限制仍是 `undo()` 与 `redo()` 只恢复值，不重排可见错误或规则结果。
 - **Vue 表单控制器的校验状态随校验更新（Vue，O039）**：`useFormController` 的 `hasErrors` 与 `errorsByField` 改从响应式 `errors` 派生，computed 和模板在首次及后续校验后显示最新状态，`errorsByField` 仍每次读取返回新对象。两个属性现在和 `errors` 一样表示引擎最近一次通知时的状态，引擎内部错误变化但未通知时，直接读取不再返回比 `errors` 更新的内部值。Chromium 下三次校验及清除均与 `errors.length` 同轮写入 DOM，页面错误与警告为 0。Vue (full) gzip 262,541 → 262,545 B。
 - **禁用键盘关闭的层消费 Escape（Core，O036）**：Modal、Drawer、Tour 在 `keyboard={false}` 时仍登记 Escape 所有权并消费按键，按键不再越过内层关掉外层。实测两端嵌套 Modal、嵌套 Drawer、Modal 之上的 Tour 里，内层禁用后按 Escape 内外层关闭回调都是 0 次，外层保持打开，焦点留在内层；`keyboard` 为默认值时仍先关里层再关外层，Select 等更深的菜单仍先关。单独打开这类层，或在 `keyboard={false}` 的 Modal 里关闭 Select 后再按 Escape，事件现在为 `defaultPrevented=true`（此前为 `false`），但仍继续冒泡。

@@ -175,6 +175,12 @@ describe('form-validation', () => {
         expect(await validateRule(10, { max: 10 })).toBe(null)
       })
 
+      it('validates numeric strings by value for number rules', async () => {
+        expect(await validateRule(' 12 ', { type: 'number', max: 10 })).toBe('Maximum value is 10')
+        expect(await validateRule('0x10', { type: 'number', min: 17 })).toBe('Minimum value is 17')
+        expect(await validateRule('2e1', { type: 'number', min: 20, max: 20 })).toBe(null)
+      })
+
       it('validates array min length', async () => {
         expect(await validateRule([1], { min: 2 })).toBe('Minimum 2 items required')
         expect(await validateRule([1, 2], { min: 2 })).toBe(null)

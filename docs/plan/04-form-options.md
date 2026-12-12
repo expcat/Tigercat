@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
 | ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| O041 | W1   | Core | 数字规则在 Core 中维护两份有限数字解析                         | K06-F03 | 同一数字输入在两条规则得到相同有限值判定。                                                                        |
 | O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
 | O084 | W2   | 双端 | Vue 同名 RadioGroup 位于不同表单时会改写另一表单选中项         | C06-F02 | 不同表单同名 RadioGroup 相互独立，组内仍互斥。                                                                    |
 | O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                             |
@@ -45,14 +44,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O041 数字规则在 Core 中维护两份有限数字解析
-
-- **现状**　`form-validation.ts:506–517` 的 `readFiniteFormNumber` 为 type number 判定提供解析。内部 `:656–663` 的 `numericRuleValue` 在 `:674` 为带 type number 的 min/max 重做相同检查。 定位于 `packages/core/src/utils/form-validation.ts:506`、`packages/core/src/utils/form-validation.ts:656`。
-- **实施**　`validateRange` 的显式 number 分支复用 `readFiniteFormNumber`，删除 `:656–664` 的九行。保持可选空值跳过、没有 type 时的长度或大小比较、原消息和优先级。复用减少重复实现，类型和范围分支各自的解析次数保持原行为。
-- **收益（估算依据）**　删除一个私有实现，缩小同一输入在类型判断和范围判断中产生分歧的维护面。
-- **消费方与回归**　`validateRule` 提供两端 Form、SchemaForm、FormWizard 与 headless hook 的校验。公开解析函数已用于数值型条件与表单值规范化，后者由两端 Slider 消费。InputNumber 用自身十进制模型处理精度及大整数。保留数值输入、选择器和日期控件现有的字段值及规范化行为。 `packages/core/src/utils/form-dependency-utils.ts:94` · `packages/core/src/utils/form-item-value.ts:43` · `packages/react/src/components/Slider.tsx:241` · `packages/vue/src/components/Slider.ts:143` · `tests/core/w9-forms.spec.ts:83`
-- **本地验证**　`pnpm exec vitest run tests/core/form-validation.spec.ts tests/core/form-dependency-utils.spec.ts tests/core/form-item-value.spec.ts`、`pnpm test:group:form`。
 
 ### O042 纯校验 spec 重复断言并为自定义 Promise 固定等待
 
