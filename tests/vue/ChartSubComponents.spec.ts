@@ -356,6 +356,48 @@ describe('ChartTooltip', () => {
     expect(html).toContain('translate3d(100px, 100px, 0)')
   })
 
+  it('falls back to a generated id that stays referencable across rerenders', async () => {
+    const view = renderWithProps(ChartTooltip, {
+      content: 'Tooltip text',
+      open: true,
+      x: 100,
+      y: 100
+    })
+    await nextTick()
+    const tooltip = document.querySelector('[role="tooltip"]') as HTMLElement
+    const generatedId = tooltip.getAttribute('id')
+    expect(generatedId).toBeTruthy()
+    expect(document.getElementById(generatedId as string)).toBe(tooltip)
+
+    await view.rerender({ content: 'Changed text' })
+    expect(document.querySelector('[role="tooltip"]')).toBe(tooltip)
+    expect(tooltip.getAttribute('id')).toBe(generatedId)
+
+    await view.rerender({ id: 'tooltip-for-sample' })
+    expect(tooltip.getAttribute('id')).toBe('tooltip-for-sample')
+    expect(document.getElementById('tooltip-for-sample')).toBe(tooltip)
+  })
+
+  it('uses the same generated id in the server render and after hydration', async () => {
+    const app = createSSRApp(() =>
+      h(ChartTooltip, { content: 'Tooltip text', open: true, x: 100, y: 100 })
+    )
+    const container = document.createElement('div')
+    container.innerHTML = await renderToString(app)
+    const serverId = container.querySelector('[role="tooltip"]')?.getAttribute('id')
+    expect(serverId).toBeTruthy()
+
+    const warnHandler = vi.fn()
+    app.config.warnHandler = warnHandler
+    app.mount(container)
+    await nextTick()
+    const hydrated = document.querySelector('[role="tooltip"]')
+    expect(hydrated?.getAttribute('id')).toBe(serverId)
+    expect(document.getElementById(serverId as string)).toBe(hydrated)
+    expect(warnHandler).not.toHaveBeenCalled()
+    app.unmount()
+  })
+
   it('renders content when open', async () => {
     renderWithProps(ChartTooltip, { content: 'Tooltip text', open: true, x: 100, y: 100 })
     await new Promise((resolve) => setTimeout(resolve, 0))

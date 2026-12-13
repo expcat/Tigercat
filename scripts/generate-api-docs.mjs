@@ -163,7 +163,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   ChartTooltip: {
     notes:
-      '`open` 为 false 时不挂节点。走 overlay-host 链，z 是 overlay 层。跟随指针的例子见 useChartInteraction。'
+      '`open` 为 false 时不挂节点。走 overlay-host 链，z 是 overlay 层。跟随指针的例子见 useChartInteraction。省略 `id` 时节点带框架生成的稳定 ID，SSR 与 hydrate 一致；触发器要引用提示时传入已知 `id`。'
   },
   ButtonGroup: {
     notes:

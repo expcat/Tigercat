@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                | 来源    | 可观察验收                                                       |
 | ---- | ---- | ---- | ------------------------------------------------------------------- | ------- | ---------------------------------------------------------------- |
-| O044 | W1   | 双端 | Vue ChartTooltip 省略 id 时浮层没有可引用的 ID                      | K07-F02 | Vue 未传 id 时 tooltip 有稳定且能被引用的 ID。                   |
 | O045 | W1   | 双端 | 双端 ChartCanvas 各自维护 Core 已提供的 SVG 角色和空绘图区检查      | K07-F03 | 相同 plot 面积与显式 role 产生相同 SVG，空区按已定回调契约处理。 |
 | O046 | W1   | 双端 | Line 和 Area 向两端坐标 hook 传入四个从未读取的 pointClickable 参数 | K07-F04 | 移除未读参数后点的键盘、指针激活行为保持。                       |
 | O047 | W1   | Core | W9 图表绑定保留两个无调用方的内部转发                               | K07-F05 | 旧转发零引用；真实 W9 图表绑定与 SVG 导出仍工作。                |
@@ -47,14 +46,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O044 Vue ChartTooltip 省略 id 时浮层没有可引用的 ID
-
-- **现状**　`packages/react/src/components/ChartTooltip.tsx:50–51,129–139` 先调用 `useId()` 取得 `generatedId`，再将 `id ?? generatedId` 写入 `role="tooltip"` 节点。`packages/vue/src/components/ChartTooltip.ts:60–65,169–191` 仅写 `props.id`。
-- **实施**　Vue 用现有 `useId()` 在 setup 中生成回退 ID，实际赋值采用 `props.id ?? generatedId`。稳定跨渲染且优先采用调用方 ID，改动约 3 行。组合调用方需要给触发器使用的提示 ID 时，继续传入一个已知 ID。O201 在两端 LineChart 与 AreaChart 验证触发点的 `aria-describedby` 与可见提示的 ID 配对。
-- **收益（实测依据）**　补齐 1 个 Vue 公开原语无显式 `id` 时的 DOM 绑定行为。数据点自动关联涉及完整图表的接线。
-- **消费方与回归**　两端根和 `./ChartTooltip` 子路径、公开 `id` prop、Vue 类型 spec、两端 `ChartSubComponents` 的首屏 SSR、空内容、位置和 Escape、两端 `use-chart-interaction/01`、`/02` Demo。完整图的 Line、Area、Bar、Scatter、Pie、Radar、Funnel、Gauge、Heatmap、Sunburst、TreeMap 在两端都要核对各自的提示触发点与目标节点。跨同源 iframe 的 portal 可把提示放入另一个 document，源触发器的 `ownerDocument.getElementById` 无法解析另一文档的节点，验收需区分 portal 文档。 `skills/tigercat/references/shared/props/chart-tooltip.md:25` · `tests/types/chart-vue-props.ts:5`
-- **本地验证**　`pnpm exec vitest run tests/vue/ChartSubComponents.spec.ts tests/react/ChartSubComponents.spec.tsx`、`pnpm types:check`、`pnpm docs:links`、`pnpm docs:api:check`。
 
 ### O045 双端 ChartCanvas 各自维护 Core 已提供的 SVG 角色和空绘图区检查
 

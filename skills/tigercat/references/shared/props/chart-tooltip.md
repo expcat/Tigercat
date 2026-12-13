@@ -13,7 +13,7 @@ description: Compact generated Tigercat Charts props reference
 
 `packages/core/src/types/chart-core.ts` · `ChartTooltipProps` · 4/7 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: `open` 为 false 时不挂节点。走 overlay-host 链，z 是 overlay 层。跟随指针的例子见 useChartInteraction。
+Note: `open` 为 false 时不挂节点。走 overlay-host 链，z 是 overlay 层。跟随指针的例子见 useChartInteraction。省略 `id` 时节点带框架生成的稳定 ID，SSR 与 hydrate 一致；触发器要引用提示时传入已知 `id`。
 
 | Prop       | Type      | Default | Notes                                                                      |
 | ---------- | --------- | ------- | -------------------------------------------------------------------------- |
