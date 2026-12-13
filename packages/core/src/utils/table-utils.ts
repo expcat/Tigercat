@@ -285,28 +285,40 @@ export function filterHiddenColumns<T = Record<string, unknown>>(
   return visible.length === columns.length ? columns : visible
 }
 
+/** Columns grouped by their logical fixed edge. Order inside each bucket is kept. */
+export interface PinnedColumnSlice<T> {
+  start: TableColumn<T>[]
+  middle: TableColumn<T>[]
+  end: TableColumn<T>[]
+}
+
+/**
+ * Stable split by `fixed`. Only `start` and `end` pin a column; `false` and
+ * unset values go to `middle`.
+ */
+export function splitPinnedColumns<T>(columns: readonly TableColumn<T>[]): PinnedColumnSlice<T> {
+  const start: TableColumn<T>[] = []
+  const middle: TableColumn<T>[] = []
+  const end: TableColumn<T>[] = []
+  for (const column of columns) {
+    if (column.fixed === 'start') start.push(column)
+    else if (column.fixed === 'end') end.push(column)
+    else middle.push(column)
+  }
+  return { start, middle, end }
+}
+
 /**
  * Keep fixed columns visually contiguous so sticky offsets never leave gaps.
+ * Returns the given array when no column is fixed, so memoized consumers keep
+ * referential stability.
  */
 export function orderTableFixedColumns<T = Record<string, unknown>>(
   columns: TableColumn<T>[]
 ): TableColumn<T>[] {
-  const start: TableColumn<T>[] = []
-  const normal: TableColumn<T>[] = []
-  const end: TableColumn<T>[] = []
-
-  for (const column of columns) {
-    if (column.fixed === 'start') {
-      start.push(column)
-    } else if (column.fixed === 'end') {
-      end.push(column)
-    } else {
-      normal.push(column)
-    }
-  }
-
+  const { start, middle, end } = splitPinnedColumns(columns)
   if (start.length === 0 && end.length === 0) return columns
-  return [...start, ...normal, ...end]
+  return [...start, ...middle, ...end]
 }
 
 /**

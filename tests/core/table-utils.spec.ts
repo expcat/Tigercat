@@ -15,6 +15,7 @@ import {
   getTableColgroup,
   orderTableFixedColumns,
   resolveTableColumnWidth,
+  splitPinnedColumns,
   getTableCardSortValue,
   getTableCardViewportQuery,
   getTableChromeSlots,
@@ -382,6 +383,36 @@ describe('table-utils', () => {
         minTableWidth: 380,
         hasFixedColumns: true
       })
+    })
+  })
+
+  describe('splitPinnedColumns', () => {
+    it('keeps start, middle, and end columns in stable buckets', () => {
+      const columns: TableColumn[] = [
+        { key: 'name', title: 'Name', fixed: 'start' },
+        { key: 'email', title: 'Email' },
+        { key: 'age', title: 'Age', fixed: false },
+        { key: 'pin', title: 'Pin', fixed: 'start' },
+        { key: 'actions', title: 'Actions', fixed: 'end' },
+        { key: 'status', title: 'Status' }
+      ]
+
+      const split = splitPinnedColumns(columns)
+
+      expect(split.start.map((column) => column.key)).toEqual(['name', 'pin'])
+      expect(split.middle.map((column) => column.key)).toEqual(['email', 'age', 'status'])
+      expect(split.end.map((column) => column.key)).toEqual(['actions'])
+    })
+  })
+
+  describe('orderTableFixedColumns', () => {
+    it('returns the same array when no column is fixed', () => {
+      const columns: TableColumn[] = [
+        { key: 'name', title: 'Name', fixed: false },
+        { key: 'age', title: 'Age' }
+      ]
+
+      expect(orderTableFixedColumns(columns)).toBe(columns)
     })
   })
 

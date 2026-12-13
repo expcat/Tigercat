@@ -9,7 +9,7 @@ import type { WaterfallDatum, WaterfallKind } from '../types/chart-visualization
 import type { AssigneePickerOption } from '../types/assignee-picker'
 import { calculateVirtualColumnRange, type VirtualColumnRange } from './virtual-table-utils'
 import { calculateVirtualRange } from './virtual-list-utils'
-import { tableRowKeyId } from './table-utils'
+import { splitPinnedColumns, tableRowKeyId } from './table-utils'
 import { dateInTimeZone, formatMonthYear } from './date-utils'
 import { resolveCallerTimeZone } from './caller-clock'
 import { downsampleSeriesData } from './chart-shared'
@@ -68,24 +68,6 @@ export function resolveCellSpan(
   const value = typeof span === 'function' ? span(record, index) : span
   if (typeof value !== 'number' || !Number.isFinite(value)) return 1
   return Math.max(0, Math.floor(value))
-}
-
-export interface PinnedColumnSlice<T> {
-  start: TableColumn<T>[]
-  middle: TableColumn<T>[]
-  end: TableColumn<T>[]
-}
-
-export function splitPinnedColumns<T>(columns: readonly TableColumn<T>[]): PinnedColumnSlice<T> {
-  const start: TableColumn<T>[] = []
-  const middle: TableColumn<T>[] = []
-  const end: TableColumn<T>[] = []
-  for (const column of columns) {
-    if (column.fixed === 'start') start.push(column)
-    else if (column.fixed === 'end') end.push(column)
-    else middle.push(column)
-  }
-  return { start, middle, end }
 }
 
 export interface PinnedVirtualColumns<T> {
