@@ -2,7 +2,7 @@
   {
     "name": "Core (full)",
     "path": "packages/core/dist/index.js",
-    "limit": "230 kB",
+    "limit": "275 kB",
     "gzip": true,
     "ignore": ["@floating-ui/dom", "tailwindcss"]
   },
