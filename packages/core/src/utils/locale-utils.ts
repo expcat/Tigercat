@@ -306,13 +306,13 @@ export function formatPaginationTotal(
   range: [number, number],
   locale?: string
 ): string {
-  const category = getIntlPluralCategory(total, locale)
-
+  // Replacer functions run only when their placeholder is present, so a
+  // template without `{start}`, `{end}` or `{plural}` builds no formatter for it.
   return template
-    .replace('{total}', formatIntlNumber(total, locale))
-    .replace('{start}', formatIntlNumber(range[0], locale))
-    .replace('{end}', formatIntlNumber(range[1], locale))
-    .replace('{plural}', category)
+    .replace('{total}', () => formatIntlNumber(total, locale))
+    .replace('{start}', () => formatIntlNumber(range[0], locale))
+    .replace('{end}', () => formatIntlNumber(range[1], locale))
+    .replace('{plural}', () => getIntlPluralCategory(total, locale))
 }
 
 export function formatPageAriaLabel(template: string, page: number, locale?: string): string {
@@ -891,10 +891,9 @@ export function getNotificationCloseAriaLabel(
  * omit `{plural}` so they are not given an English `s`.
  */
 export function formatBadgeCountLabel(template: string, count: number, locale?: string): string {
-  const category = getIntlPluralCategory(count, locale)
   return template
-    .replace('{count}', formatIntlNumber(count, locale))
-    .replace('{plural}', category === 'one' ? '' : 's')
+    .replace('{count}', () => formatIntlNumber(count, locale))
+    .replace('{plural}', () => (getIntlPluralCategory(count, locale) === 'one' ? '' : 's'))
 }
 
 export function getFormValidationLabels(

@@ -4,6 +4,7 @@ import {
   defaultTotalText,
   formatPageAriaLabel,
   formatPaginationTotal,
+  formatBadgeCountLabel,
   getTimePickerLabels,
   getTimePickerOptionAriaLabel,
   getPaginationJumperPage,
@@ -20,6 +21,7 @@ import {
 describe('pagination-utils', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
 
   it('normalizes quick jumper values within page bounds', () => {
@@ -70,6 +72,43 @@ describe('pagination-utils', () => {
     expect(formatPageAriaLabel('الصفحة {page}', 12, 'ar-SA')).toBe(
       `الصفحة ${new Intl.NumberFormat('ar-SA').format(12)}`
     )
+  })
+
+  it('builds Intl formatters only for placeholders the template contains', () => {
+    const OriginalNumberFormat = Intl.NumberFormat
+    const OriginalPluralRules = Intl.PluralRules
+    function buildNumberFormat(...args: ConstructorParameters<typeof Intl.NumberFormat>) {
+      return new OriginalNumberFormat(...args)
+    }
+    function buildPluralRules(...args: ConstructorParameters<typeof Intl.PluralRules>) {
+      return new OriginalPluralRules(...args)
+    }
+    const numberFormat = vi
+      .spyOn(Intl, 'NumberFormat')
+      .mockImplementation(buildNumberFormat as unknown as typeof Intl.NumberFormat)
+    const pluralRules = vi
+      .spyOn(Intl, 'PluralRules')
+      .mockImplementation(buildPluralRules as unknown as typeof Intl.PluralRules)
+
+    expect(formatPaginationTotal('共 {total} 条', 0, [0, 0], 'zh-CN')).toBe('共 0 条')
+    expect(numberFormat).toHaveBeenCalledTimes(1)
+    expect(pluralRules).not.toHaveBeenCalled()
+
+    expect(formatBadgeCountLabel('{count} 条通知', 0, 'zh-CN')).toBe('0 条通知')
+    expect(numberFormat).toHaveBeenCalledTimes(2)
+    expect(pluralRules).not.toHaveBeenCalled()
+
+    expect(formatBadgeCountLabel('{count} notification{plural}', 0, 'en-US')).toBe(
+      '0 notifications'
+    )
+    expect(numberFormat).toHaveBeenCalledTimes(3)
+    expect(pluralRules).toHaveBeenCalledTimes(1)
+
+    expect(formatPaginationTotal('{start}–{end} of {total} ({plural})', 0, [0, 0], 'en-US')).toBe(
+      '0–0 of 0 (other)'
+    )
+    expect(numberFormat).toHaveBeenCalledTimes(6)
+    expect(pluralRules).toHaveBeenCalledTimes(2)
   })
 
   it('defaultTotalText uses English Total N items, not Chinese', () => {

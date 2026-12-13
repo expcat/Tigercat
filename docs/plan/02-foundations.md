@@ -17,7 +17,6 @@
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。           |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                    |
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。          |
-| O022 | W1   | Core | 分页与徽标模板缺少占位符时仍创建 Intl 格式器              | K03-F03 | 模板无占位符时不创建 Intl，带占位符和零值仍正确格式化。        |
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案        | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。         |
 | O024 | W1   | Core | locale scope reset 后旧 handle 的 dispose 会删掉新 handle | K03-F05 | reset 后销毁旧 handle 不移除新 handle。                        |
 | O025 | W1   | Core | 空白自定义文案吞掉 Layout 跳转链接和 Sidebar 的默认名称   | K03-F06 | 空白自定义值回落，Layout 与 Sidebar 的可访问名称非空。         |
@@ -82,14 +81,6 @@
 | 工厂可在 `:root` 使用 modern 半径                    | interaction `48–52`                          | Core modern-theme 已检查 `--tiger-radius-md:12px`，补入独有 `--tiger-radius-lg:16px`                                                            |
 | 用户可在文档切换 modern、default，主题属性和半径跟随 | interaction `54–69`                          | themes-manager 已检查同一切换和无额外 style 属性。旧 interaction 用例只调用 dispose，恢复行为由现有 manager 与 document-config 生命周期用例覆盖 |
 | 组件消费变量且无单独 modern class 层                 | interaction `73–79`，modern-style-components | 保留 ChatWindow 的渲染断言和两端 Button/Input/Card 各自的绑定，保留双端 ConfigProvider 生命周期及浏览器、a11y 用例                              |
-
-### O022 分页与徽标模板缺少占位符时仍创建 Intl 格式器
-
-- **现状**　13 个正式语言的分页总数模板都只有 `{total}`。Core `formatPaginationTotal` 总是先取 plural，再计算 3 个数字，即便模板没有 start、end 或 plural。 定位于 `packages/core/src/utils/locale-utils.ts:168`、`packages/core/src/utils/locale-utils.ts:303`、`packages/core/src/utils/locale-utils.ts:893`。 复核补充（2026-12-10）：分页基线在无占位模板下同样构造 3 个 NumberFormat 和 1 个 PluralRules。
-- **实施**　让每次替换只在命中其占位符时执行数字或复数格式化，沿用首次替换以及 total、start、end、plural 的顺序。徽标 `{plural}` 仍采用英文 `s` 规则，分页复数仍给 Intl category。带四个占位符的模板保持 3 + 1，有 count、没有 plural 的 badge 为 1 + 0。无需全局 formatter 缓存。 `tests/core/pagination-utils.spec.ts:67`
-- **收益（估算依据）**　实际观测分页全量模板缺少范围和复数项时仍创建 3 个 NumberFormat、1 个 PluralRules。最小改动后同输入预期为 1 个 NumberFormat、0 个 PluralRules。应用总耗时待测。
-- **消费方与回归**　Core `packages/core/src/utils/pagination-utils.ts:231`，双端 Pagination `packages/react/src/components/Pagination.tsx:292` / `packages/vue/src/components/Pagination.ts:492`、List `packages/react/src/components/List.tsx:405` / `packages/vue/src/components/List.ts:475`、Table `packages/react/src/components/Table/render-pagination.tsx:44` / `packages/vue/src/components/Table/render-pagination.ts:42` 走总数模板，Table 的组合组件 DataTableWithToolbar 沿用。双端 Badge `packages/react/src/components/Badge.tsx:60` / `packages/vue/src/components/Badge.ts:170`、CommentThread `packages/react/src/components/CommentThread.tsx:539` / `packages/vue/src/components/CommentThread.ts:788`、NotificationCenter `packages/react/src/components/NotificationCenter.tsx:504` / `packages/vue/src/components/NotificationCenter.ts:684` 依靠徽标格式保持标签或 ARIA。固定相同 Node/Intl 版本验证 SSR 与客户端文案，保留用户传的范围模板和局部 locale。 `skills/tigercat/references/examples/pagination.md`
-- **本地验证**　`pnpm exec vitest run tests/core/pagination-utils.spec.ts`。
 
 ### O023 两份 Core i18n spec 重复断言同一组回退与自定义文案
 
@@ -316,6 +307,7 @@ Gauge 的私有 easeOutCubic 与 `packages/core/src/utils/statistic-utils.ts:59�
   **复核（2026-12-14）**　O021 开工前的前提已复现。同一 Proxy 探针测得单取 Gallery 或 ImageCropper 标签读取 7 个词典段，N=100 张无 alt 图片时 Gallery 自身一次渲染读取 721 次；Gallery 示例页已留下 N=10、100 的页面基线。全 locale 全树合并是否值得收口本任务没有回答，未采集无关更新与语言切换各 20 次及引用身份，条目保留。探针与原始结果见 `.local/review/2026-12-11/scratch/O021/`。
 - **V-K03-02 · O021、O022**　**两个调用量优化的实际页面耗时。** O021 当前已有 N=100 的公式和单次查词次数，尚无 Chrome trace。最低成本是在同一已有 Gallery 示例用本地稳定图片及无 alt 的条目，按 N=10、100 在同浏览器比较选择下一张时的 Scripting ms 中位数和波动，确认焦点及缩略图可访问名称。O022 先继续使用 Node Intl 计数。需要页面结论时用既有分页或表格 Demo，固定数据、模板和浏览器，比较换页/切语言前后。两项均可被“调用按预期下降，耗时仍落在波动内”证伪。B00 已有大表格与虚拟表格基准，里面没有这两项的专测。 `BASELINE.md` **复核（2026-12-10）**　原文事实已核对。当前分页即使模板无占位也创建 3 个 NumberFormat 和 1 个 PluralRules；W9 各 getter 的读取次数已复现。O021、O022 实施后同浏览器对照 N=10、100 的 Gallery 与分页页面，记录 Scripting ms 波动并复核焦点及名称。
   **复核（2026-12-14）**　O021 部分已复测，O022 尚未实施，整项保留。Chromium 149 每个配置采集 3 轮×20 次点击。React N=10、100 的 Scripting 中位数为 2.662 → 2.445、7.146 → 6.373 ms，差值均小于各自标准差。Vue 3.5.39 以 Promise 微任务调度刷新，本机 CDP `ScriptDuration` 不计这部分时间，因此改用页面内同步窗口，N=10、100 的中位数为 1.35 → 1.10、2.50 → 1.30 ms；N=100 三轮分别由 2.50、2.45、2.50 降为 1.30、1.30、1.30 ms，`TaskDuration` 中位数 12.726 → 11.938 ms，仍在大于差值的采样波动内。每次点击后的焦点、`aria-current`、计数、缩略图与列表名称前后逐项相同，控制台错误为 0。原始结果见 `.local/review/2026-12-11/scratch/O021/browser/results-verify.json`。
+  **复核（2026-12-14）**　已验证。O021 的 Gallery 页面结论见上条。O022 以同一 Chromium 149、1280×800 和固定 en-US / zh-CN 模板对照两个 Pagination 的换页与切语言，基线由 Vite `load` 钩子只替换 `locale-utils.ts` 为 `fa891a2a0` 版本。双端各采 3 轮，每轮换页与切语言各 20 次并单列前三次。React 的 Scripting 中位数为 1.416 → 1.328、2.399 → 2.235 ms，Vue 以包含 Promise 刷新的 TaskDuration 判定，中位数为 6.001 → 5.784、6.989 → 6.740 ms，四项差值均小于采样标准差，不申报确定提速。240 次交互的文案、页码、按钮名称与焦点状态前后一致，控制台错误为 0。Node 探针的 108 个输入输出不变，NumberFormat 215 → 167、PluralRules 108 → 69，整项两个任务均已复测。原始结果见 `.local/review/2026-12-11/scratch/O022/`。
 - **V-K03-03 · O108**　Signature 实例 labels.clearText 的覆盖已定位。另以 ConfigProvider 单设 common.clearText、signature.clearText、两者均设三种输入验证回退优先级与实例 label。 **复核（2026-12-10）**　已验证。两端 SSR 均为：只设 common.clearText 仍显示 Clear；设 signature.clearText 则优先显示该值；实例 labels.clearText 被覆盖，独立 clearText 生效。O108 应保留其余 locale 回退，并以相同输入验证修复后结果。
 - **V-K04-01 · O026**　**8 kB 的兼容表示。** 已知同词典、同形状的现有编码方案在 Size Limit 是 9,637–10,087 B。若 8,000 B 为独立要求，最低成本是在内存比较一个保留全部键和值的具体表示，按相同 preset 测实际 JS、解码/初始化和懒加载边。需要逐项比对 13 包的导出、原生 ESM 对象与属性、可读写语义以及独立子路径的依赖。产物测量含解码器后仍大于 8,000 B，或使单语言依赖英文整包，即可否定该方案。基线没有此类实现证据。 **复核（2026-12-10）**　仓内事实已核对。现有同形编码样本为 9,637–10,087 B，未证明存在 8,000 B 内的兼容方案。是否把 8,000 B 作为独立要求取决于用户；若要求保留该门槛，开工前另测具体表示、解码器与 13 包对象和子路径身份。
 - **V-K04-02 · O028**　**测试合并后的实际成本。** B00 和基线定向测试都基于原测试，其中 2.568 ms 是被合并用例的原窗口。实现后在同 Node 和 Vitest 模式比较保留矩阵是否捕获表中反例，再测 Coverage 和用例窗口。完整进程耗时未估算。 **复核（2026-12-10）**　原文事实已核对。B00 的 2.568 ms 是现有六个用例的加总窗口，并非删后节省。O028 实施后按相同 Node、Vitest 与 reporter 验证保留矩阵能捕获反例，再比较覆盖和用例窗口，不把文件窗口当进程耗时。
