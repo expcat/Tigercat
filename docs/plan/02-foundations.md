@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                      | 来源    | 可观察验收                                                           |
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
-| O008 | W1   | 双端 | Vue 等待事件监听器时重复实现 Promise 收尾                 | K01-F04 | 同步、异步及抛错监听均按原约定结算一次。                             |
 | O009 | W1   | 双端 | React hooks 与 Vue utils 的内部聚合文件没有导入方         | K01-F05 | 内部聚合文件移除后框架现有入口和类型仍可导入。                       |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                          |
@@ -53,14 +52,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O008 Vue 等待事件监听器时重复实现 Promise 收尾
-
-- **现状**　`emitWithReturn` 的同步错误分支 `:120–127` 和普通分支 `:129–135` 都等待所有 thenable，按监听器顺序取首个拒绝原因。差异在等完且没有异步拒绝时，同步错误继续传播，普通分支返回 fulfilled 值数组。原始 coverage 显示 `:121` 的同步错误无 thenable 分支命中 1 次，`:125`、`:133` 的拒绝分支命中 0 次。 定位于 `packages/vue/src/utils/emit-with-return.ts:119`。
-- **实施**　无 thenable 时按原样返回 `undefined` 或 `Promise.reject(syncError)`。其余共用一个 `allSettled` 收尾，先抛异步拒绝，接着处理储存的同步错误，最后返回 fulfilled 值。处理器顺序、当前 vnode、once 记账和 Vue `handleError` 调用时机按现状保留。
-- **收益（估算依据）**　把两个 `Promise.allSettled` 和各自的拒绝查找合为一次，约减少 5–6 行源码。没有运行时加速测量。
-- **消费方与回归**　Vue 调用为 `ActivityFeed.ts:286,578,710`、`InfiniteScroll.ts:87`、`CommentThread.ts:269,369`、`ChatWindow.ts:310`。旁支 `hasEmitHandler` 由 `ChartTooltip.ts:136`、`DataTableWithToolbar.ts:209`、`TaskBoard.ts:205`、`ChatWindow.ts:220`、`CommentThread.ts:301–304` 直接消费。React 对应组件直接调用 prop 回调，接线位置为 `ActivityFeed.tsx:205,411`、`InfiniteScroll.tsx:83`、`CommentThread.tsx:215`、`ChatWindow.tsx:180`。两端相关 Demo 与组件文档由原组件维护。此模块无包导出或全局 DOM 依赖，键盘与无障碍断言由原组件 spec 保留。
-- **本地验证**　`pnpm exec vitest run tests/vue/{ActivityFeed,InfiniteScroll,CommentThread,ChatWindow}.spec.ts`、`pnpm test:group:advanced --framework vue`、`pnpm test:group:composite --framework vue`。
 
 ### O009 React hooks 与 Vue utils 的内部聚合文件没有导入方
 

@@ -51,7 +51,7 @@ const FRAMEWORK_EXTRAS = {
   data: ['TableState', 'w9-data-components', 'w9-t02'],
   charts: ['ChartSubComponents', 'useChartInteraction', 'useResponsiveChartSize'],
   advanced: ['DragEnhancements', 'useDrag'],
-  composite: ['useControlledState', 'w9-render-wire', 'w9-t07']
+  composite: ['useControlledState', 'w9-render-wire', 'w9-t07', 'emit-with-return']
 }
 
 const CORE_EXTRAS = {
