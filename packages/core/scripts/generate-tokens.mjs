@@ -12,7 +12,7 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
-import { checkTokenContrast, filterUnreadComponentTokens } from './check-contrast.mjs'
+import { checkTokenContrast } from './check-contrast.mjs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format, resolveConfig } from 'prettier'
@@ -26,9 +26,6 @@ const forcedColorsFact = JSON.parse(
   readFileSync(join(SRC_THEMES_DIR, 'forced-colors.json'), 'utf-8')
 )
 const rawTokens = JSON.parse(readFileSync(join(TOKENS_DIR, 'tokens.json'), 'utf-8'))
-if (rawTokens.component) {
-  rawTokens.component = filterUnreadComponentTokens(rawTokens.component)
-}
 checkTokenContrast(rawTokens)
 const primitiveTokens = rawTokens.primitive ?? rawTokens.global
 const semanticTokens = rawTokens.semantic ?? rawTokens.alias
@@ -144,24 +141,13 @@ const RUNTIME_BREAKPOINT_CSS_VARS = {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Token references use primitive, semantic, or component prefixes. */
-function normalizeReference(ref) {
-  return ref
-}
-
 /** Resolve a reference like "primitive.color.primary.500" to its concrete value */
 function resolve(ref, root = tokens) {
-  const normalized = normalizeReference(ref)
-  if (
-    typeof normalized !== 'string' ||
-    (!normalized.startsWith('primitive.') &&
-      !normalized.startsWith('semantic.') &&
-      !normalized.startsWith('component.'))
-  ) {
+  if (typeof ref !== 'string' || (!ref.startsWith('primitive.') && !ref.startsWith('semantic.'))) {
     return ref
   }
 
-  const parts = normalized.split('.')
+  const parts = ref.split('.')
   let cur = root
   for (const p of parts) {
     cur = cur?.[p]
@@ -171,7 +157,6 @@ function resolve(ref, root = tokens) {
   return typeof cur === 'string' &&
     (cur.startsWith('primitive.') ||
       cur.startsWith('semantic.') ||
-      cur.startsWith('component.') ||
       cur.startsWith('global.') ||
       cur.startsWith('alias.'))
     ? resolve(cur, root)
@@ -180,10 +165,6 @@ function resolve(ref, root = tokens) {
 
 function canonicalCssVarName(layer, category, ...parts) {
   return `--tiger-${layer}-${category}-${parts.join('-')}`
-}
-
-function componentCssVarName(component, tokenName) {
-  return `--tiger-component-${component}-${tokenName}`
 }
 
 function tokenPathToName(path) {
@@ -698,17 +679,12 @@ function flattenTokenEntries(node, path = []) {
 
 function isTokenReference(value) {
   if (typeof value !== 'string') return false
-  const normalized = normalizeReference(value)
-  return (
-    normalized.startsWith('primitive.') ||
-    normalized.startsWith('semantic.') ||
-    normalized.startsWith('component.')
-  )
+  return value.startsWith('primitive.') || value.startsWith('semantic.')
 }
 
 function referenceName(value) {
   if (!isTokenReference(value)) return undefined
-  return normalizeReference(value).replaceAll('.', '/')
+  return value.replaceAll('.', '/')
 }
 
 function cssVariableFor(layer, path) {
@@ -718,10 +694,7 @@ function cssVariableFor(layer, path) {
     }
     return canonicalCssVarName('primitive', path[0], ...path.slice(1))
   }
-  if (layer === 'semantic') {
-    return canonicalCssVarName('semantic', path[0], ...path.slice(1))
-  }
-  return componentCssVarName(path[0], path.slice(1).join('-'))
+  return canonicalCssVarName('semantic', path[0], ...path.slice(1))
 }
 
 function createFigmaVariable(layer, entry) {

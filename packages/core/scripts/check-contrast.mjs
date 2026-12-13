@@ -1,14 +1,10 @@
 /**
  * Contrast gate for token generation.
  * Text pairs below 4.5:1 and control boundaries below 3:1 fail the build.
- * Component tokens that no recipe reads are dropped before emit.
  */
 
 const TEXT_MIN = 4.5
 const BOUNDARY_MIN = 3
-
-/** Component token names that a recipe actually reads. Unlisted names are not emitted. */
-export const CONSUMED_COMPONENT_TOKENS = new Set()
 
 function linearChannel(byte) {
   const value = byte / 255
@@ -50,7 +46,7 @@ export function assertContrast(foreground, background, minimum) {
 
 function resolveRef(ref, root, seen = new Set()) {
   if (typeof ref !== 'string') return ref
-  if (!/^(primitive|semantic|component|global|alias)\./.test(ref)) return ref
+  if (!/^(primitive|semantic|global|alias)\./.test(ref)) return ref
   if (seen.has(ref)) return ref
   seen.add(ref)
   let cur = root
@@ -94,13 +90,4 @@ export function checkTokenContrast(tokens) {
       assertContrast(foreground, background, minimum)
     }
   }
-}
-
-export function filterUnreadComponentTokens(component) {
-  if (!component || typeof component !== 'object') return component
-  const next = {}
-  for (const [name, value] of Object.entries(component)) {
-    if (CONSUMED_COMPONENT_TOKENS.has(name)) next[name] = value
-  }
-  return next
 }

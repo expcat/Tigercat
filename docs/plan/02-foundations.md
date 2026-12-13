@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------- |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。           |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                    |
-| O018 | W1   | Core | token 生成器保留已退出的 component registry 路径          | K02-F07 | 重跑生成器得到相同 token 文件，无退出路径。                    |
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。          |
 | O021 | W1   | Core | Gallery 或 ImageCropper 取一个标签时解析七个语言段        | K03-F02 | 单读 Gallery 或裁剪标签不解析无关段；默认和覆盖文本相同。      |
 | O022 | W1   | Core | 分页与徽标模板缺少占位符时仍创建 Intl 格式器              | K03-F03 | 模板无占位符时不创建 Intl，带占位符和零值仍正确格式化。        |
@@ -69,14 +68,6 @@
 - **收益（估算依据）**　解除此 spec 对未跟踪构建文件的收集期依赖，现有 3 个 case 可合为 2 个，少 5 条重复断言。B00 默认模式全文件窗口 2.382 ms，且 B00 先构建 Core。 `BASELINE.md`
 - **消费方与回归**　Core 根与 Tailwind 子路径服务两端 SSR、主题与示例 CSS，安装 smoke 已有两端 SSR 和 Tailwind 子路径。`release:check` 的 `sideEffects` 检查只涵盖 Vue/React，Core 的 `sideEffects: false` 断言应继续保留。现有类型、组件 E2E、示例与生成器无需迁移。 `scripts/publish-check.mjs:613` · `scripts/check-release-readiness.mjs:39`
 - **本地验证**　`pnpm exec vitest run tests/core/{foundation-entry,layout-utils,theme-css-var-aliases}.spec.ts`、`pnpm quality:release`、`pnpm test:coverage:report`。
-
-### O018 token 生成器保留已退出的 component registry 路径
-
-- **现状**　跟踪的 `tokens.json` 顶层只有 primitive、semantic、runtime。生成器仍读取 `rawTokens.component` 并调用 `filterUnreadComponentTokens`，其 allowset 恒为空，之后构造的解析表也没有 component。 定位于 `packages/core/scripts/generate-tokens.mjs:27`、`packages/core/scripts/check-contrast.mjs:99`、`tests/core/w9-foundation.spec.ts:197`。
-- **实施**　删除空 allowset、过滤函数、`rawTokens.component` 分支、引用识别/命名的废弃分支及其用例。移除透传 normalizer。在 token 入口注释改用当前三组名称。保留生成的 canonical CSS、Figma reference、对比检查和合约用例。
-- **收益（估算依据）**　约 20–30 行生成器与校验脚本代码可删，另可去掉 1 个只覆盖空 allowset 的测试。预期四个生成物逐字节一致，发布体积无预计变化。
-- **消费方与回归**　Tailwind 组件样式直接使用运行时的 `--tiger-component-*` 尺寸变量。生成器脚本及过滤函数不在 B00 Core tarball。两端组件、示例和 SSR 依赖的生成结果按字节检查，Figma、CSS、TS、forced colors 四个产物由同一生成器核对。 `packages/core/src/tailwind-plugin.ts:136` · `tests/core/design-tokens.spec.ts:13` · `BASELINE.md:2322`
-- **本地验证**　`pnpm tokens:check`、`pnpm exec vitest run tests/core/{design-tokens,w9-foundation,theme-contrast,theme-css-var-aliases}.spec.ts`、`pnpm api:baseline:check`。
 
 ### O019 modern 主题测试复制插件和 scope 的断言
 

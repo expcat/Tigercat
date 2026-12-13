@@ -41,7 +41,6 @@ import {
   highContrastTheme,
   highContrastThemeKnobs
 } from '../../packages/core/src/themes/high-contrast/theme'
-import { filterUnreadComponentTokens } from '../../packages/core/scripts/check-contrast.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -200,13 +199,5 @@ describe('preset review', () => {
       'missing shadow steps'
     ])
     expect(reviewPreset(defaultTheme)).toEqual([])
-  })
-})
-
-describe('unread component tokens', () => {
-  it('does not keep component tokens nothing reads', () => {
-    expect(filterUnreadComponentTokens({ button: { bg: '#fff' }, ghost: { bg: '#000' } })).toEqual(
-      {}
-    )
   })
 })
