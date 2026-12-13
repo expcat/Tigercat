@@ -3,10 +3,12 @@ import {
   chartCanvasBaseClasses,
   chartCanvasHostClasses,
   classNames,
+  CHART_SVG_ROLE,
   createChartResizeObserverController,
   DEFAULT_CHART_PADDING,
   DEFAULT_CHART_SIZE,
   getChartInnerRect,
+  isChartPlotEmpty,
   resolveResponsiveChartSize,
   type ChartCanvasProps as CoreChartCanvasProps,
   type ChartCanvasRenderContext,
@@ -55,7 +57,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
   const titleId = title ? `${labelId}-title` : undefined
   const descId = desc ? `${labelId}-desc` : undefined
   const accessibleName = props['aria-label'] || title
-  const plotReady = innerRect.width > 0 && innerRect.height > 0
+  const plotReady = !isChartPlotEmpty(innerRect)
 
   useEffect(() => {
     const controller = resizeControllerRef.current
@@ -99,7 +101,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
         height={resolvedSize.height}
         viewBox={`0 0 ${resolvedSize.width} ${resolvedSize.height}`}
         className={svgClasses}
-        role="group"
+        role={CHART_SVG_ROLE}
         data-chart-canvas=""
         aria-label={accessibleName}
         aria-labelledby={titleId && !props['aria-label'] ? titleId : props['aria-labelledby']}

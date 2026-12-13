@@ -13,11 +13,13 @@ import {
   chartCanvasBaseClasses,
   chartCanvasHostClasses,
   classNames,
+  CHART_SVG_ROLE,
   coerceClassValue,
   createChartResizeObserverController,
   DEFAULT_CHART_PADDING,
   DEFAULT_CHART_SIZE,
   getChartInnerRect,
+  isChartPlotEmpty,
   mergeStyleValues,
   resolveResponsiveChartSize,
   type ChartCanvasProps,
@@ -126,7 +128,7 @@ export const ChartCanvas = defineComponent({
       const descId = props.desc ? `${labelId}-desc` : undefined
       const accessibleName =
         (typeof attrs['aria-label'] === 'string' ? attrs['aria-label'] : undefined) || props.title
-      const plotReady = rect.width > 0 && rect.height > 0
+      const plotReady = !isChartPlotEmpty(rect)
       return h(
         'div',
         {
@@ -144,7 +146,7 @@ export const ChartCanvas = defineComponent({
               viewBox: `0 0 ${size.width} ${size.height}`,
               class: svgClasses.value,
               style: svgStyle.value,
-              role: 'group',
+              role: CHART_SVG_ROLE,
               'data-chart-canvas': '',
               'aria-label': accessibleName,
               'aria-labelledby':
