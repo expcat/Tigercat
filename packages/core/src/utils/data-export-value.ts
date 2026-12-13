@@ -7,11 +7,8 @@
 
 import type { DataExportFormat } from '../types/data-export'
 import type { TableColumn } from '../types/table'
+import { getTableColumnDataKey } from './table-column-field'
 import { isBrowser } from './env'
-
-function columnField<T>(column: TableColumn<T>): string {
-  return column.dataKey || column.key
-}
 
 export const DATA_EXPORT_FORMATS: readonly DataExportFormat[] = ['xlsx', 'markdown', 'csv']
 export const DEFAULT_DATA_EXPORT_FORMATS: readonly DataExportFormat[] = ['xlsx', 'csv', 'markdown']
@@ -133,7 +130,7 @@ export function escapeCsvValue(value: unknown): string {
  */
 export function isRenderOnlyExportColumn<T>(column: TableColumn<T>, data: T[]): boolean {
   if (!column.render) return false
-  const field = columnField(column)
+  const field = getTableColumnDataKey(column)
   if (!field) return true
   return data.every((record) => (record as Record<string, unknown>)[field] === undefined)
 }
@@ -178,7 +175,7 @@ export function getDataExportCellValue<T>(
   column: TableColumn<T>,
   cellFormatter?: (value: unknown, column: TableColumn<T>, record: T) => unknown
 ): unknown {
-  const field = columnField(column)
+  const field = getTableColumnDataKey(column)
   const raw = field ? (record as Record<string, unknown>)[field] : undefined
   const next = cellFormatter ? cellFormatter(raw, column, record) : raw
   return formatDataExportCellValue(next)

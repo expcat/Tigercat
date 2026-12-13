@@ -6,6 +6,7 @@ import { classNames } from './class-names'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
 import { RESPONSIVE_BREAKPOINT_FALLBACK_PX } from './responsive'
+import { getTableColumnDataKey } from './table-column-field'
 import { treeKeyId } from './tree-utils'
 import type {
   TableSize,
@@ -945,14 +946,12 @@ export function defaultSortFn(a: unknown, b: unknown, locale?: string): number {
   return String(a).localeCompare(String(b), locale)
 }
 
+// Defined in `./table-column-field` so the CSV and DataExport subpaths reach it without
+// this module. Re-exported here because the Core root publishes the name from this bucket.
 /**
  * Record field used by cells, sort, filter, and export: `dataKey` if set, else `key`.
  */
-export function getTableColumnDataKey<T = Record<string, unknown>>(
-  column: Pick<TableColumn<T>, 'key' | 'dataKey'>
-): string {
-  return column.dataKey || column.key
-}
+export { getTableColumnDataKey }
 
 /**
  * Sort data array by column.

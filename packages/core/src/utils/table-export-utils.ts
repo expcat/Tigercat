@@ -6,7 +6,7 @@
  */
 
 import type { TableColumn } from '../types/table'
-import { getTableColumnDataKey } from './table-utils'
+import { getTableColumnDataKey } from './table-column-field'
 import {
   assertDataExportCellCount,
   escapeCsvValue,
