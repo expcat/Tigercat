@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | O054 | W5   | 测试 | 现有用例未覆盖审批按表单值进入条件分支                         | K09-F01 | 同一审批操作按输入的表单值进入正确条件分支。                       |
 | O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生                | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。                   |
-| O056 | W1   | Core | 一次有效退回在改动节点前两次展平同一棵树                       | K09-F04 | 一次有效退回只展平一次，活动节点与可退回目标相同。                 |
 | O057 | W1   | Core | 提交只需可写路径时仍克隆派生表单结构                           | K09-F05 | 仅取可写路径时不克隆 schema；路径顺序、禁用语义和隔离一致。        |
 | O225 | W3   | 双端 | MarkdownEditor 在隐藏预览时仍解析并清洗全文                    | C29-F01 | 隐藏预览不调用 renderer；重新开启显示最新安全 HTML。               |
 | O226 | W3   | 双端 | CodeEditor 命中高亮缓存仍拆分全文，单字符编辑触发全文重新分词  | C29-F02 | 稳定内容不拆全文，局部编辑只重分必要行，高亮与行号等价。           |
@@ -65,14 +64,6 @@
 | 直接退回暂停 c、跳过 b 并恢复 c                   | `tests/core/workflow-runtime.spec.ts:501` 与 `tests/core/workflow-runtime.spec.ts:765`，用例在 550、782 行                                                    | 合并 fixture 与 direct 用例。保留中间 b 的节点和任务状态、c 被暂停时拒绝显式动作、候选仅 start、`resumeToNodeKey` 设置/清除。目标审批保留一种 task 选择，另有现有用例覆盖显式和隐式选择。保留独立 resequence。 |
 | 权限派生兼顾可见、校验与不改输入                  | `tests/core/workflow-field-permissions.spec.ts:62`、 `tests/core/workflow-field-permissions.spec.ts:71` 与 `tests/core/workflow-field-permissions.spec.ts:83` | 原对象深等断言放进已有 approve 派生。readonly 用例保留可见名称和禁止编辑断言，去掉对 amount 缺席的重复查找。保留隐藏和禁用字段的校验断言。                                                                     |
 | 输入缺少映射的发起字段可编辑                      | `tests/core/workflow-field-permissions.spec.ts:49` 与 `tests/core/workflow-field-permissions.spec.ts:99`                                                      | 第一条标题声称验证 unmapped，但三个可见字段均有映射。只校正标题，或把未映射字段可编辑断言放到现有无映射样本。                                                                                                  |
-
-### O056 一次有效退回在改动节点前两次展平同一棵树
-
-- **现状**　`applyReturn` 先调 `getWorkflowReturnCandidates`，对 draft.steps 做 DFS 展平、定位 current 再筛候选。目标可选后再次展平相同 draft.steps，用索引重置 direct/resequence 退回范围。 定位于 `packages/core/src/utils/workflow-runtime.ts:839`、`packages/core/src/utils/workflow-runtime.ts:906`、`packages/core/src/utils/workflow-runtime.ts:227`。
-- **实施**　让 `applyReturn` 先得到一份 flat，用同一份 flat 定位两索引、核对目标在 current 前并复用 `eligibleReturnNode`，随后用 flat 重置。公开候选列表继续服务退回选择器。保留原来的首索引顺序和目标资格判定，尤其是先后次序、已审批临时节点及无资格时返回原对象。改动局限于一次动作内复用数组。
-- **收益（估算依据）**　一次合法 `return` 的两处完整展平从 2N 降至 N 个节点访问，少一个长度 N 的临时数组。N=200/1,000 时少 200/1,000 次此处访问。未计入 clone、查找 cursor 或重置区间的开销，未测毫秒。 复核补充（2026-12-11）：独立 Shell 页面、1,000 步／200 字段、每场景预热 15 次后采 25 次，从退回到提交后同步布局的耗时中位数基线为 React 10.6 ms、Vue 17.0 ms，试作为 11.0、17.4 ms（P25–P75 依次为 10.5–10.9、16.6–18.3、10.5–11.6、16.8–20.0 ms）。试作与基线分布重叠，页面耗时不能结算，现只结算访问次数与少一个长度 N 的临时数组。
-- **消费方与回归**　Core Shell 的 `submitAction`、双端 Timeline 的候选列表以及 Timeline/Viewer 两端 Demo。提前把目标不合格判断改成只校验当前 key 会丢掉目标顺序、CC/条件与临时节点过滤。direct 暂停退回者并恢复，resequence 重置范围和历史任务，两个路径的既有测试需保留。 `packages/core/src/utils/workflow-runtime.ts:830` · `tests/core/workflow-runtime.spec.ts:518` · `tests/core/workflow-runtime.spec.ts:782`
-- **本地验证**　`pnpm exec vitest run tests/core/workflow-runtime.spec.ts`、`pnpm test:group:composite -- --filter WorkflowTimeline`。
 
 ### O057 提交只需可写路径时仍克隆派生表单结构
 

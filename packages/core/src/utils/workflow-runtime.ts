@@ -909,18 +909,21 @@ function applyReturn(
   current: WorkflowTimelineStep
 ): boolean {
   const targetKey = action.targetNodeKey
-  if (!targetKey || targetKey === current.key) return false
-  const candidates = getWorkflowReturnCandidates({ ...draft, cursor: { nodeKey: current.key } })
-  if (!candidates.some((step) => step.key === targetKey)) return false
+  const currentKey = current.key
+  if (!targetKey || !currentKey || targetKey === currentKey) return false
+  // One flatten serves both the eligibility check (same predicate as
+  // getWorkflowReturnCandidates: only nodes strictly before the current one)
+  // and the resequence reset range below.
+  const flat = flattenRuntimeSteps(draft.steps)
+  const currentIndex = flat.findIndex((step) => step.key === currentKey)
+  const targetIndex = flat.findIndex((step) => step.key === targetKey)
+  if (currentIndex < 0 || targetIndex < 0 || targetIndex >= currentIndex) return false
+  if (!eligibleReturnNode(flat[targetIndex], currentKey)) return false
   const resume: WorkflowReturnResume =
     action.resume ??
     current.buttonPolicy?.returnResume ??
     current.advanced?.returnResume ??
     'resequence'
-  const flat = flattenRuntimeSteps(draft.steps)
-  const targetIndex = flat.findIndex((step) => step.key === targetKey)
-  const currentIndex = flat.findIndex((step) => step.key === current.key)
-  if (targetIndex < 0 || currentIndex < 0 || targetIndex >= currentIndex) return false
 
   if (resume === 'direct') {
     draft.resumeToNodeKey = current.key

@@ -525,6 +525,48 @@ describe('reduceWorkflowAction — return path', () => {
     ])
   })
 
+  it('returns the same instance for targets that are not return candidates', () => {
+    const src = (): WorkflowInstance =>
+      instance({
+        cursor: { nodeKey: 'c' },
+        starter: ada,
+        steps: [
+          { key: 'start', kind: 'start', status: 'approved', actor: ada },
+          { key: 'cc', kind: 'cc', status: 'approved' },
+          {
+            key: 'cond',
+            kind: 'condition',
+            status: 'approved',
+            children: [{ key: 'b', kind: 'approve', status: 'approved', actors: [lin] }]
+          },
+          { key: 'temp', kind: 'approve', status: 'pending', temporary: true, actors: [expert] },
+          { key: 'pending', kind: 'approve', status: 'pending', actors: [chen] },
+          { key: 'c', kind: 'approve', status: 'active', actors: [wu] },
+          { key: 'after', kind: 'approve', status: 'approved', actors: [lin] }
+        ],
+        tasks: [
+          task({ id: 't-lin', nodeKey: 'b', assignee: lin, status: 'approved' }),
+          task({ id: 't-wu', nodeKey: 'c', assignee: wu, status: 'pending' }),
+          task({ id: 't-after', nodeKey: 'after', assignee: lin, status: 'approved' })
+        ]
+      })
+    expect(getWorkflowReturnCandidates(src()).map((step) => step.key)).toEqual(['start', 'b'])
+    for (const targetNodeKey of ['cc', 'cond', 'temp', 'pending', 'after', 'missing']) {
+      for (const resume of ['direct', 'resequence'] as const) {
+        const inst = src()
+        expect(
+          act(inst, 'return', {
+            actorId: 'wu',
+            taskId: 't-wu',
+            targetNodeKey,
+            resume,
+            comment: 'back'
+          })
+        ).toBe(inst)
+      }
+    }
+  })
+
   it('resequence rebuilds pending tasks from the target through the returner', () => {
     const next = act(chain(), 'return', {
       actorId: 'wu',
