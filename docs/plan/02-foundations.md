@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                          |
-| O016 | W1   | Core | 全量和嵌套主题变量重复遍历五段配置                        | K02-F05 | 两种变量转换生成相同键值、动效与 easing。                            |
 | O017 | W1   | Core | 单独加载 tokens.css 时减少动态效果规则漏掉三项复位        | K02-F06 | 仅加载 tokens.css 时减少动效模式也复位动画延迟、过渡延迟和滚动行为。 |
 | O018 | W1   | Core | token 生成器保留已退出的 component registry 路径          | K02-F07 | 重跑生成器得到相同 token 文件，无退出路径。                          |
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                |
@@ -71,14 +70,6 @@
 - **收益（估算依据）**　解除此 spec 对未跟踪构建文件的收集期依赖，现有 3 个 case 可合为 2 个，少 5 条重复断言。B00 默认模式全文件窗口 2.382 ms，且 B00 先构建 Core。 `BASELINE.md`
 - **消费方与回归**　Core 根与 Tailwind 子路径服务两端 SSR、主题与示例 CSS，安装 smoke 已有两端 SSR 和 Tailwind 子路径。`release:check` 的 `sideEffects` 检查只涵盖 Vue/React，Core 的 `sideEffects: false` 断言应继续保留。现有类型、组件 E2E、示例与生成器无需迁移。 `scripts/publish-check.mjs:613` · `scripts/check-release-readiness.mjs:39`
 - **本地验证**　`pnpm exec vitest run tests/core/{foundation-entry,layout-utils,theme-css-var-aliases}.spec.ts`、`pnpm quality:release`、`pnpm test:coverage:report`。
-
-### O016 全量和嵌套主题变量重复遍历五段配置
-
-- **现状**　`themeConfigToCssVars` 和 `themeConfigOwnCssVars` 都按同一顺序遍历 typography、radius、shadows、spacing、motion，对同一变量名表查找，并用相同的非空及 CSS 值检查。随后都合入 motion shorthand。全量颜色映射额外发出 6 个 breakpoint 变量，嵌套只发显式颜色。 定位于 `packages/core/src/themes/manager.ts:138`、`packages/core/src/themes/manager.ts:179`、`packages/core/src/themes/manager.ts:110`。
-- **实施**　只共享非颜色五段的遍历与 motion shorthand 装配，两个公开转换函数仍各自产生原有的颜色初始映射并供应原有 easing。若 O012 先迁出纯转换，可以在同一文件处理这段重复。
-- **收益（估算依据）**　可消除一份 9 行的五段遍历，扣除调用和签名大约净减 5–8 行，减少以后增删字段规则时两处维护。没有运行时节省估计。
-- **消费方与回归**　文档级 scope、Tailwind 与 QRCode 使用全量链路，Vue/React 嵌套 provider 使用局部链路。保留 CSS 声明顺序、嵌套断点传播和未指定 easing 的继承结果。无 SSR、子路径、Demo props 或生成器变更，双端嵌套的浏览器和 a11y 套件仍提供接线验收。 `packages/core/src/tailwind-plugin.ts:77` · `packages/core/src/utils/qrcode-utils.ts:93` · `packages/core/src/themes/manager.ts:335`
-- **本地验证**　`pnpm exec vitest run tests/core/{themes-manager,w9-theme-nest,theme-css-var-aliases,modern-theme,reduced-motion,qrcode-utils}.spec.ts`、`pnpm test:group:basic`、`pnpm api:baseline:check`。
 
 ### O017 单独加载 tokens.css 时减少动态效果规则漏掉三项复位
 

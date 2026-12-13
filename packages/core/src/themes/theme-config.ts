@@ -115,11 +115,16 @@ function motionTransitionCssVars(
   return vars
 }
 
-export function themeConfigToCssVars(config: ThemeConfig): Record<string, string> {
-  const vars: Record<string, string> = {
-    ...semanticColorsToCssVars(config.colors)
-  }
-
+/**
+ * Appends the five non-color sections, then the derived transition shorthands.
+ * Key insertion order is the CSS declaration order, so both conversions have
+ * to build these keys through this one path.
+ */
+function appendSectionAndMotionCssVars(
+  vars: Record<string, string>,
+  config: ThemeConfig,
+  fallbackEasing: string
+): void {
   for (const section of ['typography', 'radius', 'shadows', 'spacing', 'motion'] as const) {
     const values = config[section]
     if (!values) continue
@@ -129,9 +134,12 @@ export function themeConfigToCssVars(config: ThemeConfig): Record<string, string
       if (varName && value && isAllowedThemeValue(value)) vars[varName] = value
     }
   }
+  Object.assign(vars, motionTransitionCssVars(config.motion, fallbackEasing))
+}
 
-  Object.assign(vars, motionTransitionCssVars(config.motion, DEFAULT_TRANSITION_EASING))
-
+export function themeConfigToCssVars(config: ThemeConfig): Record<string, string> {
+  const vars: Record<string, string> = { ...semanticColorsToCssVars(config.colors) }
+  appendSectionAndMotionCssVars(vars, config, DEFAULT_TRANSITION_EASING)
   return vars
 }
 
@@ -144,15 +152,6 @@ export function themeConfigOwnCssVars(config: ThemeConfig): Record<string, strin
       if (varName && value && isAllowedThemeValue(value)) vars[varName] = value
     }
   }
-  for (const section of ['typography', 'radius', 'shadows', 'spacing', 'motion'] as const) {
-    const values = config[section]
-    if (!values) continue
-    const varNames = THEME_CONFIG_CSS_VARS[section]
-    for (const [key, value] of Object.entries(values)) {
-      const varName = varNames[key as keyof typeof varNames]
-      if (varName && value && isAllowedThemeValue(value)) vars[varName] = value
-    }
-  }
-  Object.assign(vars, motionTransitionCssVars(config.motion, INHERITED_TRANSITION_EASING))
+  appendSectionAndMotionCssVars(vars, config, INHERITED_TRANSITION_EASING)
   return vars
 }
