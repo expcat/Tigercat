@@ -3,16 +3,13 @@ import type { PluginAPI } from 'tailwindcss/plugin'
 import type { ThemePreset } from './types/theme'
 import { defaultTheme } from './themes/default/theme'
 import { highContrastTheme } from './themes/high-contrast/theme'
-import {
-  resolveThemeConfig,
-  themeConfigToCssVars,
-  themeTransitionValue
-} from './themes/theme-config'
+import { resolveThemeConfig, themeConfigToCssVars } from './themes/theme-config'
 import {
   forcedColorsActiveVars,
   forcedColorsContrastVars,
   forcedColorsFocusOutline
 } from './themes/forced-colors'
+import { reducedMotionElementDecls, reducedMotionVars } from './themes/reduced-motion'
 import { aspectRatioBaseStyles } from './utils/aspect-ratio-utils'
 import { cardBaseStyles } from './utils/card-utils'
 import { carouselBaseStyles } from './utils/carousel-utils'
@@ -91,27 +88,11 @@ function mediaVars(vars: Record<string, string>): Record<string, string> {
   )
 }
 
-const reducedMotionVars = mediaVars({
-  '--tiger-motion-duration-quick': '0ms',
-  '--tiger-motion-duration-base': '0ms',
-  '--tiger-motion-duration-slow': '0ms',
-  '--tiger-transition-quick': themeTransitionValue('0ms', 'linear'),
-  '--tiger-transition-base': themeTransitionValue('0ms', 'linear'),
-  '--tiger-transition-emphasized': themeTransitionValue('0ms', 'linear')
-})
-
 const tigercatReducedMotionBase = {
   '@media (prefers-reduced-motion: reduce)': {
-    ':root, .dark, [data-tiger-theme-scope]': reducedMotionVars,
+    ':root, .dark, [data-tiger-theme-scope]': mediaVars(reducedMotionVars),
     '.tiger-motion-aware, .tiger-motion-aware::before, .tiger-motion-aware::after, [data-tiger-motion]':
-      {
-        animationDuration: '0ms',
-        animationIterationCount: '1',
-        animationDelay: '0ms',
-        transitionDuration: '0ms',
-        transitionDelay: '0ms',
-        scrollBehavior: 'auto'
-      }
+      reducedMotionElementDecls
   }
 }
 

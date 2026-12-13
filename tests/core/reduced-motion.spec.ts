@@ -235,6 +235,36 @@ describe('createTigercatPlugin() — reduced-motion CSS block', () => {
     )
     expect(inner['--tiger-transition-base']).not.toContain('all ')
   })
+
+  it('resets delays and scroll-behavior in tokens.css with the declarations the plugin registers', () => {
+    // `tokens.css` and the plugin are both shipping entries; they must carry the
+    // same element resets, in the same order and without `!important`.
+    const tokensCss = readFileSync('packages/core/tokens/tokens.css', 'utf8')
+    const reduceBlock =
+      tokensCss.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/)?.[0] ?? ''
+    const elementBody = reduceBlock.match(/\[data-tiger-motion\] \{([^}]*)\}/)?.[1] ?? ''
+    const cssDecls = Object.fromEntries(
+      elementBody
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => line.replace(/;$/, '').split(': '))
+    )
+    const rules = captureRules(createTigercatPlugin() as PluginInstance)
+    const element = (rules['@media (prefers-reduced-motion: reduce)'] as Record<string, CssBlock>)[
+      '.tiger-motion-aware, .tiger-motion-aware::before, .tiger-motion-aware::after, [data-tiger-motion]'
+    ]
+    const kebabCase = (prop: string): string => prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
+
+    expect([...Object.entries(cssDecls)]).toEqual(
+      Object.entries(element).map(([prop, value]) => [kebabCase(prop), value])
+    )
+    expect(cssDecls).toMatchObject({
+      'animation-delay': '0ms',
+      'transition-delay': '0ms',
+      'scroll-behavior': 'auto'
+    })
+  })
 })
 
 describe('Reduced-motion CSS — actually applies in jsdom when media matches', () => {

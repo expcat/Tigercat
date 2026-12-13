@@ -101,4 +101,8 @@ import {
 Component motion should read those variables. Route transitions use `startTigercatViewTransition()`
 and degrade when View Transitions or reduced motion are unavailable.
 
+Under `prefers-reduced-motion: reduce`, `tokens.css` and the plugin also zero animation and
+transition delays and set `scroll-behavior: auto` on `.tiger-motion-aware` and
+`[data-tiger-motion]`. Those three carry no `!important`, so author rules still override them.
+
 Next: [getting-started.md](getting-started.md) · [tokens.md](tokens.md) · [i18n.md](i18n.md)

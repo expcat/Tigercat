@@ -12,36 +12,35 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                      | 来源    | 可观察验收                                                           |
-| ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
-| O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
-| O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                          |
-| O017 | W1   | Core | 单独加载 tokens.css 时减少动态效果规则漏掉三项复位        | K02-F06 | 仅加载 tokens.css 时减少动效模式也复位动画延迟、过渡延迟和滚动行为。 |
-| O018 | W1   | Core | token 生成器保留已退出的 component registry 路径          | K02-F07 | 重跑生成器得到相同 token 文件，无退出路径。                          |
-| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                |
-| O021 | W1   | Core | Gallery 或 ImageCropper 取一个标签时解析七个语言段        | K03-F02 | 单读 Gallery 或裁剪标签不解析无关段；默认和覆盖文本相同。            |
-| O022 | W1   | Core | 分页与徽标模板缺少占位符时仍创建 Intl 格式器              | K03-F03 | 模板无占位符时不创建 Intl，带占位符和零值仍正确格式化。              |
-| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案        | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。               |
-| O024 | W1   | Core | locale scope reset 后旧 handle 的 dispose 会删掉新 handle | K03-F05 | reset 后销毁旧 handle 不移除新 handle。                              |
-| O025 | W1   | Core | 空白自定义文案吞掉 Layout 跳转链接和 Sidebar 的默认名称   | K03-F06 | 空白自定义值回落，Layout 与 Sidebar 的可访问名称非空。               |
-| O026 | W1   | Core | 语言入口的 ASCII 转义放大 Core 的未压缩发布体积           | K04-F01 | 实际发货 JS 的非 ASCII 文本正确，raw 与 gzip 分开记录。              |
-| O027 | W1   | Core | 只导入语言类型也会解析 Floating UI 的声明                 | K04-F02 | 单取 locale 类型的声明图不加载 Floating UI，类型消费仍可编译。       |
-| O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键                  | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                               |
-| O029 | W1   | Core | 正式词典的聚合文件只有源码目标且未被使用                  | K04-F05 | 按包名分别导入各语言成功，源码聚合无活跃消费。                       |
-| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled                    | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                       |
-| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                       | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                              |
-| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档             | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                       |
-| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试            | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                 |
-| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域                | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                          |
-| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线          | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。                    |
-| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar             | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。                   |
-| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较             | C02-F06 | Result 用真实几何输出验证，移除常量自比。                            |
-| O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                          | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。           |
-| O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径                 | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。               |
-| O075 | W2   | 双端 | 纠错重编码时八种掩码重复放置相同数据                      | C03-F03 | 八种掩码复用放置结果，矩阵、评分及选中掩码逐项一致。                 |
-| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待                      | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                           |
-| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印          | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。                 |
-| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线                 | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                      |
+| 编号 | 波次 | 端   | 任务                                                      | 来源    | 可观察验收                                                     |
+| ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------- |
+| O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。           |
+| O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                    |
+| O018 | W1   | Core | token 生成器保留已退出的 component registry 路径          | K02-F07 | 重跑生成器得到相同 token 文件，无退出路径。                    |
+| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。          |
+| O021 | W1   | Core | Gallery 或 ImageCropper 取一个标签时解析七个语言段        | K03-F02 | 单读 Gallery 或裁剪标签不解析无关段；默认和覆盖文本相同。      |
+| O022 | W1   | Core | 分页与徽标模板缺少占位符时仍创建 Intl 格式器              | K03-F03 | 模板无占位符时不创建 Intl，带占位符和零值仍正确格式化。        |
+| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案        | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。         |
+| O024 | W1   | Core | locale scope reset 后旧 handle 的 dispose 会删掉新 handle | K03-F05 | reset 后销毁旧 handle 不移除新 handle。                        |
+| O025 | W1   | Core | 空白自定义文案吞掉 Layout 跳转链接和 Sidebar 的默认名称   | K03-F06 | 空白自定义值回落，Layout 与 Sidebar 的可访问名称非空。         |
+| O026 | W1   | Core | 语言入口的 ASCII 转义放大 Core 的未压缩发布体积           | K04-F01 | 实际发货 JS 的非 ASCII 文本正确，raw 与 gzip 分开记录。        |
+| O027 | W1   | Core | 只导入语言类型也会解析 Floating UI 的声明                 | K04-F02 | 单取 locale 类型的声明图不加载 Floating UI，类型消费仍可编译。 |
+| O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键                  | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                         |
+| O029 | W1   | Core | 正式词典的聚合文件只有源码目标且未被使用                  | K04-F05 | 按包名分别导入各语言成功，源码聚合无活跃消费。                 |
+| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled                    | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                 |
+| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                       | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                        |
+| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档             | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                 |
+| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试            | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。           |
+| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域                | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                    |
+| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线          | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。              |
+| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar             | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。             |
+| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较             | C02-F06 | Result 用真实几何输出验证，移除常量自比。                      |
+| O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                          | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。     |
+| O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径                 | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。         |
+| O075 | W2   | 双端 | 纠错重编码时八种掩码重复放置相同数据                      | C03-F03 | 八种掩码复用放置结果，矩阵、评分及选中掩码逐项一致。           |
+| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待                      | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                     |
+| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印          | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。           |
+| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线                 | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                |
 
 ## 实施与验证
 
@@ -70,14 +69,6 @@
 - **收益（估算依据）**　解除此 spec 对未跟踪构建文件的收集期依赖，现有 3 个 case 可合为 2 个，少 5 条重复断言。B00 默认模式全文件窗口 2.382 ms，且 B00 先构建 Core。 `BASELINE.md`
 - **消费方与回归**　Core 根与 Tailwind 子路径服务两端 SSR、主题与示例 CSS，安装 smoke 已有两端 SSR 和 Tailwind 子路径。`release:check` 的 `sideEffects` 检查只涵盖 Vue/React，Core 的 `sideEffects: false` 断言应继续保留。现有类型、组件 E2E、示例与生成器无需迁移。 `scripts/publish-check.mjs:613` · `scripts/check-release-readiness.mjs:39`
 - **本地验证**　`pnpm exec vitest run tests/core/{foundation-entry,layout-utils,theme-css-var-aliases}.spec.ts`、`pnpm quality:release`、`pnpm test:coverage:report`。
-
-### O017 单独加载 tokens.css 时减少动态效果规则漏掉三项复位
-
-- **现状**　生成器和 Tailwind 的通用 `prefers-reduced-motion: reduce` 使用相同的两个选择器及 6 个带 `!important` 的 motion/transition 变量，`animation-duration: 0ms`、`animation-iteration-count: 1`、`transition-duration: 0ms` 也相同。插件额外在同一个元素选择器写 `animation-delay: 0ms`、`transition-delay: 0ms`、`scroll-behavior: auto`。 定位于 `packages/core/scripts/generate-tokens.mjs:426`、`packages/core/src/tailwind-plugin.ts:94`。
-- **实施**　在现有生成器中维护通用 reduced-motion 的两组声明，生成 CSS 时直接渲染，并生成一个供插件内部导入的对象。复用现有生成流程和 motion shorthand 逻辑，保持选择器和优先级。插件仍注册 Carousel、Dropdown、Progress、Marquee 等组件专用媒体规则。若新增的生成中间对象扩大公开 token 输出，收窄到仅供插件内部使用。 复核补充（2026-12-10）：独立 tokens.css 与插件的三项差异已用 Chromium 计算样式复现；后置同权重作者样式可覆盖复位，实现后按实际生成 CSS 复验正常与 reduce 两种偏好。
-- **收益（估算依据）**　两个发布入口已实测存在三项差异。共享一份通用规则可统一 6 个变量与 6 个元素声明，补齐 3 个复位值。尚无浏览器计算样式或用户侧耗时测量。
-- **消费方与回归**　插件与独立 `./tokens.css` 都是发货入口，Vue 与 React 的 motion-aware 组件共用 CSS。验收延迟和滚动属性的级联，避免补齐复位影响正常媒体偏好，保留动画运行时、焦点、键盘和 SSR 行为。无需改变公共子路径或 Figma/原始 JSON。用生成器更新受影响的产物并复核主题文档。 `BASELINE.md:149` · `skills/tigercat/references/theme.md#motion`
-- **本地验证**　`pnpm tokens:build`、`pnpm tokens:check`、`pnpm exec vitest run tests/core/{reduced-motion,animation,transition,design-tokens}.spec.ts`、`pnpm quality:release`。
 
 ### O018 token 生成器保留已退出的 component registry 路径
 
