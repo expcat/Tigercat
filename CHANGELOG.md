@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **删除无人导入的内部聚合文件（双端，O009）**：移除 `packages/react/src/hooks/index.ts` 与 `packages/vue/src/utils/index.ts` 两个没有导入方的 re-export 文件，共 7 行。2,781 个跟踪代码文件的静态与动态导入探针均为 0 条目标入边；React 根入口 202 个导出与 6 个 hooks 子路径（含 `./useControlledState`）保持同一身份，Vue 根入口 206 个导出及双端类型入口均可导入。全量 10,477 条测试通过，Core、Vue、React (full) gzip 分别保持 273,248 / 262,557 / 259,028 B。
 - **事件监听器的 Promise 收尾合为一次（Vue，O008）**：`emitWithReturn` 的同步错误分支和普通分支共用一个 `allSettled` 收尾，先抛异步拒绝，再抛同步错误，最后返回 fulfilled 值，+3 / −10 行。结算行为不变：无 thenable 时仍返回 `undefined` 或以同步错误拒绝，同步错误仍经 `handleError` 上报，其余监听器照常调用。新增 2 条用例在改动前后都通过，全量 10477 条通过，四项覆盖率阈值达标，Vue (full) 262570 → 262557 B。
 - **样式合并复用数组归一化（Core，O007）**：`mergeStyleValues` 改为调用 `coerceStyleValue` 并只解包单元素数组，去掉一份重复的同序遍历；新增 Core 用例守住嵌套 cssText 与对象顺序、对象引用、单值解包和空结果。20 个差分样本的 98 次断言与 HEAD 一致，Vue Button、Modal 和 React Popconfirm 的根样式探针通过；九个 Vue 分组 7,090 条、默认全量 10,475 条与 coverage 10,439 条通过，coverage 的 statements / branches / functions / lines 为 84.65% / 76.74% / 88.15% / 87.95%。Core (full) gzip 273,249 → 273,248 B，Vue (full) 262,570 B 与 React (full) 259,028 B 不变。
 - **独立 axe spec 不再开启同进程内嵌扫描（测试，O251）**：Vitest 参数匹配只负责收集三份专用 spec，门控 helper 继续按当前文件路径或调用方显式传入的 `TIGER_A11Y=1` 扫描，并移除无调用的 `a11y-utils` 路径别名。React Tabs 与独立 AA spec 混跑由 1 通过 1 失败变为 2 例通过，Tabs 用例耗时 96.8 → 23.7 ms，独立 Drawer 仍执行扫描。三份专用 spec 45 例、Core 分组 3,672 例、默认全量 10,474 例与 coverage 10,438 例均通过；coverage 的 statements / branches / functions / lines 为 84.63% / 76.72% / 88.15% / 87.93%。

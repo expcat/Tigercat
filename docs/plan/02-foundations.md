@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                      | 来源    | 可观察验收                                                           |
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
-| O009 | W1   | 双端 | React hooks 与 Vue utils 的内部聚合文件没有导入方         | K01-F05 | 内部聚合文件移除后框架现有入口和类型仍可导入。                       |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                          |
 | O012 | W1   | Core | Tailwind 样式入口经主题注册器加载五个用不到的预设         | K02-F01 | Tailwind 闭包排除五个额外预设，七种预设仍可同步注册。                |
@@ -52,14 +51,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O009 React hooks 与 Vue utils 的内部聚合文件没有导入方
-
-- **现状**　`packages/react/src/hooks/index.ts:1–5` 再导出五个 hook，React 根在 `src/index.tsx:385–401` 直接导入叶，组件及 tests alias 也直达叶。`packages/vue/src/utils/index.ts:1–2` 再导出 overlay 和 flatten-vnodes，组件直接导入对应叶。对 2,776 个纳入审查的 Git 跟踪代码文件用已安装 TypeScript `preProcessFile(text, true, true)` 枚举导入与再导出，从导入者目录归一化相对路径，两个聚合目标均为 0 条入边，另用 `rg` 核对别名和动态路径。
-- **实施**　直接删两个文件，保留原有叶导入、SSR 接线与公开 hooks 子路径。不计发货字节收益。
-- **收益（实测依据）**　可去掉 2 个无人导入的源文件，物理共 7 行。
-- **消费方与回归**　React 的发布入口由根具名导出生成，含 `./useControlledState`。Vue flatten 由 Layout、Divider、AvatarGroup、Result、SplitButton、Steps、Breadcrumb、Masonry、Tabs、Splitter、Carousel 调用，调用点见末节。弹层例 `Popover.ts`、`Modal.ts` 从 overlay 叶导入。公开 Demo、技能文档、类型入口和 E2E 使用既有叶或包 API。 `scripts/lib/public-components.mjs:755`
-- **本地验证**　`pnpm api:baseline:check`、`pnpm exports:check`、`pnpm exec vitest run tests/react/useControlledState.spec.tsx tests/vue/{LayoutSections,Tabs,Popover}.spec.ts`。
 
 ### O010 类名与 React 受控状态测试重复相同的可观察行为
 
