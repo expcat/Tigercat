@@ -30,11 +30,8 @@ export const Gallery: React.FC<GalleryProps> = ({
   const [open, setOpen] = useState(false)
   const index = clampGalleryIndex(currentIndex ?? internalIndex, items.length)
   const current = items[index]
-  const count = formatGalleryCount(
-    basicLabel(config.locale, 'gallery', 'count'),
-    items.length ? index + 1 : 0,
-    items.length
-  )
+  const countTemplate = basicLabel(config.locale, 'gallery', 'count')
+  const count = formatGalleryCount(countTemplate, items.length ? index + 1 : 0, items.length)
   const openLabel = basicLabel(config.locale, 'gallery', 'open')
   const listLabel = basicLabel(config.locale, 'gallery', 'list')
 
@@ -68,12 +65,7 @@ export const Gallery: React.FC<GalleryProps> = ({
                 itemIndex === index ? 'border-[var(--tiger-primary)]' : 'border-transparent'
               )}
               aria-label={
-                item.alt ||
-                formatGalleryCount(
-                  basicLabel(config.locale, 'gallery', 'count'),
-                  itemIndex + 1,
-                  items.length
-                )
+                item.alt || formatGalleryCount(countTemplate, itemIndex + 1, items.length)
               }
               aria-current={itemIndex === index ? 'true' : undefined}
               onClick={() => select(itemIndex)}>

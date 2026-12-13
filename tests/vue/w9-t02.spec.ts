@@ -220,12 +220,13 @@ describe('W9 T02 Vue', () => {
     render(Gallery, {
       props: {
         items: [
-          { src: '/g1.jpg', alt: 'One' },
+          { src: '/g1.jpg', alt: '' },
           { src: '/g2.jpg', alt: 'Two' }
         ]
       }
     })
     expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1 / 2' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Thumbnails' })).toBeInTheDocument()
     await user.tab()
     await user.tab()
@@ -234,6 +235,8 @@ describe('W9 T02 Vue', () => {
     await user.keyboard('{Enter}')
     expect(screen.getByText('2 / 2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Two' })).toHaveAttribute('aria-current', 'true')
+    // A thumbnail without alt keeps its own position in the count template.
+    expect(screen.getByRole('button', { name: '1 / 2' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Open preview' }))
     expect(document.querySelector('[data-tiger-image-preview] img')).toHaveAttribute(
       'src',
