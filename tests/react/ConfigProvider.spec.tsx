@@ -355,9 +355,11 @@ describe('ConfigProvider', () => {
 
       const host = getByTestId('inner').closest('[data-tiger-config-root]')
       const documentScopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
-      expect(writes().sort()).toEqual(
-        [documentScopeId, host?.getAttribute('data-tiger-theme-scope')].sort()
+      const nestedScopeId = host?.getAttribute('data-tiger-theme-scope')
+      const nestedStyleNode = document.querySelector(
+        `style[data-tiger-theme-style="${nestedScopeId}"]`
       )
+      expect(writes().sort()).toEqual([documentScopeId, nestedScopeId].sort())
       expect(host).toHaveAttribute('data-tiger-color-scheme', 'dark')
       expect(host?.classList.contains('dark')).toBe(true)
       const css = Array.from(document.querySelectorAll('style[data-tiger-theme-style]'))
@@ -369,9 +371,12 @@ describe('ConfigProvider', () => {
 
       rerender(tree('light'))
 
-      // The nested scope is rebuilt on commit, so read its id again.
-      expect(writes().sort()).toEqual(
-        [documentScopeId, host?.getAttribute('data-tiger-theme-scope')].sort()
+      // A legitimate update on the same host keeps the nested scope, its id and
+      // its style node.
+      expect(writes().sort()).toEqual([documentScopeId, nestedScopeId].sort())
+      expect(host).toHaveAttribute('data-tiger-theme-scope', nestedScopeId!)
+      expect(document.querySelector(`style[data-tiger-theme-style="${nestedScopeId}"]`)).toBe(
+        nestedStyleNode
       )
       expect(host).toHaveAttribute('data-tiger-color-scheme', 'light')
       expect(host?.classList.contains('dark')).toBe(false)

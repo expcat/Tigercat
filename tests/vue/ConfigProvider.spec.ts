@@ -332,6 +332,62 @@ describe('ConfigProvider', () => {
       expect(document.documentElement.getAttribute('data-tiger-color-scheme')).toBe('light')
     })
 
+    it('does not repaint a nested explicit theme when only the parent theme, locale or direction change', async () => {
+      const outer = ref<{ theme: string; locale: string; dir: 'ltr' | 'rtl' }>({
+        theme: 'vibrant',
+        locale: 'zh-CN',
+        dir: 'ltr'
+      })
+      const writes = trackThemeStyleWrites()
+      const { getByTestId } = render(
+        defineComponent({
+          setup() {
+            return () =>
+              h(
+                ConfigProvider,
+                {
+                  theme: outer.value.theme,
+                  locale: { locale: outer.value.locale },
+                  dir: outer.value.dir
+                },
+                () =>
+                  h(ConfigProvider, { theme: 'minimal' }, () => [
+                    h('span', { 'data-testid': 'inner' }, 'inner'),
+                    h(LocaleDisplay)
+                  ])
+              )
+          }
+        })
+      )
+
+      await nextTick()
+      const host = getByTestId('inner').closest('[data-tiger-config-root]')
+      const nestedScopeId = host?.getAttribute('data-tiger-theme-scope')
+      const nestedStyleNode = document.querySelector(
+        `style[data-tiger-theme-style="${nestedScopeId}"]`
+      )
+      writes()
+
+      outer.value = { theme: 'modern', locale: 'zh-CN', dir: 'ltr' }
+      await nextTick()
+
+      // Only the document owner repaints for its own theme change.
+      expect(writes()).toEqual([document.documentElement.getAttribute('data-tiger-theme-scope')])
+
+      outer.value = { theme: 'modern', locale: 'en-US', dir: 'rtl' }
+      await nextTick()
+
+      // The locale context still reaches the nested tree.
+      expect(getByTestId('direction').textContent).toBe('rtl')
+      expect(getByTestId('ok').textContent).toBe('OK')
+      expect(getByTestId('theme').textContent).toBe('minimal')
+      expect(writes()).not.toContain(nestedScopeId)
+      expect(host).toHaveAttribute('data-tiger-theme-scope', nestedScopeId!)
+      expect(document.querySelector(`style[data-tiger-theme-style="${nestedScopeId}"]`)).toBe(
+        nestedStyleNode
+      )
+    })
+
     it('lets a descendant own the document when the parent opts out', async () => {
       const writes = trackThemeStyleWrites()
       render(

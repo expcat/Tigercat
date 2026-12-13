@@ -179,35 +179,33 @@ export const ConfigProvider = defineComponent({
     )
 
     watch(
-      () => ({
-        blocked: isDocumentOwner.value || props.document === false,
-        host: hostRef.value,
-        theme: props.theme,
-        colorScheme: props.colorScheme ?? parent.value.colorScheme
-      }),
-      (values) => {
-        if (values.blocked) {
-          nestedScope?.dispose()
-          nestedScope = null
-          return
-        }
-        if (!values.host || !values.theme) {
+      // One value-compared source per input. A getter returning a fresh object
+      // fires on every parent re-merge, repainting this host for a parent theme,
+      // locale or direction change that leaves its own inputs untouched.
+      [
+        () => isDocumentOwner.value || props.document === false,
+        () => hostRef.value,
+        () => props.theme,
+        () => props.colorScheme ?? parent.value.colorScheme
+      ],
+      ([blocked, host, theme, colorScheme]) => {
+        if (blocked || !host || !theme) {
           nestedScope?.dispose()
           nestedScope = null
           return
         }
         if (!nestedScope) {
           nestedScope = createTigerThemeScope({
-            root: values.host,
+            root: host,
             nested: true,
-            theme: values.theme,
-            colorScheme: values.colorScheme ?? 'auto'
+            theme,
+            colorScheme: colorScheme ?? 'auto'
           })
           nestedScope.apply()
         } else {
           // Reset to auto instead of re-applying a stale explicit scheme, and
           // paint both values once instead of once per setter.
-          nestedScope.setThemeAndColorScheme!(values.theme, values.colorScheme ?? 'auto')
+          nestedScope.setThemeAndColorScheme!(theme, colorScheme ?? 'auto')
         }
       }
     )

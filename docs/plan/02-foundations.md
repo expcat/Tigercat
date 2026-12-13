@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                          |
-| O015 | W1   | 双端 | 嵌套 provider 更新的监听范围和 scope 生命周期不一致       | K02-F04 | 无关父更新不重写内层；相同宿主合法更新保持 scope 和节点。            |
 | O016 | W1   | Core | 全量和嵌套主题变量重复遍历五段配置                        | K02-F05 | 两种变量转换生成相同键值、动效与 easing。                            |
 | O017 | W1   | Core | 单独加载 tokens.css 时减少动态效果规则漏掉三项复位        | K02-F06 | 仅加载 tokens.css 时减少动效模式也复位动画延迟、过渡延迟和滚动行为。 |
 | O018 | W1   | Core | token 生成器保留已退出的 component registry 路径          | K02-F07 | 重跑生成器得到相同 token 文件，无退出路径。                          |
@@ -72,14 +71,6 @@
 - **收益（估算依据）**　解除此 spec 对未跟踪构建文件的收集期依赖，现有 3 个 case 可合为 2 个，少 5 条重复断言。B00 默认模式全文件窗口 2.382 ms，且 B00 先构建 Core。 `BASELINE.md`
 - **消费方与回归**　Core 根与 Tailwind 子路径服务两端 SSR、主题与示例 CSS，安装 smoke 已有两端 SSR 和 Tailwind 子路径。`release:check` 的 `sideEffects` 检查只涵盖 Vue/React，Core 的 `sideEffects: false` 断言应继续保留。现有类型、组件 E2E、示例与生成器无需迁移。 `scripts/publish-check.mjs:613` · `scripts/check-release-readiness.mjs:39`
 - **本地验证**　`pnpm exec vitest run tests/core/{foundation-entry,layout-utils,theme-css-var-aliases}.spec.ts`、`pnpm quality:release`、`pnpm test:coverage:report`。
-
-### O015 嵌套 provider 更新的监听范围和 scope 生命周期不一致
-
-- **现状**　Vue 的 watch 以返回新对象的 getter 为来源，读取内层主题与 `props.colorScheme ?? parent.value.colorScheme`。内层未显式指定色系时，父 config 重新合并即使实际色系不变，显式指定主题的内层仍调用 `setTheme` 和 `setColorScheme`。沿用 O014 的成品探针，外层只改主题为 `modern` 或只改 `locale/direction` 时，Vue 内层写 2 次且保留节点，React 内层写 0 次。 定位于 `packages/vue/src/components/ConfigProvider.ts:181`、`packages/react/src/components/ConfigProvider.tsx:131`、`packages/core/src/themes/manager.ts:427`。
-- **实施**　Vue 用分开的、按值比较的观察源记录宿主、内层自有主题和实际色系。React 将 host 生命周期与合法主题/色系的参数更新分开，使同一 host 上的合法更新保留 scope。首次标记以及未注册名目前可观测的差异由下述实页验证确认需求，优化先维持现状。
-- **收益（估算依据）**　Vue 可跳过只改父主题或 locale 的内层样式事务。React 在继承色系或合法主题变化时可保留内层 scope id 和样式节点。应用次数按 O014 单列。首次绘制、真实用户负载与耗时待测。
-- **消费方与回归**　保持两端 locale context 更新、显式嵌套主题的继承、auto 按祖先规则解析、`document=false`、React StrictMode 清理、Vue SSR 和侦听停止。验证 iframe Demo 和依赖最近主题宿主的弹层。关闭或卸载时节点和属性仍归正确 owner。保留两端生命周期覆盖及 a11y 测试。 `packages/core/src/themes/manager.ts:165` · `tests/core/w9-theme-nest.spec.ts:76` · `skills/tigercat/references/theme.md:22`
-- **本地验证**　`pnpm exec vitest run tests/core/{document-config,w9-theme-nest}.spec.ts tests/vue/ConfigProvider.spec.ts tests/react/ConfigProvider.spec.tsx`。
 
 ### O016 全量和嵌套主题变量重复遍历五段配置
 
@@ -362,6 +353,7 @@ Gauge 的私有 easeOutCubic 与 `packages/core/src/utils/statistic-utils.ts:59�
 - **V-K02-02 · O013、O014、O015**　**O013–O015 在浏览器中的冷载、提交耗时与首次绘制。** 可证伪条件包括首次绘制前两端均正确解析嵌套 portal，或减少写入后代表性更新耗时无可测改善。最低成本是在已有成品页用可用浏览器的同一 viewport 和 OS，分别记录首个子级 mount/layout callback、首帧前 scope 属性、第一帧背景/色系及默认打开的弹层实际宿主。沿用 O014 两层输入，再用 10 个嵌套主题宿主作为放大样本。固定浏览器与 CPU 条件，分开记录首次模块导入与既有页面上的切换，预热后交替采集 20 次旧/新 dark-light 提交的同步更新和下一帧，报告毫秒中位数与波动。可先复现现状，再在实现后对照。未注册名的两端差异已复现，是否需要统一取决于库希望承诺的错误输入行为。 **复核（2026-12-10）**　原文事实已核对。已核对双端 provider 的 scope 接线；Vue 继承色系时父配置重算可触发两次写入。开工前需固定浏览器和 viewport 记录当前首帧、portal 宿主与布局；实现后同设备交替采集 20 次旧新切换的同步及下一帧耗时。
   **复核（2026-12-14）**　已记录开工前基线与 O013 对照。Chromium 149 headless、1280×800，两端 ConfigProvider 01 两层 provider 与 10 层主题宿主各采 10 次冷载、20 次交替提交；首帧前 scope 属性、背景与色系、默认打开 Tooltip 的实际宿主等 44 项非计时字段一致，页面错误与警告为 0。O013 冷载的 `deriveAccentScale` 求值次数从默认预设 1、七预设 7、Tailwind 插件 2、Core 根 7 降为 0，显式评审每次派生 1 次；浏览器耗时处于采样波动内，不据此申报提速。减少 provider 写入后的代表性更新耗时仍留 O014、O015 验证，本项尚未整项验收。探针与原始结果见 `.local/review/2026-12-11/scratch/O013/`。
   **复核（2026-12-14）**　O014 对照已验证。同一 Chromium 149 headless、1280×800 与 Apple M4 上复测三轮，每页每轮 10 次冷载、20 次交替 dark-light 提交。两层示例与 10 宿主页的冷载 style 写入分别为 6 → 3、22 → 11，提交为 4 → 2、22 → 11。10 宿主页的同步提交中位数 Vue 为 2.5–2.6 → 1.65–2.0 ms，React 为 2.05–2.1 → 1.55–1.7 ms，三轮前后区间均不重叠，满足本项在 O014 的可测改善条件。首次绘制与下一帧耗时处于采样波动内，三轮各 44 项非计时字段全部一致，切换后的最终状态一致。V-K02-02 仍保留 O015 对照，暂不整项验收。探针与原始结果见 `.local/review/2026-12-11/scratch/O014/`。
+  **复核（2026-12-14）**　已验证。O013–O015 的对照已齐全。O015 在同一 Chromium 149 headless、1280×800 与 Apple M4 上前后交替采集三轮，每页每轮 10 次冷载、20 次交替提交；冷载读数不变，首帧、嵌套 portal 宿主与布局等每轮 44 项非计时字段一致，最终状态去掉自增 scope id 后 19,509 字符逐字相同。O014 已满足代表性更新耗时的可测改善条件。O015 的 React 10 宿主页每次提交属性写入 81 → 51、scope 标记 21 → 11、样式节点增删 10/10 → 0/0，同步提交中位数 1.60 → 1.30 / 1.35 ms，但最小—最大区间有重叠，不单独申报确定提速；Vue 在这条路径上没有冗余写入，耗时不变。验证对话复跑实施后一轮，计数与上述结果一致。探针与原始结果见 `.local/review/2026-12-11/scratch/O015/`。
 - **V-K02-03 · O017**　**O017 浏览器级联。** 可证伪条件是实际应用仅靠 `tokens.css` 时其他规则已复位三项，或补齐后作者样式覆盖公共规则。用单一元素和显式非零延迟复现，分别加载发货 `tokens.css` 和 Tailwind 插件生成的 CSS，模拟 `reducedMotion: 'reduce'`，按 computed style 记录各属性值。组件专用规则另保留现有 a11y 断言。 **复核（2026-12-10）**　已验证。Chromium 单元素实测 tokens.css 仍为 2 s、3 s、smooth；插件对应规则及内存补齐后为 0 s、0 s、auto。后置同权重作者样式又可覆盖复位；O017 实现后须按实际生成 CSS 复验正常与 reduce 两种偏好。
 - **V-K02-04 · O019**　**O019 删除后的覆盖率。** B00 是未改代码的快照。任一总体覆盖低于既有阈值，或迁移的两个插件断言缺失，均不接受精简。最低成本先跑定向 spec，再按既有设置跑覆盖率门禁。 `BASELINE.md:4998` **复核（2026-12-10）**　原文事实已核对。现有插件与 scope 断言和 B00 均为修改前结果。O019 实施后先跑定向 spec，再跑现有 Coverage 门禁；保留两项独有断言，四项总体覆盖须分别达到 83%、84%、76%、85%。
 - **V-K03-01 · O021**　**全 locale 合并在用户页面是否值得收口。** `mergeTigerLocale` 有 80 个允许字段，传单个完整包也分配一个新外层对象并访问整个白名单。只在两边都为普通对象时才进入递归，未改的 section 保持引用。合并结果接 DatePicker getter 的同一成品探针，输入 zh-CN Proxy 被读取 81 次，80 个不同键。直接将同一包交给该 getter 只读 `datePicker` 一次。生产源码字面调用为 React 95 处/92 文件、Vue 97 处/92 文件。该日期 getter 先创建一个英文基值的浅拷贝，普通对象形状的日期段与实例覆盖各再创建至多一份。两个 DatePicker 都以 memo 或 computed 复用这些结果，日期网格单元格共用已解析的标签。对非 memo 例子如 React Form 错误摘要、React AssigneePicker render 和 Vue NotificationBell 的标签函数，先按 O021 收口已证实的重复读取。只有在实际界面复现频繁重新合并且有可重复的 ms 改善时，才值得收口全树合并。最低成本是同一个已建 Demo，固定语言对象与一段局部覆盖，分别采集与语言无关的更新、切换语言各 20 次，记录调用次数、同设备中位数及波动，验证嵌套继承、修改可见性和参考身份。没有超过采样波动的差异即可证伪。 `packages/core/src/utils/i18n/locale-merge.ts:151` · `packages/react/src/components/DatePicker/state.ts:106` · `packages/vue/src/components/DatePicker.ts:170` **复核（2026-12-10）**　原文事实已核对。实测合并读取 81 次、80 个键，日期 getter 单独读取一次；源码实际调用 React 95 处、Vue 97 处，各 92 文件。扩展全树合并前在同一成品 Demo 分别采集无关更新和语言切换各 20 次，记录次数、耗时波动及引用身份。

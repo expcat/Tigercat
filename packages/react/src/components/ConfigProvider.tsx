@@ -128,31 +128,41 @@ export const ConfigProvider: React.FC<ConfigProviderProps> = ({
     }
   }, [isDocumentOwner])
 
+  // The nested scope outlives theme and scheme commits, so it is released
+  // here rather than in the cleanup of the effect that paints it.
   useLayoutEffect(() => {
-    if (isDocumentOwner || documentOwner === false) return
-    const host = hostRef.current
-    if (!host || !theme) {
-      nestedScopeRef.current?.dispose()
-      nestedScopeRef.current = null
-      return
-    }
-    if (!nestedScopeRef.current) {
-      nestedScopeRef.current = createTigerThemeScope({
-        root: host,
-        nested: true,
-        theme,
-        colorScheme: nestedScheme ?? 'auto'
-      })
-      nestedScopeRef.current.apply()
-    } else {
-      // Reset to auto instead of re-applying a stale explicit scheme, and
-      // paint both values once instead of once per setter.
-      nestedScopeRef.current.setThemeAndColorScheme!(theme, nestedScheme ?? 'auto')
-    }
     return () => {
       nestedScopeRef.current?.dispose()
       nestedScopeRef.current = null
     }
+  }, [])
+
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    const current = nestedScopeRef.current
+    // Released as soon as this provider stops being a nested theme host.
+    if (isDocumentOwner || documentOwner === false || !host || !theme) {
+      current?.dispose()
+      nestedScopeRef.current = null
+      return
+    }
+    // A registered theme keeps this host's scope, id and style node across the
+    // commit. An unregistered name rebuilds the scope, which then paints nothing.
+    if (current?.getTheme(theme)) {
+      // Reset to auto instead of re-applying a stale explicit scheme, and
+      // paint both values once instead of once per setter.
+      current.setThemeAndColorScheme!(theme, nestedScheme ?? 'auto')
+      return
+    }
+    current?.dispose()
+    const scope = createTigerThemeScope({
+      root: host,
+      nested: true,
+      theme,
+      colorScheme: nestedScheme ?? 'auto'
+    })
+    nestedScopeRef.current = scope
+    scope.apply()
   }, [isDocumentOwner, documentOwner, theme, nestedScheme])
 
   useLayoutEffect(() => {
