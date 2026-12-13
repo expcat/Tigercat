@@ -14,7 +14,7 @@ import {
   type IconRegistry,
   type TigerLocale
 } from '@expcat/tigercat-core'
-import { expectNoA11yViolationsIsolated } from '../utils/react'
+import { expectNoA11yViolationsIsolated, trackThemeStyleWrites } from '../utils/react'
 
 function LocaleDisplay() {
   const config = useTigerConfig()
@@ -343,15 +343,21 @@ describe('ConfigProvider', () => {
     })
 
     it('paints a dark surface for a nested theme that inherits colorScheme', () => {
-      const { getByTestId } = render(
-        <ConfigProvider theme="vibrant" colorScheme="dark">
+      const tree = (scheme: 'light' | 'dark') => (
+        <ConfigProvider theme="vibrant" colorScheme={scheme}>
           <ConfigProvider theme="minimal">
             <span data-testid="inner">inner</span>
           </ConfigProvider>
         </ConfigProvider>
       )
+      const writes = trackThemeStyleWrites()
+      const { getByTestId, rerender } = render(tree('dark'))
 
       const host = getByTestId('inner').closest('[data-tiger-config-root]')
+      const documentScopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
+      expect(writes().sort()).toEqual(
+        [documentScopeId, host?.getAttribute('data-tiger-theme-scope')].sort()
+      )
       expect(host).toHaveAttribute('data-tiger-color-scheme', 'dark')
       expect(host?.classList.contains('dark')).toBe(true)
       const css = Array.from(document.querySelectorAll('style[data-tiger-theme-style]'))
@@ -360,9 +366,20 @@ describe('ConfigProvider', () => {
       expect(css).toContain('background-color:var(--tiger-surface)')
       expect(css).toContain('color:var(--tiger-text)')
       expect(document.documentElement.getAttribute('data-tiger-color-scheme')).toBe('dark')
+
+      rerender(tree('light'))
+
+      // The nested scope is rebuilt on commit, so read its id again.
+      expect(writes().sort()).toEqual(
+        [documentScopeId, host?.getAttribute('data-tiger-theme-scope')].sort()
+      )
+      expect(host).toHaveAttribute('data-tiger-color-scheme', 'light')
+      expect(host?.classList.contains('dark')).toBe(false)
+      expect(document.documentElement.getAttribute('data-tiger-color-scheme')).toBe('light')
     })
 
     it('lets a descendant own the document when the parent opts out', () => {
+      const writes = trackThemeStyleWrites()
       render(
         <ConfigProvider document={false} theme="default" colorScheme="light">
           <ConfigProvider theme="vibrant" colorScheme="dark">
@@ -376,15 +393,18 @@ describe('ConfigProvider', () => {
       expect(document.documentElement.classList.contains('dark')).toBe(true)
       const contextOnly = document.body.querySelector('[data-tiger-config-root]')
       expect(contextOnly?.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(writes()).toEqual([document.documentElement.getAttribute('data-tiger-theme-scope')])
     })
 
     it('applies and releases the document when the document prop changes', () => {
+      const writes = trackThemeStyleWrites()
       const { rerender } = render(
         <ConfigProvider document={false} theme="vibrant">
           <span>child</span>
         </ConfigProvider>
       )
       expect(document.documentElement.getAttribute('data-tiger-theme')).toBeNull()
+      expect(writes()).toEqual([])
 
       rerender(
         <ConfigProvider document={true} theme="vibrant">
@@ -392,6 +412,7 @@ describe('ConfigProvider', () => {
         </ConfigProvider>
       )
       expect(document.documentElement.getAttribute('data-tiger-theme')).toBe('vibrant')
+      expect(writes()).toEqual([document.documentElement.getAttribute('data-tiger-theme-scope')])
 
       rerender(
         <ConfigProvider document={false} theme="vibrant">
@@ -399,6 +420,7 @@ describe('ConfigProvider', () => {
         </ConfigProvider>
       )
       expect(document.documentElement.getAttribute('data-tiger-theme')).toBeNull()
+      expect(writes()).toEqual([])
     })
 
     it('does not remove an existing html dir when unmounting a locale-only provider', () => {
@@ -475,26 +497,32 @@ describe('ConfigProvider', () => {
     })
 
     it('does not restore over a remaining sibling owner', () => {
+      const writes = trackThemeStyleWrites()
       const first = render(
         <ConfigProvider dir="rtl">
           <span>first</span>
         </ConfigProvider>
       )
+      const firstScopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
       const second = render(
         <ConfigProvider dir="ltr">
           <span>second</span>
         </ConfigProvider>
       )
+      const secondScopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
 
       expect(document.documentElement.getAttribute('dir')).toBe('ltr')
+      expect(writes()).toEqual([firstScopeId, secondScopeId])
 
       first.unmount()
 
       expect(document.documentElement.getAttribute('dir')).toBe('ltr')
+      expect(writes()).toEqual([])
 
       second.unmount()
 
       expect(document.documentElement.getAttribute('dir')).toBeNull()
+      expect(writes()).toEqual([])
     })
   })
 

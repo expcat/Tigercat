@@ -105,9 +105,11 @@ function paintOwner(root: HTMLElement, state: OwnerState): void {
   restore(root, state.baseline)
   if (!current) return
   const values = current.values
-  current.themeScope.setTheme(values.theme || state.baseline.theme || 'default')
-  if (values.colorScheme) current.themeScope.setColorScheme(values.colorScheme)
-  else current.themeScope.setColorScheme('auto')
+  // Paint both values once instead of once per setter.
+  current.themeScope.setThemeAndColorScheme!(
+    values.theme || state.baseline.theme || 'default',
+    values.colorScheme || 'auto'
+  )
   if (values.direction) {
     root.setAttribute('dir', values.direction)
     root.setAttribute('data-tiger-dir', values.direction)

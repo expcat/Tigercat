@@ -15,6 +15,7 @@ import {
   type TigerThemeScope
 } from '@expcat/tigercat-core'
 import type { ThemePreset } from '@expcat/tigercat-core'
+import { trackThemeStyleWrites } from '../utils/theme-helpers'
 
 function clearRootState(): void {
   document.documentElement.removeAttribute('style')
@@ -301,6 +302,45 @@ describe('themes/manager — theme scope', () => {
       expect(document.documentElement.getAttribute('data-tiger-theme')).toBe('outside')
       expect(document.documentElement.getAttribute('data-tiger-theme-scope')).toBe(outerScopeId)
       expect(document.documentElement.classList.contains('dark')).toBe(true)
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // setThemeAndColorScheme
+  // -------------------------------------------------------------------------
+
+  describe('setThemeAndColorScheme', () => {
+    it('switches theme and color scheme with one stylesheet write', () => {
+      const events: ThemeChangeEvent[] = []
+      ThemeManager.onChange((event) => events.push(event))
+      const writes = trackThemeStyleWrites()
+
+      ThemeManager.setThemeAndColorScheme!('vibrant', 'dark')
+
+      const scopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
+      expect(writes()).toEqual([scopeId])
+      expect(events).toHaveLength(1)
+      expect(ThemeManager.getCurrentTheme()).toBe('vibrant')
+      expect(ThemeManager.getColorScheme()).toBe('dark')
+      expect(ThemeManager.getResolvedColorScheme()).toBe('dark')
+      expect(document.documentElement.classList.contains('dark')).toBe(true)
+      expect(scopeCss()).toContain(`--tiger-primary:${vibrantTheme.light.colors?.primary}`)
+    })
+
+    it('keeps the current theme and still applies the scheme for an unregistered theme', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const writes = trackThemeStyleWrites()
+
+      ThemeManager.setThemeAndColorScheme!('never-registered', 'dark')
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('"never-registered" is not registered')
+      )
+      expect(writes()).toHaveLength(1)
+      expect(ThemeManager.getCurrentTheme()).toBe('default')
+      expect(ThemeManager.getColorScheme()).toBe('dark')
+      expect(ThemeManager.getResolvedColorScheme()).toBe('dark')
+      warnSpy.mockRestore()
     })
   })
 

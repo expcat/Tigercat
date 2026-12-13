@@ -203,10 +203,12 @@ export const ConfigProvider = defineComponent({
             theme: values.theme,
             colorScheme: values.colorScheme ?? 'auto'
           })
+          nestedScope.apply()
+        } else {
+          // Reset to auto instead of re-applying a stale explicit scheme, and
+          // paint both values once instead of once per setter.
+          nestedScope.setThemeAndColorScheme!(values.theme, values.colorScheme ?? 'auto')
         }
-        nestedScope.setTheme(values.theme)
-        // Reset to auto instead of re-applying a stale explicit scheme.
-        nestedScope.setColorScheme(values.colorScheme ?? 'auto')
       }
     )
 

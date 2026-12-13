@@ -46,6 +46,10 @@ scope.dispose()
 A scope merges the preset onto the default theme for that scheme, then writes colors, radius,
 typography, motion, and spacing. Switching scheme does not drop radius or motion.
 
+`setThemeAndColorScheme(theme, scheme)` sets both and paints once, so prefer it when both
+change together. An unregistered theme is rejected the way `setTheme` rejects it: the current
+theme is kept and the scheme still applies.
+
 `getThemeColor` reads canonical keys (`textSecondary`, `surfaceMuted`, `surface`). There is no
 `textMuted` / `fill` / `bg` alias.
 

@@ -91,6 +91,13 @@ export interface TigerThemeScope {
   setTheme(name: string): void
   defineTheme(preset: ThemePreset): void
   setColorScheme(scheme: ColorScheme): void
+  /**
+   * Sets the theme and color scheme, then paints once. An unregistered theme
+   * is rejected the way `setTheme` rejects it, so the current theme is kept.
+   * Optional only so an existing `TigerThemeScope` implementer needs no
+   * change; every scope from `createTigerThemeScope` has it.
+   */
+  setThemeAndColorScheme?(theme: string, colorScheme: ColorScheme): void
   onChange(listener: ThemeChangeListener): () => void
   apply(): void
   dispose(): void
@@ -148,6 +155,13 @@ export function createTigerThemeScope(options: TigerThemeScopeOptions = {}): Tig
   let rootSnapshot: RootSnapshot | null = null
   let schemeStamp: { attr: string; darkClass: boolean; colorSchemeStyle: string } | null = null
   const listeners: ThemeChangeListener[] = []
+
+  /** Takes a registered theme name and warns otherwise, keeping the current theme. */
+  function acceptThemeName(name: string): boolean {
+    if (presets.has(name)) return true
+    devWarn(`themeScope.setTheme.${name}`, `[Tigercat] Theme "${name}" is not registered.`)
+    return false
+  }
 
   function resolved(): 'light' | 'dark' {
     if (colorScheme === 'dark' || colorScheme === 'light') return colorScheme
@@ -274,10 +288,7 @@ export function createTigerThemeScope(options: TigerThemeScopeOptions = {}): Tig
       return colorScheme
     },
     setTheme(name) {
-      if (!presets.has(name)) {
-        devWarn(`themeScope.setTheme.${name}`, `[Tigercat] Theme "${name}" is not registered.`)
-        return
-      }
+      if (!acceptThemeName(name)) return
       currentThemeName = name
       apply()
     },
@@ -287,6 +298,11 @@ export function createTigerThemeScope(options: TigerThemeScopeOptions = {}): Tig
       apply()
     },
     setColorScheme(scheme) {
+      colorScheme = scheme
+      apply()
+    },
+    setThemeAndColorScheme(name, scheme) {
+      if (acceptThemeName(name)) currentThemeName = name
       colorScheme = scheme
       apply()
     },

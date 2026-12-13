@@ -143,10 +143,12 @@ export const ConfigProvider: React.FC<ConfigProviderProps> = ({
         theme,
         colorScheme: nestedScheme ?? 'auto'
       })
+      nestedScopeRef.current.apply()
+    } else {
+      // Reset to auto instead of re-applying a stale explicit scheme, and
+      // paint both values once instead of once per setter.
+      nestedScopeRef.current.setThemeAndColorScheme!(theme, nestedScheme ?? 'auto')
     }
-    nestedScopeRef.current.setTheme(theme)
-    // Reset to auto instead of re-applying a stale explicit scheme.
-    nestedScopeRef.current.setColorScheme(nestedScheme ?? 'auto')
     return () => {
       nestedScopeRef.current?.dispose()
       nestedScopeRef.current = null
