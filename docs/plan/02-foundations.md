@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
 | O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                          |
-| O012 | W1   | Core | Tailwind 样式入口经主题注册器加载五个用不到的预设         | K02-F01 | Tailwind 闭包排除五个额外预设，七种预设仍可同步注册。                |
 | O013 | W1   | Core | 加载主题预设时提前计算只供评审使用的 accent scale         | K02-F02 | 冷加载不求评审用色阶；显式评审产生相同结果。                         |
 | O014 | W1   | 双端 | 一次 ConfigProvider 更新生成两遍主题变量并重复写入样式    | K02-F03 | 一次 provider 提交只生成并写入一份主题变量。                         |
 | O015 | W1   | 双端 | 嵌套 provider 更新的监听范围和 scope 生命周期不一致       | K02-F04 | 无关父更新不重写内层；相同宿主合法更新保持 scope 和节点。            |
@@ -75,14 +74,6 @@
 - **收益（估算依据）**　解除此 spec 对未跟踪构建文件的收集期依赖，现有 3 个 case 可合为 2 个，少 5 条重复断言。B00 默认模式全文件窗口 2.382 ms，且 B00 先构建 Core。 `BASELINE.md`
 - **消费方与回归**　Core 根与 Tailwind 子路径服务两端 SSR、主题与示例 CSS，安装 smoke 已有两端 SSR 和 Tailwind 子路径。`release:check` 的 `sideEffects` 检查只涵盖 Vue/React，Core 的 `sideEffects: false` 断言应继续保留。现有类型、组件 E2E、示例与生成器无需迁移。 `scripts/publish-check.mjs:613` · `scripts/check-release-readiness.mjs:39`
 - **本地验证**　`pnpm exec vitest run tests/core/{foundation-entry,layout-utils,theme-css-var-aliases}.spec.ts`、`pnpm quality:release`、`pnpm test:coverage:report`。
-
-### O012 Tailwind 样式入口经主题注册器加载五个用不到的预设
-
-- **现状**　`./tailwind` 经 `tailwind-entry.ts:14` 进入插件。插件直接用 `defaultTheme`、`highContrastTheme`，另从 `manager.ts` 导入三个纯转换函数。 `packages/core/src/tailwind-entry.ts:14` · `packages/core/src/tailwind-plugin.ts:4` · `packages/core/src/themes/manager.ts:14` B00 `./tailwind` 入口文件 9,447 B 原始、2,620 B gzip，静态闭包 14 个文件、573,703 B 原始、逐文件 gzip 第 9 级相加 135,431 B。
-- **实施**　把 `resolvePresetThemeConfig`、`themeConfigToCssVars`、`themeTransitionValue` 及其必要依赖移到 Core 的纯主题转换文件。插件直接导入，注册器沿用并保留原导出和全部七项同步注册。五个额外预设的基线归因为 16,540 B 原始，默认和高对比两项共 4,091 B 仍使用。实际消费者能否避开共享 chunk、locale 与其他模块的去留，以及整包 tarball 收益，按重打包结果分别记录。
-- **收益（估算依据）**　两个内置主题足以生成默认样式和增强对比样式。其余五个预设在当前静态闭包中贡献 16,540 B 原始 JS，该值用于归因，重打包后的原始字节和 gzip 节省量待测。
-- **消费方与回归**　Vue 和 React 的 ConfigProvider 仍能直接用七个名字。QRCode 共用主题解析，示例的默认插件与 `createTigercatPlugin({ preset: modernTheme })` 仍能同步生成主题。复核暗色选择器、强制颜色、增强对比、减少动态效果和 SSR 导入。沿用 Core 根类型、Tailwind 子路径及生成文档的 API 契约。 `packages/core/src/themes/index.ts:8` · `packages/core/src/utils/qrcode-utils.ts:93` · `skills/tigercat/references/theme.md`
-- **本地验证**　`pnpm size`、`pnpm exec vitest run tests/core/{modern-theme,theme-css-var-aliases,themes-manager,reduced-motion,w9-foundation,qrcode-utils}.spec.ts`、`pnpm quality:release`。
 
 ### O013 加载主题预设时提前计算只供评审使用的 accent scale
 
@@ -385,7 +376,7 @@ Gauge 的私有 easeOutCubic 与 `packages/core/src/utils/statistic-utils.ts:59�
 - **V-K01-02 · O010、O011**　**去重后的覆盖率与测试时间**　若删去建议 case 后有原分支失去覆盖或全局跌破任一门槛，按差分收回对应删除。最小补测是定向跑变动 spec，再以同一 Coverage 模式比较 `coverage-final.json`，按同一 reporter 重测文件窗口。B00 只度量改动前。涉及 O010、O011。 **复核（2026-12-10）**　原文事实已核对。B00 是删改前结果；O010 的混合输入已含 0。实施后以同一 Coverage 模式比较 coverage-final.json 和各文件窗口，statements、functions、branches、lines 分别不低于 83%、84%、76%、85%，分支缺失须收回删除。
 - **V-K01-03 · O002**　**纯函数入口的可保持兼容的构建形态**　如果 T02 的内部入口试作使发布根的纯函数输入仍带相同初始化，或使根导出、声明和当前子路径身份漂移，就推翻其对这两个样本的适用性。最低成本是在 T02 的同一内存对照中补两条具名消费，成功后再隔离编译 Core 验证发货。实际 gzip 差额以实现产物重测为准。 **复核（2026-12-10）**　原文事实已核对。内存叶入口具名消费的 gzip 分别为 190 B 和 1003 B，日期 getter 仍含英文默认；这不是正式包。O002 定案前须逐项核对根导出、声明、子路径及对象身份，实施后隔离编译并用同口径重测实际发货。
   **复核（2026-12-11）**　已验证。实施后隔离构建与正式 Core dist 的 80 个文件逐字节相同。根导出 4,246 个，非函数取值与函数元数据无漂移，26 个 exports 键的 50 个条件目标齐全，类型内容等价且子路径对象关系不变。defineText 与 getDatePickerLabels 分别为 27,199 和 27,238 B gzip，仍含英文预设及聚合初始化；按原判据，不认定这套构建形态适用于这两个纯函数样本。O002 只申报主题与 tokens 的实测收益。
-- **V-K02-01 · O012**　**O012 分包后的实际 gzip、locale 去留和发货大小。** 可证伪条件是移除源码边后，实际入口仍可达五个预设，或消费重打包 gzip 无改善。原始归因是 16,540 B，已识别另一条独立 locale 源码链。实现后仅在隔离 Core 产物用 B00 相同入口、externals 和压缩算法比较，同跑 `pnpm size`。若共享 chunk 仍包含额外输入，先从新 metafile 核对闭包。整包大小以 npm 的 packed/unpacked 实值比较。 `BASELINE.md:2270` **复核（2026-12-10）**　原文事实已核对。当前插件仍经主题管理器到达额外预设，16,540 B 是基线原始字节归因。O012 实施后在隔离 Core 产物中按 B00 入口、external 和 gzip 规则比较 metafile、locale 可达性及 packed/unpacked 大小。
+- **V-K02-01 · O012**　**O012 分包后的实际 gzip、locale 去留和发货大小。** 可证伪条件是移除源码边后，实际入口仍可达五个预设，或消费重打包 gzip 无改善。原始归因是 16,540 B，已识别另一条独立 locale 源码链。实现后仅在隔离 Core 产物用 B00 相同入口、externals 和压缩算法比较，同跑 `pnpm size`。若共享 chunk 仍包含额外输入，先从新 metafile 核对闭包。整包大小以 npm 的 packed/unpacked 实值比较。 `BASELINE.md:2270` **复核（2026-12-10）**　原文事实已核对。当前插件仍经主题管理器到达额外预设，16,540 B 是基线原始字节归因。O012 实施后在隔离 Core 产物中按 B00 入口、external 和 gzip 规则比较 metafile、locale 可达性及 packed/unpacked 大小。 **复核（2026-12-14）**　已验证。在 HEAD `5d5aa151b` 的基线副本与当前重建 dist 上按 B00 相同 external 和 gzip level 9 复测，Tailwind 静态闭包原始 / 逐文件 gzip 相加为 573,761 / 135,416 → 549,700 / 130,866 B，五个额外预设与 `manager.ts` 均消失，locale 归因保持 53,103 B。消费方正包原始 / gzip 为 56,591 / 14,412 → 55,889 / 14,200 B，`pnpm size` 的 Core tailwind 为 14,546 → 14,347 B，Core (full) 为 273,248 → 274,101 B。`pnpm pack` 的 packed 为 1,117,738 → 1,117,814 B，unpacked 为 4,746,724 → 4,747,078 B，dist JS 减少 47 B。两个可证伪条件均未触发，locale 链仍由插件内其他工具到达，与注册器无关。复现输入见 `.local/review/2026-12-11/log/O012-verify.md`。
 - **V-K02-02 · O013、O014、O015**　**O013–O015 在浏览器中的冷载、提交耗时与首次绘制。** 可证伪条件包括首次绘制前两端均正确解析嵌套 portal，或减少写入后代表性更新耗时无可测改善。最低成本是在已有成品页用可用浏览器的同一 viewport 和 OS，分别记录首个子级 mount/layout callback、首帧前 scope 属性、第一帧背景/色系及默认打开的弹层实际宿主。沿用 O014 两层输入，再用 10 个嵌套主题宿主作为放大样本。固定浏览器与 CPU 条件，分开记录首次模块导入与既有页面上的切换，预热后交替采集 20 次旧/新 dark-light 提交的同步更新和下一帧，报告毫秒中位数与波动。可先复现现状，再在实现后对照。未注册名的两端差异已复现，是否需要统一取决于库希望承诺的错误输入行为。 **复核（2026-12-10）**　原文事实已核对。已核对双端 provider 的 scope 接线；Vue 继承色系时父配置重算可触发两次写入。开工前需固定浏览器和 viewport 记录当前首帧、portal 宿主与布局；实现后同设备交替采集 20 次旧新切换的同步及下一帧耗时。
 - **V-K02-03 · O017**　**O017 浏览器级联。** 可证伪条件是实际应用仅靠 `tokens.css` 时其他规则已复位三项，或补齐后作者样式覆盖公共规则。用单一元素和显式非零延迟复现，分别加载发货 `tokens.css` 和 Tailwind 插件生成的 CSS，模拟 `reducedMotion: 'reduce'`，按 computed style 记录各属性值。组件专用规则另保留现有 a11y 断言。 **复核（2026-12-10）**　已验证。Chromium 单元素实测 tokens.css 仍为 2 s、3 s、smooth；插件对应规则及内存补齐后为 0 s、0 s、auto。后置同权重作者样式又可覆盖复位；O017 实现后须按实际生成 CSS 复验正常与 reduce 两种偏好。
 - **V-K02-04 · O019**　**O019 删除后的覆盖率。** B00 是未改代码的快照。任一总体覆盖低于既有阈值，或迁移的两个插件断言缺失，均不接受精简。最低成本先跑定向 spec，再按既有设置跑覆盖率门禁。 `BASELINE.md:4998` **复核（2026-12-10）**　原文事实已核对。现有插件与 scope 断言和 B00 均为修改前结果。O019 实施后先跑定向 spec，再跑现有 Coverage 门禁；保留两项独有断言，四项总体覆盖须分别达到 83%、84%、76%、85%。

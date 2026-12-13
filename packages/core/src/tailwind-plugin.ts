@@ -4,10 +4,10 @@ import type { ThemePreset } from './types/theme'
 import { defaultTheme } from './themes/default/theme'
 import { highContrastTheme } from './themes/high-contrast/theme'
 import {
-  resolvePresetThemeConfig,
+  resolveThemeConfig,
   themeConfigToCssVars,
   themeTransitionValue
-} from './themes/manager'
+} from './themes/theme-config'
 import {
   forcedColorsActiveVars,
   forcedColorsContrastVars,
@@ -75,7 +75,7 @@ const tigercatComponentStyleParts: Array<Record<string, unknown>> = [
 ]
 
 function cssVarsForPreset(preset: ThemePreset | undefined, scheme: 'light' | 'dark') {
-  return themeConfigToCssVars(resolvePresetThemeConfig(preset ?? defaultTheme, scheme))
+  return themeConfigToCssVars(resolveThemeConfig(preset, scheme, defaultTheme))
 }
 
 export const tigercatTheme = cssVarsForPreset(defaultTheme, 'light')

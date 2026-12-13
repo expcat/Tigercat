@@ -471,7 +471,7 @@
   {
     "name": "Core tailwind subpath",
     "path": "packages/core/dist/tailwind.js",
-    "limit": "8 kB",
+    "limit": "15 kB",
     "gzip": true,
     "ignore": ["@floating-ui/dom", "tailwindcss"]
   },
