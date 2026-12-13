@@ -99,7 +99,10 @@ const FORK_ONLY_SPECS = [
 ]
 
 // Dual-framework axe/ARIA regressions. Default `pnpm test` skips them; run via
-// `pnpm test:a11y` (also sets TIGER_A11Y so jest-axe actually scans).
+// `pnpm test:a11y`. Their helpers scan by file path (see
+// `tests/utils/a11y-helpers.ts`), so selecting them never turns on the
+// per-component scans of other specs in the same run. Those need an explicit
+// `TIGER_A11Y=1` from the caller.
 const A11Y_SUITE_SPECS = [
   'tests/core/a11y-aa-regression.spec.tsx',
   'tests/core/a11y-interactive-regression.spec.tsx',
@@ -112,15 +115,16 @@ const A11Y_SUITE_SPECS = [
 const COVERAGE_EXCLUDED_SPECS = FORK_ONLY_SPECS.slice(1)
 
 const isCoverageRun = process.argv.includes('--coverage')
+// Only decides collection: the dedicated a11y specs stay excluded unless the
+// caller selects them by path (`pnpm test:a11y`, `pnpm test:group:core` or an
+// explicit file argument). It must not set process-level environment.
 const isA11ySuiteRun = process.argv.some((arg) =>
   /a11y-aa-regression|a11y-interactive-regression|composite-a11y-roles/.test(arg)
 )
-if (isA11ySuiteRun) {
-  process.env.TIGER_A11Y = '1'
-}
 // The unit project never runs fork-only specs. The fork-only project drops the
-// coverage-excluded ones when coverage is on, so `pnpm test:coverage` sees the
-// same 393 files it did before the pool split.
+// coverage-excluded ones when coverage is on, so a coverage run pays for a
+// single fork (`cli.spec.ts`) and `pnpm test:special` re-runs the four
+// excluded specs.
 const forkOnlyInclude = isCoverageRun
   ? FORK_ONLY_SPECS.filter((spec) => !COVERAGE_EXCLUDED_SPECS.includes(spec))
   : FORK_ONLY_SPECS

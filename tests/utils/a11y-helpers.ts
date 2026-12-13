@@ -12,14 +12,15 @@ export async function axe(...args: Parameters<typeof runAxe>): Promise<AxeResult
   return scanner.axe(...args)
 }
 
-const DEDICATED_A11Y_SPEC =
-  /a11y-aa-regression|a11y-interactive-regression|composite-a11y-roles|a11y-utils/
+const DEDICATED_A11Y_SPEC = /a11y-aa-regression|a11y-interactive-regression|composite-a11y-roles/
 
 /**
  * Per-component jest-axe is skipped in the default `pnpm test` run (~20% of
- * suite time). Dedicated a11y specs always scan when executed via
- * `pnpm test:a11y` (they are excluded from the default unit project). Set
- * `TIGER_A11Y=1` to scan every component spec locally (`TIGER_A11Y=1 pnpm test`).
+ * suite time). Dedicated a11y specs scan whenever they are collected, decided
+ * per file by its path, so running one next to ordinary component specs
+ * (`pnpm test:a11y`, `pnpm test:group:core`, an explicit file list) does not
+ * turn on scanning for the other files. Set `TIGER_A11Y=1` to scan every
+ * component spec locally (`TIGER_A11Y=1 pnpm test`).
  */
 function shouldRunAxe(): boolean {
   if (process.env.TIGER_A11Y === '1') return true
