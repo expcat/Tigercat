@@ -274,6 +274,42 @@ describe('layoutAreaSeries', () => {
     expect(laidOut[1].points[1].datum).toBe(series[1].data[1])
     expect(laidOut[1].points.map((point) => point.pointIndex)).toEqual([0, 1])
   })
+
+  it('closes a plain area with the same top edge as its line', () => {
+    const xScale = createPointScale(['A', 'B', 'C'], [0, 100], { padding: 0 })
+    const yScale = createLinearScale([0, 20], [100, 0])
+    const [series] = layoutAreaSeries(
+      [
+        {
+          data: [
+            { x: 'A', y: 4 },
+            { x: 'B', y: 8 },
+            { x: 'C', y: 3 }
+          ]
+        }
+      ],
+      xScale,
+      yScale,
+      {
+        curve: 'monotone',
+        palette: ['#111'],
+        activeIndex: null,
+        showArea: true,
+        areaOpacity: 0.2,
+        strokeWidth: 2,
+        showPoints: false,
+        pointSize: 4,
+        pointHollow: false,
+        fillOpacity: 0.2
+      }
+    )
+
+    const baseline = yScale.map(0)
+    const first = series.points[0]
+    const last = series.points[series.points.length - 1]
+    const closed = `${series.linePath} L ${last.x} ${baseline} L ${first.x} ${baseline} Z`
+    expect(series.areaPath).toBe(closed)
+  })
 })
 
 describe('stackSeriesData', () => {

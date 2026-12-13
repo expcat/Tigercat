@@ -13,13 +13,8 @@ import type {
 } from '../../types/chart-cartesian'
 import { devWarn } from '../dev-warn'
 import { getChartElementOpacity } from '../chart-interaction'
-import {
-  clampBarWidth,
-  createAreaPath,
-  createLinePath,
-  ensureBarMinHeight,
-  getScatterPointPath
-} from './path'
+import { closeAreaPath } from './area-close'
+import { clampBarWidth, createLinePath, ensureBarMinHeight, getScatterPointPath } from './path'
 import { createLinearScale, createPointScale, getNumberExtent, scaleContainsValue } from './scale'
 
 export const CHART_SURFACE_FILL = 'var(--tiger-surface)'
@@ -484,12 +479,14 @@ export function layoutLineSeries(
       pointIndex: sourceIndex
     }))
     const showArea = s.showArea ?? options.showArea
+    // The fill closes the same top edge as the stroke, so the curve is built once.
+    const linePath = createLinePath(points, options.curve)
     return {
       series: s,
       seriesIndex,
       color,
-      linePath: createLinePath(points, options.curve),
-      areaPath: showArea ? createAreaPath(points, yScale.map(0), options.curve) : '',
+      linePath,
+      areaPath: showArea ? closeAreaPath(points, yScale.map(0), linePath) : '',
       showArea,
       areaOpacity: showArea ? (s.areaOpacity ?? options.areaOpacity) : 0,
       points,
@@ -574,16 +571,21 @@ export function reverseSvgPath(path: string): string {
   return out.join(' ')
 }
 
+/**
+ * Join an existing top edge with the reversed bottom edge
+ */
+function closeStackedAreaPath(topPath: string, bottomPath: string): string {
+  if (!topPath || !bottomPath) return ''
+  const reversed = reverseSvgPath(bottomPath).replace(/^M/, 'L')
+  return `${topPath} ${reversed} Z`
+}
+
 export function createStackedAreaPath(
   topPoints: Array<{ x: number; y: number }>,
   bottomPoints: Array<{ x: number; y: number }>,
   curve: ChartCurveType
 ): string {
-  const topPath = createLinePath(topPoints, curve)
-  const bottomPath = createLinePath(bottomPoints, curve)
-  if (!topPath || !bottomPath) return ''
-  const reversed = reverseSvgPath(bottomPath).replace(/^M/, 'L')
-  return `${topPath} ${reversed} Z`
+  return closeStackedAreaPath(createLinePath(topPoints, curve), createLinePath(bottomPoints, curve))
 }
 
 export interface LaidOutAreaSeries extends LaidOutLineSeries {
@@ -636,8 +638,8 @@ export function layoutAreaSeries(
         }
       }
       points = interactivePoints
-      areaPath = createStackedAreaPath(topPoints, bottomPoints, options.curve)
       linePath = createLinePath(topPoints, options.curve)
+      areaPath = closeStackedAreaPath(linePath, createLinePath(bottomPoints, options.curve))
     } else {
       const data = filterLineData(s.data, xScale, 'AreaChart')
       points = data.map(({ datum, sourceIndex }) => ({
@@ -646,8 +648,8 @@ export function layoutAreaSeries(
         datum,
         pointIndex: sourceIndex
       }))
-      areaPath = createAreaPath(points, baseline, options.curve)
       linePath = createLinePath(points, options.curve)
+      areaPath = closeAreaPath(points, baseline, linePath)
     }
 
     return {

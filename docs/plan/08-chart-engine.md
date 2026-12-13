@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                | 来源    | 可观察验收                                                       |
 | ---- | ---- | ---- | ------------------------------------------------------------------- | ------- | ---------------------------------------------------------------- |
-| O043 | W1   | Core | 带填充的线图和面积图在同一次布局重复生成同一条 SVG 曲线             | K07-F01 | 同曲线带填充只生成一次顶边；SVG d 与堆叠闭合一致。               |
 | O044 | W1   | 双端 | Vue ChartTooltip 省略 id 时浮层没有可引用的 ID                      | K07-F02 | Vue 未传 id 时 tooltip 有稳定且能被引用的 ID。                   |
 | O045 | W1   | 双端 | 双端 ChartCanvas 各自维护 Core 已提供的 SVG 角色和空绘图区检查      | K07-F03 | 相同 plot 面积与显式 role 产生相同 SVG，空区按已定回调契约处理。 |
 | O046 | W1   | 双端 | Line 和 Area 向两端坐标 hook 传入四个从未读取的 pointClickable 参数 | K07-F04 | 移除未读参数后点的键盘、指针激活行为保持。                       |
@@ -48,21 +47,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O043 带填充的线图和面积图在同一次布局重复生成同一条 SVG 曲线
-
-- **现状**　`packages/core/src/utils/chart/layout.ts:470–492` 同时生成 Line 描边和填充，`:616–650` 的 Area 非堆叠分支两次使用同一组点，堆叠分支将同一组顶边点分别交给 `createStackedAreaPath` 和描边。`packages/core/src/utils/chart/path.ts:446–487` 显示 `createAreaPath` 先调用 `createLinePath`，再追加两段到基线和 `Z`。6 种曲线 × 5 个点数（0、1、100、500、1,000）× 4 种布局，120 次完整布局结果深比较相等。
-- **实施**　由 Core 布局生成一次顶边 `linePath`。基线闭合共用一段内部逻辑，给已生成的路径附加原坐标和 `Z`。堆叠闭合继续生成并反向连接底边。现有公开路径函数保留原参数和返回值，由内部闭合逻辑承接。少一次完整序列化及对应曲线计算，带填充的非堆叠与堆叠场景分别少 50% 和 33% 的 `createLinePath` 调用。B00 的 1,000 点 unit 中位数为 0.045041 ms（`linear` Line）与 0.195583 ms（`monotone` Area）。约 4.3 倍包含曲线计算与闭合差异，堆叠也在该基准之外，故实际可省毫秒待测。 `benchmarks/chart-svg-generation.bench.ts:33` · `BASELINE.md:7137`
-- **收益（估算依据）**　每个带填充的系列少生成一条曲线。调用次数和 SVG 输出已做同曲线对照，实际 render、update 帧耗时待测。 复核补充（2026-12-11）：隔离微基准里 1,000 点同曲线布局均值为非堆叠 1.0882→0.5819 ms、堆叠 2.6027→2.0593 ms，双端 18 对页面夹具在首挂、更新和缩放的路径哈希一致；夹具帧采样每组 5 次，区间重叠，不能据此宣称页面提速。`benchmarks/core-utils.bench.ts:85` 的线性比例尺用例把返回对象当函数调用，没有计时；隔离基准逐值调用 `.map` 的 1,000 次映射中位数为 0.001375 ms，仅作比例尺参照。
-- **消费方与回归**　两端 Line 在 React `LineChart.tsx:245`、Vue `LineChart.ts:384` 调用，Area 在 React `AreaChart.tsx:247`、Vue `AreaChart.ts:375` 调用，用 LineChart 与 AreaChart 的实际组件和 Demo 按 V-K07-01、V-C26-01 复测绘制。保留每系列 `showArea` 覆盖、SVG `d`、渐变、SSR 输出、空值、单点和退化曲线行为，以及堆叠缺失类目的补零几何和真实交互点。两个路径工具均是 Core 根公开导出。 `api-reports/public-api-baseline.json`
-- **本地验证**　`pnpm test:group:charts`、`pnpm exec vitest run tests/core/chart-{layout,utils}.spec.ts`、`pnpm api:baseline:check`。
-
-| 布局        | 原实现 | 复用对照 |
-| ----------- | -----: | -------: |
-| Line 无填充 |      1 |        1 |
-| Line 有填充 |      2 |        1 |
-| Area 非堆叠 |      2 |        1 |
-| Area 堆叠   |      3 |        2 |
 
 ### O044 Vue ChartTooltip 省略 id 时浮层没有可引用的 ID
 
