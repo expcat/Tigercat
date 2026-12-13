@@ -7,7 +7,6 @@ import {
   drillVisibleNodes,
   formatChartTimeTick,
   getChartLabels,
-  heatBandLabel,
   structuredTooltipRows,
   type LaidOutGroupedBar
 } from '@expcat/tigercat-core'
@@ -184,10 +183,6 @@ export function renderOrgBind(input: {
     ...input.visible.map((id) => h('span', { key: id, 'data-org-visible': id })),
     input.match ? h('span', { 'data-org-match': input.match }) : null
   ])
-}
-
-export function heatLabel(value: number, min: number, max: number): string {
-  return heatBandLabel(value, min, max)
 }
 
 export const DrillHost = defineComponent({

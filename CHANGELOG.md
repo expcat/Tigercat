@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **删除 W9 图表绑定的两个无调用方内部转发（Core，O047）**：移除 React `w9-chart-bind` 对 `downloadChartSvg` 的再导出与 Vue 的 `heatLabel` 同义转发，公开 API 和包 exports 不变。Chromium 两端 Line 导出仍为 `chart.svg`，React 7,536 B、Vue 7,557 B，均与基线逐字节相同，Heatmap、Gantt 与 OrgChart 共 106 项绑定读数无差异。Core、Vue、React (full) 分别保持 273,180 / 262,570 / 259,028 B。
 - **Line 与 Area 不再向坐标 hook 传入未读取的 pointClickable（双端，O046）**：删除两端 `useCartesianSeriesPoints` 的内部选项和 Line、Area 的四个实参。24 个 happy-dom 探针用例覆盖 hoverable、selectable、点击回调与 tooltip 路径，点的 `tabindex`、聚焦、单击、Enter、Space 激活读数及 SSR 输出均与基线相同，2,280 个叶子中非预期差异为 0。Core (full) 273,180 B 不变，Vue (full) 262,579 → 262,570 B，React (full) 259,037 → 259,028 B，均在预算内。
 - **ChartCanvas 复用 Core 的 SVG 角色与空绘图区判定（双端，O045）**：两端 `ChartCanvas` 的 SVG `role` 与 `plotReady` 改为读取 `CHART_SVG_ROLE` 与 `!isChartPlotEmpty(rect)`，显式 `role`、SVG 输出、可访问名称与空区回调时机不变。happy-dom 2,183 项、Chromium 1,540 项及示例站 324 项前后对照均无差异，双端 SVG 在 ID 折叠后逐字节相同；空区 Sankey 仍为 React 布局 1 次、Vue 0 次，恢复后均绘出 2 个节点。Core (full) 273,180 B 不变，Vue (full) 262,568 → 262,579 B，React (full) 259,031 → 259,037 B，均在预算内。
 - **ChartTooltip 省略 id 时生成稳定 ID（Vue，O044）**：Vue `ChartTooltip` 不传 `id` 时用 `useId()` 生成回退 ID，重渲染与关闭后重开不变，SSR 与 hydrate 一致，`document.getElementById` 可解析到提示节点；显式 `id` 仍优先。同一页面多个独立 Vue app 的 ID 唯一性沿用各自的 `app.config.idPrefix`。Chromium 双端 `use-chart-interaction/01`、`/02` Demo 通过，Vue (full) 262,565 → 262,568 B，预算 263,000 B。

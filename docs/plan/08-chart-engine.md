@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                                  |
 | ---- | ---- | ---- | ------------------------------------------------------- | ------- | ----------------------------------------------------------- |
-| O047 | W1   | Core | W9 图表绑定保留两个无调用方的内部转发                   | K07-F05 | 旧转发零引用；真实 W9 图表绑定与 SVG 导出仍工作。           |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言  | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。           |
 | O201 | W3   | 双端 | 键盘焦点打开的 Line 与 Area 提示没有描述关联            | C26-F01 | 键盘聚焦的 Line/Area 点通过 aria-describedby 引到实际提示。 |
 | O202 | W3   | 双端 | 图例隐藏的柱、散点和 Vue 折线点仍暴露为可访问按钮       | C26-F02 | 隐藏系列不再提供可聚焦的按钮，恢复后可导航。                |
@@ -44,14 +43,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O047 W9 图表绑定保留两个无调用方的内部转发
-
-- **现状**　`packages/react/src/components/w9-chart-bind.tsx:3,231` 只导入并再导出 `downloadChartSvg`。React `LineChart.tsx:635–660` 将从 Core 导入的下载函数包为 `onExport`，Vue `LineChart.ts:818–841` 传 `exportSvg`，由 `w9-chart-bind.ts:72–81` 绑定同一 Core 下载函数和同名 `chart.svg`。
-- **实施**　删除 React 的再导出及对应 import、Vue 的同义转发及对应 import。现有 bind 的调用、Core 导出与文件名语义照旧，约 6 行，应用字节未计。
-- **收益（实测依据）**　两个未发布的转发及其 import 可删，约 6 行。
-- **消费方与回归**　Line 及 Heatmap 的 `bind`、双端 W9 spec、图表示例及其 SSR、Core 的 SVG 序列化，以及 Gantt 和 OrgChart 的图表绑定。两端 `w9-chart-bind` 均无 package exports 子路径。B00 两端 W9 branches 都是 14/28。Vue 的下载点击闭包命中 0，属于有效但未测的分支。
-- **本地验证**　`pnpm exec vitest run tests/react/{w9-bind,LineChart,HeatmapChart}.spec.tsx tests/vue/{w9-bind,LineChart,HeatmapChart}.spec.ts`、`pnpm api:baseline:check`。
 
 ### O048 Core 与 React 的图表交互 spec 可合并六条重复准备或断言
 
