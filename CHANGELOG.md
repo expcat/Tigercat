@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **Line 与 Area 不再向坐标 hook 传入未读取的 pointClickable（双端，O046）**：删除两端 `useCartesianSeriesPoints` 的内部选项和 Line、Area 的四个实参。24 个 happy-dom 探针用例覆盖 hoverable、selectable、点击回调与 tooltip 路径，点的 `tabindex`、聚焦、单击、Enter、Space 激活读数及 SSR 输出均与基线相同，2,280 个叶子中非预期差异为 0。Core (full) 273,180 B 不变，Vue (full) 262,579 → 262,570 B，React (full) 259,037 → 259,028 B，均在预算内。
 - **ChartCanvas 复用 Core 的 SVG 角色与空绘图区判定（双端，O045）**：两端 `ChartCanvas` 的 SVG `role` 与 `plotReady` 改为读取 `CHART_SVG_ROLE` 与 `!isChartPlotEmpty(rect)`，显式 `role`、SVG 输出、可访问名称与空区回调时机不变。happy-dom 2,183 项、Chromium 1,540 项及示例站 324 项前后对照均无差异，双端 SVG 在 ID 折叠后逐字节相同；空区 Sankey 仍为 React 布局 1 次、Vue 0 次，恢复后均绘出 2 个节点。Core (full) 273,180 B 不变，Vue (full) 262,568 → 262,579 B，React (full) 259,031 → 259,037 B，均在预算内。
 - **ChartTooltip 省略 id 时生成稳定 ID（Vue，O044）**：Vue `ChartTooltip` 不传 `id` 时用 `useId()` 生成回退 ID，重渲染与关闭后重开不变，SSR 与 hydrate 一致，`document.getElementById` 可解析到提示节点；显式 `id` 仍优先。同一页面多个独立 Vue app 的 ID 唯一性沿用各自的 `app.config.idPrefix`。Chromium 双端 `use-chart-interaction/01`、`/02` Demo 通过，Vue (full) 262,565 → 262,568 B，预算 263,000 B。
 - **带填充曲线复用同一顶边（Core，O043）**：Line 有填充与 Area 非堆叠布局每次的 `createLinePath` 调用由 2 次降为 1 次，Area 堆叠由 3 次降为 2 次，Line 无填充仍为 1 次；填充闭合复用已生成顶边，堆叠仍连接反向底边。6 种曲线 × 5 种点数 × 4 种布局的 120 组结果及 420 个 SVG `d` 与 HEAD 逐字节相同，30 组公开路径函数调用返回值不变。`createAreaPath([])` 现在会先调用一次 `createLinePath([])` 再返回空串，这是唯一调用行为差异，公开签名与返回值不变。1,000 点、2 系列、monotone 的布局中位数为 Line 有填充 1.155500 → 0.584542 ms、Area 非堆叠 1.111104 → 0.568146 ms、Area 堆叠 2.949249 → 2.283042 ms；18 行双端页面夹具的 270 个阶段路径、交互点与渐变摘要相同，页面帧采样不折算为提速。

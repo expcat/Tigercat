@@ -337,8 +337,7 @@ export const LineChart: React.FC<LineChartProps> = ({
     getSeriesKeys: () => seriesKeys,
     getFlatPoints: () => flatPoints,
     onPointHover,
-    onPointActivate: handlePointClick,
-    pointClickable
+    onPointActivate: handlePointClick
   })
 
   const tooltipContent = useMemo(

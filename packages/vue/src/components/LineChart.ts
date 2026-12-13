@@ -452,8 +452,7 @@ export const LineChart = defineComponent({
       getFlatPoints: () => flatPoints.value,
       onPointHover: (seriesIndex, pointIndex, datum) =>
         emit('point-hover', seriesIndex, pointIndex, datum),
-      onPointActivate: handlePointClick,
-      pointClickable: () => typeof props.onPointClick === 'function'
+      onPointActivate: handlePointClick
     })
 
     const tooltipContent = computed(() =>

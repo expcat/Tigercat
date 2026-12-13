@@ -343,8 +343,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     getSeriesKeys: () => seriesKeys,
     getFlatPoints: () => flatPoints,
     onPointHover,
-    onPointActivate: handlePointClick,
-    pointClickable
+    onPointActivate: handlePointClick
   })
 
   const tooltipContent = useMemo(
