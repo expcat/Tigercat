@@ -173,9 +173,23 @@ export function applyWorkflowFieldPermissionsFromStep(
 }
 
 /**
- * Visible field names a client may overwrite after permission derivation.
- * Source `disabled` / `readOnly`, and paths the node marks readonly or
- * hidden, are omitted.
+ * Whether object spread would carry `key` from a source field into a derived
+ * field. Only own enumerable properties survive a spread, so inherited and
+ * non-enumerable ones read as absent.
+ */
+function isOwnEnumerableFieldProp(field: SchemaFormField, key: 'name' | 'readOnly'): boolean {
+  return Object.prototype.propertyIsEnumerable.call(field, key)
+}
+
+/**
+ * Visible field names a client may overwrite, in document order. Read from
+ * `schema` without deriving a new one, so a submit does not clone the
+ * schema. Source `disabled` / `readOnly`, hidden fields and paths the node
+ * marks readonly or hidden are omitted, exactly as they were by
+ * `flattenSchemaFormFields(applyWorkflowFieldPermissions(...))`: derivation
+ * reads `hidden` and `disabled` from the source field, while `name` and
+ * `readOnly` only count as own enumerable properties. Repeated paths stay
+ * repeated so the merge overlays them in the same order.
  */
 export function listWorkflowEditableFieldNames(
   schema: SchemaFormSchema | undefined,
@@ -183,9 +197,15 @@ export function listWorkflowEditableFieldNames(
   mode: WorkflowFieldPermissionMode | string,
   kind?: WorkflowStepKind
 ): string[] {
-  const derived = applyWorkflowFieldPermissions(schema, permissions, mode, kind)
-  return flattenSchemaFormFields(derived)
-    .filter((field) => !field.disabled && !field.readOnly)
+  const resolvedMode = resolveWorkflowFieldPermissionMode(mode)
+  return flattenSchemaFormFields(schema)
+    .filter(
+      (field) =>
+        resolveWorkflowFieldPermission(field, permissions, resolvedMode, kind) === 'editable' &&
+        isOwnEnumerableFieldProp(field, 'name') &&
+        !field.disabled &&
+        !(isOwnEnumerableFieldProp(field, 'readOnly') && field.readOnly)
+    )
     .map((field) => field.name)
 }
 

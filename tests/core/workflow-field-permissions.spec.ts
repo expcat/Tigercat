@@ -19,6 +19,7 @@ import {
   collectSchemaFormRules,
   flattenSchemaFormFields,
   resolveSchemaFormLayout,
+  type SchemaFormField,
   type SchemaFormSchema
 } from '@expcat/tigercat-core/schema-form'
 
@@ -136,6 +137,87 @@ describe('permission mode helpers', () => {
     expect(resolveWorkflowFieldPermissionMode('nope')).toBe('readonly')
     expect(isWorkflowFieldPermissionMode('approve')).toBe(true)
     expect(isWorkflowFieldPermissionMode('write')).toBe(false)
+  })
+})
+
+describe('listWorkflowEditableFieldNames', () => {
+  it('treats name and readOnly as absent when a spread would drop them', () => {
+    // The list replaces the names read off the derived schema. Derivation
+    // builds each field by object spread, so an inherited or non-enumerable
+    // `name` or `readOnly` never reaches the derived field: a dropped
+    // `readOnly` leaves the field editable, a dropped `name` is no path and
+    // keeps the original value.
+    const nonEnumerable = (field: SchemaFormField, key: 'name' | 'readOnly') =>
+      Object.defineProperty(field, key, {
+        value: field[key],
+        enumerable: false,
+        writable: true,
+        configurable: true
+      })
+
+    class ReadOnlyOnPrototype {
+      name = 'target'
+      get readOnly() {
+        return true
+      }
+    }
+
+    class NameOnPrototype {
+      label = 'Target'
+      get name() {
+        return 'target'
+      }
+    }
+
+    const shapes = [
+      {
+        shape: 'readOnly is a non-enumerable own property',
+        field: nonEnumerable({ name: 'target', readOnly: true }, 'readOnly'),
+        names: ['target', 'other'],
+        target: 'sub'
+      },
+      {
+        shape: 'readOnly is a prototype accessor',
+        field: new ReadOnlyOnPrototype(),
+        names: ['target', 'other'],
+        target: 'sub'
+      },
+      {
+        shape: 'name is a non-enumerable own property',
+        field: nonEnumerable({ name: 'target', label: 'Target' }, 'name'),
+        names: ['other'],
+        target: 'orig'
+      },
+      {
+        shape: 'name is a prototype accessor',
+        field: new NameOnPrototype(),
+        names: ['other'],
+        target: 'orig'
+      }
+    ]
+    const permissions: Record<string, FieldPermission> = {
+      target: 'editable',
+      other: 'editable'
+    }
+
+    for (const { shape, field, names, target } of shapes) {
+      const schema: SchemaFormSchema = { fields: [field, { name: 'other' }] }
+      expect(
+        listWorkflowEditableFieldNames(schema, permissions, 'approve', 'approve'),
+        shape
+      ).toEqual(names)
+      expect(
+        mergeWorkflowFormValues(
+          { target: 'orig', other: 'orig' },
+          { target: 'sub', other: 'sub' },
+          schema,
+          permissions,
+          'approve',
+          'approve'
+        ),
+        shape
+      ).toEqual({ target, other: 'sub' })
+    }
   })
 })
 

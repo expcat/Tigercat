@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
 | O054 | W5   | 测试 | 现有用例未覆盖审批按表单值进入条件分支                         | K09-F01 | 同一审批操作按输入的表单值进入正确条件分支。                       |
 | O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生                | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。                   |
-| O057 | W1   | Core | 提交只需可写路径时仍克隆派生表单结构                           | K09-F05 | 仅取可写路径时不克隆 schema；路径顺序、禁用语义和隔离一致。        |
 | O225 | W3   | 双端 | MarkdownEditor 在隐藏预览时仍解析并清洗全文                    | C29-F01 | 隐藏预览不调用 renderer；重新开启显示最新安全 HTML。               |
 | O226 | W3   | 双端 | CodeEditor 命中高亮缓存仍拆分全文，单字符编辑触发全文重新分词  | C29-F02 | 稳定内容不拆全文，局部编辑只重分必要行，高亮与行号等价。           |
 | O227 | W3   | 双端 | Vue CodeEditor 的 bind Replace All 会清空仍显示原文的 FormItem | C29-F03 | FormItem 内 Replace All 保留聚合输入，双端值和事件正确。           |
@@ -64,14 +63,6 @@
 | 直接退回暂停 c、跳过 b 并恢复 c                   | `tests/core/workflow-runtime.spec.ts:501` 与 `tests/core/workflow-runtime.spec.ts:765`，用例在 550、782 行                                                    | 合并 fixture 与 direct 用例。保留中间 b 的节点和任务状态、c 被暂停时拒绝显式动作、候选仅 start、`resumeToNodeKey` 设置/清除。目标审批保留一种 task 选择，另有现有用例覆盖显式和隐式选择。保留独立 resequence。 |
 | 权限派生兼顾可见、校验与不改输入                  | `tests/core/workflow-field-permissions.spec.ts:62`、 `tests/core/workflow-field-permissions.spec.ts:71` 与 `tests/core/workflow-field-permissions.spec.ts:83` | 原对象深等断言放进已有 approve 派生。readonly 用例保留可见名称和禁止编辑断言，去掉对 amount 缺席的重复查找。保留隐藏和禁用字段的校验断言。                                                                     |
 | 输入缺少映射的发起字段可编辑                      | `tests/core/workflow-field-permissions.spec.ts:49` 与 `tests/core/workflow-field-permissions.spec.ts:99`                                                      | 第一条标题声称验证 unmapped，但三个可见字段均有映射。只校正标题，或把未映射字段可编辑断言放到现有无映射样本。                                                                                                  |
-
-### O057 提交只需可写路径时仍克隆派生表单结构
-
-- **现状**　Shell `submit`/`submitAction` → `mergeWorkflowFormValues` → `listWorkflowEditableFieldNames`。有 submitted 时先 `applyWorkflowFieldPermissions` 克隆完整派生 schema，再 flatten/filter/map 取名单。 定位于 `packages/core/src/utils/workflow-detail-shell-utils.ts:52`、`packages/core/src/utils/workflow-field-permissions.ts:180`、`packages/core/src/utils/workflow-field-permissions.ts:145`。
-- **实施**　仅在名单 helper 将原 schema 交既有 `flattenSchemaFormFields`，按相同的 `resolveWorkflowFieldPermissionMode` 和 `resolveWorkflowFieldPermission` 取可写路径，并尊重 source disabled/readOnly。保留顺序和重复路径，以免叠加含父子或数组路径的值时改变覆盖结果。渲染端的 `applyWorkflowFieldPermissions` 继续生成 schema。复杂度仍为字段数和组数的线性项。逐路径从 original 覆盖到 submitted 的成本另列待验证。
-- **收益（估算依据）**　当前 20 组各 10 个可见可编辑字段的单次名单派生，实测读取 200 个字段、20 个组及 1 个根的展开属性，另有 200 次映射读取。直接投影名单有望省 221 个结构对象和各组的派生数组。权限求值仍每字段至多一次。CPU 时间和用户页面耗时待测。 复核补充（2026-12-11）：独立 Shell 页面、1,000 步／200 字段、每场景预热 15 次后采 25 次，从审批到提交后同步布局的耗时中位数基线为 React 14.5 ms、Vue 20.6 ms，试作为 14.4、21.0 ms（P25–P75 依次为 14.2–14.8、20.3–23.2、14.0–14.6、20.5–21.6 ms）。试作与基线分布重叠，页面耗时不能结算，现只结算访问次数与结构对象差额。
-- **消费方与回归**　Vue/React Shell ref 及各自 SchemaForm/Shell Demo。保留 hidden 和 readonly 输入原值、未知模式只读、缺提交返回 original 的克隆和未编辑字段校验行为。SchemaForm 的现有对照使用稳定属性。用包含 getter、非枚举属性及原型属性的声明对象核对 O057 前后提交时的读取行为。若 host 依赖对象展开对原型、非枚举属性或 getter 的可观察语义，应先确认兼容后再排期。 `packages/vue/src/components/WorkflowDetailShell.ts:109` · `packages/react/src/components/WorkflowDetailShell.tsx:104` · `skills/tigercat/references/shared/props/schema-form.md:18`
-- **本地验证**　`pnpm exec vitest run tests/core/{workflow-field-permissions,w10-shell}.spec.ts`、`pnpm test:group:composite -- --filter WorkflowDetailShell`、`pnpm test:group:composite -- --filter SchemaForm`。
 
 ### O225 MarkdownEditor 在隐藏预览时仍解析并清洗全文
 
