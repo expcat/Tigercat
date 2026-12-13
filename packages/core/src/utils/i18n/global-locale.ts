@@ -1,7 +1,6 @@
 import type { TigerLocale } from '../../types/locale'
 
 interface TigerLocaleEntry {
-  id: number
   locale?: Partial<TigerLocale>
 }
 
@@ -21,15 +20,11 @@ export interface TigerLocaleScope {
  * There is no module-level default stack.
  */
 export function createTigerLocaleScope(): TigerLocaleScope {
-  let nextId = 0
   const stack: TigerLocaleEntry[] = []
 
   return {
     createHandle(locale?: Partial<TigerLocale>): TigerLocaleHandle {
-      const entry: TigerLocaleEntry = {
-        id: ++nextId,
-        locale
-      }
+      const entry: TigerLocaleEntry = { locale }
       stack.push(entry)
 
       return {
@@ -37,7 +32,9 @@ export function createTigerLocaleScope(): TigerLocaleScope {
           entry.locale = nextLocale
         },
         dispose() {
-          const index = stack.findIndex((item) => item.id === entry.id)
+          // The entry object identifies its owner, so a handle from before
+          // reset() never matches an entry created after it.
+          const index = stack.indexOf(entry)
           if (index !== -1) stack.splice(index, 1)
         }
       }
@@ -51,7 +48,6 @@ export function createTigerLocaleScope(): TigerLocaleScope {
     },
     reset() {
       stack.length = 0
-      nextId = 0
     }
   }
 }

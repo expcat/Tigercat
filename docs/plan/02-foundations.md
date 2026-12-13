@@ -12,32 +12,31 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                      | 来源    | 可观察验收                                                     |
-| ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------- |
-| O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。           |
-| O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言         | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                    |
-| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                    | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。          |
-| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案        | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。         |
-| O024 | W1   | Core | locale scope reset 后旧 handle 的 dispose 会删掉新 handle | K03-F05 | reset 后销毁旧 handle 不移除新 handle。                        |
-| O025 | W1   | Core | 空白自定义文案吞掉 Layout 跳转链接和 Sidebar 的默认名称   | K03-F06 | 空白自定义值回落，Layout 与 Sidebar 的可访问名称非空。         |
-| O026 | W1   | Core | 语言入口的 ASCII 转义放大 Core 的未压缩发布体积           | K04-F01 | 实际发货 JS 的非 ASCII 文本正确，raw 与 gzip 分开记录。        |
-| O027 | W1   | Core | 只导入语言类型也会解析 Floating UI 的声明                 | K04-F02 | 单取 locale 类型的声明图不加载 Floating UI，类型消费仍可编译。 |
-| O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键                  | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                         |
-| O029 | W1   | Core | 正式词典的聚合文件只有源码目标且未被使用                  | K04-F05 | 按包名分别导入各语言成功，源码聚合无活跃消费。                 |
-| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled                    | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                 |
-| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                       | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                        |
-| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档             | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                 |
-| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试            | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。           |
-| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域                | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                    |
-| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线          | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。              |
-| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar             | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。             |
-| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较             | C02-F06 | Result 用真实几何输出验证，移除常量自比。                      |
-| O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                          | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。     |
-| O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径                 | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。         |
-| O075 | W2   | 双端 | 纠错重编码时八种掩码重复放置相同数据                      | C03-F03 | 八种掩码复用放置结果，矩阵、评分及选中掩码逐项一致。           |
-| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待                      | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                     |
-| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印          | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。           |
-| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线                 | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                |
+| 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                                     |
+| ---- | ---- | ---- | ------------------------------------------------------- | ------- | -------------------------------------------------------------- |
+| O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为           | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。           |
+| O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言       | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                    |
+| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                  | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。          |
+| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案      | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。         |
+| O025 | W1   | Core | 空白自定义文案吞掉 Layout 跳转链接和 Sidebar 的默认名称 | K03-F06 | 空白自定义值回落，Layout 与 Sidebar 的可访问名称非空。         |
+| O026 | W1   | Core | 语言入口的 ASCII 转义放大 Core 的未压缩发布体积         | K04-F01 | 实际发货 JS 的非 ASCII 文本正确，raw 与 gzip 分开记录。        |
+| O027 | W1   | Core | 只导入语言类型也会解析 Floating UI 的声明               | K04-F02 | 单取 locale 类型的声明图不加载 Floating UI，类型消费仍可编译。 |
+| O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键                | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                         |
+| O029 | W1   | Core | 正式词典的聚合文件只有源码目标且未被使用                | K04-F05 | 按包名分别导入各语言成功，源码聚合无活跃消费。                 |
+| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled                  | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                 |
+| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                     | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                        |
+| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档           | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                 |
+| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试          | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。           |
+| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域              | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                    |
+| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线        | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。              |
+| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar           | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。             |
+| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较           | C02-F06 | Result 用真实几何输出验证，移除常量自比。                      |
+| O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                        | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。     |
+| O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径               | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。         |
+| O075 | W2   | 双端 | 纠错重编码时八种掩码重复放置相同数据                    | C03-F03 | 八种掩码复用放置结果，矩阵、评分及选中掩码逐项一致。           |
+| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待                    | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                     |
+| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印        | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。           |
+| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线               | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                |
 
 ## 实施与验证
 
@@ -97,14 +96,6 @@
 | `defineText` 只返回提供的文案，不补默认字段                    | `tests/core/i18n-locales.spec.ts:567` 与 `tests/core/custom-text-labels.spec.ts:354`，1 对 | custom-text-labels 合并结构断言和空输入，保留缺省 `locale`、`direction`、`datePicker`，以及 `tests/core/i18n-locales.spec.ts:458`。                            |
 | 框架实例和 Provider 的优先级及 ARIA                            | `tests/react/custom-text.spec.tsx:25` 与 `tests/vue/custom-text.spec.ts:25`                | 两端分别渲染 Modal、Pagination、Select 等，验证 context 传递、`labels`、显式文字 props 和键盘/ARIA。保留 Vue 独有的 InfiniteScroll loading、两端实际事件序列。 |
 | 官方语言贯穿示例                                               | `tests/react/example-zh-cn-locale.spec.tsx` 与 `tests/vue/example-zh-cn-locale.spec.ts`    | 两端分别挂载自己的 playground Demo、ConfigProvider 和真实子组件，保留英文默认、简繁切换、局部覆盖与数据到 DOM 的回归路径。                                     |
-
-### O024 locale scope reset 后旧 handle 的 dispose 会删掉新 handle
-
-- **现状**　`reset()` 清空栈并把 `nextId` 归零，`dispose()` 按捕获条目的 id 找索引。实际发货入口创建 A、reset、创建 B 后 `getLocale().common.okText` 是 `B`；随后销毁旧 handle A，`getLocale()` 变为 `undefined`。 定位于 `packages/core/src/utils/i18n/global-locale.ts:23`、`packages/core/src/utils/i18n/index.ts:22`、`api-reports/public-api-baseline.json:1003`。
-- **实施**　用 `stack.indexOf(entry)` 找当前 handle 对应对象，移除内部 id 和计数器。查找仍为线性。继续从最上面取有效语言，已清理的 handle 重复 dispose 与跨 scope 调用互不影响。用原 spec 补一个 reset → 新 handle → dispose 旧 handle 的回归，可捕获已复现的错误。
-- **收益（实测依据）**　以条目本身标识所有者，可去掉递增 id、reset 计数和 id 匹配，避免异步清理旧 handle 时使新语言丢失。未发现仓库内的组件调用。
-- **消费方与回归**　发货 Core 根、可能使用此公开 API 的服务端请求作用域及应用显式持有的 handle。仓内的两个框架使用各自 context 与 document-config 持有文档 owner，这条错误没有出现在现用 ConfigProvider 链路。不涉及组件 props、焦点、ARIA、Demo 或发布子路径。 `packages/core/src/utils/document-config.ts:128` · `BASELINE.md:5362`
-- **本地验证**　`pnpm exec vitest run tests/core/global-locale.spec.ts`。
 
 ### O025 空白自定义文案吞掉 Layout 跳转链接和 Sidebar 的默认名称
 

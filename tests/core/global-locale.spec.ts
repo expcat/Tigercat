@@ -32,4 +32,16 @@ describe('Tiger locale scope', () => {
     scope.reset()
     expect(scope.getLocale()).toBeUndefined()
   })
+
+  it('keeps the new handle when a handle from before reset is disposed', () => {
+    const scope = createTigerLocaleScope()
+    const stale = scope.createHandle({ common: { okText: 'A' } })
+
+    scope.reset()
+    scope.createHandle({ common: { okText: 'B' } })
+    expect(scope.getLocale()?.common?.okText).toBe('B')
+
+    stale.dispose()
+    expect(scope.getLocale()?.common?.okText).toBe('B')
+  })
 })
