@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                      | 来源    | 可观察验收                                                           |
 | ---- | ---- | ---- | --------------------------------------------------------- | ------- | -------------------------------------------------------------------- |
-| O007 | W1   | Core | Core 的样式合并与数组归一化维护两份同序遍历               | K01-F03 | 两端根样式在嵌套数组和 falsy 输入时保持原合并顺序。                  |
 | O008 | W1   | 双端 | Vue 等待事件监听器时重复实现 Promise 收尾                 | K01-F04 | 同步、异步及抛错监听均按原约定结算一次。                             |
 | O009 | W1   | 双端 | React hooks 与 Vue utils 的内部聚合文件没有导入方         | K01-F05 | 内部聚合文件移除后框架现有入口和类型仍可导入。                       |
 | O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为             | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                 |
@@ -54,14 +53,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O007 Core 的样式合并与数组归一化维护两份同序遍历
-
-- **现状**　`coerceStyleValue` 的 Array 分支与 `mergeStyleValues` 的 rest 参数循环均按输入顺序递归归一化、跳过无效项、展开嵌套数组。空输入都返回 `undefined`，差别是前者保留单元素数组，后者返回该元素。用当前 Core 根产物做 8 个候选对照样本，覆盖空输入、无效值、cssText、样式对象、单值和多层嵌套，结果一致并保留样式对象引用。 定位于 `packages/core/src/utils/style-values.ts:31`。
-- **实施**　Core 的 `mergeStyleValues(...inputs)` 调用 `coerceStyleValue(inputs)`，仅当结果为单元素数组时解包。原 18 行函数改约 4 行。保留两种返回形态、cssText 与对象的合并顺序、对象引用和两套公开签名。
-- **收益（估算依据）**　合并约 14 行物理源码，归一化规则只维护一份。没有运行时加速测量。
-- **消费方与回归**　直接调用共 127 次，分布于 95 个 Vue 组件文件和 React `Popconfirm.tsx:208`。`coerceStyleValue` 无其他仓内直接调用，两名均从 Core 根发货。典型场景是 Vue Button 透传样式、Modal 遮罩和主体、InputOTP 根节点，以及 React/Vue Popconfirm 内容层。嵌套样式的先后影响最终 Vue DOM 和 SSR 序列化。已有组件 spec、Modal 浏览器用例与两端 Popconfirm 示例继续验证调用接线。API、例子源与生成器无须调整。 `packages/core/src/utils/helpers/index.ts:17` · `packages/react/src/components/Popconfirm.tsx:208` · `packages/vue/src/components/Popconfirm.ts:252` · `e2e/components.spec.ts:12`
-- **本地验证**　`pnpm exec vitest run tests/react/Popconfirm.spec.tsx`。
 
 ### O008 Vue 等待事件监听器时重复实现 Promise 收尾
 
