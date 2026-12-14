@@ -54,6 +54,7 @@
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                     |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                |
 | O282 | W1   | Core | 跨文档层里的节点通不过 Core 其余的 instanceof 判断（React Tabs 滑动守卫已确认）    | I01-F11 | 逐个站点有能否收到另一份文档节点的结论；能收到的在跨文档层里的读数与同文档一致，React Tabs 在跨文档层内的嵌套滚动容器上滑动不切换标签。 |
+| O283 | W1   | 双端 | Vue Tour 打开时不把视区外的目标滚入视区（与 React 不同）                           | I01-F12 | Vue Tour 打开时把视区外的目标滚入视区，关闭后回到打开前的位置，读数与 React 相同。                                                      |
 
 ## 实施与验证
 
@@ -404,6 +405,14 @@
 - **收益（实测依据）**　React 跨文档层里这些判断与同文档一致。以 React Tabs 在 iframe 文档的层内、标签页内的嵌套滚动容器上横向滑动为对照，记录守卫返回值与标签索引：实施前切换、实施后不切换；同文档对照不变。未测耗时。
 - **消费方与回归**　两端 Tabs 的滑动守卫、`dismiss-layer.ts` 的指针在外判断、`overlay-utils.ts` 的滑动把手（`:101`、`:129`）与焦点判断（`:534`）、`tour-utils.ts` 的目标定位、`imperative-host.ts` 的 toast 面事件；其余组件根内的站点多数只判断自己文档的节点，核对后保留并写明。同文档的既有用例、四项覆盖率阈值与 a11y 保护不变。
 - **本地验证**　`pnpm exec vitest run tests/core/tabs-utils.spec.ts tests/core/tabs-swipe-scroll.spec.ts tests/core/overlay-utils.spec.ts`、`pnpm test:group:navigation`、`pnpm test:group:feedback`，加 Chromium 探针：React Modal 经 Portal 挂在同源 iframe 文档里放一个 Tabs（标签页内放可横向滚动的容器），在容器上滑动时记录守卫返回值与标签索引，同文档对照相同。happy-dom 的 iframe 与外层同 realm，realm 判断以 Chromium 探针为准。
+
+### O283 Vue Tour 打开时不把视区外的目标滚入视区（与 React 不同）
+
+- **现状**　Vue 的显式滚动锁是 `pre` 刷新的 watcher（`packages/vue/src/utils/overlay.ts:155` 的 `useVueBodyScrollLock`），先于 post 刷新的 measure 生效；锁下（body 固定）目标的 `scrollIntoView` 滚不动文档。O280 之后 React Tour 在滚入视区之后取锁，并由 Tour 自己记下打开前的位置、在锁释放后还原（`packages/react/src/components/Tour.tsx:248–255`、`:347–352`）。O280 的探针（`scratch/O280/`，只读）：页面滚到 y=240 再打开 Tour，React 打开后目标距视口顶 782 px（已滚入），Vue 仍 1199（未滚入）；两端关闭后都回到 240。`tour.md` 写着打开和换步时把目标滚进视口。来源是 O280 实现报告（2026-12-14）的未决项，用户 2026-12-14 选 B 时答复「Vue 另登记任务对齐」。
+- **实施**　Vue Tour 与 React 对称：在锁生效之前把目标滚入视区，记下打开前的位置，在锁释放之后还原；不改公开 props、事件与默认值，不改 Core 的 `lockBodyScroll` 与 `createFocusScope`。Vue 的锁是 `pre` watcher、measure 在 post 刷新，先后要先定位再改（例如把打开时的滚入与记录放到更早的刷新时机）。换步时窗口滚动下两端都不滚入（锁持续持有），不在本项内。需要改 Vue 锁 hook 的公开行为、或定位表明做不到时，停下报告。
+- **收益（实测依据）**　两端 Tour 的打开与关闭路径一致，`tour.md` 的「打开时把目标滚进视口」在两端成立。以 O280 探针的 targetTop 读数为对照（Vue 1199 → 782），关闭后仍为 240。未测耗时。
+- **消费方与回归**　Vue Tour 的打开、换步、报错层、连续开关与卸载（卸载的 Tour 停在滚入后的位置，是 O280 记下的两端已知限制），`tests/vue/Tour.spec.ts` 的既有用例，`useVueBodyScrollLock` 的另外五个调用方（ColorPicker、Drawer、ImagePreview、Modal、NumberKeyboard）的打开与关闭。四项覆盖率阈值与 a11y 保护不变。Vue (full) 的余量只有 6 B，超出预算时由验证对话按口径重记。
+- **本地验证**　`pnpm exec vitest run tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O280/run.mjs` 与 `steps.mjs`）：Vue 的 tour-trigger、tour-escape、tour-finish、tour-body 打开后 targetTop 与关闭后 y，与 React 逐项相同；其余五个调用方的前后读数不变。
 
 ## 测试空档与折并
 

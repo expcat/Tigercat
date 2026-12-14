@@ -206,7 +206,7 @@
 
 ### O077 同源 iframe 内的打印根会在外部样式加载前触发打印
 
-- **现状**　`packages/core/src/utils/print-layout-utils.ts:150` 用根节点的 ownerDocument 建打印 iframe。:183 克隆该文档样式节点，:185 却用执行代码所在 realm 的全局 `HTMLLinkElement` 判断，:265-275 在未收集到待加载资源时立即打印。两个场景各有 2 个请求等待。
+- **现状**　`packages/core/src/utils/print-layout-utils.ts:150` 用根节点的 ownerDocument 建打印 iframe。:183 克隆该文档样式节点，:185 却用执行代码所在 realm 的全局 `HTMLLinkElement` 判断，:265-275 在未收集到待加载资源时立即打印。两个场景各有 2 个请求等待。 复核补充（2026-12-14）：O281 实现报告确认，PrintLayout 根经 React Portal 渲染在同源 iframe 文档里时同样命中这一处（React 的 Portal 在目标文档创建节点，`<link>` 副本通不过应用 realm 的 `HTMLLinkElement`），探针要包含这条入口。
 - **实施**　在 Core 以克隆节点本身的标签类型或其所属文档 realm 识别 link，维持既有 load/error 等待、图片等待和 afterprint 清理。不引入第二套打印实现。修正一个条件、覆盖两框架共用路径。没有可证明的字节或耗时节省。 复核补充（2026-12-10）：零覆盖的分支保留，是否存在其他缺陷不能仅凭覆盖率判断。
 - **收益（实测依据）**　影响通过 Vue 或 React PrintLayout 的公开 `print()` 打印位于同源子文档中的内容，且该文档使用外部样式表时的打印结果。主文档路径作了对照。尚未量化实际消费者数量，不能据此推算性能或体积收益。
 - **消费方与回归**　两端 PrintLayout 与其 `PrintPageBreak` 子路径共享此实现。保留主文档、SSR 空根、`<style>`、constructed stylesheets、CSS 自定义属性、延迟图片、资源错误及 afterprint 清理契约。需要真实浏览器的跨 realm 回归。相关示例在 examples/example/vue3/src/examples/print-layout/ 与 examples/example/react/src/examples/print-layout/。不改变导出和生成物。
