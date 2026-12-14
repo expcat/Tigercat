@@ -53,37 +53,72 @@ export function useClickOutside({
   onOutsideClick,
   defer = false
 }: UseClickOutsideOptions): void {
+  const refsRef = useRef(refs)
+  const onOutsideClickRef = useRef(onOutsideClick)
+  const syncRef = useRef<(() => void) | null>(null)
+
   useEffect(() => {
     if (!enabled) return
 
+    // One listener for the whole open. It reads the refs and callback of the latest commit.
     const handler = (event: MouseEvent) => {
-      const elements = refs.map((ref) => ref?.current)
+      const elements = refsRef.current.map((ref) => ref?.current)
       if (isEventOutside(event, elements)) {
-        onOutsideClick()
+        onOutsideClickRef.current()
       }
     }
 
-    let listening: Document[] = []
-    const attach = () => {
-      listening = collectOverlayListenerDocuments(refs.map((ref) => ref?.current))
-      for (const doc of listening) doc.addEventListener('click', handler)
+    const listening = new Set<Document>()
+    let ready = !defer
+    // The layer can mount or move to another document after this effect ran, so each
+    // sync only releases the documents that are no longer needed and registers new ones.
+    const sync = () => {
+      if (!ready) return
+      const documents = collectOverlayListenerDocuments(refsRef.current.map((ref) => ref?.current))
+      for (const doc of listening) {
+        if (!documents.includes(doc)) {
+          doc.removeEventListener('click', handler)
+          listening.delete(doc)
+        }
+      }
+      for (const doc of documents) {
+        if (!listening.has(doc)) {
+          doc.addEventListener('click', handler)
+          listening.add(doc)
+        }
+      }
     }
     const detach = () => {
       for (const doc of listening) doc.removeEventListener('click', handler)
-      listening = []
+      listening.clear()
     }
 
-    if (!defer) {
-      attach()
-      return () => detach()
+    let timer: number | undefined
+    if (defer) {
+      // The opening click must not dismiss, so listening starts one task later.
+      timer = window.setTimeout(() => {
+        ready = true
+        sync()
+      }, 0)
+    } else {
+      sync()
     }
+    syncRef.current = sync
 
-    const timer = window.setTimeout(() => attach(), 0)
     return () => {
       window.clearTimeout(timer)
+      syncRef.current = null
       detach()
     }
-  }, [enabled, refs, onOutsideClick, defer])
+  }, [enabled, defer])
+
+  // Refs are attached before layout effects run, so this sees the committed layer.
+  // A commit that keeps the document set adds and removes nothing.
+  useLayoutEffect(() => {
+    refsRef.current = refs
+    onOutsideClickRef.current = onOutsideClick
+    syncRef.current?.()
+  })
 }
 
 export interface UseEscapeKeyOptions {
