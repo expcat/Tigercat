@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
+import { defineComponent, h, nextTick, ref, Teleport, type Ref } from 'vue'
 import { fireEvent, render, screen, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -313,6 +313,101 @@ describe('overlay outlet across documents', () => {
 
       view.unmount()
       expect(dialogs()).toEqual([0, 0])
+    } finally {
+      frame.remove()
+    }
+  })
+
+  // The Teleport sits inside an element of a page component's template, as in a page
+  // that teleports a panel. Toggling it moves the consumer without rendering Modal again.
+  const movedConsumer = (open: Ref<boolean>, inFrame: Ref<boolean>, frameDocument: Document) => {
+    const Page = defineComponent({
+      components: { Modal },
+      setup: () => ({ open, inFrame, frameDocument }),
+      template: `
+        <div>
+          <Teleport :to="frameDocument.body" :disabled="!inFrame">
+            <Modal :open="open" title="Moved consumer"><div>Body</div></Modal>
+          </Teleport>
+        </div>
+      `
+    })
+    return defineComponent({
+      components: { ConfigProvider, Page },
+      template: '<ConfigProvider><Page /></ConfigProvider>'
+    })
+  }
+
+  it('moves an open viewport layer after its consumer returns to the application document', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const open = ref(false)
+    const inFrame = ref(true)
+    const modalRoots = () => layersPerDocument([document, frameDocument], '[data-tiger-modal-root]')
+
+    try {
+      const view = render(movedConsumer(open, inFrame, frameDocument))
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(modalRoots()).toEqual([0, 1])
+
+      inFrame.value = false
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      const roots = [...document.querySelectorAll('[data-tiger-modal-root]')]
+      expect(modalRoots()).toEqual([1, 0])
+      expect(roots[0].ownerDocument).toBe(document)
+      expect(roots[0].closest('[data-tiger-overlay-root]')).not.toBeNull()
+      expect(document.querySelector('[data-tiger-overlay-root]')?.childElementCount).toBe(1)
+      expect(frameDocument.body.style.overflow).toBe('')
+      expect(document.body.style.overflow).toBe('hidden')
+
+      view.unmount()
+      expect(modalRoots()).toEqual([0, 0])
+      expect(getBodyScrollLockCount()).toBe(0)
+    } finally {
+      frame.remove()
+    }
+  })
+
+  it('opens in the document the consumer moved to while the layer was closed', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const open = ref(false)
+    const inFrame = ref(true)
+    const modalRoots = () => layersPerDocument([document, frameDocument], '[data-tiger-modal-root]')
+
+    try {
+      const view = render(movedConsumer(open, inFrame, frameDocument))
+      // Never opened: the consumer returns to the application document first.
+      inFrame.value = false
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(modalRoots()).toEqual([1, 0])
+
+      // Closed with its hidden copy kept: the consumer moves into the frame.
+      open.value = false
+      await nextTick()
+      inFrame.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(modalRoots()).toEqual([0, 1])
+      expect(frameDocument.querySelector('[data-tiger-modal-root]')?.hasAttribute('hidden')).toBe(
+        false
+      )
+
+      view.unmount()
+      expect(modalRoots()).toEqual([0, 0])
+      expect(getBodyScrollLockCount()).toBe(0)
     } finally {
       frame.remove()
     }

@@ -215,6 +215,38 @@ export function renderVueOverlayTeleport(
   return h(Teleport as never, { to: target }, [layeredChildren])
 }
 
+interface AnchorDocumentWatch {
+  observer: MutationObserver
+  checks: Set<() => void>
+}
+
+/** One mutation observer per document, shared by the layers whose anchor sits in it. */
+const anchorDocumentWatches = new WeakMap<Document, AnchorDocumentWatch>()
+
+function watchAnchorDocument(doc: Document, check: () => void): void {
+  let watch = anchorDocumentWatches.get(doc)
+  if (!watch) {
+    const View = doc.defaultView
+    if (!View) return
+    const checks = new Set<() => void>()
+    const observer = new View.MutationObserver(() => checks.forEach((run) => run()))
+    observer.observe(doc, { childList: true, subtree: true })
+    watch = { observer, checks }
+    anchorDocumentWatches.set(doc, watch)
+  }
+  watch.checks.add(check)
+}
+
+function unwatchAnchorDocument(doc: Document, check: () => void): void {
+  const watch = anchorDocumentWatches.get(doc)
+  if (!watch) return
+  watch.checks.delete(check)
+  if (!watch.checks.size) {
+    watch.observer.disconnect()
+    anchorDocumentWatches.delete(doc)
+  }
+}
+
 /** Viewport layers stay in their document; anchored popups may leave it. Nested layers use their parent host. */
 export function useVueOverlayPortalTarget(layout: 'anchored' | 'viewport' = 'anchored'): {
   anchorRef: Ref<HTMLElement | null>
@@ -222,6 +254,14 @@ export function useVueOverlayPortalTarget(layout: 'anchored' | 'viewport' = 'anc
 } {
   const anchorRef = ref<HTMLElement | null>(null)
   const target = ref<HTMLElement | null>(isBrowser() ? resolveAnchoredOverlayTarget(null) : null)
+  let watchedDocument: Document | null = null
+
+  // A Teleport or a native move changes the anchor's document without changing the
+  // ref, and the consumer does not necessarily render again. A move completes within
+  // one task, so the observer callback sees the document the anchor lives in now.
+  const resolveTargetAfterMove = () => {
+    if (anchorRef.value?.ownerDocument !== watchedDocument) resolveTarget()
+  }
 
   const resolveTarget = () => {
     const anchor = anchorRef.value
@@ -231,10 +271,19 @@ export function useVueOverlayPortalTarget(layout: 'anchored' | 'viewport' = 'anc
       layout === 'viewport' && resolved?.ownerDocument !== owner
         ? resolveViewportPortalTarget(owner)
         : resolved
+    const doc = anchor?.ownerDocument ?? null
+    if (doc !== watchedDocument) {
+      if (watchedDocument) unwatchAnchorDocument(watchedDocument, resolveTargetAfterMove)
+      watchedDocument = doc
+      if (doc) watchAnchorDocument(doc, resolveTargetAfterMove)
+    }
   }
 
   onMounted(resolveTarget)
   watch(anchorRef, resolveTarget, { flush: 'post' })
+  onBeforeUnmount(() => {
+    if (watchedDocument) unwatchAnchorDocument(watchedDocument, resolveTargetAfterMove)
+  })
 
   return { anchorRef, target }
 }

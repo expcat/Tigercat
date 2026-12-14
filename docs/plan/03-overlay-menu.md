@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                           |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                 |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                            |
-| O274 | W1   | 双端 | Vue 的层在消费方被搬回应用文档后留在 iframe                                        | I01-F03 | 层打开期间锚点换文档后，层挂到锚点所在文档，任何时刻只有一份。                                      |
 | O275 | W1   | 双端 | 打开状态的层在 hydrate 时报不匹配                                                  | I01-F04 | 13 个 SSR 样本在 hydrate 时没有不匹配警告，服务端 HTML 保留层标记。                                 |
 | O280 | W1   | 双端 | React Tour 关闭后的滚动位置与 Vue 不同                                             | I01-F09 | 关闭后两端的滚动位置与焦点落点一致，嵌套只关内层时不归还焦点。                                      |
 | O281 | W1   | Core | 层在 iframe 文档时禁用 fieldset 内的控件进入焦点循环                               | I01-F10 | 层挂在同源 iframe 文档时，该文档创建的 disabled fieldset 包着的控件不进焦点循环，读数与同文档一致。 |
@@ -399,14 +398,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O274 Vue 的层在消费方被搬回应用文档后留在 iframe
-
-- **现状**　Vue `useVueOverlayPortalTarget`（`packages/vue/src/utils/overlay.ts:234`）只在挂载和 `anchorRef` 变化时解析目标（`:251–252`）。Modal（`Modal.ts:321`）、Drawer（`Drawer.ts:276`）、Tour（`Tour.ts:157`）用它取 viewport 目标。层开在 iframe 文档 B 时，应用把消费方经 Teleport 搬回应用文档 A，锚点的 `ownerDocument` 变了而 ref 不变，层留在 B 直到卸载。O035 之前有 provider 的层始终在 A 的 outlet，没有这一步。React 的 Modal、Drawer 靠重挂消费方跟到 A，React Tour 留在 A，归 O125。来源是 O035 实现报告（2026-12-12）的范围外发现。
-- **实施**　锚点换文档时重新解析目标，换文档的交接沿用 O035 的做法。先实测 `onUpdated` 在消费方被搬移时是否每次都触发，够用就用它，不够用再取 MutationObserver。
-- **收益（实测依据）**　O035 的 `moved-back` 样本里 Modal、Drawer、Tour 共 6 步，层打开时进 `B/#content`，消费方搬回 A 之后仍在 `B/#content`。反方向的 `moved-in` 前后相同。探针在 `.local/review/2026-12-11/scratch/O035/`，只读。
-- **消费方与回归**　同文档的挂载、SSR 输出与 hydrate 结果不变。O035 已接受的交接代价（节点身份变化、交接里有 0 到 1 帧没有层）在这一步同样出现。React 不改。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/vue/overlay-outlet-dismiss.spec.ts tests/vue/Modal.spec.ts tests/vue/Drawer.spec.ts tests/vue/Tour.spec.ts`、`pnpm test:group:feedback -- --framework vue`，加真实浏览器里 `moved-back` 样本的取证。
 
 ### O275 打开状态的层在 hydrate 时报不匹配
 
