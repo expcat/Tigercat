@@ -56,6 +56,8 @@
 | O284 | W1   | 双端 | 两端组件里能收到另一份文档节点的 instanceof 判断没有核对                           | I01-F13 | 逐个站点有能否收到另一份文档节点的结论；能收到的在跨文档层里的读数与同文档一致。                                         |
 | O285 | W1   | 双端 | 层在文档 A、指针在文档 B 时点外关闭收不到指针事件                                  | I01-F14 | 按用户选定的方向：层挂在一份文档、指针按下发生在另一份文档时，点外关闭发出一次 onDismiss；同文档读数与 Escape 归属不变。 |
 | O286 | W1   | 双端 | Tour 换步时不把视区外的目标滚入视区                                                | I01-F15 | 换步时视区外的目标滚入视区，关闭后仍回到打开前的位置，两端读数相同；嵌套滚动容器内的目标照旧滚入容器。                   |
+| O287 | W1   | 双端 | 嵌套层外层先关时内层 Tour 把打开前位置记成 {0, 0}，关闭后页面回到顶部              | I01-F16 | 外层先开、内层 Tour 后开，外层先关、内层后关时，内层关闭后页面停在外层打开前的位置，两端读数相同；只关内层仍不还原。     |
+| O288 | W1   | Vue  | Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区                            | I01-F17 | 目标元素与 Tour 在同一次渲染里出现时，Vue Tour 这次打开把目标滚入视区，读数与 React 相同；其余打开路径的读数不变。       |
 
 ## 实施与验证
 
@@ -422,6 +424,22 @@
 - **收益（实测依据）**　O280 探针 `steps-after-scroll` 的第二步目标滚入视区，目标距视口顶与打开时滚入的读数同口径；关闭后回到打开前的位置（O280 样本里是 240）。未测耗时。
 - **消费方与回归**　两端 Tour 的打开、换步、报错层、连续开关、嵌套容器内的目标与跨文档样本（O280 的 `verify-final.log` 逐项相同，只有换步一项变化）；Modal、Drawer 与 ColorPicker 的锁与还原读数不变；`tests/react/Tour.spec.tsx`、`tests/vue/Tour.spec.ts`。四项覆盖率阈值与 a11y 保护不变。
 - **本地验证**　`pnpm exec vitest run tests/react/Tour.spec.tsx tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O280/steps.mjs`）。
+
+### O287 嵌套层外层先关时内层 Tour 把打开前位置记成 {0, 0}，关闭后页面回到顶部
+
+- **现状**　外层 Modal 先开时文档被滚动锁固定（`window.scrollY` 为 0），内层 Tour 后开时记下的打开前位置是 `{0, 0}`（React `pagePositionRef`、Vue `pagePosition` 都读 `window.scrollX/Y`）。外层先关、内层后关时，锁释放先把页面还原到外层记下的位置，Tour 再 `scrollTo(0, 0)`，终态 y=0。O283 验证对话的边界探针（`scratch/O283/boundaries.mjs`）：两端内层关闭依次 `[0,240]`、`[0,0]`，终态 y=0；只关内层（`nested-inner`）时 Tour 的 `scrollTo` 在锁下不起作用。来源是 O283 验证报告（2026-12-14）的边界读数第一项，用户 2026-12-15 答复「登记两个任务」。
+- **实施**　Tour 打开时文档已被别的层锁住，就不记位置、关闭时也不还原，位置由最外层的锁归还；或从锁计数读出真实位置后再记。两端做法相同。只改 Tour 的记录条件，不动 Core `lockBodyScroll` 与其他层。需要改锁 hook 的公开行为时停下报告。
+- **收益（实测依据）**　边界探针的终态 y=0 → 外层打开前的位置 240，与「内层先关、外层后关」的结果相同；`nested-inner`、`reopen`、`error-layer` 与 O280、O283 的既有读数不变。未测耗时。
+- **消费方与回归**　两端 Tour 的打开、关闭、嵌套的两种关闭顺序与连续开关；Modal、Drawer 的锁读数不变；`tests/react/Tour.spec.tsx`、`tests/vue/Tour.spec.ts`。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/react/Tour.spec.tsx tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O283/boundaries.mjs`）。
+
+### O288 Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区
+
+- **现状**　O283 之后 Vue Tour 在 `overlayActive` 的 `pre` 刷新 watcher 里滚入（`packages/vue/src/components/Tour.ts:177–204` 的 `scrollOpeningTarget`）。目标元素与 Tour 在同一次渲染里才出现时（例如 `open` 与目标面板由同一次状态变化产生、目标经 Teleport 插入），`pre` 阶段找不到目标，这次打开不滚入（O283 验证对话的边界探针：targetTop 1181，React 782），关闭仍回打开前的位置。React 在提交后的布局 effect 里滚入，没有这个问题。来源是 O283 验证报告（2026-12-14）的边界读数第二项，用户 2026-12-15 答复「登记两个任务」。
+- **实施**　目标在 `pre` 阶段不存在时，延后到本次渲染提交后（`post` 或 `nextTick`）再滚入，滚入后再取锁，保持「滚入 → 取锁 → 激活焦点范围」的顺序与 O283 的读数不变；找不到目标时维持现状。不改公开 props、事件与默认值，不改 Core。只有把锁推迟到提交之后才能做到、从而改变 O283 记下的取锁时机时，停下报告。
+- **收益（实测依据）**　边界探针的 targetTop 1181 → 782，与 React 相同；O283 的 `verify-run.log` 与 `verify-steps.log` 逐项不变。未测耗时。
+- **消费方与回归**　Vue Tour 的打开、关闭、换步、挂载时即 `open: true` 的 hydrate 路径、报错层与连续开关；`useVueBodyScrollLock` 的其他调用方不变。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O283/boundaries.mjs`）。
 
 ## 测试空档与折并
 
