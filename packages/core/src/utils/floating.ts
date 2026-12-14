@@ -17,6 +17,7 @@ import {
   type MiddlewareData,
   type ReferenceElement
 } from '@floating-ui/dom'
+import type { FloatingPlacement } from '../types/floating-placement'
 import { getFloatingArrowStyle } from './floating-arrow'
 
 /**
@@ -44,20 +45,12 @@ export const overlayZIndexClass = {
 /**
  * Placement options supported by the floating system.
  * These map directly to Floating UI placements.
+ *
+ * Declared in the pure type leaf `../types/floating-placement` so type-only
+ * consumers (for example a locale preset) do not load the Floating UI
+ * declarations. Re-exported here to keep the Core root shipping the same name.
  */
-export type FloatingPlacement =
-  | 'top'
-  | 'top-start'
-  | 'top-end'
-  | 'bottom'
-  | 'bottom-start'
-  | 'bottom-end'
-  | 'left'
-  | 'left-start'
-  | 'left-end'
-  | 'right'
-  | 'right-start'
-  | 'right-end'
+export type { FloatingPlacement }
 
 /**
  * Options used to build the Floating UI middleware chain.
