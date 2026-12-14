@@ -57,6 +57,7 @@
 | O273 | W1   | 双端 | 焦点作用域不跟随层所在的文档                                                       | I01-F02 | 层在 iframe 文档里时该文档的背景 inert；层换文档后旧文档的 inert 释放，焦点留在层内。 |
 | O274 | W1   | 双端 | Vue 的层在消费方被搬回应用文档后留在 iframe                                        | I01-F03 | 层打开期间锚点换文档后，层挂到锚点所在文档，任何时刻只有一份。                        |
 | O275 | W1   | 双端 | 打开状态的层在 hydrate 时报不匹配                                                  | I01-F04 | 13 个 SSR 样本在 hydrate 时没有不匹配警告，服务端 HTML 保留层标记。                   |
+| O280 | W1   | 双端 | React Tour 关闭后的滚动位置与 Vue 不同                                             | I01-F09 | 关闭后两端的滚动位置与焦点落点一致，嵌套只关内层时不归还焦点。                        |
 
 ## 实施与验证
 
@@ -431,6 +432,14 @@
 - **收益（实测依据）**　探针是 `.local/review/2026-12-11/scratch/O035/ssr-diff/run.mjs`，输出在同目录的 `out/summary.md`，两个构建各渲染一遍，页面错误共 10 条，都来自这 5 个样本。`tests/vue/feedback-ssr.spec.ts` 只比对服务端 HTML，不做 hydrate。
 - **消费方与回归**　SSR 输出里的层标记、首帧可见的层、O035 的跨文档挂载、焦点与 `inert` 数。React 的 SSR 不在本项内。四项覆盖率阈值与 a11y 保护不变。
 - **本地验证**　`pnpm exec vitest run tests/core/ssr-frameworks.spec.ts tests/vue/feedback-ssr.spec.ts tests/vue/overlay-ssr.spec.ts tests/vue/Modal.spec.ts tests/vue/Drawer.spec.ts tests/vue/Tour.spec.ts`、`pnpm test:group:feedback -- --framework vue`，加真实浏览器里 13 个样本 hydrate 的取证。
+
+### O280 React Tour 关闭后的滚动位置与 Vue 不同
+
+- **现状**　页面先滚到 y=240 再打开 Tour、关闭后，React 落在 y=1965，Vue 回到 240；跨文档的 ColorPicker 样本（面板在同源 iframe）同样。两端 Tour 的 trap 选项相同（`autoFocus`、`initialFocusRef` 指向气泡、目标豁免），显式滚动锁的 hook 在两端都以应用 Document 取锁，O033 之后两端都只持一份锁。Core `createFocusScope` 释放时先 `releaseScroll`（最后一份锁用 `scrollTo` 恢复打开前的位置），再把焦点还给原来的元素，并在 `setTimeout` 里补一次 `focus()`；该元素在视区外时文档会滚过去。两端读数不同的原因还没有定位，候选是显式锁与 scope 在关闭时的释放先后不同。用户从视区内的按钮启动 Tour 时焦点回到的元素就在原位，两端不会出现差别。来源是 O033 实现报告（2026-12-14）的范围外发现，探针在 `.local/review/2026-12-11/scratch/O033/`（`baseline.log` 的 `tour close` 两行），只读。
+- **实施**　开工前先定方向（见[波次](14-waves.md#开工前要先定方向)的「层关闭后的滚动位置」）。定向前各框架维持现有行为。定向后先在开发构建下逐个记录两端关闭时显式锁释放、scope 释放、`scrollTo` 与两次 `focus()` 的先后和 `activeElement`，再在两端适配层统一这个先后；Core 的释放顺序只在方向要求时才改。
+- **收益（实测依据）**　以现状两端 `tour close` 的 y 读数（1965 与 240）为对照，实施后记录两端的 y 与焦点落点。
+- **消费方与回归**　两端 Tour 与另外五个同用显式锁和 trap 的调用方（ColorPicker、Drawer、ImagePreview、Modal、NumberKeyboard）的关闭路径，跨文档层两份文档的还原，嵌套层只关内层时不归还焦点也不恢复滚动。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/react/Tour.spec.tsx tests/vue/Tour.spec.ts tests/react/overlay-outlet-dismiss.spec.tsx tests/vue/overlay-outlet-dismiss.spec.ts`、`pnpm test:group:feedback`，加真实浏览器里两端 Tour 关闭后 `scrollY` 与 `activeElement` 的取证。
 
 ## 测试空档与折并
 
