@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                               | 来源    | 可观察验收                                                                            |
 | ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------- |
-| O037 | W1   | 双端 | 双端源码各保留一个无调用的背景 inert hook                                          | K05-F08 | 无调用的适配 hook 退出后，焦点隔离和还原仍有效。                                      |
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                      |
 | O124 | W2   | 双端 | React Drawer 每次渲染面板时重复扫描同一层栈                                        | C16-F01 | 每次 Drawer 面板更新复用同一层栈快照。                                                |
 | O125 | W2   | 双端 | React Tour 忽略已解析的 Portal 目标，跨文档步骤和错误层落在应用文档                | C16-F02 | Tour 在目标 iframe 文档渲染步骤与错误层。                                             |
@@ -62,14 +61,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O037 双端源码各保留一个无调用的背景 inert hook
-
-- **现状**　React `useBackgroundInert` 与 Vue `useVueBackgroundInert` 封装 Core 的 `setBackgroundInert`，定义外无仓内引用。两者是内部源码模块的具名导出，在框架包根、组件子路径、发布声明、API 基线、skills、示例、MCP snapshot 与测试中都没有对应导出或消费。 定位于 `packages/react/src/utils/overlay.ts:119`、`packages/vue/src/utils/overlay.ts:155`、`packages/core/src/utils/overlay-utils.ts:526`。
-- **实施**　删除两段合计 27 物理行的源码及适配层随之闲置的 import。收益为源码简化。
-- **收益（实测依据）**　以现状的操作数为对照，实施后记录实际差值。
-- **消费方与回归**　保留 Core 公开的 `setBackgroundInert` 和它的现有测试。 `tests/core/overlay-utils.spec.ts:249`
-- **本地验证**　`pnpm exec vitest run tests/core/overlay-utils.spec.ts tests/react/focus-trap-rebind.spec.tsx tests/vue/overlay-outlet-dismiss.spec.ts`、`pnpm test:group:feedback`、`pnpm api:baseline:check`、`pnpm exports:check`。
 
 ### O038 Core 焦点 spec 的同类输入与模拟集成可收为 30 例
 

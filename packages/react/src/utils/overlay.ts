@@ -12,7 +12,6 @@ import {
   createFocusScope,
   isEventOutside,
   lockBodyScroll,
-  setBackgroundInert,
   isBrowser,
   computeFloatingPosition,
   autoUpdateFloating,
@@ -183,20 +182,6 @@ export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): void {
 
     return lockBodyScroll()
   }, [enabled])
-}
-
-export function useBackgroundInert({
-  enabled,
-  containerRef
-}: {
-  enabled: boolean
-  containerRef: React.RefObject<HTMLElement | null>
-}): void {
-  useEffect(() => {
-    const container = containerRef.current
-    if (!enabled || !container) return
-    return setBackgroundInert(container)
-  }, [enabled, containerRef])
 }
 
 function PortaledOverlayLayer({

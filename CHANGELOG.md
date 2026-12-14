@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **删除双端无调用的背景 inert 适配 hook（双端，O037）**：移除 React `useBackgroundInert` 与 Vue `useVueBackgroundInert` 及各自闲置的 `setBackgroundInert` import，共 31 行；Core 公开的 `setBackgroundInert` 与它的两条用例保留，焦点隔离与还原不变。Size Limit 48 项全在预算内，复测 Vue (full) 262,638 → 262,601 B，React (full) 259,337 → 259,338 B。
 - **同文档浮层只持有一份滚动锁（双端适配层，O033）**：React 与 Vue 的焦点 trap 新增内部选项 `sharedScrollLock`，ColorPicker、Drawer、ImagePreview、Modal、NumberKeyboard、Tour 已用显式锁时，焦点 scope 不再在同一文档取第二个 token；React 显式锁提前到 layout 阶段，在 trap 移焦点前记录滚动位置。真实 Chromium 里两端嵌套 Modal 的锁计数由 0 → 2 → 4 → 2 → 0 变为 0 → 1 → 2 → 1 → 0，六对组件单开单关均为 1 / 0，跨文档层两份文档仍各持 1 份锁并各自还原，NumberKeyboard 关闭后滚动位置恢复到 240。Core (full) 274,040 B 不变，Vue (full) +86 B 到 262,638 B，React (full) +111 B 到 259,337 B，48 项均在预算内。
 - **替换锚点后定位订阅跟随新节点（React，O032）**：`useFloating` 每次提交后比对订阅绑定的节点与设置，打开状态下把锚点换成另一个滚动容器里的节点时释放旧订阅并绑定新节点。真实 Popover 里替换后滚动旧容器由 2 次定位计算降到 0 次，滚动新容器由 0 次升到 2 次且面板跟随，关闭与卸载后无残留订阅。React (full) gzip 259,080 → 259,226 B（+146 B，余 774 B），7 个相关子路径增加 116–141 B，Core、Vue 与其余子路径不变，48 项均在预算内。
 - **浮层定位订阅去掉重复的首次计算（双端，O031）**：React 与 Vue 浮层适配层建立定位订阅时不再显式调用一次 `update()`，首次定位由 Floating UI `autoUpdate` 绑定监听后的同步调用完成。Chromium 149 实测每次建立订阅的同步定位计算 2 → 1，12 轮重开一致，`resize` 与内外层滚动触发的定位次数、面板坐标及 transform-origin 不变。双端各 12 次打开与 120 次打开后更新的耗时分布处于采样波动内，收益按调用数计。Vue (full) gzip 262,554 → 262,552 B（−2 B），React (full) 259,084 → 259,080 B（−4 B），Core 不变，48 项均在预算内。

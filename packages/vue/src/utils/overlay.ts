@@ -2,7 +2,6 @@ import {
   createFocusScope,
   isEventOutside,
   lockBodyScroll,
-  setBackgroundInert,
   computeFloatingPosition,
   autoUpdateFloating,
   resolveAnchoredOverlayTarget,
@@ -162,21 +161,6 @@ export function useVueBodyScrollLock(enabled: Ref<boolean>): void {
       onCleanup(() => unlock())
     },
     { immediate: true }
-  )
-}
-
-export function useVueBackgroundInert(
-  enabled: Ref<boolean>,
-  containerRef: Ref<HTMLElement | null>
-): void {
-  watch(
-    [enabled, containerRef],
-    ([isEnabled, container], _prev, onCleanup) => {
-      if (!isEnabled || !container || !isBrowser()) return
-      const release = setBackgroundInert(container)
-      onCleanup(() => release())
-    },
-    { immediate: true, flush: 'post' }
   )
 }
 
