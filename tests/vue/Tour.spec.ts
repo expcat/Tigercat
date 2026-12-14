@@ -12,6 +12,7 @@ import { Dropdown, DropdownItem, DropdownMenu } from '@expcat/tigercat-vue/Dropd
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
+import { getBodyScrollLockCount } from '@expcat/tigercat-core'
 import type { TourStep } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils'
 
@@ -524,6 +525,50 @@ describe('Tour', () => {
       expect(document.body.style.overflow).toBe('hidden')
       await rerender({ steps: baseSteps, open: false })
       await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'))
+    })
+
+    it('scrolls the page back to where it was before the tour opened', async () => {
+      const target = mountTarget()
+      const trigger = document.createElement('button')
+      trigger.textContent = 'Open tour'
+      document.body.appendChild(trigger)
+      trigger.focus()
+      // happy-dom does no layout: the page sits at 240 before the tour opens, and
+      // scrolling the target into view moves it to 657, where the lock is taken.
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => {
+          scrollY = 657
+        })
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      try {
+        const { rerender } = render(Tour, { props: { steps, open: true } })
+        await screen.findByRole('dialog')
+        expect(scrollIntoView).toHaveBeenCalledTimes(1)
+        expect(getBodyScrollLockCount()).toBe(1)
+
+        await rerender({ steps, open: false })
+        await waitFor(() => expect(trigger).toHaveFocus())
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        // The lock restores the position it was taken at, then the tour puts the
+        // page back to where it was before the target was scrolled into view.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 657],
+          [0, 240]
+        ])
+        expect(getBodyScrollLockCount()).toBe(0)
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        target.remove()
+        trigger.remove()
+      }
     })
 
     it('restores focus to the previously focused element on close', async () => {

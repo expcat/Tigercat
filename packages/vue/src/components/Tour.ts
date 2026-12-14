@@ -174,6 +174,35 @@ export const Tour = defineComponent({
     let resizeObserver: ResizeObserver | undefined
     const scrolledKey = ref('')
 
+    // The page position from before the overlay opened. The opening target is
+    // scrolled into view while the document can still scroll (pre flush, before
+    // the lock is taken), so the lock records that scrolled-to position and its
+    // release scrolls there. Closing puts the page back to this position after
+    // the lock's release.
+    let pagePosition: { x: number; y: number } | null = null
+    const openingScrollDone = ref(false)
+    const scrollOpeningTarget = () => {
+      pagePosition = { x: window.scrollX, y: window.scrollY }
+      const current = step.value
+      if (current) {
+        scrolledKey.value = String(currentStep.value)
+        const targetEl = resolveTourTarget(current.target)
+        if (targetEl) scrollTourTargetIntoView(targetEl)
+      }
+      openingScrollDone.value = true
+    }
+    watch(
+      overlayActive,
+      (isActive) => {
+        if (!isActive) {
+          openingScrollDone.value = false
+          return
+        }
+        if (typeof window !== 'undefined') scrollOpeningTarget()
+      },
+      { immediate: true }
+    )
+
     let advanceCleanup: (() => void) | undefined
     const bindAdvance = (el: HTMLElement | null, current: TourStep) => {
       advanceCleanup?.()
@@ -252,10 +281,13 @@ export const Tour = defineComponent({
       [visible, currentStep, () => step.value?.target, popoverRef],
       () => {
         if (!visible.value) return
-        const key = String(currentStep.value)
-        const shouldScroll = scrolledKey.value !== key
-        scrolledKey.value = key
-        nextTick(() => measure(shouldScroll))
+        nextTick(() => {
+          if (!visible.value) return
+          const key = String(currentStep.value)
+          const shouldScroll = scrolledKey.value !== key
+          scrolledKey.value = key
+          measure(shouldScroll)
+        })
       },
       { immediate: true, flush: 'post' }
     )
@@ -351,7 +383,20 @@ export const Tour = defineComponent({
       layerRef: rootRef
     })
     onBeforeUnmount(detachEscape)
-    useVueBodyScrollLock(overlayActive)
+    useVueBodyScrollLock(computed(() => overlayActive.value && openingScrollDone.value))
+    // Declared after the lock, so it runs after the release has scrolled back to
+    // the position the lock was taken at. Both scrolls happen in one flush,
+    // before the browser paints.
+    watch(
+      overlayActive,
+      (isActive) => {
+        if (isActive || !pagePosition) return
+        const position = pagePosition
+        pagePosition = null
+        window.scrollTo(position.x, position.y)
+      },
+      { flush: 'post' }
+    )
     useVueFocusTrap({
       enabled: overlayActive,
       containerRef: rootRef,
