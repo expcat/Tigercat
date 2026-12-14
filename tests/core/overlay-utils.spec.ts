@@ -226,6 +226,20 @@ describe('overlay-utils (core)', () => {
     expect(getFocusableElements(root)).toEqual([visible])
   })
 
+  it("getFocusableElements skips a disabled fieldset that fails this realm's instanceof", () => {
+    const root = document.createElement('div')
+    const fieldset = document.createElement('fieldset')
+    // 另一 realm 创建的 fieldset：原型链上没有本 realm 的 HTMLFieldSetElement，disabled 仍是真。
+    Object.setPrototypeOf(fieldset, HTMLElement.prototype)
+    Object.defineProperty(fieldset, 'disabled', { value: true })
+    fieldset.appendChild(document.createElement('input'))
+    const visible = document.createElement('button')
+    root.append(fieldset, visible)
+
+    expect(fieldset instanceof HTMLFieldSetElement).toBe(false)
+    expect(getFocusableElements(root)).toEqual([visible])
+  })
+
   it('getFocusTrapNavigation should wrap focus on Tab at edges', () => {
     const a = document.createElement('button')
     const b = document.createElement('button')

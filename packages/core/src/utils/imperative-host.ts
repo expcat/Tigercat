@@ -9,6 +9,7 @@ import { resolveAnchoredOverlayTarget } from './anchored-overlay'
 import { createInstanceCounter } from './imperative-api'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
+import { isHTMLElement } from './focus-utils'
 
 export type ImperativeTimeoutId = ReturnType<typeof setTimeout>
 
@@ -46,7 +47,7 @@ export function resolveImperativeMountTarget(
 ): HTMLElement | null {
   if (!isBrowser()) return null
 
-  if (container instanceof HTMLElement) return container
+  if (isHTMLElement(container)) return container
 
   if (typeof container === 'string') {
     let found: Element | null = null

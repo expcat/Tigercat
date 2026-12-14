@@ -242,7 +242,11 @@ export function isEventOutside(
 }
 
 function isDisabledFieldset(element: HTMLElement): boolean {
-  return element instanceof HTMLFieldSetElement && element.disabled
+  return (
+    isHTMLElement(element) &&
+    element.tagName === 'FIELDSET' &&
+    (element as HTMLFieldSetElement).disabled
+  )
 }
 
 function isInertElement(element: HTMLElement): boolean {
@@ -545,7 +549,7 @@ export function setBackgroundInert(overlayRoot: HTMLElement): () => void {
 
     for (const child of Array.from(parent.children)) {
       if (
-        !(child instanceof HTMLElement) ||
+        !isHTMLElement(child) ||
         child === current ||
         current.contains(child) ||
         isLiveRegionElement(child) ||
