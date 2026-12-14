@@ -151,7 +151,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Tour: {
     notes:
-      '`current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。只在打开和换步时把目标滚进视口一次。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。`keyboard={false}` 时 Esc 被当前层消费，下面的层也不关。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。'
+      '`current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。React 打开时把视区外目标滚入视区，Vue 打开时不滚动窗口；换步时两端都不滚动窗口，嵌套滚动容器内的目标会滚入容器。正常关闭后回到打开前的窗口位置。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。`keyboard={false}` 时 Esc 被当前层消费，下面的层也不关。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。'
   },
   ChartCanvas: {
     notes:

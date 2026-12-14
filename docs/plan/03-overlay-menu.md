@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                               |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                     |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                |
-| O280 | W1   | 双端 | React Tour 关闭后的滚动位置与 Vue 不同                                             | I01-F09 | 关闭后两端的滚动位置与焦点落点一致，嵌套只关内层时不归还焦点。                                                                          |
 | O282 | W1   | Core | 跨文档层里的节点通不过 Core 其余的 instanceof 判断（React Tabs 滑动守卫已确认）    | I01-F11 | 逐个站点有能否收到另一份文档节点的结论；能收到的在跨文档层里的读数与同文档一致，React Tabs 在跨文档层内的嵌套滚动容器上滑动不切换标签。 |
 
 ## 实施与验证
@@ -397,14 +396,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O280 React Tour 关闭后的滚动位置与 Vue 不同
-
-- **现状**　页面先滚到 y=240 再打开 Tour、关闭后，React 落在 y=1965，Vue 回到 240；跨文档的 ColorPicker 样本（面板在同源 iframe）同样。两端 Tour 的 trap 选项相同（`autoFocus`、`initialFocusRef` 指向气泡、目标豁免），显式滚动锁的 hook 在两端都以应用 Document 取锁，O033 之后两端都只持一份锁。Core `createFocusScope` 释放时先 `releaseScroll`（最后一份锁用 `scrollTo` 恢复打开前的位置），再把焦点还给原来的元素，并在 `setTimeout` 里补一次 `focus()`；该元素在视区外时文档会滚过去。两端读数不同的原因还没有定位，候选是显式锁与 scope 在关闭时的释放先后不同。用户从视区内的按钮启动 Tour 时焦点回到的元素就在原位，两端不会出现差别。来源是 O033 实现报告（2026-12-14）的范围外发现，探针在 `.local/review/2026-12-11/scratch/O033/`（`baseline.log` 的 `tour close` 两行），只读。
-- **实施**　方向已定（用户 2026-12-14 答复「恢复打开前的滚动位置」，见[波次](14-waves.md#开工前要先定方向)的「层关闭后的滚动位置」）。先在开发构建下逐个记录两端关闭时显式锁释放、scope 释放、`scrollTo` 与两次 `focus()` 的先后和 `activeElement`，再在两端适配层统一这个先后；Core 的释放顺序只在方向要求时才改。
-- **收益（实测依据）**　以现状两端 `tour close` 的 y 读数（1965 与 240）为对照，实施后记录两端的 y 与焦点落点。
-- **消费方与回归**　两端 Tour 与另外五个同用显式锁和 trap 的调用方（ColorPicker、Drawer、ImagePreview、Modal、NumberKeyboard）的关闭路径，跨文档层两份文档的还原，嵌套层只关内层时不归还焦点也不恢复滚动。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/react/Tour.spec.tsx tests/vue/Tour.spec.ts tests/react/overlay-outlet-dismiss.spec.tsx tests/vue/overlay-outlet-dismiss.spec.ts`、`pnpm test:group:feedback`，加真实浏览器里两端 Tour 关闭后 `scrollY` 与 `activeElement` 的取证。
 
 ### O282 跨文档层里的节点通不过 Core 其余的 instanceof 判断（React Tabs 滑动守卫已确认）
 

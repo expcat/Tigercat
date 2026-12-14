@@ -5,7 +5,7 @@ import React, { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { ContextMenu, ContextMenuItem, ContextMenuMenu } from '@expcat/tigercat-react/ContextMenu'
 import { Drawer } from '@expcat/tigercat-react/Drawer'
@@ -247,10 +247,13 @@ describe('overlay dismiss inside ConfigProvider', () => {
 
   it('closes a nested modal without leaving the parent inert', async () => {
     function Demo() {
-      const [outerOpen, setOuterOpen] = useState(true)
+      const [outerOpen, setOuterOpen] = useState(false)
       const [innerOpen, setInnerOpen] = useState(false)
       return (
         <ConfigProvider>
+          <button type="button" onClick={() => setOuterOpen(true)}>
+            Open outer
+          </button>
           <Modal
             open={outerOpen}
             title="Outer"
@@ -271,6 +274,9 @@ describe('overlay dismiss inside ConfigProvider', () => {
       )
     }
     render(<Demo />)
+    const launcher = screen.getByRole('button', { name: 'Open outer' })
+    launcher.focus()
+    fireEvent.click(launcher)
     expect(await screen.findByRole('dialog', { name: 'Outer' })).toBeTruthy()
     // One lock per modal instance, not one per hook.
     expect(getBodyScrollLockCount()).toBe(1)
@@ -280,17 +286,69 @@ describe('overlay dismiss inside ConfigProvider', () => {
     expect(inner.closest('[inert]')).toBeNull()
     expect(inner.closest('[data-tiger-overlay-host]')?.id).toBe(outer.getAttribute('aria-owns'))
     expect(getBodyScrollLockCount()).toBe(2)
-    fireEvent.click(screen.getByRole('button', { name: confirmName }))
-    await flushOverlayOutsideDismiss()
-    expect(screen.queryByRole('dialog', { name: 'Inner' })).toBeNull()
+    // The outer layer still holds its lock, so closing the inner one restores
+    // no scroll position; focus stays inside the layers, away from the launcher.
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    try {
+      fireEvent.click(screen.getByRole('button', { name: confirmName }))
+      await flushOverlayOutsideDismiss()
+      expect(screen.queryByRole('dialog', { name: 'Inner' })).toBeNull()
+      expect(getBodyScrollLockCount()).toBe(1)
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect([outer, inner]).toContain(document.activeElement)
+      expect(document.body.style.overflow).toBe('hidden')
+      const closeOuter = screen.getByRole('button', { name: 'Close outer' })
+      expect(closeOuter.closest('[inert]')).toBeNull()
+      fireEvent.click(closeOuter)
+      await flushOverlayOutsideDismiss()
+      expect(screen.queryByRole('dialog', { name: 'Outer' })).toBeNull()
+      expect(getBodyScrollLockCount()).toBe(0)
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      expect(document.body.style.overflow).toBe('')
+      expect(document.activeElement).toBe(launcher)
+    } finally {
+      scrollTo.mockRestore()
+    }
+  })
+
+  it('returns focus to the trigger before the scroll lock restores the page', async () => {
+    function Demo() {
+      const [open, setOpen] = useState(false)
+      return (
+        <ConfigProvider>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open
+          </button>
+          <Modal open={open} title="Scroll lock" onOpenChange={setOpen} showDefaultFooter />
+        </ConfigProvider>
+      )
+    }
+    render(<Demo />)
+    const trigger = screen.getByRole('button', { name: 'Open' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('dialog', { name: 'Scroll lock' })).toBeTruthy()
     expect(getBodyScrollLockCount()).toBe(1)
-    expect(document.body.style.overflow).toBe('hidden')
-    const closeOuter = screen.getByRole('button', { name: 'Close outer' })
-    expect(closeOuter.closest('[inert]')).toBeNull()
-    fireEvent.click(closeOuter)
-    await flushOverlayOutsideDismiss()
-    expect(screen.queryByRole('dialog', { name: 'Outer' })).toBeNull()
-    expect(getBodyScrollLockCount()).toBe(0)
-    expect(document.body.style.overflow).toBe('')
+    // Releasing the last lock scrolls back to the position saved when the layer
+    // opened. The first focus call on the trigger is the scope's deactivate:
+    // it must run before that release, while the document is still locked.
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    try {
+      fireEvent.click(screen.getByRole('button', { name: confirmName }))
+      await flushOverlayOutsideDismiss()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(getBodyScrollLockCount()).toBe(0)
+      expect(document.activeElement).toBe(trigger)
+      const refocus = focus.mock.contexts.indexOf(trigger)
+      expect(refocus).toBeGreaterThan(-1)
+      expect(focus.mock.invocationCallOrder[refocus]).toBeLessThan(
+        scrollTo.mock.invocationCallOrder[0]
+      )
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    } finally {
+      focus.mockRestore()
+      scrollTo.mockRestore()
+    }
   })
 })

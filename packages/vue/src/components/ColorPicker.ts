@@ -210,7 +210,7 @@ export const ColorPicker = defineComponent({
       getContainer: () => props.getPopupContainer?.() ?? null,
       onDismiss: () => {
         setOpenSafe(false)
-        window.setTimeout(() => triggerRef.value?.focus(), 0)
+        window.setTimeout(() => triggerRef.value?.focus({ preventScroll: true }), 0)
       }
     })
     useVueFocusTrap({

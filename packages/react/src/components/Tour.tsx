@@ -142,6 +142,8 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   const ctx = getTourStepContext(nav)
   const step = ctx?.step
   const visible = shouldLockTourOverlay(open, Boolean(step))
+  const showError = open && loadPhase === 'error'
+  const overlayActive = visible || showError
   const [targetRect, setTargetRect] = useState<TourRect | undefined>()
   const [popoverSize, setPopoverSize] = useState<TourSize | undefined>()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -239,6 +241,19 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     [open, step]
   )
 
+  // The page position from before the overlay opened. The measure effect below
+  // scrolls the target into view while the document can still scroll, so the
+  // scroll lock declared after it records that scrolled-to position. Closing
+  // puts the page back here, after the lock's release.
+  const pagePositionRef = useRef<{ x: number; y: number } | null>(null)
+  const wasOverlayActiveRef = useRef(false)
+  useLayoutEffect(() => {
+    if (overlayActive && !wasOverlayActiveRef.current) {
+      pagePositionRef.current = { x: window.scrollX, y: window.scrollY }
+    }
+    wasOverlayActiveRef.current = overlayActive
+  }, [overlayActive])
+
   const scrolledKeyRef = useRef('')
   useLayoutEffect(() => {
     if (!visible) {
@@ -320,14 +335,21 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     [close, maskClosable]
   )
 
-  const showError = open && loadPhase === 'error'
-  const overlayActive = visible || showError
   useEscapeKey({
     enabled: overlayActive,
     onEscape: keyboard ? close : undefined,
     layerRef: rootRef
   })
   useBodyScrollLock({ enabled: overlayActive })
+  // Declared after the lock, so it runs after the release has scrolled back to
+  // the position the lock was taken at. Both scrolls happen in one layout pass,
+  // before the browser paints.
+  useLayoutEffect(() => {
+    if (overlayActive || !pagePositionRef.current) return
+    const position = pagePositionRef.current
+    pagePositionRef.current = null
+    window.scrollTo(position.x, position.y)
+  }, [overlayActive])
   useFocusTrap({
     enabled: overlayActive,
     containerRef: rootRef,

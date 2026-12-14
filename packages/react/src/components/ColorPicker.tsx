@@ -194,7 +194,7 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       getContainer: getPopupContainer,
       onDismiss: () => {
         setOpen(false)
-        window.setTimeout(() => triggerRef.current?.focus(), 0)
+        window.setTimeout(() => triggerRef.current?.focus({ preventScroll: true }), 0)
       }
     })
 

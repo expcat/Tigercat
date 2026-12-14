@@ -175,13 +175,35 @@ export interface UseBodyScrollLockOptions {
 }
 
 export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): void {
-  // Layout phase: the lock precedes the layer's first painted frame and the focus
-  // trap's focus move, which may scroll the document to reveal an off-screen layer.
+  // The unlock of a closing or unmounting layer, released once the layout
+  // cleanups of the commit have run.
+  const pendingUnlockRef = useRef<(() => void) | null>(null)
+  // Layout phase: the lock precedes the layer's first painted frame, the focus
+  // trap's focus move and any effect that scrolls the document to reveal the layer.
   useLayoutEffect(() => {
     if (!enabled) return
-
-    return lockBodyScroll()
+    const unlock = lockBodyScroll()
+    // Not released here: the create below runs after every layout cleanup of this
+    // commit, the focus trap's refocus included.
+    return () => {
+      pendingUnlockRef.current = unlock
+    }
   }, [enabled])
+  // The focus trap has put focus back while the document was still locked, so that
+  // refocus could not scroll away the position this release restores.
+  useLayoutEffect(() => {
+    const pending = pendingUnlockRef.current
+    pendingUnlockRef.current = null
+    pending?.()
+  })
+  // Unmount has no later layout effect: release after its layout cleanups instead.
+  useEffect(() => {
+    return () => {
+      const pending = pendingUnlockRef.current
+      pendingUnlockRef.current = null
+      pending?.()
+    }
+  }, [])
 }
 
 function PortaledOverlayLayer({
