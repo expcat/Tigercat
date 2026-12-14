@@ -19,7 +19,6 @@
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言             | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。      |
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。     |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                     |
-| O029 | W1   | Core | 正式词典的聚合文件只有源码目标且未被使用           | K04-F05 | 按包名分别导入各语言成功，源码聚合无活跃消费。             |
 | O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled             | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。             |
 | O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                    |
 | O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档      | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。             |
@@ -107,14 +106,6 @@
 | Pagination 总数、Table 查找、ColorPicker 三项、Common 结束文字、QRCode 四项与 Timeline 待定，以及 Select 8 项、Cascader 和 TreeSelect 各 4 项有定义（223–258、276–282、293–307 行） | 现有叶遍历查每个非英文包缺键。将 27 条既有路径对 en-US 做一次集中断言，覆盖英文单独漏键与 13 包同时删键。现有 en-US／zh-CN 的 Select 和 ColorPicker 具体文案仍保留。 |
 | Select 混入 `levelLabel`、`backText`、`expandAriaLabel`、`collapseAriaLabel`（245–248 行）                                                                                          | 保留四项禁止语义，对包括 en-US 在内的每个包检查。这个断言也能捕获所有包同时误加和显式 `undefined`。                                                                  |
 | 日期包 id 不符或日期键缺少（309–314 行与日期专用 spec）                                                                                                                             | 沿 O020 保留 id 校验，把日期专用的 18 个键、非空和六个 `OK` 例外放到正式包矩阵一次执行。单独保留真实 getter 对裸日期 preset、顶层 id 优先及局部覆盖的行为。          |
-
-### O029 正式词典的聚合文件只有源码目标且未被使用
-
-- **现状**　`locales/index.ts:12–24` 转接 13 个具名，Core 根 i18n 选择独立子路径。tsup 和 exports 都由逐 id 表生成，未登记该聚合入口。 定位于 `packages/core/src/utils/i18n/locales/index.ts:12`、`packages/core/src/utils/i18n/index.ts:6`、`scripts/lib/public-components.mjs:684`。
-- **实施**　移除内部聚合文件，以现有入口事实表维护发布子路径。Vitest 的前缀仍服务 13 个单语言源码导入。日期旧聚合文件的生命周期属于 O020。
-- **收益（实测依据）**　可移除 `locales/index.ts` 的 24 行重复清单，现有发布物体积收益为 0 B。
-- **消费方与回归**　仓内无实际聚合消费，外部公开导入已有 13 个按语言入口。O257 用真实安装包验证迁移器为旧导入生成的语言子路径和具名绑定。
-- **本地验证**　`pnpm exports:check`、`pnpm api:baseline:check`、`pnpm exec vitest run tests/core/i18n-locales.spec.ts`、`pnpm quality:release`。
 
 ### O064 FullscreenButton 覆盖调用方的 disabled
 
