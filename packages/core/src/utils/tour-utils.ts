@@ -6,6 +6,7 @@
 import type { TourPlacement, TourStep, TourStepContext, TourTarget } from '../types/tour'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
+import { isHTMLElement } from './focus-utils'
 import { overlayZIndexClass } from './floating'
 import { FLOATING_ARROW_SIZE_PX, getFloatingArrowStyle } from './floating-arrow'
 
@@ -163,17 +164,14 @@ export type TourTargetInput =
 
 function unwrapTourTarget(target: TourTargetInput): TourTarget | undefined {
   if (target == null) return undefined
-  if (
-    typeof target === 'string' ||
-    (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement)
-  ) {
+  if (typeof target === 'string' || isHTMLElement(target)) {
     return target
   }
   if (typeof target === 'object' && 'value' in target) {
     const inner = target.value
     if (inner == null) return undefined
     if (typeof inner === 'string') return inner
-    if (typeof HTMLElement !== 'undefined' && inner instanceof HTMLElement) return inner
+    if (isHTMLElement(inner)) return inner
   }
   return undefined
 }
@@ -185,12 +183,12 @@ export function resolveTourTarget(
   if (!isBrowser()) return undefined
   const resolved = unwrapTourTarget(target)
   if (resolved == null) return undefined
-  if (typeof HTMLElement !== 'undefined' && resolved instanceof HTMLElement) return resolved
+  if (isHTMLElement(resolved)) return resolved
   if (typeof resolved !== 'string' || resolved.trim() === '') return undefined
 
   try {
     const el = (root ?? document).querySelector(resolved)
-    if (el instanceof HTMLElement) return el
+    if (isHTMLElement(el)) return el
     devWarn(`Tour.target.missing:${resolved}`, `Tour target not found: ${resolved}`)
     return undefined
   } catch {

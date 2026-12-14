@@ -70,8 +70,8 @@ const TEXT_EDITING_INPUT_TYPES = new Set([
 
 /** Arrow keys inside inputs, textareas, and contenteditable stay with the caret. */
 export function isTextEditingTarget(target: EventTarget | null): boolean {
-  if (!target || typeof Element === 'undefined' || !(target instanceof Element)) return false
-  if ((target as HTMLElement).isContentEditable) return true
+  if (!isHTMLElement(target)) return false
+  if (target.isContentEditable) return true
   const tag = target.tagName
   if (tag === 'TEXTAREA') return true
   if (tag !== 'INPUT') return false

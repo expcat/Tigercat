@@ -33,6 +33,7 @@ import {
   watch,
   onMounted,
   onBeforeUnmount,
+  onUpdated,
   toValue,
   type MaybeRefOrGetter,
   type Ref,
@@ -279,11 +280,13 @@ export function useVueFocusTrap({
   let restoreTarget: HTMLElement | null = null
   let activeContainer: HTMLElement | null = null
   let activeModal = false
+  let activeDocument: Document | null = null
 
   const deactivate = () => {
     scope?.deactivate()
     scope = undefined
     activeContainer = null
+    activeDocument = null
   }
 
   watch(
@@ -320,24 +323,39 @@ export function useVueFocusTrap({
       }
       activeContainer = container
       activeModal = inertEnabled
+      activeDocument = container.ownerDocument
       const restore = returnFocus ?? autoFocus
-      // A caller that already locked the application document needs no second lock
-      // there. A layer portaled into another document still locks that document.
-      const lockScopeScroll =
-        toValue(lockScroll) !== false && !(sharedScrollLock && container.ownerDocument === document)
       scope = createFocusScope(container, {
         modal: inertEnabled,
         moveFocus: autoFocus || Boolean(initialFocusRef?.value),
         initialFocus: initialFocusRef?.value ?? null,
         returnFocus: restore,
         previouslyFocused: restore ? (restoreTarget ?? undefined) : null,
-        lockScroll: lockScopeScroll,
+        // A caller that already locked the application document needs no second
+        // lock there. A layer portaled into another document still locks that
+        // document: the scope reads this on every entry, after a move too.
+        get lockScroll() {
+          return (
+            toValue(lockScroll) !== false &&
+            !(sharedScrollLock && container.ownerDocument === document)
+          )
+        },
         exempt: exemptRef ? () => exemptRef.value : undefined
       })
       scope.activate()
     },
     { immediate: true, flush: 'post' }
   )
+
+  // Teleport moves the layer node into another document without changing the
+  // ref. The post-flush watch above does not run, so re-check after the update;
+  // `activate` on the active scope moves its registration to the new document.
+  onUpdated(() => {
+    const doc = activeContainer?.ownerDocument
+    if (!scope || !doc || doc === activeDocument) return
+    activeDocument = doc
+    scope.activate()
+  })
 
   onBeforeUnmount(() => {
     deactivate()

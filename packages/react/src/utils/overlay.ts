@@ -304,6 +304,7 @@ export function useFocusTrap({
   const wasEnabledRef = useRef(false)
   const boundScopeRef = useRef<{
     node: HTMLElement
+    doc: Document
     scope: ReturnType<typeof createFocusScope>
   } | null>(null)
   const configRef = useRef({
@@ -337,12 +338,22 @@ export function useFocusTrap({
     boundScopeRef.current = null
   }, [])
 
-  const bindScope = useCallback((container: HTMLElement, captureRestoreTarget: boolean) => {
-    if (boundScopeRef.current?.node === container) return
-    boundScopeRef.current?.scope.deactivate()
+  const bindScope = useCallback((container: HTMLElement | null, captureRestoreTarget: boolean) => {
+    if (!container) return
+    const bound = boundScopeRef.current
+    const doc = container.ownerDocument
+    // The same node can be moved into another document without a new ref:
+    // `activate` on the active scope moves its registration.
+    if (bound?.node === container) {
+      if (bound.doc !== doc) {
+        bound.doc = doc
+        bound.scope.activate()
+      }
+      return
+    }
+    bound?.scope.deactivate()
     const config = configRef.current
     if (captureRestoreTarget) {
-      const doc = container.ownerDocument
       const active = captureActiveElement(doc)
       // A portal may live in another document. Keep the captured trigger when
       // that document only focuses the containing iframe or its body.
@@ -363,21 +374,24 @@ export function useFocusTrap({
       ? searchRoot.querySelector<HTMLElement>(config.initialFocus)
       : null
     const initialFocus = requested ?? fallback
-    // A caller that already locked the application document needs no second lock
-    // there. A layer portaled into another document still locks that document.
-    const lockScopeScroll =
-      config.lockScroll && !(config.sharedScrollLock && container.ownerDocument === document)
     const scope = createFocusScope(container, {
       modal: config.inert,
       moveFocus: config.autoFocus || Boolean(initialFocus),
       initialFocus,
       returnFocus: restore,
       previouslyFocused: restore ? (restoreTargetRef.current ?? undefined) : null,
-      lockScroll: lockScopeScroll,
+      // A caller that already locked the application document needs no second
+      // lock there. A layer portaled into another document still locks that
+      // document: the scope reads this on every entry, after a move too.
+      get lockScroll() {
+        return (
+          config.lockScroll && !(config.sharedScrollLock && container.ownerDocument === document)
+        )
+      },
       exempt: config.exemptRef ? () => config.exemptRef?.current ?? null : undefined
     })
     scope.activate()
-    boundScopeRef.current = { node: container, scope }
+    boundScopeRef.current = { node: container, doc, scope }
   }, [])
 
   useLayoutEffect(() => {
@@ -418,7 +432,14 @@ export function useFocusTrap({
   useLayoutEffect(() => {
     if (!enabled) return
     const container = containerRef.current
-    if (!container) return
+    // The node unmounted in this commit while its replacement renders in a
+    // later commit (the outlet slot renders the children, after the microtasks
+    // of this one). Check again once that commit has mounted the node.
+    if (!container) {
+      if (!boundScopeRef.current) return
+      const timer = setTimeout(() => bindScope(containerRef.current, false))
+      return () => clearTimeout(timer)
+    }
     bindScope(container, false)
   })
 }

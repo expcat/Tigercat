@@ -7,6 +7,7 @@ import {
   createAriaIdScope,
   createFloatingIdFactory,
   createFocusScope,
+  getBodyScrollLockCount,
   manageLiveRegion,
   isActivationKey,
   isEnterKey,
@@ -173,6 +174,78 @@ describe('createFocusScope', () => {
     expect(event.defaultPrevented).toBe(true)
 
     trap.deactivate()
+  })
+
+  it('should follow a layer moved into another document', () => {
+    const background = document.createElement('button')
+    document.body.appendChild(background)
+    const btn = document.createElement('button')
+    container.appendChild(btn)
+    const onEscape = vi.fn()
+
+    const trap = createFocusScope(container, { modal: true, moveFocus: true, onEscape })
+    trap.activate()
+    expect(background.hasAttribute('inert')).toBe(true)
+    expect(getBodyScrollLockCount(document)).toBe(1)
+
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    const frameDocument = frame.contentDocument!
+    const frameBackground = frameDocument.createElement('button')
+    frameDocument.body.appendChild(frameBackground)
+    // A Teleport moves the node without creating a new trap; the framework
+    // hooks call activate again once the node sits in the other document.
+    frameDocument.body.appendChild(container)
+    trap.activate()
+
+    expect(background.hasAttribute('inert')).toBe(false)
+    expect(getBodyScrollLockCount(document)).toBe(0)
+    expect(frameBackground.hasAttribute('inert')).toBe(true)
+    expect(getBodyScrollLockCount(frameDocument)).toBe(1)
+    expect(frameDocument.activeElement).toBe(btn)
+
+    frameDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(onEscape).toHaveBeenCalledOnce()
+
+    trap.deactivate()
+    expect(frameBackground.hasAttribute('inert')).toBe(false)
+    expect(getBodyScrollLockCount(frameDocument)).toBe(0)
+    frame.remove()
+    background.remove()
+  })
+
+  it('should not pull focus out of a layer opened in another document', async () => {
+    const trigger = document.createElement('button')
+    document.body.appendChild(trigger)
+    trigger.focus()
+    const lower = createFocusScope(container, { modal: true, moveFocus: true, returnFocus: true })
+    lower.activate()
+
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    const frameDocument = frame.contentDocument!
+    const layer = frameDocument.createElement('div')
+    const frameButton = frameDocument.createElement('button')
+    layer.appendChild(frameButton)
+    frameDocument.body.appendChild(layer)
+    const upper = createFocusScope(layer, { modal: true, moveFocus: true })
+    upper.activate()
+    expect(frameDocument.activeElement).toBe(frameButton)
+
+    // In a browser the frame element is the active element of this document
+    // while the frame layer holds the focus. Closing the lower layer must not
+    // restore focus to its trigger, neither at once nor in the delayed turn.
+    lower.deactivate()
+    expect(document.activeElement).not.toBe(trigger)
+    expect(frameDocument.activeElement).toBe(frameButton)
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(document.activeElement).not.toBe(trigger)
+    expect(frameDocument.activeElement).toBe(frameButton)
+
+    upper.deactivate()
+    frame.remove()
+    trigger.remove()
   })
 })
 
