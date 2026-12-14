@@ -7,6 +7,7 @@ import { classNames } from './class-names'
 import { isBrowser } from './env'
 import { formatBytes, getFileExtensionName } from './file-utils'
 import { resolveButtonClasses } from './button-utils'
+import { isNodeOfAnyRealm } from './node-realm'
 
 export type UploadStatusIconSize = 'sm' | 'lg'
 
@@ -173,7 +174,7 @@ function isNodeInside(
   node: EventTarget | null | undefined
 ): boolean {
   if (!root || !node) return false
-  if (!(root instanceof Node) || !(node instanceof Node)) return false
+  if (!isNodeOfAnyRealm(root) || !isNodeOfAnyRealm(node)) return false
   return root.contains(node)
 }
 

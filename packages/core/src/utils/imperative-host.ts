@@ -10,6 +10,7 @@ import { createInstanceCounter } from './imperative-api'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
 import { isHTMLElement } from './focus-utils'
+import { isElementOfAnyRealm } from './node-realm'
 
 export type ImperativeTimeoutId = ReturnType<typeof setTimeout>
 
@@ -342,7 +343,7 @@ export function shouldHandleToastSurfaceEvent(event: {
   currentTarget: EventTarget | null
 }): boolean {
   const target = event.target
-  if (!(target instanceof Element)) return event.target === event.currentTarget
+  if (!isElementOfAnyRealm(target)) return event.target === event.currentTarget
   return target.closest('button, a, input, textarea, select, [role="button"]') === null
 }
 

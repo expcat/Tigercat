@@ -15,6 +15,7 @@ import {
   type PanState,
   type PinchState
 } from './image-utils'
+import { isElementOfAnyRealm } from './node-realm'
 import type { ImageLightboxItem, PreviewNavState } from '../types/image'
 
 export const LIGHTBOX_MIN_SCALE = 0.25
@@ -325,7 +326,7 @@ export function createLightboxGestureSession(
       event.preventDefault()
       pointers.set(event.pointerId, toGesturePoint(event))
       const target = event.currentTarget
-      if (target instanceof Element && typeof target.setPointerCapture === 'function') {
+      if (isElementOfAnyRealm(target) && typeof target.setPointerCapture === 'function') {
         try {
           target.setPointerCapture(event.pointerId)
         } catch {

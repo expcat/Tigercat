@@ -1,6 +1,7 @@
 import { isEscapeKey, isTabKey, type KeyLikeEvent } from './a11y-utils'
 import { isBrowser } from './env'
 import { isHTMLElement } from './focus-utils'
+import { isElementOfAnyRealm, isNodeOfAnyRealm } from './node-realm'
 import { prefersReducedMotion } from './transition'
 
 interface BodyScrollLockState {
@@ -43,21 +44,6 @@ function getComposedPath(event: Event): EventTarget[] {
   return []
 }
 
-function isNode(value: unknown): value is Node {
-  return typeof Node !== 'undefined' && value instanceof Node
-}
-
-/** A layer portaled into a same-origin iframe holds nodes that fail this realm's `instanceof Node`. */
-function isNodeOfAnyRealm(value: unknown): value is Node {
-  if (isNode(value)) return true
-  const constructor = (value as Node | null | undefined)?.ownerDocument?.defaultView?.Node
-  return typeof constructor === 'function' && value instanceof constructor
-}
-
-function isElementOfAnyRealm(value: unknown): value is Element {
-  return isNodeOfAnyRealm(value) && value.nodeType === 1
-}
-
 export type ElementLike = {
   contains: (node: Node) => boolean
 }
@@ -98,7 +84,7 @@ export const OVERLAY_SWIPE_HANDLE_ATTR = 'data-tiger-overlay-handle'
 const OVERLAY_DRAG_INTERACTIVE_SELECTOR = 'a, button, input, textarea, select, [role="button"]'
 
 export function isOverlaySwipeHandleTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest(`[${OVERLAY_SWIPE_HANDLE_ATTR}]`))
+  return isElementOfAnyRealm(target) && Boolean(target.closest(`[${OVERLAY_SWIPE_HANDLE_ATTR}]`))
 }
 
 export function isScrollAtSwipeCloseEdge(
@@ -126,7 +112,7 @@ export function canStartOverlaySwipeClose(options: {
 
 export function isOverlayDragHandleEvent(event: { target: EventTarget | null }): boolean {
   const target = event.target
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return !target.closest(OVERLAY_DRAG_INTERACTIVE_SELECTOR)
 }
 
@@ -231,7 +217,7 @@ export function isEventOutside(
       return true
     }
 
-    if (isNode(target) && container.contains(target)) {
+    if (isNodeOfAnyRealm(target) && container.contains(target)) {
       return true
     }
 
@@ -531,7 +517,7 @@ export function isFocusInForeignOverlay(
   container: HTMLElement,
   activeElement: Element | null
 ): boolean {
-  if (!(activeElement instanceof Element)) return false
+  if (!isElementOfAnyRealm(activeElement)) return false
   const foreignLayer = activeElement.closest('[data-tiger-overlay-layer]')
   if (!foreignLayer) return false
   const ownLayer = container.closest('[data-tiger-overlay-layer]') ?? container

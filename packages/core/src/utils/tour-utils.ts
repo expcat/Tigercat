@@ -9,6 +9,7 @@ import { isBrowser } from './env'
 import { isHTMLElement } from './focus-utils'
 import { overlayZIndexClass } from './floating'
 import { FLOATING_ARROW_SIZE_PX, getFloatingArrowStyle } from './floating-arrow'
+import { isElementOfAnyRealm } from './node-realm'
 
 // ---------------------------------------------------------------------------
 // Classes
@@ -546,7 +547,7 @@ export function tourTargetExempt(step: TourStep | undefined): boolean {
 
 export function tourArrowKey(key: string, target: EventTarget | null): 'prev' | 'next' | null {
   if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null
-  if (target instanceof Element) {
+  if (isElementOfAnyRealm(target)) {
     const field = target.closest('input, textarea, select, [contenteditable="true"]')
     if (field) return null
   }

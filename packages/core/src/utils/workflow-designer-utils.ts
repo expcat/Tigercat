@@ -34,6 +34,7 @@ import {
   WORKFLOW_STEP_KINDS
 } from './workflow-timeline-utils'
 import { WORKFLOW_BRANCH_GAP, workflowForkTrackWidth } from './workflow-branch-geometry'
+import { isElementOfAnyRealm } from './node-realm'
 
 export const EMPTY_WORKFLOW_DESIGNER_STEPS: WorkflowTimelineStep[] = []
 
@@ -736,7 +737,7 @@ export function isWorkflowDesignerNestedControl(
   target: EventTarget | null,
   current: EventTarget | null
 ): boolean {
-  if (!(target instanceof Element) || target === current) return false
+  if (!isElementOfAnyRealm(target) || target === current) return false
   return Boolean(target.closest(DESIGNER_NESTED_CONTROL_SELECTOR))
 }
 

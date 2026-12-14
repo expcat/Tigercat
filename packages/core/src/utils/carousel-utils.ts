@@ -10,6 +10,7 @@ import type { CarouselDotPosition, CarouselEffect } from '../types/carousel'
 import { isBrowser } from './env'
 import { getGestureTouchPoint, resolveSwipeGesture } from './gesture-utils'
 import type { GesturePoint } from './gesture-utils'
+import { isElementOfAnyRealm, isNodeOfAnyRealm } from './node-realm'
 import { prefersReducedMotion } from './transition'
 
 export type CarouselFrameCallback = (timestamp: number) => void
@@ -675,11 +676,11 @@ export function isCarouselHorizontalLock(
 }
 
 export function isCarouselChromeTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest(CAROUSEL_CHROME_SELECTOR))
+  return isElementOfAnyRealm(target) && Boolean(target.closest(CAROUSEL_CHROME_SELECTOR))
 }
 
 export function isCarouselKeyboardIgnoredTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest(CAROUSEL_KEYBOARD_IGNORE_SELECTOR))
+  return isElementOfAnyRealm(target) && Boolean(target.closest(CAROUSEL_KEYBOARD_IGNORE_SELECTOR))
 }
 
 export function resolveCarouselKeyboardNavigation(
@@ -761,7 +762,7 @@ export function isCarouselFocusInside(
   root: EventTarget | null,
   related: EventTarget | null
 ): boolean {
-  return root instanceof Node && related instanceof Node && root.contains(related)
+  return isNodeOfAnyRealm(root) && isNodeOfAnyRealm(related) && root.contains(related)
 }
 
 export function getCarouselCloneAttributes(): {

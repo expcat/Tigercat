@@ -19,6 +19,7 @@ import {
   type MarqueeGap
 } from '../types/marquee'
 import { classNames } from './class-names'
+import { isNodeOfAnyRealm } from './node-realm'
 
 /** CSS custom properties written onto the looping track */
 export const MARQUEE_DURATION_VAR = '--tiger-marquee-duration'
@@ -367,7 +368,7 @@ export function isMarqueeFocusInside(
   root: EventTarget | null,
   related: EventTarget | null
 ): boolean {
-  return root instanceof Node && related instanceof Node && root.contains(related)
+  return isNodeOfAnyRealm(root) && isNodeOfAnyRealm(related) && root.contains(related)
 }
 
 /**

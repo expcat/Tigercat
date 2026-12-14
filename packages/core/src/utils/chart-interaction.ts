@@ -3,6 +3,8 @@
  * Vue/React hooks bind controlled sources and event names onto these rules.
  */
 
+import { isElementOfAnyRealm, isNodeOfAnyRealm, isSVGElementOfAnyRealm } from './node-realm'
+
 export interface ChartInteractionState {
   hoveredIndex: number | null
   selectedIndex: number | null
@@ -97,7 +99,7 @@ export function tooltipPositionFromEvent(event: {
     return { x: event.clientX, y: event.clientY ?? 0 }
   }
   const target = event.currentTarget
-  if (target instanceof Element) {
+  if (isElementOfAnyRealm(target)) {
     const rect = target.getBoundingClientRect()
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
   }
@@ -301,10 +303,10 @@ export function chartPointerRemainsInside(
   currentTarget: EventTarget | null | undefined,
   relatedTarget: EventTarget | null | undefined
 ): boolean {
-  if (!(relatedTarget instanceof Node)) return false
-  if (!(currentTarget instanceof Element)) return false
+  if (!isNodeOfAnyRealm(relatedTarget)) return false
+  if (!isElementOfAnyRealm(currentTarget)) return false
   const root =
-    (currentTarget instanceof SVGElement ? currentTarget.ownerSVGElement : null) ??
+    (isSVGElementOfAnyRealm(currentTarget) ? currentTarget.ownerSVGElement : null) ??
     currentTarget.closest('[data-chart-canvas-host]') ??
     currentTarget
   return root.contains(relatedTarget)

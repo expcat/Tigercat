@@ -19,6 +19,7 @@ import {
 } from '@floating-ui/dom'
 import type { FloatingPlacement } from '../types/floating-placement'
 import { getFloatingArrowStyle } from './floating-arrow'
+import { isElementOfAnyRealm } from './node-realm'
 
 /**
  * Shared stacking scale for overlays.
@@ -424,7 +425,7 @@ export async function computeFloatingPosition(
     y: result.y,
     placement: result.placement as FloatingPlacement,
     arrow: result.middlewareData.arrow,
-    referenceHidden: reference instanceof Element ? isAnchoredReferenceHidden(reference) : false,
+    referenceHidden: isElementOfAnyRealm(reference) ? isAnchoredReferenceHidden(reference) : false,
     middlewareData: result.middlewareData
   }
 }

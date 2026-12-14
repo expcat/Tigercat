@@ -4,8 +4,9 @@
 
 import type { TabType, TabPosition, TabSize } from '../types/tabs'
 import { isBrowser } from './env'
-import { typedKeyId } from './focus-utils'
+import { isHTMLElement, typedKeyId } from './focus-utils'
 import type { SwipeDirection } from './gesture-utils'
+import { isElementOfAnyRealm } from './node-realm'
 import { logicalInlineScrollPosition } from './scroll-area-utils'
 
 export interface TabNavListStyle {
@@ -279,10 +280,10 @@ export function isSwipeBlockedByNestedScroll(
   root: EventTarget | null,
   axis: 'x' | 'y' = 'x'
 ): boolean {
-  if (!isBrowser() || !(target instanceof Element)) return false
+  if (!isBrowser() || !isElementOfAnyRealm(target)) return false
   let node: Element | null = target
   while (node && node !== root) {
-    if (node instanceof HTMLElement) {
+    if (isHTMLElement(node)) {
       const style = getComputedStyle(node)
       const overflow = axis === 'y' ? style.overflowY : style.overflowX
       const scrollSize = axis === 'y' ? node.scrollHeight : node.scrollWidth

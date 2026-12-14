@@ -4,6 +4,8 @@
  * Only the top layer receives Escape.
  */
 
+import { isNodeOfAnyRealm } from './node-realm'
+
 export interface DismissLayerOptions {
   onDismiss: () => void
   escape?: boolean
@@ -59,7 +61,7 @@ export function createDismissLayer(
   const onPointerDown = (event: PointerEvent) => {
     if (options.outsidePointer === false) return
     const target = event.target
-    if (!(target instanceof Node)) return
+    if (!isNodeOfAnyRealm(target)) return
     if (element.contains(target)) return
     entry.onDismiss()
   }

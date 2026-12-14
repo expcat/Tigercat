@@ -9,6 +9,7 @@ import type { ExclusiveVirtualRange } from '../types/virtual-list'
 import { calculateVirtualRange } from './virtual-list-utils'
 import { getLogicalInlineScroll } from './infinite-scroll-utils'
 import { devWarn } from './dev-warn'
+import { isElementOfAnyRealm } from './node-realm'
 import {
   allocateTableFallbackRowKey,
   getFixedColumnOffsets,
@@ -342,7 +343,7 @@ export function resolveVirtualTableSelectedKeys(selectedRowKeys: unknown): (stri
 }
 
 export function isVirtualTableCellControlTarget(target: EventTarget | null): boolean {
-  if (typeof Element === 'undefined' || !(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('button, a, input, select, textarea, [role="button"]'))
 }
 

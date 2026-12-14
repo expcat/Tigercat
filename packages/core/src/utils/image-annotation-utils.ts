@@ -1,5 +1,6 @@
 import { classNames } from './class-names'
 import { isPositiveFinite } from './image-utils'
+import { isElementOfAnyRealm } from './node-realm'
 import type { TigerLocaleImageEditor } from '../types/locale'
 import type {
   ImageAnnotation,
@@ -443,7 +444,7 @@ const IMAGE_ANNOTATION_SHAPE_SELECTOR = '[data-tiger-annotation-shape]'
 
 /** True when the event target is a committed shape (or a node inside one). */
 export function isImageAnnotationShapeTarget(target: EventTarget | null): boolean {
-  if (typeof Element === 'undefined' || !(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest(IMAGE_ANNOTATION_SHAPE_SELECTOR))
 }
 

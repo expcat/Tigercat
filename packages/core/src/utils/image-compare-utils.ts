@@ -16,6 +16,7 @@ import {
 import type { ImageFit } from '../types/image'
 import { classNames } from './class-names'
 import { getImageImgClasses, toCSSSize } from './image-utils'
+import { isElementOfAnyRealm, isNodeOfAnyRealm } from './node-realm'
 import {
   sliderGetKeyboardValue,
   sliderGetValueFromPosition,
@@ -168,10 +169,10 @@ const IMAGE_COMPARE_INTERACTIVE_SELECTOR =
   'a, button, input, textarea, select, label, summary, [contenteditable], [role="button"], [role="link"], [role="slider"]'
 
 function asElement(target: EventTarget | null): Element | null {
-  if (target instanceof Element) return target
-  if (target instanceof Node) {
+  if (isElementOfAnyRealm(target)) return target
+  if (isNodeOfAnyRealm(target)) {
     const parent = target.parentElement
-    return parent instanceof Element ? parent : null
+    return isElementOfAnyRealm(parent) ? parent : null
   }
   return null
 }
@@ -185,7 +186,7 @@ export function isImageCompareHandleTarget(
   target: EventTarget | null,
   handle: EventTarget | null
 ): boolean {
-  if (!(handle instanceof Node)) return false
+  if (!isNodeOfAnyRealm(handle)) return false
   const element = asElement(target)
   if (!element) return false
   return handle.contains(element)
@@ -197,7 +198,7 @@ export function isImageCompareInteractiveTarget(
 ): boolean {
   const element = asElement(target)
   if (!element) return false
-  if (handle instanceof Node && handle.contains(element)) return false
+  if (isNodeOfAnyRealm(handle) && handle.contains(element)) return false
   return element.closest(IMAGE_COMPARE_INTERACTIVE_SELECTOR) !== null
 }
 

@@ -13,6 +13,7 @@ import type {
 } from '../../types/chart-cartesian'
 import { devWarn } from '../dev-warn'
 import { getChartElementOpacity } from '../chart-interaction'
+import { isSVGElementOfAnyRealm } from '../node-realm'
 import { closeAreaPath } from './area-close'
 import { clampBarWidth, createLinePath, ensureBarMinHeight, getScatterPointPath } from './path'
 import { createLinearScale, createPointScale, getNumberExtent, scaleContainsValue } from './scale'
@@ -155,7 +156,7 @@ export function queryChartPointElement(
   const node = root.querySelector(
     `[data-series-key="${seriesKey}"][data-point-index="${pointIndex}"]`
   )
-  return node instanceof SVGElement ? node : null
+  return isSVGElementOfAnyRealm(node) ? node : null
 }
 
 export interface ChartPointRef {

@@ -3,6 +3,7 @@ import type {
   TaskBoardCardMoveEvent,
   TaskBoardColumnMoveEvent
 } from '../types/task-board'
+import { isElementOfAnyRealm } from './node-realm'
 
 // ============================================================================
 // Tailwind class constants
@@ -448,7 +449,7 @@ export function isTaskBoardNestedControl(
   target: EventTarget | null,
   current: EventTarget | null
 ): boolean {
-  if (!(target instanceof Element) || target === current) return false
+  if (!isElementOfAnyRealm(target) || target === current) return false
   return Boolean(target.closest(TASK_BOARD_CONTROL_SELECTOR))
 }
 

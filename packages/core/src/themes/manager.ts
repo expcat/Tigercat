@@ -11,6 +11,7 @@ import type { ThemeConfig, ThemePreset, ColorScheme } from '../types/theme'
 import { isAllowedThemeValue } from '../theme-runtime'
 import { isBrowser } from '../utils/env'
 import { devWarn } from '../utils/dev-warn'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 import { defaultTheme } from './default/theme'
 import { vibrantTheme } from './vibrant/theme'
 import { professionalTheme } from './professional/theme'
@@ -65,7 +66,7 @@ export const THEME_ROOT_ATTRIBUTE = 'data-tiger-theme-scope'
  */
 export function nearestThemeRoot(node: Node | null): HTMLElement | null {
   if (!node) return null
-  const element = node instanceof Element ? node : node.parentElement
+  const element = isElementOfAnyRealm(node) ? node : node.parentElement
   if (!element) return null
   return element.closest<HTMLElement>(`[${THEME_ROOT_ATTRIBUTE}]`)
 }
