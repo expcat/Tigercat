@@ -659,17 +659,11 @@ export function getMarqueeLabels(
 }
 
 export function getSidebarAriaLabel(locale?: Partial<TigerLocale>): string {
-  return resolveLocaleText(
-    locale?.common?.sidebarAriaLabel ?? 'Sidebar',
-    locale?.common?.sidebarAriaLabel
-  )
+  return resolveLocaleText('Sidebar', locale?.common?.sidebarAriaLabel)
 }
 
 export function getSkipToContentLabel(locale?: Partial<TigerLocale>): string {
-  return resolveLocaleText(
-    locale?.common?.skipToContent ?? 'Skip to main content',
-    locale?.common?.skipToContent
-  )
+  return resolveLocaleText('Skip to main content', locale?.common?.skipToContent)
 }
 
 export function getImageLabels(

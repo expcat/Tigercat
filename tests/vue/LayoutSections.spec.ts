@@ -178,6 +178,26 @@ describe('Layout Sections', () => {
     )
   })
 
+  it('keeps the default layout names when the custom common text is blank', () => {
+    const { container } = render({
+      setup() {
+        return () =>
+          h(
+            ConfigProvider,
+            { locale: { common: { sidebarAriaLabel: '   ', skipToContent: '   ' } } },
+            () =>
+              h(Layout, null, () => [
+                h(Sidebar, null, () => 'Side'),
+                h(Content, null, () => 'Body')
+              ])
+          )
+      }
+    })
+    const skip = container.querySelector('a.tiger-skip-link') as HTMLAnchorElement
+    expect(skip.textContent).toBe('Skip to main content')
+    expect(container.querySelector('aside')).toHaveAttribute('aria-label', 'Sidebar')
+  })
+
   it('Content defaults to main and as=div is not a main', () => {
     const { container } = render(Content, {
       props: { className: 'custom-content' },

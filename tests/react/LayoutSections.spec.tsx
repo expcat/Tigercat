@@ -209,6 +209,20 @@ describe('Layout Sections', () => {
     )
   })
 
+  it('keeps the default layout names when the custom common text is blank', () => {
+    const { container } = render(
+      <ConfigProvider locale={{ common: { sidebarAriaLabel: '   ', skipToContent: '   ' } }}>
+        <Layout>
+          <Sidebar>Side</Sidebar>
+          <Content>Body</Content>
+        </Layout>
+      </ConfigProvider>
+    )
+    const skip = container.querySelector('a.tiger-skip-link') as HTMLAnchorElement
+    expect(skip.textContent).toBe('Skip to main content')
+    expect(container.querySelector('aside')).toHaveAttribute('aria-label', 'Sidebar')
+  })
+
   it('Content defaults to main, as=div is not a main, and React ref is the scroller', () => {
     const ref = React.createRef<HTMLElement>()
     const { container } = render(
