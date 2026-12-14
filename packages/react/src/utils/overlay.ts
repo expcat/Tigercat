@@ -625,7 +625,7 @@ export function useFloating(options: UseFloatingOptions): UseFloatingReturn {
         return
       }
 
-      void update()
+      // autoUpdate runs the first positioning synchronously after binding its listeners.
       cleanupAuto = autoUpdateFloating(reference, floating, update)
     }
 

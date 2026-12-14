@@ -11,6 +11,16 @@ const floatingMocks = vi.hoisted(() => ({
   computePosition: vi.fn()
 }))
 
+// Floating UI's autoUpdate runs the first update synchronously after binding its listeners.
+function subscribeWithInitialUpdate(
+  _reference: unknown,
+  _floating: HTMLElement,
+  update: () => void
+) {
+  update()
+  return vi.fn()
+}
+
 vi.mock('@expcat/tigercat-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@expcat/tigercat-core')>()),
   autoUpdateFloating: floatingMocks.autoUpdate,
@@ -22,7 +32,7 @@ import type { FloatingPlacement } from '@expcat/tigercat-core'
 
 describe('Vue floating positioning lifecycle', () => {
   beforeEach(() => {
-    floatingMocks.autoUpdate.mockReset().mockReturnValue(vi.fn())
+    floatingMocks.autoUpdate.mockReset().mockImplementation(subscribeWithInitialUpdate)
     floatingMocks.computePosition.mockReset()
   })
 

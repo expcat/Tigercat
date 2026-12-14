@@ -549,10 +549,7 @@ export function useVueFloating(options: UseVueFloatingOptions): UseVueFloatingRe
         return
       }
 
-      // Initial position calculation
-      update()
-
-      // Set up auto-update
+      // autoUpdate computes the first position synchronously after binding its listeners.
       cleanup = autoUpdateFloating(reference, floating, update)
     },
     { immediate: true }
