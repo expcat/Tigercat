@@ -4,7 +4,10 @@ import { hydrateRoot } from 'react-dom/client'
 import { renderToString as renderReactToString } from 'react-dom/server'
 import { createSSRApp, h, type App } from 'vue'
 import { renderToString as renderVueToString } from '@vue/server-renderer'
+import { waitFor } from '@testing-library/dom'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
+import { resetDrawerLayers, resetOverlayZ } from '@expcat/tigercat-core'
+import { resolveAnchoredOverlayTarget } from '@expcat/tigercat-core'
 import { BarChart as ReactBarChart } from '@expcat/tigercat-react/BarChart'
 import { Button as ReactButton } from '@expcat/tigercat-react/Button'
 import { ConfigProvider as ReactConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -13,6 +16,9 @@ import { BarChart as VueBarChart } from '@expcat/tigercat-vue/BarChart'
 import { Button as VueButton } from '@expcat/tigercat-vue/Button'
 import { ConfigProvider as VueConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { DatePicker as VueDatePicker } from '@expcat/tigercat-vue/DatePicker'
+import { Modal as VueModal } from '@expcat/tigercat-vue/Modal'
+import { Drawer as VueDrawer } from '@expcat/tigercat-vue/Drawer'
+import { Tour as VueTour } from '@expcat/tigercat-vue/Tour'
 
 const selectedDate = '2024-01-15'
 const reactChartData = [
@@ -89,6 +95,25 @@ function createVueSmokeApp(): App {
   })
 }
 
+function createOpenOverlayApp(): App {
+  return createSSRApp({
+    // The last Modal sits outside the provider. Its layer has no outlet, so
+    // the server renders it in place.
+    render: () => [
+      h(VueConfigProvider, null, () => [
+        h('div', { id: 'tour-target' }, 'Target'),
+        h(VueModal, { open: true, title: 'M' }, () => [h('p', 'Body')]),
+        h(VueDrawer, { open: true, title: 'D' }, () => [h('button', 'D')]),
+        h(VueTour, {
+          open: true,
+          steps: [{ title: 'S', content: 'Go', target: '#tour-target' }]
+        })
+      ]),
+      h(VueModal, { open: true, title: 'N' }, () => h('p', 'No provider'))
+    ]
+  })
+}
+
 describe('SSR framework smoke coverage', () => {
   it('renders the Next example tree to stable HTML', () => {
     const first = renderReactToString(createReactSmokeTree())
@@ -156,5 +181,66 @@ describe('SSR framework smoke coverage', () => {
     expectSmokeHtml(container.innerHTML, 'Nuxt SSR chart')
     app.unmount()
     container.remove()
+  })
+
+  it('hydrates open Modal, Drawer and Tour without mismatch', async () => {
+    resetOverlayZ()
+    resetDrawerLayers()
+    // A server render has no browser globals. With them the Drawer would
+    // register its layer while rendering, and the markup would differ from
+    // what a real server sends.
+    vi.stubGlobal('window', undefined)
+    vi.stubGlobal('document', undefined)
+    let html: string
+    try {
+      html = await renderVueToString(createOpenOverlayApp())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+
+    // The server centers the unmeasured Tour popover in its 1024x768 fallback;
+    // the client has to position it in a viewport of another size.
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 720, configurable: true })
+    const container = document.createElement('div')
+    container.innerHTML = html
+    document.body.append(container)
+
+    const warnings: string[] = []
+    const app = createOpenOverlayApp()
+    app.config.warnHandler = (message) => {
+      warnings.push(message)
+    }
+    app.config.errorHandler = (error) => {
+      warnings.push(stringifyLog(error))
+    }
+
+    try {
+      app.mount(container)
+      expect(warnings.filter(isHydrationMismatch)).toEqual([])
+
+      // Layers register after the hydration render, and the outlet renders
+      // their update on a later microtask. The first layer keeps the fallback
+      // z-index; the Drawer stacked on the Modal then gets a higher one and
+      // the mask the server could not know.
+      await waitFor(() => {
+        const drawerRoot = container.querySelector('[data-tiger-drawer-root]') as HTMLElement
+        expect(drawerRoot.style.zIndex).toBe('1101')
+      })
+      expect(container.querySelector('[data-tiger-drawer-mask]')).toBeInTheDocument()
+
+      // The layer the server rendered in place hydrated there, then moved into
+      // its target once the Modal mounted.
+      const anchor = Array.from(container.children).find(
+        (element) => element.tagName === 'SPAN' && element.hasAttribute('hidden')
+      ) as HTMLElement
+      const looseLayer = Array.from(document.querySelectorAll('[data-tiger-modal-root]')).find(
+        (root) => root.textContent?.includes('No provider')
+      ) as HTMLElement
+      expect(looseLayer.parentElement).toBe(resolveAnchoredOverlayTarget(anchor))
+    } finally {
+      app.unmount()
+      container.remove()
+    }
   })
 })

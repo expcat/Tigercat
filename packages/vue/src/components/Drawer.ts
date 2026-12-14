@@ -52,7 +52,6 @@ import {
   type DrawerSize,
   type StyleValue,
   OVERLAY_Z_INDEX,
-  isBrowser,
   isHTMLElement
 } from '@expcat/tigercat-core'
 import {
@@ -274,6 +273,13 @@ export const Drawer = defineComponent({
     const leaving = ref(false)
 
     const { anchorRef, target: portalTarget } = useVueOverlayPortalTarget('viewport')
+    // Without an outlet the server renders the layer in place. Until mounted,
+    // a hydration renders the same structure; the next render moves the layer
+    // into its target.
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
     const dialogRef = ref<HTMLElement | null>(null)
     const rootRef = ref<HTMLElement | null>(null)
     const closeButtonRef = ref<HTMLButtonElement | null>(null)
@@ -300,30 +306,28 @@ export const Drawer = defineComponent({
       layerId.value = null
     }
 
-    watch(
-      () => [props.open, resolvedPlacement.value, props.zIndex] as const,
-      ([open, placement, zIndex]) => {
-        releaseStack()
-        if (!open) return
-        // SSR renders never release the process-level overlay z serial or the
-        // drawer layer registry (renderToString does not run onBeforeUnmount).
-        // Static fallbacks (OVERLAY_Z_INDEX, null layerId) already cover SSR,
-        // matching React, whose registration effect does not run on the server.
-        if (!isBrowser()) return
-        if (zIndex === undefined) {
-          const layer = acquireOverlayZ()
-          stackedZ.value = layer.zIndex
-          releaseOverlayZ = layer.release
-        } else {
-          stackedZ.value = zIndex
-        }
-        const registered = registerDrawerLayer(placement)
-        layerId.value = registered.id
-        releaseDrawerLayer = registered.release
-      },
-      { immediate: true }
-    )
+    // The server renders the static fallbacks (OVERLAY_Z_INDEX, null layerId):
+    // registration would never be released, as renderToString does not unmount,
+    // and the registry must not grow per request. Register after the first
+    // client render so hydration matches the server markup, then whenever the
+    // inputs change. The layer re-renders with its stacked z-index and mask.
+    const syncStack = () => {
+      releaseStack()
+      if (!props.open) return
+      if (props.zIndex === undefined) {
+        const layer = acquireOverlayZ()
+        stackedZ.value = layer.zIndex
+        releaseOverlayZ = layer.release
+      } else {
+        stackedZ.value = props.zIndex
+      }
+      const registered = registerDrawerLayer(resolvedPlacement.value)
+      layerId.value = registered.id
+      releaseDrawerLayer = registered.release
+    }
 
+    watch(() => [props.open, resolvedPlacement.value, props.zIndex], syncStack)
+    onMounted(syncStack)
     onBeforeUnmount(releaseStack)
 
     const titleId = computed(() => `${instanceId.value}-title`)
@@ -814,7 +818,10 @@ export const Drawer = defineComponent({
         ]
       )
 
-      return [anchor, renderVueOverlayOutlet(instanceId.value, root, portalTarget.value)]
+      return [
+        anchor,
+        renderVueOverlayOutlet(instanceId.value, root, portalTarget.value, false, mounted)
+      ]
     }
   }
 })

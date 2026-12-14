@@ -19,6 +19,7 @@ import {
 import { Modal } from '@expcat/tigercat-vue/Modal'
 import { Drawer } from '@expcat/tigercat-vue/Drawer'
 import { Tour } from '@expcat/tigercat-vue/Tour'
+import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 
 afterEach(() => {
   resetOverlayZ()
@@ -50,5 +51,26 @@ describe('Feedback overlays (SSR)', () => {
     }
     expect(overlayZOpenCount()).toBe(0)
     expect(getDrawerLayers()).toHaveLength(0)
+  })
+
+  it('keeps the layer markers in open server HTML', async () => {
+    const html = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(ConfigProvider, null, () => [
+            h(Modal, { open: true }),
+            h(Drawer, { open: true }),
+            h(Tour, { open: true, steps: [{ title: 'S', content: 'Go' }] })
+          ])
+      })
+    )
+    // Hydration relies on this markup: a layer without its markers is
+    // discarded on the client.
+    expect(html).toContain('data-tiger-overlay-root')
+    expect(html).toContain('data-tiger-overlay-host')
+    expect(html).toContain('data-tiger-overlay-layer')
+    expect(html).toContain('data-tiger-modal-root')
+    expect(html).toContain('data-tiger-drawer-root')
+    expect(html).toContain('data-tiger-tour-root')
   })
 })

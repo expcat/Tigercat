@@ -56,7 +56,6 @@ import {
   getActiveFeedbackScope,
   type ConfirmModalInput,
   type ConfirmModalKind,
-  isBrowser,
   isHTMLElement
 } from '@expcat/tigercat-core'
 import {
@@ -319,6 +318,13 @@ export const Modal = defineComponent({
     const leaving = ref(false)
 
     const { anchorRef, target: portalTarget } = useVueOverlayPortalTarget('viewport')
+    // Without an outlet the server renders the layer in place. Until mounted,
+    // a hydration renders the same structure; the next render moves the layer
+    // into its target.
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
     const dialogRef = ref<HTMLElement | null>(null)
     const rootRef = ref<HTMLElement | null>(null)
     const closeButtonRef = ref<HTMLButtonElement | null>(null)
@@ -442,30 +448,28 @@ export const Modal = defineComponent({
       sheetOffset.value = 0
     }
 
-    watch(
-      () => [props.open, props.zIndex] as const,
-      ([open, zIndex]) => {
-        releaseOverlayZ?.()
-        releaseOverlayZ = undefined
-        if (!open) {
-          stackedZ.value = undefined
-          return
-        }
-        if (zIndex !== undefined) {
-          stackedZ.value = zIndex
-          return
-        }
-        // SSR renders never release the process-level overlay z serial
-        // (renderToString does not run onBeforeUnmount); the static
-        // OVERLAY_Z_INDEX fallback already styles the layer, matching React.
-        if (!isBrowser()) return
-        const layer = acquireOverlayZ()
-        stackedZ.value = layer.zIndex
-        releaseOverlayZ = layer.release
-      },
-      { immediate: true }
-    )
+    // The server renders the static OVERLAY_Z_INDEX fallback: registration
+    // would never be released, as renderToString does not unmount. Register
+    // after the first client render so hydration matches the server markup,
+    // then whenever the inputs change.
+    const syncStackZ = () => {
+      releaseOverlayZ?.()
+      releaseOverlayZ = undefined
+      if (!props.open) {
+        stackedZ.value = undefined
+        return
+      }
+      if (props.zIndex !== undefined) {
+        stackedZ.value = props.zIndex
+        return
+      }
+      const layer = acquireOverlayZ()
+      stackedZ.value = layer.zIndex
+      releaseOverlayZ = layer.release
+    }
 
+    watch(() => [props.open, props.zIndex], syncStackZ)
+    onMounted(syncStackZ)
     onBeforeUnmount(() => {
       releaseOverlayZ?.()
     })
@@ -793,7 +797,16 @@ export const Modal = defineComponent({
         ]
       )
 
-      return [anchor, renderVueOverlayOutlet(instanceId.value, renderedWrapper, portalTarget.value)]
+      return [
+        anchor,
+        renderVueOverlayOutlet(
+          instanceId.value,
+          renderedWrapper,
+          portalTarget.value,
+          false,
+          mounted
+        )
+      ]
     }
   }
 })

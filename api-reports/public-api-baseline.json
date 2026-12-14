@@ -5377,6 +5377,7 @@
       "TouchDragState",
       "TouchDragTracker",
       "TouchPoint",
+      "TOUR_SSR_VIEWPORT",
       "tourArrowKey",
       "tourChangeEvents",
       "tourCloseButtonClasses",

@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                           |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                 |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                            |
-| O275 | W1   | 双端 | 打开状态的层在 hydrate 时报不匹配                                                  | I01-F04 | 13 个 SSR 样本在 hydrate 时没有不匹配警告，服务端 HTML 保留层标记。                                 |
 | O280 | W1   | 双端 | React Tour 关闭后的滚动位置与 Vue 不同                                             | I01-F09 | 关闭后两端的滚动位置与焦点落点一致，嵌套只关内层时不归还焦点。                                      |
 | O281 | W1   | Core | 层在 iframe 文档时禁用 fieldset 内的控件进入焦点循环                               | I01-F10 | 层挂在同源 iframe 文档时，该文档创建的 disabled fieldset 包着的控件不进焦点循环，读数与同文档一致。 |
 
@@ -398,14 +397,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O275 打开状态的层在 hydrate 时报不匹配
-
-- **现状**　用 Vue 的开发构建对 13 个样本先 `renderToString` 再 hydrate，drawer-open、tour-open、stacked、nested、no-provider 5 个报 `Hydration completed but contains mismatches.`，其余 8 个没有。drawer-open 与 stacked 各有 1 个节点在 hydrate 时丢失并新建，nested 是 15 与 19，no-provider 是 17 与 2，后者是层从 `#app` 内搬到了外面。这条消息不带节点信息，具体是哪个节点、原因是什么还没有定位。O035 之前就有，O035 前后相同。`tests/core/ssr-frameworks.spec.ts` 已有检查 hydrate 不匹配的写法（`app.config.warnHandler` 加 `isHydrationMismatch`），样本里没有打开的层。来源是 O035 实现报告（2026-12-12）的范围外发现。
-- **实施**　先在开发构建下逐个样本定位不匹配的节点与原因，再按原因逐类做最小修正。服务端 HTML 里 `data-tiger-overlay-root`、`data-tiger-overlay-host`、`data-tiger-overlay-layer` 保留。某一类只能靠改服务端输出消除时停在那一步，写明前后 HTML。
-- **收益（实测依据）**　探针是 `.local/review/2026-12-11/scratch/O035/ssr-diff/run.mjs`，输出在同目录的 `out/summary.md`，两个构建各渲染一遍，页面错误共 10 条，都来自这 5 个样本。`tests/vue/feedback-ssr.spec.ts` 只比对服务端 HTML，不做 hydrate。
-- **消费方与回归**　SSR 输出里的层标记、首帧可见的层、O035 的跨文档挂载、焦点与 `inert` 数。React 的 SSR 不在本项内。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/core/ssr-frameworks.spec.ts tests/vue/feedback-ssr.spec.ts tests/vue/overlay-ssr.spec.ts tests/vue/Modal.spec.ts tests/vue/Drawer.spec.ts tests/vue/Tour.spec.ts`、`pnpm test:group:feedback -- --framework vue`，加真实浏览器里 13 个样本 hydrate 的取证。
 
 ### O280 React Tour 关闭后的滚动位置与 Vue 不同
 

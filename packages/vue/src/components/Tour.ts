@@ -5,6 +5,7 @@ import {
   ref,
   watch,
   nextTick,
+  onMounted,
   onBeforeUnmount,
   onUnmounted,
   useId,
@@ -27,6 +28,7 @@ import {
   getTourRectFromElement,
   getTourSizeFromElement,
   getFirstTourStepIndex,
+  TOUR_SSR_VIEWPORT,
   getTourPopoverStyle,
   getTourShadeStyle,
   getTourMaskHoleStyle,
@@ -156,6 +158,14 @@ export const Tour = defineComponent({
     const targetExemptRef = ref<HTMLElement | null>(null)
     const { anchorRef, target: portalTarget } = useVueOverlayPortalTarget('viewport')
     const instanceId = `tiger-tour-${useId()}`
+    // The server centers the unmeasured popover in TOUR_SSR_VIEWPORT and, without
+    // an outlet, renders the layer in place. Keep both until mounted so
+    // hydration matches the server markup; the live viewport, the measured
+    // target and the portal target apply from the next render on.
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
     const titleId = `${instanceId}-title`
     const descriptionId = `${instanceId}-description`
     let previousActiveElement: HTMLElement | null = null
@@ -392,7 +402,10 @@ export const Tour = defineComponent({
           ),
           h('div', { class: 'contents', 'data-tiger-overlay-host': '' })
         ])
-        return [anchor, renderVueOverlayOutlet(instanceId, errorDialog, portalTarget.value)]
+        return [
+          anchor,
+          renderVueOverlayOutlet(instanceId, errorDialog, portalTarget.value, false, mounted)
+        ]
       }
 
       if (!visible.value || !step.value || !ctx.value) {
@@ -403,7 +416,13 @@ export const Tour = defineComponent({
       const placement: TourPlacement = current.step.placement ?? 'bottom'
       const showMask = current.step.mask !== false
       const popoverStyle = mergeStyleValues(
-        getTourPopoverStyle(targetRect.value, popoverSize.value, placement, direction.value),
+        getTourPopoverStyle(
+          targetRect.value,
+          popoverSize.value,
+          placement,
+          direction.value,
+          mounted.value ? undefined : TOUR_SSR_VIEWPORT
+        ),
         attrs.style,
         props.style
       )
@@ -587,7 +606,16 @@ export const Tour = defineComponent({
       )
       children.push(h('div', { class: 'contents', 'data-tiger-overlay-host': '' }))
 
-      return [anchor, renderVueOverlayOutlet(instanceId, renderLayer(children), portalTarget.value)]
+      return [
+        anchor,
+        renderVueOverlayOutlet(
+          instanceId,
+          renderLayer(children),
+          portalTarget.value,
+          false,
+          mounted
+        )
+      ]
     }
   }
 })

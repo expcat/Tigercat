@@ -320,8 +320,17 @@ function rawTourPopoverPosition(
   }
 }
 
+/**
+ * Viewport the server assumes for an unmeasured popover, as it cannot read the
+ * client's. A hydration render reuses it so its markup matches the server's.
+ */
+export const TOUR_SSR_VIEWPORT = {
+  width: 1024,
+  height: 768
+} as const
+
 function getTourViewportSize(): { width: number; height: number } {
-  if (!isBrowser()) return { width: 1024, height: 768 }
+  if (!isBrowser()) return TOUR_SSR_VIEWPORT
   return { width: window.innerWidth, height: window.innerHeight }
 }
 
@@ -360,9 +369,9 @@ function resolveTourPopoverPosition(
   targetRect: TourRect,
   popoverWidth: number,
   popoverHeight: number,
-  placement: TourPlacement
+  placement: TourPlacement,
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): { top: number; left: number; placement: TourPlacement } {
-  const viewport = getTourViewportSize()
   const vertical = placement.startsWith('top') || placement.startsWith('bottom')
   const candidates: TourPlacement[] = [
     placement,
@@ -391,18 +400,23 @@ function resolveTourPopoverPosition(
   }
 }
 
-/** Shift across the target, then try another side before clamping over it. */
+/**
+ * Shift across the target, then try another side before clamping over it.
+ * `viewport` defaults to the live one, or the server fallback outside a browser.
+ */
 export function getTourPopoverPosition(
   targetRect: TourRect,
   popoverWidth: number,
   popoverHeight: number,
-  placement: TourPlacement
+  placement: TourPlacement,
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): { top: number; left: number } {
   const { top, left } = resolveTourPopoverPosition(
     targetRect,
     popoverWidth,
     popoverHeight,
-    placement
+    placement,
+    viewport
   )
   return { top, left }
 }
@@ -434,9 +448,9 @@ export function getTourArrowStyle(
 
 export function getTourCenteredPosition(
   popoverWidth: number,
-  popoverHeight: number
+  popoverHeight: number,
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): { top: number; left: number } {
-  const viewport = getTourViewportSize()
   return clampTourPopoverPosition(
     {
       top: (viewport.height - popoverHeight) / 2,
@@ -448,18 +462,23 @@ export function getTourCenteredPosition(
   )
 }
 
+/**
+ * `viewport` defaults to the live one, or the server fallback outside a browser;
+ * pass `TOUR_SSR_VIEWPORT` to reproduce the server's placeholder.
+ */
 export function getTourPopoverStyle(
   targetRect: TourRect | undefined,
   popoverSize: TourSize | undefined,
   placement: TourPlacement,
-  direction: 'ltr' | 'rtl' = 'ltr'
+  direction: 'ltr' | 'rtl' = 'ltr',
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): Record<string, string> {
   const resolved = resolveTourLogicalPlacement(placement, direction)
   const width = popoverSize?.width ?? 0
   const height = popoverSize?.height ?? 0
   const pos = targetRect
-    ? getTourPopoverPosition(targetRect, width, height, resolved)
-    : getTourCenteredPosition(width, height)
+    ? getTourPopoverPosition(targetRect, width, height, resolved, viewport)
+    : getTourCenteredPosition(width, height, viewport)
   return {
     position: 'fixed',
     top: `${pos.top}px`,

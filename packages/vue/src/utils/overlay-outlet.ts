@@ -14,6 +14,7 @@ import {
   Teleport,
   type ComponentInternalInstance,
   type InjectionKey,
+  type Ref,
   type VNodeChild
 } from 'vue'
 import { createRenderOutlet, isBrowser, type RenderOutlet } from '@expcat/tigercat-core'
@@ -125,9 +126,31 @@ function isNestedOverlayTarget(target: HTMLElement | null | undefined): boolean 
   return Boolean(target.closest('[data-tiger-overlay-layer]'))
 }
 
-function renderDomPortal(layer: VNodeChild, target?: HTMLElement | null): VNodeChild {
+/**
+ * True while the rendering component mounts against server markup. Before a
+ * component's first render the renderer has set its vnode's `el` to the server
+ * node only when hydrating; a client-side mount gets `el` after its first patch.
+ */
+function isHydrationMount(): boolean {
+  const instance = getCurrentInstance()
+  return instance != null && !instance.isMounted && instance.vnode.el != null
+}
+
+/**
+ * The server cannot resolve an element target and renders the layer in place.
+ * The first frame of a hydration renders the same structure, so the server
+ * nodes are reused; the caller renders again once `mounted` flips and the layer
+ * moves into its target. A client-side mount teleports from its first render
+ * on. `mounted` is read only while hydrating, so such a mount does not track
+ * it and renders once.
+ */
+function renderDomPortal(
+  layer: VNodeChild,
+  target: HTMLElement | null | undefined,
+  mounted: Ref<boolean> | undefined
+): VNodeChild {
   if (layer == null || typeof layer === 'boolean') return null
-  if (!isBrowser()) return layer
+  if (!isBrowser() || (isHydrationMount() && mounted && !mounted.value)) return layer
   const resolved = target ?? document.body
   return h(Teleport as never, { to: resolved }, [trackVuePortaledNode(layer)])
 }
@@ -152,12 +175,17 @@ function isCrossDocumentTarget(
  * copy before mounting the new one, so only one copy exists and the old copy
  * has already returned focus when the new copy takes it.
  * The anchor removes the entry when the caller stops rendering it.
+ * A layer without outlet renders in place during the first frame of a
+ * hydration, which is what the server rendered, when the caller passes its
+ * `mounted` ref and renders again once it flips. Without the ref the layer
+ * teleports from the first render on.
  */
 export function renderVueOverlayOutlet(
   id: string,
   layer: VNodeChild | null,
   target?: HTMLElement | null,
-  disabled = false
+  disabled = false,
+  mounted?: Ref<boolean>
 ): VNodeChild {
   const instance = getCurrentInstance()
   const outlet = inject(OverlayOutletKey, null)
@@ -194,7 +222,7 @@ export function renderVueOverlayOutlet(
   if (!outlet || nestInHost || crossDocument) {
     if (nestInHost || crossDocument) outlet?.remove(id)
     if (!hasLayer) return null
-    return renderDomPortal(layer, target)
+    return renderDomPortal(layer, target, mounted)
   }
   if (!hasLayer) {
     outlet.remove(id)
