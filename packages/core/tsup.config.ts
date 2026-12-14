@@ -7,5 +7,11 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: false,
-  splitting: true
+  splitting: true,
+  // esbuild writes ASCII by default and turns every non-ASCII character of the
+  // locale dictionaries into a six-byte `\uXXXX` escape. Ship UTF-8 instead and
+  // let the consuming bundler choose its own output charset.
+  esbuildOptions(options) {
+    options.charset = 'utf8'
+  }
 })

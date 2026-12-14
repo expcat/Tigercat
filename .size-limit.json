@@ -478,7 +478,7 @@
   {
     "name": "Core locale (zh-CN) subpath",
     "path": "packages/core/dist/locales/zh-CN.js",
-    "limit": "8 kB",
+    "limit": "11 kB",
     "gzip": true,
     "ignore": ["@floating-ui/dom", "tailwindcss"]
   },

@@ -968,7 +968,7 @@ async function verifyI18nTreeShaking(tempDir) {
         export default { DatePicker, locale: zhCN };
       `,
       externals: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
-      requiredMarkers: ['\\u4ECA\\u5929'],
+      requiredMarkers: ['今天'],
       forbiddenMarkers: getFullLocaleBundleMarkers({ allowZhCN: true })
     },
     {
@@ -979,16 +979,26 @@ async function verifyI18nTreeShaking(tempDir) {
         export default { DatePicker, locale: zhCN };
       `,
       externals: ['vue'],
-      requiredMarkers: ['\\u4ECA\\u5929'],
+      requiredMarkers: ['今天'],
       forbiddenMarkers: getFullLocaleBundleMarkers({ allowZhCN: true })
     }
   ]
 
   for (const bundleCase of cases) {
-    const bundle = await bundleInstalledSource(tempDir, bundleCase)
+    const bundle = decodeNonAsciiEscapes(await bundleInstalledSource(tempDir, bundleCase))
     assertBundleIncludesMarkers(bundleCase.name, bundle, bundleCase.requiredMarkers ?? [])
     assertBundleExcludesMarkers(bundleCase.name, bundle, bundleCase.forbiddenMarkers)
   }
+}
+
+// The Core dist keeps non-ASCII text in UTF-8, and esbuild's default ASCII
+// charset writes that text back as `\xNN` or `\uNNNN` escapes. Decode them
+// before matching and write every marker as readable text, so one marker matches
+// the shipped UTF-8 spelling and the bundled ASCII spelling alike.
+function decodeNonAsciiEscapes(text) {
+  return text
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 }
 
 async function bundleInstalledSource(tempDir, { name, source, externals = [] }) {
@@ -1025,7 +1035,7 @@ function getFullLocaleBundleMarkers({ allowZhCN = false } = {}) {
     'الشهر السابق',
     'fr-FR',
     'ar-SA',
-    ...(allowZhCN ? [] : ['ZH_CN_DATEPICKER_LOCALE', '\\u4ECA\\u5929'])
+    ...(allowZhCN ? [] : ['ZH_CN_DATEPICKER_LOCALE', '今天'])
   ]
 }
 
