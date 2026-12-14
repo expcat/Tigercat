@@ -509,6 +509,14 @@ export interface UseFloatingReturn {
   referenceWidth: number
 }
 
+interface FloatingSubscription {
+  reference: FloatingReference
+  floating: HTMLElement
+  update: () => Promise<void>
+  context: unknown
+  cleanup: () => void
+}
+
 /**
  * React hook for positioning floating elements using Floating UI.
  * Provides automatic position updates on scroll, resize, and layout changes.
@@ -608,25 +616,65 @@ export function useFloating(options: UseFloatingOptions): UseFloatingReturn {
     setIsPositioned(true)
   }, [referenceRef, floatingRef, initialPlacement, offsetDistance, arrowRef])
 
-  useEffect(() => {
+  // The subscription follows the committed nodes. A ref can point at another node
+  // without any effect dependency changing (a replaced anchor, or the panel moving
+  // from inline into its portal), so the live subscription is compared after every
+  // commit. A matching one keeps ordinary re-renders subscribed.
+  const subscriptionRef = useRef<FloatingSubscription | null>(null)
+
+  const release = useCallback(() => {
+    const subscription = subscriptionRef.current
+    if (!subscription) return
+    subscriptionRef.current = null
+    // A result the released subscription is still waiting for must not land.
     updateRequestRef.current += 1
+    subscription.cleanup()
+  }, [])
+
+  // Returns true when a subscription matches the committed nodes and settings.
+  const syncSubscription = useCallback((): boolean => {
+    const reference = referenceRef.current
+    const floating = floatingRef.current
+    const current = subscriptionRef.current
+    const sameSettings = enabled && current?.update === update && current?.context === context
+    if (
+      current &&
+      sameSettings &&
+      current.reference === reference &&
+      current.floating === floating
+    ) {
+      return true
+    }
+    if (current) {
+      release()
+      // Settings changed or a node went missing: hide the panel until the next position
+      // lands. A swap of two valid nodes re-positions on subscribe and stays visible.
+      if (!sameSettings || !reference || !floating) setIsPositioned(false)
+    }
+    if (!enabled || !reference || !floating) return false
+    // autoUpdate runs the first positioning synchronously after binding its listeners.
+    const cleanup = autoUpdateFloating(reference, floating, update)
+    subscriptionRef.current = { reference, floating, update, context, cleanup }
+    return true
+  }, [enabled, referenceRef, floatingRef, update, context, release])
+
+  // A pending rAF wait can run before its effect re-runs after a settings change,
+  // so it calls the latest sync instead of the one it was created with.
+  const syncRef = useRef(syncSubscription)
+  syncRef.current = syncSubscription
+
+  useLayoutEffect(() => {
+    syncSubscription()
+  })
+
+  useEffect(() => {
     let stopped = false
     let frame: number | undefined
-    let cleanupAuto: (() => void) | undefined
-    setIsPositioned(false)
 
     const attach = () => {
-      if (stopped) return
-      const reference = referenceRef.current
-      const floating = floatingRef.current
-      if (!enabled || !reference || !floating) {
-        // Wait for the outlet's commit, which may happen in a later render frame.
-        if (enabled) frame = requestAnimationFrame(attach)
-        return
-      }
-
-      // autoUpdate runs the first positioning synchronously after binding its listeners.
-      cleanupAuto = autoUpdateFloating(reference, floating, update)
+      // Wait for the outlet's commit, which may happen in a later render frame.
+      if (stopped || syncRef.current() || !enabledRef.current) return
+      frame = requestAnimationFrame(attach)
     }
 
     attach()
@@ -634,10 +682,10 @@ export function useFloating(options: UseFloatingOptions): UseFloatingReturn {
     return () => {
       stopped = true
       if (frame !== undefined) cancelAnimationFrame(frame)
-      updateRequestRef.current += 1
-      cleanupAuto?.()
     }
-  }, [enabled, referenceRef, floatingRef, update, context])
+  }, [syncSubscription])
+
+  useEffect(() => () => release(), [release])
 
   return {
     x,
