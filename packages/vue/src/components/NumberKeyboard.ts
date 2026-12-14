@@ -176,6 +176,7 @@ export const NumberKeyboard = defineComponent({
       containerRef: sheetRef,
       inert: true,
       autoFocus: true,
+      sharedScrollLock: true,
       // The field opens this sheet on focus. Restoring that focus would reopen it.
       returnFocus: false
     })

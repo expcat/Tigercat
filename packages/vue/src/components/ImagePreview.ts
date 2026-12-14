@@ -167,7 +167,13 @@ export const ImagePreview = defineComponent({
     )
 
     useVueBodyScrollLock(shouldRender)
-    useVueFocusTrap({ enabled: shouldRender, containerRef: rootRef, inert: true, autoFocus: true })
+    useVueFocusTrap({
+      enabled: shouldRender,
+      containerRef: rootRef,
+      inert: true,
+      autoFocus: true,
+      sharedScrollLock: true
+    })
 
     const handleClose = () => {
       emit('update:open', false)

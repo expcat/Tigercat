@@ -198,8 +198,8 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       }
     })
 
-    useFocusTrap({ enabled: isOpen, containerRef: panelRef, inert: true })
     useBodyScrollLock({ enabled: isOpen })
+    useFocusTrap({ enabled: isOpen, containerRef: panelRef, inert: true, sharedScrollLock: true })
 
     const setTriggerRef = (node: HTMLButtonElement | null) => {
       triggerRef.current = node

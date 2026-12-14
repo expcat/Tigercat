@@ -348,6 +348,7 @@ export const Tour = defineComponent({
       inert: true,
       autoFocus: true,
       initialFocusRef: popoverRef,
+      sharedScrollLock: true,
       exemptRef: targetExemptRef
     })
 

@@ -335,6 +335,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     autoFocus: true,
     initialFocusRef: popoverRef,
     initialFocus,
+    sharedScrollLock: true,
     exemptRef: targetExemptRef
   })
 

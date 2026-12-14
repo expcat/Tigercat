@@ -301,7 +301,8 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     inert: true,
     autoFocus: true,
     initialFocusRef: dialogRef,
-    initialFocus
+    initialFocus,
+    sharedScrollLock: true
   })
 
   const resetTouchGesture = useCallback(() => {

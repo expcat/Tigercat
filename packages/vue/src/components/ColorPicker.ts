@@ -213,7 +213,12 @@ export const ColorPicker = defineComponent({
         window.setTimeout(() => triggerRef.value?.focus(), 0)
       }
     })
-    useVueFocusTrap({ enabled: isOpen, containerRef: panelRef, inert: true })
+    useVueFocusTrap({
+      enabled: isOpen,
+      containerRef: panelRef,
+      inert: true,
+      sharedScrollLock: true
+    })
     useVueBodyScrollLock(isOpen)
 
     watch(

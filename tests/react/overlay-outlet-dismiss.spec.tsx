@@ -14,6 +14,7 @@ import { Modal } from '@expcat/tigercat-react/Modal'
 import { NumberKeyboard } from '@expcat/tigercat-react/NumberKeyboard'
 import { Spotlight } from '@expcat/tigercat-react/Spotlight'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
+import { getBodyScrollLockCount } from '@expcat/tigercat-core'
 import { flushOverlayOutsideDismiss } from '../utils/frame-scheduler'
 import { OverlayOutletProvider, OverlayPortal } from '../../packages/react/src/utils/overlay-outlet'
 
@@ -39,9 +40,19 @@ describe('overlay dismiss inside ConfigProvider', () => {
             expect(doc.querySelector('[role="dialog"]')?.ownerDocument).toBe(doc)
             expect(document.querySelector('[role="dialog"]')).toBeNull()
           })
+          // The explicit lock covers the application document; the scope locks
+          // the layer's own document instead of adding a second token there.
+          expect(getBodyScrollLockCount(document)).toBe(1)
+          expect(getBodyScrollLockCount(doc)).toBe(1)
+          expect(document.body.style.overflow).toBe('hidden')
+          expect(doc.body.style.overflow).toBe('hidden')
         } finally {
           unmount()
           container.remove()
+          expect(getBodyScrollLockCount(document)).toBe(0)
+          expect(getBodyScrollLockCount(doc)).toBe(0)
+          expect(document.body.style.overflow).toBe('')
+          expect(doc.body.style.overflow).toBe('')
         }
       }
     } finally {
@@ -261,18 +272,25 @@ describe('overlay dismiss inside ConfigProvider', () => {
     }
     render(<Demo />)
     expect(await screen.findByRole('dialog', { name: 'Outer' })).toBeTruthy()
+    // One lock per modal instance, not one per hook.
+    expect(getBodyScrollLockCount()).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     const inner = await screen.findByRole('dialog', { name: 'Inner' })
     const outer = screen.getByRole('dialog', { name: 'Outer' })
     expect(inner.closest('[inert]')).toBeNull()
     expect(inner.closest('[data-tiger-overlay-host]')?.id).toBe(outer.getAttribute('aria-owns'))
+    expect(getBodyScrollLockCount()).toBe(2)
     fireEvent.click(screen.getByRole('button', { name: confirmName }))
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Inner' })).toBeNull()
+    expect(getBodyScrollLockCount()).toBe(1)
+    expect(document.body.style.overflow).toBe('hidden')
     const closeOuter = screen.getByRole('button', { name: 'Close outer' })
     expect(closeOuter.closest('[inert]')).toBeNull()
     fireEvent.click(closeOuter)
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Outer' })).toBeNull()
+    expect(getBodyScrollLockCount()).toBe(0)
+    expect(document.body.style.overflow).toBe('')
   })
 })

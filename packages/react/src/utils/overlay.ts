@@ -176,7 +176,9 @@ export interface UseBodyScrollLockOptions {
 }
 
 export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): void {
-  useEffect(() => {
+  // Layout phase: the lock precedes the layer's first painted frame and the focus
+  // trap's focus move, which may scroll the document to reveal an off-screen layer.
+  useLayoutEffect(() => {
     if (!enabled) return
 
     return lockBodyScroll()
@@ -292,6 +294,13 @@ export interface UseFocusTrapOptions {
   exemptRef?: React.RefObject<HTMLElement | null>
   /** Modal scopes lock scroll unless this is false. */
   lockScroll?: boolean
+  /**
+   * The caller holds `useBodyScrollLock` for the same `enabled`. The scope then
+   * takes no second lock while it sits in that lock's document, so declare that
+   * lock first: its effect must run before the scope moves focus. A layer moved
+   * into another document still locks that document.
+   */
+  sharedScrollLock?: boolean
 }
 
 export function useFocusTrap({
@@ -303,7 +312,8 @@ export function useFocusTrap({
   initialFocusRef,
   initialFocus,
   exemptRef,
-  lockScroll = true
+  lockScroll = true,
+  sharedScrollLock = false
 }: UseFocusTrapOptions): void {
   const restoreTargetRef = useRef<HTMLElement | null>(null)
   const wasEnabledRef = useRef(false)
@@ -318,7 +328,8 @@ export function useFocusTrap({
     initialFocusRef,
     initialFocus,
     exemptRef,
-    lockScroll
+    lockScroll,
+    sharedScrollLock
   })
   configRef.current = {
     inert,
@@ -327,7 +338,8 @@ export function useFocusTrap({
     initialFocusRef,
     initialFocus,
     exemptRef,
-    lockScroll
+    lockScroll,
+    sharedScrollLock
   }
 
   if (autoFocus && enabled && !wasEnabledRef.current) {
@@ -366,13 +378,17 @@ export function useFocusTrap({
       ? searchRoot.querySelector<HTMLElement>(config.initialFocus)
       : null
     const initialFocus = requested ?? fallback
+    // A caller that already locked the application document needs no second lock
+    // there. A layer portaled into another document still locks that document.
+    const lockScopeScroll =
+      config.lockScroll && !(config.sharedScrollLock && container.ownerDocument === document)
     const scope = createFocusScope(container, {
       modal: config.inert,
       moveFocus: config.autoFocus || Boolean(initialFocus),
       initialFocus,
       returnFocus: restore,
       previouslyFocused: restore ? (restoreTargetRef.current ?? undefined) : null,
-      lockScroll: config.lockScroll,
+      lockScroll: lockScopeScroll,
       exempt: config.exemptRef ? () => config.exemptRef?.current ?? null : undefined
     })
     scope.activate()

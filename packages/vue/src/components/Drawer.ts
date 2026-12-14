@@ -504,7 +504,8 @@ export const Drawer = defineComponent({
       containerRef: rootRef,
       inert: true,
       autoFocus: true,
-      initialFocusRef: focusTarget
+      initialFocusRef: focusTarget,
+      sharedScrollLock: true
     })
 
     onMounted(() => {

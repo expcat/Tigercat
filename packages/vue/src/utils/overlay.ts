@@ -272,6 +272,12 @@ export interface UseVueFocusTrapOptions {
   exemptRef?: Ref<HTMLElement | null>
   /** Modal scopes lock scroll unless this is false. */
   lockScroll?: Ref<boolean> | boolean
+  /**
+   * The caller holds `useVueBodyScrollLock` for the same `enabled`. The scope
+   * then takes no second lock while it sits in that lock's document. A layer
+   * moved into another document still locks that document.
+   */
+  sharedScrollLock?: boolean
 }
 
 export function useVueFocusTrap({
@@ -282,7 +288,8 @@ export function useVueFocusTrap({
   returnFocus,
   initialFocusRef,
   exemptRef,
-  lockScroll = true
+  lockScroll = true,
+  sharedScrollLock = false
 }: UseVueFocusTrapOptions): void {
   let scope: { activate: () => void; deactivate: () => void } | undefined
   let restoreTarget: HTMLElement | null = null
@@ -330,13 +337,17 @@ export function useVueFocusTrap({
       activeContainer = container
       activeModal = inertEnabled
       const restore = returnFocus ?? autoFocus
+      // A caller that already locked the application document needs no second lock
+      // there. A layer portaled into another document still locks that document.
+      const lockScopeScroll =
+        toValue(lockScroll) !== false && !(sharedScrollLock && container.ownerDocument === document)
       scope = createFocusScope(container, {
         modal: inertEnabled,
         moveFocus: autoFocus || Boolean(initialFocusRef?.value),
         initialFocus: initialFocusRef?.value ?? null,
         returnFocus: restore,
         previouslyFocused: restore ? (restoreTarget ?? undefined) : null,
-        lockScroll: toValue(lockScroll) !== false,
+        lockScroll: lockScopeScroll,
         exempt: exemptRef ? () => exemptRef.value : undefined
       })
       scope.activate()

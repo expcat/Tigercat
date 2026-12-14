@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                               | 来源    | 可观察验收                                                                            |
 | ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------- |
-| O033 | W1   | Core | 六对组件在同一文档内获取两份滚动锁                                                 | K05-F04 | 同文档只持有一份锁，嵌套关闭和跨文档分别还原。                                        |
 | O037 | W1   | 双端 | 双端源码各保留一个无调用的背景 inert hook                                          | K05-F08 | 无调用的适配 hook 退出后，焦点隔离和还原仍有效。                                      |
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                      |
 | O124 | W2   | 双端 | React Drawer 每次渲染面板时重复扫描同一层栈                                        | C16-F01 | 每次 Drawer 面板更新复用同一层栈快照。                                                |
@@ -62,23 +61,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O033 六对组件在同一文档内获取两份滚动锁
-
-- **现状**　两端显式滚动锁 hook 以应用 Document 获取锁，焦点 trap 以 `inert: true` 激活的 Core focus scope 默认再锁容器的 `ownerDocument`。Core 按 Document 引用计数，首份锁记录样式和滚动位置，最后一份释放后恢复。真实双端嵌套 Modal 开关的计数均为 0 → 2 → 4 → 2 → 0，关闭内层时 body/html 仍锁定，外层关闭恢复原样式。 定位于 `packages/core/src/utils/overlay-utils.ts:434`、`packages/core/src/utils/overlay-utils.ts:814`、`packages/react/src/utils/overlay.ts:111`。
-- **实施**　在两端共享适配层给同用显式锁的调用方一个收口方式，复用现有 `lockScroll: false`，仅当显式锁已涵盖该 scope 的 Document 时省去第二个 token。保留早于容器挂载的显式锁、跨 Document 各自锁定、每个真实嵌套实例的作用域和其他调用方默认行为。每个同文档实例少 1 对获取/释放，目标计数 0 → 1 → 2 → 1 → 0。收益按锁操作计。
-- **收益（实测依据）**　以现状的操作数为对照，实施后记录实际差值。
-- **消费方与回归**　六对调用方如下。DatePicker、TimePicker、Spotlight 和全屏 Loading 走 trap 路径，继续保留各自锁行为。
-- **本地验证**　`pnpm test:group:basic`、`pnpm test:group:form`、`pnpm test:group:feedback`。
-
-| 调用方         | React trap / 显式锁                                                                                             | Vue trap / 显式锁                                                                                         | 开关                   |
-| -------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------- |
-| ColorPicker    | `packages/react/src/components/ColorPicker.tsx:201–202`                                                         | `packages/vue/src/components/ColorPicker.ts:216–217`                                                      | `isOpen`               |
-| Drawer         | `packages/react/src/components/Drawer.tsx:298` / `packages/react/src/components/Drawer.tsx:182`                 | `packages/vue/src/components/Drawer.ts:503` / `packages/vue/src/components/Drawer.ts:492`                 | `open` / `overlayOpen` |
-| ImagePreview   | `packages/react/src/components/ImagePreview.tsx:169–170`                                                        | `packages/vue/src/components/ImagePreview.ts:169–170`                                                     | `shouldRender`         |
-| Modal          | `packages/react/src/components/Modal.tsx:348–349`                                                               | `packages/vue/src/components/Modal.ts:541` / `packages/vue/src/components/Modal.ts:530`                   | `open` / `overlayOpen` |
-| NumberKeyboard | `packages/react/src/components/NumberKeyboard.tsx:181` / `packages/react/src/components/NumberKeyboard.tsx:196` | `packages/vue/src/components/NumberKeyboard.ts:174` / `packages/vue/src/components/NumberKeyboard.ts:191` | `overlayEnabled`       |
-| Tour           | `packages/react/src/components/Tour.tsx:326–327`                                                                | `packages/vue/src/components/Tour.ts:343–344`                                                             | `overlayActive`        |
 
 ### O037 双端源码各保留一个无调用的背景 inert hook
 

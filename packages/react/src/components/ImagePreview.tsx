@@ -167,7 +167,13 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({
   }, [isOpen, currentIndex, resolved.length, resetTransform])
 
   useBodyScrollLock({ enabled: shouldRender })
-  useFocusTrap({ enabled: shouldRender, containerRef: rootRef, inert: true, autoFocus: true })
+  useFocusTrap({
+    enabled: shouldRender,
+    containerRef: rootRef,
+    inert: true,
+    autoFocus: true,
+    sharedScrollLock: true
+  })
 
   const handleClose = useCallback(() => {
     onOpenChange?.(false)

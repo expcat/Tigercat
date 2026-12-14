@@ -542,7 +542,8 @@ export const Modal = defineComponent({
       containerRef: rootRef,
       inert: true,
       autoFocus: true,
-      initialFocusRef: focusTarget
+      initialFocusRef: focusTarget,
+      sharedScrollLock: true
     })
 
     onMounted(() => {

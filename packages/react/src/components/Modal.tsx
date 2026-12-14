@@ -352,7 +352,8 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
     inert: true,
     autoFocus: true,
     initialFocusRef: dialogRef,
-    initialFocus
+    initialFocus,
+    sharedScrollLock: true
   })
 
   const resetTouchGesture = useCallback(() => {

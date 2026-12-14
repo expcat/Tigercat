@@ -11,6 +11,7 @@ import { Modal } from '@expcat/tigercat-vue/Modal'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { Spotlight } from '@expcat/tigercat-vue/Spotlight'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
+import { getBodyScrollLockCount } from '@expcat/tigercat-core'
 import { renderVueOverlayOutlet } from '../../packages/vue/src/utils/overlay-outlet'
 import { flushOverlayOutsideDismiss } from '../utils/frame-scheduler'
 
@@ -192,19 +193,26 @@ describe('overlay dismiss inside ConfigProvider', () => {
     })
     render(Demo)
     await screen.findByRole('dialog', { name: 'Outer' })
+    // One lock per modal instance, not one per hook.
+    expect(getBodyScrollLockCount()).toBe(1)
     await fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     const inner = await screen.findByRole('dialog', { name: 'Inner' })
     const outer = screen.getByRole('dialog', { name: 'Outer' })
     expect(inner.closest('[inert]')).toBeNull()
     expect(inner.closest('[data-tiger-overlay-host]')?.id).toBe(outer.getAttribute('aria-owns'))
+    expect(getBodyScrollLockCount()).toBe(2)
     await fireEvent.click(screen.getByRole('button', { name: enUS.common!.okText! }))
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Inner' })).toBeNull()
+    expect(getBodyScrollLockCount()).toBe(1)
+    expect(document.body.style.overflow).toBe('hidden')
     const closeOuter = screen.getByRole('button', { name: 'Close outer' })
     expect(closeOuter.closest('[inert]')).toBeNull()
     await fireEvent.click(closeOuter)
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Outer' })).toBeNull()
+    expect(getBodyScrollLockCount()).toBe(0)
+    expect(document.body.style.overflow).toBe('')
   })
 })
 
@@ -243,10 +251,20 @@ describe('overlay outlet across documents', () => {
         frameDocument
       )
       expect(document.querySelector('[data-tiger-overlay-root]')?.childElementCount).toBe(0)
+      // The explicit lock covers the application document; the scope locks
+      // the layer's own document instead of adding a second token there.
+      expect(getBodyScrollLockCount(document)).toBe(1)
+      expect(getBodyScrollLockCount(frameDocument)).toBe(1)
+      expect(document.body.style.overflow).toBe('hidden')
+      expect(frameDocument.body.style.overflow).toBe('hidden')
 
       open.value = false
       await nextTick()
       expect(dialogs()).toEqual([false, false])
+      expect(getBodyScrollLockCount(document)).toBe(0)
+      expect(getBodyScrollLockCount(frameDocument)).toBe(0)
+      expect(document.body.style.overflow).toBe('')
+      expect(frameDocument.body.style.overflow).toBe('')
 
       open.value = true
       await nextTick()
