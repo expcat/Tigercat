@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                                                                                        |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                                                                              |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                                                                         |
-| O288 | W1   | Vue  | Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区                            | I01-F17 | 目标元素与 Tour 在同一次渲染里出现时，Vue Tour 这次打开把目标滚入视区，读数与 React 相同；其余打开路径的读数不变。                                                                               |
 | O289 | W1   | 双端 | 采纳进另一份文档的节点不被任何跨 realm 判断认出                                    | I01-F18 | 在另一份文档创建、被采纳进层所在文档的节点（如 FloatButtonGroup 面板里的按钮）被跨 realm 判断认出，点它时面板按 closeOnAction 关闭，两端读数与同文档相同；O282、O284 的跨文档层读数不变。        |
 | O290 | W1   | 双端 | FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档                      | I01-F19 | FloatButtonGroup 的面板挂在组件根所在的文档：组件位于同源 iframe 文档 B 时面板落在 B 并按 B 的视口定位，两端读数相同；同文档与 SSR 输出不变。                                                    |
 | O291 | W1   | Vue  | Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告   | I01-F20 | 层挂在同源 iframe 文档 B 时，Checkbox、Radio 的 change 与 Link、Breadcrumb、PageHeader 的 click 在 Vue 开发模式不再报无效事件参数的警告，事件照常发出；同文档与生产行为不变。                    |
@@ -400,14 +399,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O288 Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区
-
-- **现状**　O283 之后 Vue Tour 在 `overlayActive` 的 `pre` 刷新 watcher 里滚入（`packages/vue/src/components/Tour.ts:177–204` 的 `scrollOpeningTarget`）。目标元素与 Tour 在同一次渲染里才出现时（例如 `open` 与目标面板由同一次状态变化产生、目标经 Teleport 插入），`pre` 阶段找不到目标，这次打开不滚入（O283 验证对话的边界探针：targetTop 1181，React 782），关闭仍回打开前的位置。React 在提交后的布局 effect 里滚入，没有这个问题。来源是 O283 验证报告（2026-12-14）的边界读数第二项，用户 2026-12-15 答复「登记两个任务」。
-- **实施**　目标在 `pre` 阶段不存在时，延后到本次渲染提交后（`post` 或 `nextTick`）再滚入，滚入后再取锁，保持「滚入 → 取锁 → 激活焦点范围」的顺序与 O283 的读数不变；找不到目标时维持现状。不改公开 props、事件与默认值，不改 Core。只有把锁推迟到提交之后才能做到、从而改变 O283 记下的取锁时机时，停下报告。
-- **收益（实测依据）**　边界探针的 targetTop 1181 → 782，与 React 相同；O283 的 `verify-run.log` 与 `verify-steps.log` 逐项不变。未测耗时。
-- **消费方与回归**　Vue Tour 的打开、关闭、换步、挂载时即 `open: true` 的 hydrate 路径、报错层与连续开关；`useVueBodyScrollLock` 的其他调用方不变。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O283/boundaries.mjs`）。
 
 ### O289 采纳进另一份文档的节点不被任何跨 realm 判断认出
 

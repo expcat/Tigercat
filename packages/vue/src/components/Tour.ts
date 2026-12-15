@@ -179,27 +179,48 @@ export const Tour = defineComponent({
 
     // The page position from before the overlay opened. The opening target is
     // scrolled into view while the document can still scroll (pre flush, before
-    // the lock is taken), so the lock records that scrolled-to position and its
-    // release scrolls there. Closing puts the page back to this position after
-    // the lock's release. Another layer already holding the lock has fixed the
-    // page at the top, and its own release returns the page to where it was
-    // before that layer opened: the tour then records nothing and restores
-    // nothing.
+    // the lock is taken; a target this render inserts, once the render is
+    // committed), so the lock records that scrolled-to position and its release
+    // scrolls there. Closing puts the page back to this position after the
+    // lock's release. Another layer already holding the lock has fixed the page
+    // at the top, and its own release returns the page to where it was before
+    // that layer opened: the tour then records nothing and restores nothing.
     let pagePosition: { x: number; y: number } | null = null
     const openingScrollDone = ref(false)
-    const scrollOpeningTarget = () => {
+    // Advanced on every opening and closing, so a deferred opening scroll only
+    // runs for the opening that scheduled it.
+    let openingScrollPass = 0
+    const recordPagePosition = () => {
       pagePosition = getBodyScrollLockCount() > 0 ? null : { x: window.scrollX, y: window.scrollY }
-      const current = step.value
-      if (current) {
-        scrolledKey.value = String(currentStep.value)
-        const targetEl = resolveTourTarget(current.target)
-        if (targetEl) scrollTourTargetIntoView(targetEl)
-      }
+    }
+    const finishOpeningScroll = (targetEl: HTMLElement | undefined) => {
+      recordPagePosition()
+      if (step.value) scrolledKey.value = String(currentStep.value)
+      if (targetEl) scrollTourTargetIntoView(targetEl)
       openingScrollDone.value = true
+    }
+    const scrollOpeningTarget = () => {
+      const current = step.value
+      const targetEl = current ? resolveTourTarget(current.target) : undefined
+      if (current && !targetEl && current.target != null) {
+        // A target that this render inserts (a v-if toggled with open, a
+        // Teleport) is not in the document in the pre flush: the parent patches
+        // this component before it mounts the siblings that hold the target.
+        // Resolve again once the render is committed; the lock is taken after
+        // that attempt, as it is after the pre flush attempt.
+        const pass = openingScrollPass
+        nextTick(() => {
+          if (pass !== openingScrollPass || !overlayActive.value) return
+          finishOpeningScroll(resolveTourTarget(step.value?.target))
+        })
+        return
+      }
+      finishOpeningScroll(targetEl)
     }
     watch(
       overlayActive,
       (isActive) => {
+        openingScrollPass += 1
         if (!isActive) {
           openingScrollDone.value = false
           return
@@ -421,7 +442,9 @@ export const Tour = defineComponent({
       { flush: 'post' }
     )
     useVueFocusTrap({
-      enabled: overlayActive,
+      // The scope activates once the lock is taken, after the opening scroll
+      // whether it ran in the pre flush or after the render was committed.
+      enabled: computed(() => overlayActive.value && openingScrollDone.value),
       containerRef: rootRef,
       inert: true,
       autoFocus: true,

@@ -572,6 +572,92 @@ describe('Tour', () => {
       }
     })
 
+    it('scrolls a target rendered in the same update as the opening into view', async () => {
+      // The target mounts in the update that opens the tour. Vue patches the
+      // tour before it mounts the new sibling, so the target is not in the
+      // document during the pre flush: the page is scrolled once the render is
+      // committed, and the lock is taken after that scroll, as on the pre flush
+      // path.
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrolled: Element[] = []
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(function (this: Element) {
+          scrolled.push(this)
+          scrollY = 657
+        })
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const shown = ref(false)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      try {
+        render(
+          defineComponent({
+            setup() {
+              return () => [
+                shown.value ? h('div', { id: 'tour-target' }, 'Tour target') : null,
+                h(Tour, { steps, open: shown.value })
+              ]
+            }
+          })
+        )
+        shown.value = true
+        await screen.findByRole('dialog', { name: 'With target' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        expect(scrolled).toEqual([document.getElementById('tour-target')])
+
+        shown.value = false
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog', { name: 'With target' })).not.toBeInTheDocument()
+        )
+        // The lock restores the position it was taken at, after the target was
+        // scrolled into view, then the tour puts the page back to where it was
+        // before the tour opened.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 657],
+          [0, 240]
+        ])
+        expect(getBodyScrollLockCount()).toBe(0)
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+      }
+    })
+
+    it('does not scroll and still locks when a declared target never renders', async () => {
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'Missing target', description: '...', target: '#tour-missing' }]
+      try {
+        const { rerender } = render(Tour, { props: { steps, open: true } })
+        await screen.findByRole('dialog', { name: 'Missing target' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        expect(scrollIntoView).not.toHaveBeenCalled()
+
+        await rerender({ steps, open: false })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+        // Nothing moved the page: the lock's release and the tour both put it
+        // back where it already was.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 240],
+          [0, 240]
+        ])
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+      }
+    })
+
     it('leaves the page position to the outer layer when the tour opens under a held scroll lock', async () => {
       const target = mountTarget()
       // happy-dom does no layout: the page sits at 240 before the outer modal
