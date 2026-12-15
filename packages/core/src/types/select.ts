@@ -40,7 +40,7 @@ export interface SelectOption {
   disabled?: boolean
 
   /**
-   * Stable identity used for list keys. Falls back to index + value.
+   * Stable list key when non-empty. Otherwise falls back to index + value.
    */
   id?: string
 
@@ -182,7 +182,7 @@ export interface SelectProps {
   readOnly?: boolean
 
   /**
-   * Keys on raw option records. Omit when options are already `{ label, value }`.
+   * Keys on raw option records. Keeps each option's string `id`. Omit for `{ label, value }` options.
    */
   optionFields?: SelectOptionFields
 

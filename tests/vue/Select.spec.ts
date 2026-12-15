@@ -11,6 +11,7 @@ import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { Modal } from '@expcat/tigercat-vue/Modal'
+import type { SelectOptionSlotContext } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
@@ -181,6 +182,51 @@ describe('Select', () => {
     await fireEvent.click(getByRole('combobox'))
     expect(getByRole('group', { name: 'Group A' })).toBeInTheDocument()
   })
+
+  it.each([false, true])(
+    'keeps the mapped option instance when others disappear (remote=%s)',
+    async (remote) => {
+      let mounts = 0
+      const OptionContent = defineComponent({
+        props: { label: { type: String, required: true } },
+        setup(props) {
+          const instance = ++mounts
+          return () => h('span', { 'data-instance': instance }, props.label)
+        }
+      })
+
+      const beta = { label: 'Beta', value: 'same', id: 'beta' }
+      const options = [
+        { label: 'Letters', options: [{ label: 'Alpha', value: 'same', id: 'alpha' }, beta] }
+      ]
+      const { getByRole, queryByRole, rerender } = render(Select, {
+        props: { options, searchable: true, remote, optionFields: { label: 'label' } },
+        slots: {
+          option: ({ label }: SelectOptionSlotContext) => h(OptionContent, { label })
+        }
+      })
+      await fireEvent.click(getByRole('combobox'))
+      const original = getByRole('option', { name: 'Beta' })
+      const content = original.firstElementChild
+      const instance = content?.getAttribute('data-instance')
+      expect(instance).toBeTruthy()
+
+      await fireEvent.update(getByRole('combobox'), 'Beta')
+      if (remote) {
+        expect(getByRole('option', { name: 'Alpha' })).toBeInTheDocument()
+        await rerender({
+          options: [{ label: 'Letters', options: [{ ...beta, label: 'Beta updated' }] }]
+        })
+      }
+
+      expect(queryByRole('option', { name: 'Alpha' })).toBeNull()
+      const surviving = getByRole('option', { name: remote ? 'Beta updated' : 'Beta' })
+      expect(getByRole('group', { name: 'Letters' })).toContainElement(surviving)
+      expect(surviving).toBe(original)
+      expect(surviving.firstElementChild).toBe(content)
+      expect(surviving.firstElementChild).toHaveAttribute('data-instance', instance)
+    }
+  )
 
   it('reads FormItem and validates the committed value', async () => {
     const validator = vi.fn().mockResolvedValue(true)

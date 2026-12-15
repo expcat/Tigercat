@@ -236,6 +236,24 @@ Vue 单值 Slider 用 `modelValue` 的解析规则读取 `defaultValue` 中的�
 + <NumberKeyboard v-model="pin" @update:modelValue="recordValue" />
 ```
 
+### D015 Select 字段映射保留选项的字符串 id
+
+从 `@expcat/tigercat-core` 导入的 `normalizeSelectOptions` 现在会在使用 `optionFields` 时保留每个选项原有的字符串 `id`，包括分组里的选项。即使把 `value` 映射到 `id`，结果也会同时包含 `value` 和 `id`。自定义 `filterOption` 也会收到该字段。依赖旧对象形状的深相等断言或序列化调用，可以在归一化之后或在过滤回调里剔除 `id`。
+
+```diff
+  import { normalizeSelectOptions, type SelectOption } from '@expcat/tigercat-core'
+
+- const options = normalizeSelectOptions(records, fields)
++ const withoutId = ({ id: _id, ...option }: SelectOption) => option
++ const options = normalizeSelectOptions(records, fields).map((entry) =>
++   'options' in entry
++     ? { ...entry, options: entry.options.map(withoutId) }
++     : withoutId(entry)
++ )
+```
+
+Vue 和 React Select 用非空 `id` 复用同一列表或同一分组容器里持续渲染的选项实例。使用自定义选项渲染时，请为同一列表里的选项提供唯一的非空字符串 `id`。空字符串会留在归一化结果中，列表键仍按序号和值生成。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

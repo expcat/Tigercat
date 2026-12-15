@@ -659,12 +659,14 @@ function mapSelectRecord(
     value,
     label: label == null ? String(value) : String(label)
   }
+  const id = record.id
+  if (typeof id === 'string') option.id = id
   if (typeof description === 'string' && description) option.description = description
   if (disabled === true) option.disabled = true
   return option
 }
 
-/** Read options from caller data. Without `optionFields`, records pass through. */
+/** Read options from caller data, retaining string IDs. Without `optionFields`, records pass through. */
 export function normalizeSelectOptions(
   options: readonly unknown[] | undefined,
   fields?: SelectOptionFields

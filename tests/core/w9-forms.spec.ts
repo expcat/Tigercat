@@ -59,7 +59,7 @@ describe('W9 form core', () => {
         value: 'id',
         description: 'note'
       })
-    ).toEqual([{ label: 'Ada', value: 'a', description: 'Pilot' }])
+    ).toEqual([{ label: 'Ada', value: 'a', description: 'Pilot', id: 'a' }])
   })
 
   it('keeps field-array paths stable across insert and remove', () => {

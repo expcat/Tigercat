@@ -5,12 +5,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import { Select, type SelectRef } from '@expcat/tigercat-react/Select'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
 import { Modal } from '@expcat/tigercat-react/Modal'
+import type { SelectOptionSlotContext } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils/react'
@@ -181,6 +182,52 @@ describe('Select', () => {
     expect(onSearchChange).toHaveBeenCalledWith('Option 2')
     vi.useRealTimers()
   })
+
+  it.each([false, true])(
+    'keeps the mapped option instance when others disappear (remote=%s)',
+    (remote) => {
+      let mounts = 0
+      function OptionContent({ label }: { label: string }) {
+        const [instance] = useState(() => ++mounts)
+        return <span data-instance={instance}>{label}</span>
+      }
+
+      const beta = { label: 'Beta', value: 'same', id: 'beta' }
+      const options = [
+        { label: 'Letters', options: [{ label: 'Alpha', value: 'same', id: 'alpha' }, beta] }
+      ]
+      const props = {
+        searchable: true,
+        remote,
+        optionFields: { label: 'label' },
+        renderOption: ({ label }: SelectOptionSlotContext) => <OptionContent label={label} />
+      }
+      const { getByRole, queryByRole, rerender } = render(<Select {...props} options={options} />)
+      fireEvent.click(getByRole('combobox'))
+      const original = getByRole('option', { name: 'Beta' })
+      const content = original.firstElementChild
+      const instance = content?.getAttribute('data-instance')
+      expect(instance).toBeTruthy()
+
+      fireEvent.change(getByRole('combobox'), { target: { value: 'Beta' } })
+      if (remote) {
+        expect(getByRole('option', { name: 'Alpha' })).toBeInTheDocument()
+        rerender(
+          <Select
+            {...props}
+            options={[{ label: 'Letters', options: [{ ...beta, label: 'Beta updated' }] }]}
+          />
+        )
+      }
+
+      expect(queryByRole('option', { name: 'Alpha' })).toBeNull()
+      const surviving = getByRole('option', { name: remote ? 'Beta updated' : 'Beta' })
+      expect(getByRole('group', { name: 'Letters' })).toContainElement(surviving)
+      expect(surviving).toBe(original)
+      expect(surviving.firstElementChild).toBe(content)
+      expect(surviving.firstElementChild).toHaveAttribute('data-instance', instance)
+    }
+  )
 
   it('clears multiple search after selecting by default', async () => {
     const user = userEvent.setup()

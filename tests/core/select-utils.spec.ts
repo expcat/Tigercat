@@ -17,6 +17,7 @@ import {
   getSelectTriggerKeyIntent,
   getSelectVirtualRange,
   isSelectValueEmpty,
+  normalizeSelectOptions,
   normalizeSelectValue,
   pruneCreatedSelectOptions,
   rememberSelectOptions,
@@ -35,6 +36,56 @@ const options: SelectOptions = [
 ]
 
 describe('select-utils', () => {
+  it('retains string IDs only on mapped options and uses the existing list keys', () => {
+    const raw = [
+      { title: 'First', code: 'same', id: 'first', customId: 'ignored' },
+      {
+        title: 'Group',
+        id: 'group-id',
+        items: [
+          { title: 'Second', code: 'same', id: 'second' },
+          { title: 'Duplicate', code: 'duplicate', id: 'first' },
+          { title: 'Empty ID', code: 'empty', id: '' },
+          { title: 'Numeric ID', code: 1, id: 8 },
+          { title: 'Object ID', code: 2, id: { name: 'invalid' } },
+          { title: 'Null ID', code: 3, id: null },
+          { title: 'No ID', code: 4, customId: 'ignored' },
+          { title: 'Invalid value', id: 'invalid' },
+          { title: 'Nested group', items: [{ title: 'Dropped child', code: 5, id: 'child' }] }
+        ]
+      }
+    ]
+    const mapped = normalizeSelectOptions(raw, { label: 'title', value: 'code', options: 'items' })
+
+    expect(normalizeSelectOptions(raw)).toBe(raw)
+    expect(mapped).toStrictEqual([
+      { label: 'First', value: 'same', id: 'first' },
+      {
+        label: 'Group',
+        options: [
+          { label: 'Second', value: 'same', id: 'second' },
+          { label: 'Duplicate', value: 'duplicate', id: 'first' },
+          { label: 'Empty ID', value: 'empty', id: '' },
+          { label: 'Numeric ID', value: 1 },
+          { label: 'Object ID', value: 2 },
+          { label: 'Null ID', value: 3 },
+          { label: 'No ID', value: 4 }
+        ]
+      }
+    ])
+    expect(buildSelectListRows(mapped, null).map((row) => row.key)).toEqual([
+      'first',
+      'group-1-Group',
+      'second',
+      'first',
+      '3-empty',
+      '4-1',
+      '5-2',
+      '6-3',
+      '7-4'
+    ])
+  })
+
   describe('filter and creatable', () => {
     it('skips local filtering for remote search', () => {
       expect(
