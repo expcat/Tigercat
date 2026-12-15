@@ -32,6 +32,30 @@ describe('Badge', () => {
     expect(badge).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('names an explicitly exposed standalone dot with the locale fallback label', () => {
+    const { container } = render(Badge, { props: { type: 'dot' }, attrs: { 'aria-hidden': false } })
+    const badge = container.firstElementChild
+    expect(badge).toHaveAttribute('aria-hidden', 'false')
+    expect(badge).toHaveAttribute('aria-label', 'notification')
+  })
+
+  it.each([
+    [{ 'aria-labelledby': 'dot-name' }, 'aria-labelledby', 'dot-name'],
+    [{ 'aria-label': 'New messages' }, 'aria-label', 'New messages']
+  ] as const)(
+    'does not add the fallback label to an explicitly exposed dot named with %s',
+    (ariaAttrs, keptAttr, keptValue) => {
+      const { container } = render(Badge, {
+        props: { type: 'dot' },
+        attrs: { 'aria-hidden': false, ...ariaAttrs }
+      })
+      const badge = container.firstElementChild
+      expect(badge).toHaveAttribute('aria-hidden', 'false')
+      expect(badge).toHaveAttribute(keptAttr, keptValue)
+      expect(badge).not.toHaveAttribute('aria-label', 'notification')
+    }
+  )
+
   it.each([false, 'false'] as const)('preserves aria-hidden=%s on a count', (ariaHidden) => {
     render(Badge, {
       props: { content: 5 },

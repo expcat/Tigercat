@@ -34,7 +34,6 @@
 | O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印                       | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。                                                                                                                                                                                    |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线                              | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                                                                                                                                                         |
 | O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住                                | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。                                                                                                                                        |
-| O296 | W1   | Vue  | 未命名的 standalone dot 显式暴露时 Vue 没有回退名称                    | I01-F25 | 未命名的 standalone dot 显式传 aria-hidden={false} 时两端都输出 aria-label="notification"，AX 树两端一致；其余 23 个官方场景不变。                                                                                                      |
 | O297 | W1   | Vue  | Vue 里不经 mergeStyleValues 的 style 写法在无样式时仍输出空的 style="" | I01-F26 | Vue 组件里不经 mergeStyleValues 的每一处 style: 写法都在值没有可序列化声明时不传 style 键；O295 的 93 组件 × 3 输入 SSR 探针无样式时 style="" 为 0、三种输入合计为 0，非空 style 逐个不变，剥离空属性后逐字节相同；Core 与 React 不改。 |
 
 ## 实施与验证
@@ -229,14 +228,6 @@
 - **收益（实测依据）**　没有运行时收益。O026 的 unpacked 差 110,187 B（4,744,862 → 4,634,675 B）此前没有任何门禁守住，本项把它交给 `pnpm publish:check`。
 - **消费方与回归**　只改本地发布检查脚本，不改包产物、exports 与测试。`pnpm publish:check` 在当前 UTF-8 产物上继续通过，tarball 冒烟与四个示例的结果不变。
 - **本地验证**　`pnpm publish:check --skip-build`、`pnpm format:check`。
-
-### O296 未命名的 standalone dot 显式暴露时 Vue 没有回退名称
-
-- **现状**　未命名的 standalone dot 显式传 `aria-hidden={false}` 时，React `packages/react/src/components/Badge.tsx` 的 `aria-label` 取 `ariaLabelProp || (isDot && !ariaLabelledbyProp ? statusLabels.badgeLabel : undefined)`，输出回退 `aria-label="notification"`；Vue `packages/vue/src/components/Badge.ts` 的 `aria-label` 只取调用方的 `attrs["aria-label"]`，无名称。覆盖模式的 dot 两端都有 sr-only「notification」，差异只在 standalone 下可见（O294 的 X4 场景）。来源是 O294 实现报告（2026-12-15）的范围外事实，用户 2026-12-15 答复「登记为一个任务」。
-- **实施**　Vue Badge 的 `aria-label` 在 `hideFromAT` 为假、调用方没传 `aria-label` 与 `aria-labelledby` 且 `isDot` 时输出 `statusLabels.value.badgeLabel`，与 React 的回退条件相同。不改公开签名与导出。
-- **收益（实测依据）**　O294 的 X4 场景两端 AX 名称一致。未测耗时。
-- **消费方与回归**　两端 `Badge.spec`（O294 的用例守住 S4 的现有读数，X4 的用例按新行为更新）、D003 / O294 的 AX 探针（`scratch/O294/probe-ax.mjs`，X4 两端都应有名为「notification」的节点）。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/vue/Badge.spec.ts tests/react/Badge.spec.tsx`、`pnpm test:group:basic`，加 `scratch/O294/probe-ax.mjs` 的 24 场景两端对照。
 
 ### O297 Vue 里不经 mergeStyleValues 的 style 写法在无样式时仍输出空的 style=""
 

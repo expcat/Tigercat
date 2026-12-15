@@ -83,6 +83,13 @@ describe('Badge', () => {
     expect(badge).not.toHaveAttribute('aria-labelledby')
   })
 
+  it('names an explicitly exposed standalone dot with the locale fallback label', () => {
+    const { container } = render(<Badge type="dot" aria-hidden={false} />)
+    const badge = container.firstElementChild
+    expect(badge).toHaveAttribute('aria-hidden', 'false')
+    expect(badge).toHaveAttribute('aria-label', 'notification')
+  })
+
   it.each([
     ['aria-label', { content: 5 }, { 'aria-label': 'Unread messages' }, '5 notifications'],
     ['aria-labelledby', { content: 5 }, { 'aria-labelledby': 'unread-name' }, '5 notifications'],

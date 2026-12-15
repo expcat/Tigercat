@@ -143,7 +143,10 @@ export const Badge = defineComponent({
               ),
               ...(props.standalone ? resolvedStyleProp : undefined),
               'aria-hidden': hideFromAT ? true : ariaHidden,
-              'aria-label': hideFromAT ? undefined : ariaLabel,
+              'aria-label': hideFromAT
+                ? undefined
+                : ariaLabel ||
+                  (isDot.value && !ariaLabelledby ? statusLabels.value.badgeLabel : undefined),
               'aria-labelledby': hideFromAT ? undefined : ariaLabelledby
             },
             resolved.value.kind === 'text' ? resolved.value.value : undefined
