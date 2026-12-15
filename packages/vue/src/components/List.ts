@@ -422,23 +422,7 @@ export const List = defineComponent({
           })
         ])
       }
-      const items = paginatedData.value.map((item, index) => renderListItem(item, index))
-      if (props.grid) {
-        return h(
-          'ul',
-          {
-            class: classNames(
-              listGridContainerClasses,
-              getListGridColumnClass(gridColumnCount.value),
-              props.grid.gutter === undefined && 'gap-4'
-            ),
-            ...styleProp(getListGridGapStyle(props.grid.gutter)),
-            ...(props.draggable ? drag.getDropZoneAttrs() : {})
-          },
-          items
-        )
-      }
-      if (props.virtual) {
+      if (props.virtual && !props.grid) {
         return h(
           VirtualList,
           {
@@ -459,6 +443,22 @@ export const List = defineComponent({
               return item ? renderListItem(item, index) : null
             }
           }
+        )
+      }
+      const items = paginatedData.value.map((item, index) => renderListItem(item, index))
+      if (props.grid) {
+        return h(
+          'ul',
+          {
+            class: classNames(
+              listGridContainerClasses,
+              getListGridColumnClass(gridColumnCount.value),
+              props.grid.gutter === undefined && 'gap-4'
+            ),
+            ...styleProp(getListGridGapStyle(props.grid.gutter)),
+            ...(props.draggable ? drag.getDropZoneAttrs() : {})
+          },
+          items
         )
       }
       return h('ul', props.draggable ? drag.getDropZoneAttrs() : {}, items)

@@ -358,6 +358,21 @@ function ListInner<T extends ListItem>(
       )
     }
 
+    if (useVirtual) {
+      return (
+        <VirtualList
+          role="list"
+          ariaLabel={divProps['aria-label'] ?? getScrollAreaLabels(mergedLocale).ariaLabel}
+          aria-labelledby={divProps['aria-labelledby']}
+          itemCount={paginatedData.length}
+          itemHeight={itemHeight}
+          height={virtualHeight}
+          overscan={virtualOverscan}
+          renderItem={({ index }) => renderListItem(paginatedData[index], index)}
+        />
+      )
+    }
+
     const items = paginatedData.map((item, index) => renderListItem(item, index))
 
     if (grid) {
@@ -372,21 +387,6 @@ function ListInner<T extends ListItem>(
           {...(isDraggable ? drag.getDropZoneProps() : {})}>
           {items}
         </ul>
-      )
-    }
-
-    if (useVirtual) {
-      return (
-        <VirtualList
-          role="list"
-          ariaLabel={divProps['aria-label'] ?? getScrollAreaLabels(mergedLocale).ariaLabel}
-          aria-labelledby={divProps['aria-labelledby']}
-          itemCount={paginatedData.length}
-          itemHeight={itemHeight}
-          height={virtualHeight}
-          overscan={virtualOverscan}
-          renderItem={({ index }) => renderListItem(paginatedData[index], index)}
-        />
       )
     }
 

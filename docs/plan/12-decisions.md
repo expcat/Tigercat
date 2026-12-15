@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-104 条来源归入 63 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+103 条来源归入 62 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D005 List 虚拟模式仍提前构造全部分页结果
-
-**来源**　C05-F01
-
-**公开面与调用方迁移**　破坏性候选：组件签名不变，但虚拟模式下公开 React `renderItem`/`item`/`meta`/`actions` 回调、Vue item/renderItem/meta/actions 插槽及双端函数式 `rowKey` 不再为视窗外条目预先执行。旧用法 `<List virtual renderItem={(item, i) => …} />` 或 `<List virtual><template #item="{ item, index }">…</template></List>` 的调用次数不能保持。迁移时把写状态、统计、数据预处理等副作用从渲染回调移到数据更新处。需要按实际展示统计时放在行组件挂载逻辑。执行前由用户决定。
-
-**现状**　Vue `packages/vue/src/components/List.ts:404`、`packages/vue/src/components/List.ts:423` 先对全部分页结果调用 `renderListItem`，`packages/vue/src/components/List.ts:439` 的 virtual 分支却丢弃该数组并再次按窗口调用。React `packages/react/src/components/List.tsx:341`、`packages/react/src/components/List.tsx:360`、`packages/react/src/components/List.tsx:377` 同样。实际浏览器以 `pagination=false`、高度 80 px、行高 20 px、overscan 0 挂载 10,000 行，DOM 仅 4 个 listitem。
-
-**待选方案**　在双端 List 的 grid 或普通列表分支才 map 数据，virtual 分支仅使用 VirtualList 请求的行。grid 与 virtual 同时启用仍维持 grid 优先。保留原 sourceIndex、key、分页、拖放和渲染结果。对上述 10,000 行案例，可避免每次 List render 对视窗外 9,990 条作无用构造。渲染周期次数、时间和真实可节省量待改后测。
-
-**收益与风险**　高，估算：只在开启 virtual 且当前分页结果较大时影响显著。现状调用次数实测，优化后数量和时延尚未实测。不是 DOM 数量或每帧耗时的测量。 Vue slots、React `renderItem`/slots 和函数式 `rowKey` 可能依赖额外调用。影响虚拟 List 的滚动、焦点、键盘、远程分页与用户 Demo。需保留 SSR、空数据、loading、grid 优先和两个框架 aria 接线。不改子路径与导出，是否同步示例及 API 文档取决于用户选择的新调用约定。
 
 ### D006 Masonry 每个条目的尺寸通知都全量测量所有条目
 

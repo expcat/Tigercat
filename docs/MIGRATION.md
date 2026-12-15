@@ -54,6 +54,31 @@ Vue 的独立 Sidebar 省略 `collapsed` 且带 `collapsible` 时，点击触发
 
 实测（happy-dom，两端同一组调用）：省略时第一次点击宽度 240px → 64px、`aria-expanded` 由 `true` 变 `false`、发出 `true`，第二次点击恢复并发出 `false`；显式 `false` 时点击只发出 `true`，宽度与 `aria-expanded` 不变。
 
+### D005 虚拟 List 按窗口调用行渲染回调
+
+此前虚拟 List 每次先对当前页的全部数据执行行渲染回调，再渲染窗口内的行。现在 React 的 `renderItem`、`item`、`meta`、`actions` 回调，Vue 的同名插槽，以及两端为渲染行调用的函数式 `rowKey`，只接收虚拟窗口请求的行，包含 `virtualOverscan` 指定的额外行。同一行可能随重新渲染再次调用。
+
+把原先随着行渲染执行的状态写入、全量统计和数据预处理，移到首次载入、翻页取数或更新数据的代码中。例如，把 React 行回调里的索引更新移到数据更新函数：
+
+```diff
+ function replaceItems(nextItems: Item[]) {
++  nextItems.forEach((item) => indexItem(item))
+   setItems(nextItems)
+ }
+
+ <List
+   virtual
+   dataSource={items}
+-  renderItem={(item) => {
+-    indexItem(item)
+-    return <ListRow item={item} />
+-  }}
++  renderItem={(item) => <ListRow item={item} />}
+ />
+```
+
+Vue 的 `#item` 等插槽同样只负责渲染，把数据副作用移到更新 `items.value` 的位置。按已渲染行记录曝光时，在行组件提交后执行，React 用 `useEffect`，Vue 用 `onMounted`。如需只统计进入视窗的行，可在该生命周期内观察行与滚动容器的相交状态，以排除预渲染的额外行。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

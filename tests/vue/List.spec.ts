@@ -219,21 +219,72 @@ describe('List', () => {
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   })
 
-  it('applies grid gutter as gap style', () => {
-    const { container } = render(List, {
+  it('applies grid gutter and keeps grid precedence over virtual', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      render(List, {
+        props: {
+          dataSource: sampleData,
+          grid: {
+            gutter: 12,
+            column: 3
+          },
+          bordered: false,
+          virtual: true,
+          virtualHeight: 20,
+          virtualItemHeight: 20,
+          virtualOverscan: 0
+        }
+      })
+
+      const grid = screen.getByRole('list')
+      expect(grid.tagName).toBe('UL')
+      expect(grid.style.gap).toBe('12px')
+      expect(screen.getAllByRole('listitem')).toHaveLength(sampleData.length)
+      expect(warn).toHaveBeenCalledWith('List: `virtual` is ignored when `grid` is set.')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('renders only the windowed rows’ item callbacks in virtual mode', async () => {
+    const dataSource = Array.from({ length: 25 }, (_, id) => ({ id, title: `Item ${id}` }))
+    const rowKey = vi.fn((_item: unknown, index: number) => `row-${index}`)
+    const renderItem = vi.fn(({ item }: { item: (typeof dataSource)[number]; index: number }) =>
+      h('span', item.title)
+    )
+    const actions = vi.fn(({ index }: { index: number }) => h('span', `Action ${index}`))
+
+    render(List, {
       props: {
-        dataSource: sampleData,
-        grid: {
-          gutter: 12,
-          column: 3
-        },
-        bordered: 'none'
-      }
+        dataSource,
+        pagination: { pageSize: 10 },
+        virtual: true,
+        virtualHeight: 80,
+        virtualItemHeight: 20,
+        virtualOverscan: 0,
+        rowKey
+      },
+      slots: { renderItem, actions }
     })
 
-    const grid = container.querySelector('.grid') as HTMLElement | null
-    expect(grid).toBeTruthy()
-    expect(grid?.style.gap).toBe('12px')
+    const expectWindowCalls = (expected: number[]) => {
+      const rendered = renderItem.mock.calls.map(([{ index }]) => index)
+      expect([...new Set(rendered)]).toEqual(expected)
+      expect(rowKey.mock.calls.map(([, index]) => index)).toEqual(rendered)
+      expect(actions.mock.calls.map(([{ index }]) => index)).toEqual(rendered)
+    }
+
+    expectWindowCalls([0, 1, 2, 3])
+    renderItem.mockClear()
+    rowKey.mockClear()
+    actions.mockClear()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    expectWindowCalls([10, 11, 12, 13])
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.getByText('Item 10')).toBeInTheDocument()
   })
 
   it('provides a named virtual list with keyboard scrolling and one semantic item per row', async () => {
