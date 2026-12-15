@@ -45,6 +45,7 @@ import {
   shouldCloseOnMaskClick,
   getTourLabels,
   getLocaleDirection,
+  getBodyScrollLockCount,
   type TourProps as CoreTourProps,
   type TourPlacement,
   type TourRect,
@@ -260,12 +261,16 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   // The page position from before the overlay opened. The measure effect below
   // scrolls the target into view while the document can still scroll, so the
   // scroll lock declared after it records that scrolled-to position. Closing
-  // puts the page back here, after the lock's release.
+  // puts the page back here, after the lock's release. Another layer already
+  // holding the lock has fixed the page at the top, and its own release returns
+  // the page to where it was before that layer opened: the tour then records
+  // nothing and restores nothing.
   const pagePositionRef = useRef<{ x: number; y: number } | null>(null)
   const wasOverlayActiveRef = useRef(false)
   useLayoutEffect(() => {
     if (overlayActive && !wasOverlayActiveRef.current) {
-      pagePositionRef.current = { x: window.scrollX, y: window.scrollY }
+      pagePositionRef.current =
+        getBodyScrollLockCount() > 0 ? null : { x: window.scrollX, y: window.scrollY }
     }
     wasOverlayActiveRef.current = overlayActive
   }, [overlayActive])

@@ -52,6 +52,7 @@ import {
   captureActiveElement,
   restoreFocus,
   isHTMLElement,
+  getBodyScrollLockCount,
   type TourStep,
   type TourStepLoader,
   type TourStepContext,
@@ -180,11 +181,14 @@ export const Tour = defineComponent({
     // scrolled into view while the document can still scroll (pre flush, before
     // the lock is taken), so the lock records that scrolled-to position and its
     // release scrolls there. Closing puts the page back to this position after
-    // the lock's release.
+    // the lock's release. Another layer already holding the lock has fixed the
+    // page at the top, and its own release returns the page to where it was
+    // before that layer opened: the tour then records nothing and restores
+    // nothing.
     let pagePosition: { x: number; y: number } | null = null
     const openingScrollDone = ref(false)
     const scrollOpeningTarget = () => {
-      pagePosition = { x: window.scrollX, y: window.scrollY }
+      pagePosition = getBodyScrollLockCount() > 0 ? null : { x: window.scrollX, y: window.scrollY }
       const current = step.value
       if (current) {
         scrolledKey.value = String(currentStep.value)

@@ -7,6 +7,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React, { createRef, useState } from 'react'
 import { Tour } from '@expcat/tigercat-react/Tour'
+import { Modal } from '@expcat/tigercat-react/Modal'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Dropdown, DropdownItem, DropdownMenu } from '@expcat/tigercat-react/Dropdown'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -587,6 +588,99 @@ describe('Tour', () => {
         else delete window.scrollY
         target.remove()
         trigger.remove()
+      }
+    })
+
+    it('leaves the page position to the outer layer when the tour opens under a held scroll lock', async () => {
+      const target = mountTarget()
+      // happy-dom does no layout: the page sits at 240 before the outer modal
+      // opens and keeps reading 240 under the lock.
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      const layers = (modalOpen: boolean, tourOpen: boolean) => (
+        <>
+          <Modal open={modalOpen} title="Outer" />
+          <Tour steps={steps} open={tourOpen} />
+        </>
+      )
+      try {
+        const { rerender } = render(layers(true, false))
+        await screen.findByRole('dialog', { name: 'Outer' })
+        expect(getBodyScrollLockCount()).toBe(1)
+
+        rerender(layers(true, true))
+        await screen.findByRole('dialog', { name: 'With target' })
+        expect(scrollIntoView).toHaveBeenCalledTimes(1)
+        expect(getBodyScrollLockCount()).toBe(2)
+
+        // The outer layer closes first: its release leaves the page alone.
+        rerender(layers(false, true))
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        expect(scrollTo).not.toHaveBeenCalled()
+
+        // The tour closes last. The lock's final release puts the page back to
+        // where it was before the outer layer opened; the tour, which recorded
+        // nothing, does not scroll it away.
+        rerender(layers(false, false))
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+        expect(screen.queryByRole('dialog', { name: 'With target' })).not.toBeInTheDocument()
+        expect(scrollTo.mock.calls).toEqual([[0, 240]])
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        target.remove()
+      }
+    })
+
+    it('does not restore a position when only the tour closes under a held scroll lock', async () => {
+      const target = mountTarget()
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      const layers = (modalOpen: boolean, tourOpen: boolean) => (
+        <>
+          <Modal open={modalOpen} title="Outer" />
+          <Tour steps={steps} open={tourOpen} />
+        </>
+      )
+      try {
+        const { rerender } = render(layers(true, false))
+        await screen.findByRole('dialog', { name: 'Outer' })
+        rerender(layers(true, true))
+        await screen.findByRole('dialog', { name: 'With target' })
+        expect(getBodyScrollLockCount()).toBe(2)
+
+        // Only the tour closes: the outer layer still holds its lock, so the
+        // page must not move.
+        rerender(layers(true, false))
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog', { name: 'With target' })).not.toBeInTheDocument()
+        )
+        expect(getBodyScrollLockCount()).toBe(1)
+        expect(scrollTo).not.toHaveBeenCalled()
+
+        rerender(layers(false, false))
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+        expect(scrollTo.mock.calls).toEqual([[0, 240]])
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        target.remove()
       }
     })
 
