@@ -1,4 +1,14 @@
-import { defineComponent, computed, provide, ref, shallowRef, h, inject, type PropType } from 'vue'
+import {
+  defineComponent,
+  computed,
+  provide,
+  ref,
+  shallowRef,
+  h,
+  inject,
+  watch,
+  type PropType
+} from 'vue'
 import {
   classNames,
   coerceArrayFormValue,
@@ -18,6 +28,7 @@ import {
 import { styleProp } from '../utils/style-prop'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { Checkbox } from './Checkbox'
+import { checkboxGroupControlModes } from './checkbox-group-control'
 
 export const CheckboxGroupKey = Symbol('CheckboxGroup')
 
@@ -106,6 +117,12 @@ export const CheckboxGroup = /* @__PURE__ */ markFormItemGroupControl(
         )
         return seeded ?? internalValue.value
       })
+      watch(
+        () => (isControlled.value ? value.value.slice() : undefined),
+        (controlled, previous) => {
+          if (controlled === undefined && previous !== undefined) internalValue.value = previous
+        }
+      )
       const effectiveDisabled = computed(
         () => props.disabled || (formItemControl?.disabled.value ?? false)
       )
@@ -127,23 +144,22 @@ export const CheckboxGroup = /* @__PURE__ */ markFormItemGroupControl(
         formItemControl?.onChange(currentValue)
       }
 
-      provide(
-        CheckboxGroupKey,
-        computed(() => ({
-          value: value.value,
-          disabled: effectiveDisabled.value,
-          size: props.size,
-          invalid: (props.status ?? formItemControl?.status.value ?? 'default') === 'error',
-          describedBy: formItemControl?.describedBy.value,
-          invalidValue: effectiveDisabled.value
-            ? undefined
-            : slots.default
-              ? invalidCandidates.value[0]?.value
-              : props.options?.find((option) => !option.disabled)?.value,
-          claimInvalid,
-          updateValue
-        }))
-      )
+      const context = computed<CheckboxGroupContext>(() => ({
+        value: value.value,
+        disabled: effectiveDisabled.value,
+        size: props.size,
+        invalid: (props.status ?? formItemControl?.status.value ?? 'default') === 'error',
+        describedBy: formItemControl?.describedBy.value,
+        invalidValue: effectiveDisabled.value
+          ? undefined
+          : slots.default
+            ? invalidCandidates.value[0]?.value
+            : props.options?.find((option) => !option.disabled)?.value,
+        claimInvalid,
+        updateValue
+      }))
+      checkboxGroupControlModes.set(context, isControlled)
+      provide(CheckboxGroupKey, context)
 
       return () => {
         const { class: _class, style: _style, ...restAttrs } = attrs

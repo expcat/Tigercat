@@ -145,12 +145,9 @@ export const Slider = defineComponent({
     const config = useTigerConfig()
     const labels = computed(() => getSliderLabels(config.value.locale))
 
-    const resolveBoundValue = (): number | [number, number] | null | undefined => {
-      if (props.modelValue !== undefined) {
-        if (props.modelValue === null) return null
-        const coerced = coerceSliderFormValue(props.modelValue, props.range)
-        return coerced
-      }
+    const boundValue = computed((): number | [number, number] | null | undefined => {
+      if (props.modelValue !== undefined)
+        return coerceSliderFormValue(props.modelValue, props.range)
       if (!formItemControl?.name.value) return undefined
       return (
         resolveFormItemSeed(
@@ -160,26 +157,30 @@ export const Slider = defineComponent({
           (raw) => coerceSliderFormValue(raw, props.range)
         ) ?? null
       )
-    }
+    })
 
-    const initialBound = resolveBoundValue()
+    const initialValue = props.defaultValue
     const internalValue = ref<number | [number, number]>(
-      (Array.isArray(initialBound) ? [initialBound[0], initialBound[1]] : initialBound) ??
-        (Array.isArray(props.defaultValue)
-          ? [props.defaultValue[0], props.defaultValue[1]]
-          : props.defaultValue) ??
+      (Array.isArray(initialValue) ? [initialValue[0], initialValue[1]] : initialValue) ??
         (props.range ? [props.min, props.max] : props.min)
     )
-    const preview = ref<number | [number, number] | null>(null)
-    const currentValue = computed<number | [number, number]>(() => {
-      const bound = resolveBoundValue()
-      if (bound === undefined) return internalValue.value
-      if (bound === null) {
-        return props.range ? [props.min, props.max] : props.min
+    watch(
+      () => {
+        const bound = boundValue.value
+        return bound === undefined
+          ? undefined
+          : displaySliderValue(bound, props.range, props.min, props.max)
+      },
+      (controlled, previous) => {
+        if (controlled === undefined && previous !== undefined) internalValue.value = previous
       }
-      if (Array.isArray(bound)) return [bound[0], bound[1]]
-      return bound
+    )
+    const currentValue = computed<number | [number, number]>(() => {
+      const bound = boundValue.value
+      if (bound === undefined) return internalValue.value
+      return bound ?? (props.range ? [props.min, props.max] : props.min)
     })
+    const preview = ref<number | [number, number] | null>(null)
     const displayed = computed(() =>
       displaySliderValue(preview.value ?? currentValue.value, props.range, props.min, props.max)
     )
@@ -583,7 +584,7 @@ export const Slider = defineComponent({
                 type: 'hidden',
                 name: props.name ?? formItemControl?.name.value,
                 value:
-                  resolveBoundValue() === null
+                  boundValue.value === null
                     ? ''
                     : Array.isArray(current)
                       ? `${current[0]},${current[1]}`

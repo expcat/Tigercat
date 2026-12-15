@@ -15,7 +15,7 @@ Vue 优先使用 `v-model`；React 使用 `value`/`checked` 搭配 `onChange`。
 
 Runnable modules: `examples/example/vue3/src/examples/radio/01/`, `examples/example/vue3/src/examples/radio/02/`, `examples/example/vue3/src/examples/radio/03/`, `examples/example/vue3/src/examples/radio/04/`, `examples/example/vue3/src/examples/workflow-timeline/01/`, `examples/example/vue3/src/examples/workflow-viewer/01/`, `examples/example/react/src/examples/radio/01/`, `examples/example/react/src/examples/radio/02/`, `examples/example/react/src/examples/radio/03/`, `examples/example/react/src/examples/radio/04/`, `examples/example/react/src/examples/workflow-timeline/01/`, `examples/example/react/src/examples/workflow-viewer/01/`.
 
-Note: 可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。具名 FormItem 里的单颗 Radio 写入该选项的 `value`。
+Note: 可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。具名 FormItem 里的单颗 Radio 写入该选项的 `value`。Vue RadioGroup 解除受控绑定后沿用最后接纳的选项。
 
 Vue: `<RadioGroup v-model="value"><Radio value="a">A</Radio></RadioGroup>`
 

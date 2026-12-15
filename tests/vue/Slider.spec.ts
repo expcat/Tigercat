@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/vue'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { Slider } from '@expcat/tigercat-vue/Slider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
@@ -155,11 +155,24 @@ describe('Slider', () => {
       expect(getThumb(container)).toHaveAttribute('aria-valuenow', '40')
     })
 
-    it('should update aria-valuenow when the modelValue prop changes', async () => {
-      const { container, rerender } = render(Slider, { props: { modelValue: 30 } })
+    it('keeps the last displayed value after unbinding and ignores rejected requests', async () => {
+      const onUpdate = vi.fn()
+      const { container, rerender } = render(Slider, {
+        props: { modelValue: 30, 'onUpdate:modelValue': onUpdate }
+      })
       expect(getThumb(container)).toHaveAttribute('aria-valuenow', '30')
       await rerender({ modelValue: 70 })
       expect(getThumb(container)).toHaveAttribute('aria-valuenow', '70')
+      await fireEvent.keyDown(getThumb(container), { key: 'ArrowLeft' })
+      expect(onUpdate.mock.calls).toEqual([[69]])
+      await rerender({ modelValue: undefined })
+      expect(getThumb(container)).toHaveAttribute('aria-valuenow', '70')
+
+      await rerender({ modelValue: 120 })
+      expect(getThumb(container)).toHaveAttribute('aria-valuenow', '100')
+      await rerender({ modelValue: undefined, max: 150 })
+      expect(getThumb(container)).toHaveAttribute('aria-valuenow', '100')
+      expect(onUpdate.mock.calls).toEqual([[69]])
     })
   })
 
@@ -207,13 +220,20 @@ describe('Slider', () => {
       expect(thumbs[1]).toHaveAttribute('aria-valuenow', '75')
     })
 
-    it('should sort inverted range values for rendering', () => {
-      const { container } = render(Slider, {
-        props: { modelValue: [60, 40], range: true, min: 0, max: 100 }
+    it('keeps the sorted and clamped range after releasing the parent array', async () => {
+      const modelValue: [number, number] = [110, 40]
+      const { container, rerender } = render(Slider, {
+        props: { modelValue, range: true, min: 0, max: 100, name: 'range' }
       })
       const thumbs = getThumbs(container)
       expect(thumbs[0]).toHaveAttribute('aria-valuenow', '40')
-      expect(thumbs[1]).toHaveAttribute('aria-valuenow', '60')
+      expect(thumbs[1]).toHaveAttribute('aria-valuenow', '100')
+      await rerender({ modelValue: undefined, max: 120 })
+      modelValue[0] = 90
+      await rerender({ max: 130 })
+      expect(thumbs[0]).toHaveAttribute('aria-valuenow', '40')
+      expect(thumbs[1]).toHaveAttribute('aria-valuenow', '100')
+      expect(container.querySelector('input[name="range"]')).toHaveValue('40,100')
     })
 
     it('should emit an array value in range mode', async () => {
@@ -412,11 +432,13 @@ describe('Slider', () => {
   it('reads FormItem when value is omitted and validates only after a change', async () => {
     const validator = vi.fn((value: unknown) => (value === 50 ? 'Choose another volume' : null))
     const onFormUpdate = vi.fn()
+    const fieldName = ref<string | undefined>('volume')
     const { container, findByText } = render({
       components: { Form, FormItem, Slider },
       setup() {
         const model = ref({ volume: 42 })
         return {
+          fieldName,
           model,
           rules: { trigger: 'change', validator },
           updateModel(next: { volume: number }) {
@@ -427,7 +449,7 @@ describe('Slider', () => {
       },
       template: `
         <Form :model-value="model" @update:model-value="updateModel">
-          <FormItem name="volume" label="Volume" :rules="rules"><Slider /></FormItem>
+          <FormItem :name="fieldName" label="Volume" :rules="rules"><Slider /></FormItem>
         </Form>
       `
     })
@@ -447,5 +469,13 @@ describe('Slider', () => {
     expect(validator).toHaveBeenCalledTimes(1)
     expect(validator.mock.calls[0][0]).toBe(50)
     expect(thumb).toHaveAttribute('aria-valuenow', '50')
+
+    fieldName.value = undefined
+    await nextTick()
+    expect(thumb).toHaveAttribute('aria-valuenow', '50')
+    fieldName.value = 'volume'
+    await nextTick()
+    await fireEvent.reset(container.querySelector('form')!)
+    expect(thumb).toHaveAttribute('aria-valuenow', '42')
   })
 })

@@ -188,6 +188,25 @@ Vue Rate 提交新评分时依次发出 `update:modelValue` 和 `change`。值�
 
 移除为旧位置或事件值添加的镜像样式、水平键补偿和数值反转。直接传入业务值，范围继续传入按数值排列的两个端点。ConfigProvider 的 `dir` 可由其 DOM 子树继承。通过 Portal 或 Teleport 挂载到别处时，如果 Slider 与其 DOM 祖先都没有 `dir`，则使用 ConfigProvider 的配置作为默认方向。局部 CSS `direction` 仍适用浏览器的层叠规则。
 
+### D011 Vue RadioGroup、CheckboxGroup 和 Slider 解绑后沿用当前值
+
+Vue RadioGroup、CheckboxGroup 和 Slider 解除受控绑定时，会从最后一次接纳的值继续。RadioGroup 和 CheckboxGroup 从 `b` / `['b']` 更新到 `c` / `['c']` 再解除绑定，会保留 `c` / `['c']`。CheckboxGroup 会在此时同步原生勾选状态，表单中的可提交复选框按接管后的选择写入 `FormData`。Slider 从 30 更新到 70 再解除绑定，会保留 70。范围和复选值会保留独立的数组，Slider 使用已排序并限制在上下界内的显示值。
+
+此前用 `undefined` 同时解除绑定并恢复旧初值的代码，可以先显式设置要恢复的值，等待一次渲染后再解除绑定。以下用 RadioGroup 的初始选项 `'a'` 举例。
+
+```diff
++ import { nextTick } from 'vue'
+
+- function releaseAndReset() {
++ async function releaseAndReset() {
++   selection.value = 'a'
++   await nextTick()
+    selection.value = undefined
+  }
+```
+
+CheckboxGroup 可先设为初始选项数组，Slider 可先设为期望的数值或范围。也可以解除绑定并改变组件的 `key`，让新实例从 `defaultValue` 开始。具名 FormItem 仍可在控件省略 `modelValue` 时提供字段值；需要重置该字段时，使用表单的 `resetFields()` 或更新表单模型。Slider 的 `null` 仍表示受控空值。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

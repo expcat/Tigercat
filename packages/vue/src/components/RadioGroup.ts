@@ -7,6 +7,7 @@ import {
   h,
   inject,
   useId,
+  watch,
   type ComputedRef,
   type PropType
 } from 'vue'
@@ -124,6 +125,9 @@ export const RadioGroup = /* @__PURE__ */ markFormItemGroupControl(
           coerceChoiceFormValue
         )
         return seeded !== undefined ? seeded : internalValue.value
+      })
+      watch([isControlled, currentValue], ([controlled], [wasControlled, previous]) => {
+        if (wasControlled && !controlled) internalValue.value = previous ?? undefined
       })
       const invalidCandidates = shallowRef<{ value: string | number }[]>([])
       const claimInvalid = (optionValue: string | number) => {

@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/checkbox.ts` · `CheckboxGroupProps` · 4/11 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。
+Note: 可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。Vue CheckboxGroup 解除受控绑定后沿用最后接纳的选项数组。
 
 | Prop            | Type                 | Default | Notes                                         |
 | --------------- | -------------------- | ------- | --------------------------------------------- |

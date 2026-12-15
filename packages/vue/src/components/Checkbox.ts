@@ -32,6 +32,7 @@ import {
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
 import { CheckboxGroupKey, type CheckboxGroupContext } from './CheckboxGroup'
+import { checkboxGroupControlModes } from './checkbox-group-control'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { isEventOfAnyRealm } from '../utils/event-realm'
 
@@ -169,6 +170,21 @@ export const Checkbox = defineComponent({
       },
       { immediate: true }
     )
+
+    const groupIsControlled = groupContextRef && checkboxGroupControlModes.get(groupContextRef)
+    if (groupIsControlled) {
+      watch(
+        groupIsControlled,
+        (controlled) => {
+          // A rejected native click can leave checked out of sync at handoff.
+          const el = checkboxRef.value
+          if (!controlled && el && props.value !== undefined && el.checked !== checked.value) {
+            el.checked = checked.value
+          }
+        },
+        { flush: 'post' }
+      )
+    }
 
     watch(
       () => [status.value, formItemControl?.shakeTrigger.value] as const,

@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-98 条来源归入 57 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+97 条来源归入 56 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D011 Vue 三种受控值解除绑定后回退到旧初值
-
-**来源**　C06-F07
-
-**公开面与调用方迁移**　破坏性候选。旧 Vue RadioGroup/CheckboxGroup 先受控 b→c 再把 modelValue 设为 undefined，会回到 defaultValue a/[a]。Slider 从 30→70 解除后回到最初受控 30。修复为保留最后显示值会改变这些 props 的转换语义。依赖旧重置行为者可在解除前显式设置期望值或重新挂载，用户决定后实施。
-
-**现状**　Vue RadioGroup 的内部值只以 defaultValue 初始化并在非受控交互写入，见 `packages/vue/src/components/RadioGroup.ts:112`、`packages/vue/src/components/RadioGroup.ts:145`。CheckboxGroup 对应 `packages/vue/src/components/CheckboxGroup.ts:93`、`packages/vue/src/components/CheckboxGroup.ts:118`。Slider 30→70→undefined Vue 变 30、React 保持 70。
-
-**待选方案**　在三个 Vue 组件当前状态边界保留最后已接受、经现有 FormItem helper 解析后的显示值。解除绑定时继承该快照，不保存父组件拒绝的请求，数组须避免共享可变引用。各组件做局部同步即可，不预设新通用状态层。现状 3 个已复现切换场景均有一次跳值，可避免的实际次数待测。
-
-**收益与风险**　中，实测。跨框架行为及三个 Vue 组件的一致跳值均已测，影响限于受控向非受控转换。不能仅凭这一例推断全部表单转换。 RadioGroup、CheckboxGroup、Slider、带 name 的 FormItem、受控 null 与 undefined、受控值被父拒绝、范围数组及重置。React hook 作对照，不能改变独立组件的默认值契约。相关单组示例、类型、双端测试和 SSR 均需复核，公开状态语义变化需文档/发布检查。
 
 ### D012 VueSliderProps 接受字符串默认值，但运行时将其显示为下界
 
