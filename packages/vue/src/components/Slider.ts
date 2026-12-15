@@ -209,8 +209,8 @@ export const Slider = defineComponent({
     })
 
     const commit = (next: number | [number, number]) => {
-      if (sliderValuesEqual(currentValue.value, next) && preview.value === null) return
       preview.value = null
+      if (sliderValuesEqual(currentValue.value, next)) return
       if (props.modelValue === undefined && !formItemControl?.name.value) internalValue.value = next
       emit('update:modelValue', next)
       formItemControl?.onChange(next)

@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/vue'
+import { ref } from 'vue'
 import { Slider } from '@expcat/tigercat-vue/Slider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
@@ -247,7 +248,7 @@ describe('Slider', () => {
   })
 
   describe('Track click', () => {
-    it('should update value via track click, and ignore it when disabled', async () => {
+    it('should notify on every track press and update only when an enabled slider changes', async () => {
       const onUpdate = vi.fn()
       const onPointerdown = vi.fn()
       const { container } = render(Slider, {
@@ -260,15 +261,22 @@ describe('Slider', () => {
           onPointerdown
         }
       })
-      await fireEvent.pointerDown(stubTrackRect(container, 200), {
+      const track = stubTrackRect(container, 200)
+      await fireEvent.pointerDown(track, { clientX: 0, pointerId: 1, button: 0 })
+      await fireEvent.pointerUp(document, { clientX: 0, pointerId: 1 })
+      expect(onPointerdown).toHaveBeenCalledTimes(1)
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      await fireEvent.pointerDown(track, {
         clientX: 80,
-        pointerId: 1,
+        pointerId: 2,
         button: 0
       })
-      expect(onPointerdown).toHaveBeenCalledTimes(1)
-      await fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onPointerdown).toHaveBeenCalledTimes(2)
+      await fireEvent.pointerUp(document, { clientX: 80, pointerId: 2 })
       expect(onUpdate).toHaveBeenCalledTimes(1)
       expect(onUpdate).toHaveBeenCalledWith(40)
+      expect(getThumb(container)).toHaveAttribute('aria-valuenow', '0')
 
       const off = vi.fn()
       const { container: disabled } = render(Slider, {
@@ -276,10 +284,10 @@ describe('Slider', () => {
       })
       await fireEvent.pointerDown(stubTrackRect(disabled, 200), {
         clientX: 80,
-        pointerId: 1,
+        pointerId: 3,
         button: 0
       })
-      expect(onPointerdown).toHaveBeenCalledTimes(2)
+      expect(onPointerdown).toHaveBeenCalledTimes(3)
       expect(off).not.toHaveBeenCalled()
     })
 
@@ -322,9 +330,9 @@ describe('Slider', () => {
       expect(onUpdate).not.toHaveBeenCalled()
     })
 
-    it('should move the nearer thumb when clicking the track in range mode', async () => {
+    it('should skip an equal range and move the nearer thumb for a different value', async () => {
       const onUpdate = vi.fn()
-      const { container } = render(Slider, {
+      const { container, rerender } = render(Slider, {
         props: {
           modelValue: [20, 80],
           range: true,
@@ -334,13 +342,20 @@ describe('Slider', () => {
           'onUpdate:modelValue': onUpdate
         }
       })
-      await fireEvent.pointerDown(stubTrackRect(container, 200), {
+      const track = stubTrackRect(container, 200)
+      await fireEvent.pointerDown(track, { clientX: 40, pointerId: 1, button: 0 })
+      await fireEvent.pointerUp(document, { clientX: 40, pointerId: 1 })
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      await rerender({ modelValue: [21, 80] })
+      expect(getThumb(container)).toHaveAttribute('aria-valuenow', '21')
+      await fireEvent.pointerDown(track, {
         clientX: 60,
-        pointerId: 1,
+        pointerId: 2,
         button: 0
       })
-      await fireEvent.pointerUp(document, { clientX: 60, pointerId: 1 })
-      expect(onUpdate.mock.calls.at(-1)![0]).toEqual([30, 80])
+      await fireEvent.pointerUp(document, { clientX: 60, pointerId: 2 })
+      expect(onUpdate.mock.calls).toEqual([[[30, 80]]])
     })
   })
 
@@ -394,12 +409,43 @@ describe('Slider', () => {
     })
   })
 
-  it('reads FormItem when value is omitted', () => {
-    const { container } = render({
+  it('reads FormItem when value is omitted and validates only after a change', async () => {
+    const validator = vi.fn((value: unknown) => (value === 50 ? 'Choose another volume' : null))
+    const onFormUpdate = vi.fn()
+    const { container, findByText } = render({
       components: { Form, FormItem, Slider },
-      template:
-        '<Form :model-value="{ volume: 42 }"><FormItem name="volume" label="Volume"><Slider aria-label="Volume" /></FormItem></Form>'
+      setup() {
+        const model = ref({ volume: 42 })
+        return {
+          model,
+          rules: { trigger: 'change', validator },
+          updateModel(next: { volume: number }) {
+            model.value = next
+            onFormUpdate(next)
+          }
+        }
+      },
+      template: `
+        <Form :model-value="model" @update:model-value="updateModel">
+          <FormItem name="volume" label="Volume" :rules="rules"><Slider /></FormItem>
+        </Form>
+      `
     })
-    expect(getThumb(container)).toHaveAttribute('aria-valuenow', '42')
+    const thumb = getThumb(container)
+    const track = stubTrackRect(container, 200)
+    expect(thumb).toHaveAttribute('aria-valuenow', '42')
+
+    await fireEvent.pointerDown(track, { clientX: 84, pointerId: 1, button: 0 })
+    await fireEvent.pointerUp(document, { clientX: 84, pointerId: 1 })
+    expect(onFormUpdate).not.toHaveBeenCalled()
+    expect(validator).not.toHaveBeenCalled()
+
+    await fireEvent.pointerDown(track, { clientX: 100, pointerId: 2, button: 0 })
+    await fireEvent.pointerUp(document, { clientX: 100, pointerId: 2 })
+    expect(onFormUpdate.mock.calls).toEqual([[{ volume: 50 }]])
+    expect(await findByText('Choose another volume')).toBeVisible()
+    expect(validator).toHaveBeenCalledTimes(1)
+    expect(validator.mock.calls[0][0]).toBe(50)
+    expect(thumb).toHaveAttribute('aria-valuenow', '50')
   })
 })

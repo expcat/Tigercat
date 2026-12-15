@@ -179,7 +179,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Slider: {
     notes:
-      'Vue 只认 `modelValue` / `update:modelValue`。方向读最近的 `dir`，否则读 ConfigProvider。在轨道、外围空白或滑块上按下时，每次只调用一次 React `onPointerDown` 或 Vue `@pointerdown`。在回调中调用 `event.preventDefault()` 可阻止启动拖动。正常抬起指针时提交拖动结果，键盘立即提交。拖动中按 Escape 或收到 `pointercancel` 会恢复已提交的值，跳过值更新事件。`marks` 过密时只标两端。'
+      'Vue 只认 `modelValue` / `update:modelValue`。方向读最近的 `dir`，否则读 ConfigProvider。在轨道、外围空白或滑块上按下时，每次只调用一次 React `onPointerDown` 或 Vue `@pointerdown`。在回调中调用 `event.preventDefault()` 可阻止启动拖动。正常抬起指针时提交拖动结果，键盘立即提交。值变化时才发出更新事件，范围比较两个端点的数值。拖动中按 Escape 或收到 `pointercancel` 会恢复已提交的值，跳过值更新事件。`marks` 过密时只标两端。'
   },
   TagsInput: {
     notes:
@@ -465,7 +465,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Rate: {
     notes:
-      '`readOnly` 可聚焦、不改值；`disabled` 才出 Tab。半星与方向键跟阅读方向。`valueText` 只替换 `{value}`。需要组名时传 `aria-label`。`size` 是 `sm|md|lg`（`RateSize` = `ComponentSize`）。'
+      '`readOnly` 可聚焦、不改值；`disabled` 才出 Tab。半星与方向键跟阅读方向。变化的评分在 Vue 依次触发 `update:modelValue` 和 `change`。启用 `allowClear` 时再次点选当前非零评分可清零。`valueText` 只替换 `{value}`。需要组名时传 `aria-label`。`size` 是 `sm|md|lg`（`RateSize` = `ComponentSize`）。'
   },
   Segmented: {
     notes:

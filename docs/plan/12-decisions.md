@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-100 条来源归入 59 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+99 条来源归入 58 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D009 Vue Slider 与 Rate 在值未变化时仍发变更事件
-
-**来源**　C06-F05
-
-**公开面与调用方迁移**　破坏性候选。旧 Vue Slider 在当前 30 的位置按下抬起仍发 `update:modelValue(30)`。旧 Vue Rate 当前值 0 按 Home 发 update 和 change 各一次。若去重，依赖无变化事件执行副作用的调用方应迁移到 pointer/key 事件或显式操作回调。先由用户决定。
-
-**现状**　Vue Slider 在 `packages/vue/src/components/Slider.ts:210` 仅当 preview 为 null 才对相同值返回，而按下轨道即建立 preview。React `packages/react/src/components/Slider.tsx:311` 无此额外条件。
-
-**待选方案**　在 Vue 各自的提交边界比较实际当前值。Slider 对相同单值或范围应先清空 preview 再返回，Rate 对相同结果不发两事件，保留 allowClear 真正从非零变零的交互。现状每个对应动作分别可避免 1 次或 2 次事件，无毫秒或帧率估计。
-
-**收益与风险**　中，实测。两个触发路径分别会产生一次和两次多余通知。实际消费者运行成本未测。 双端组件、FormItem 变更与验证、受控拒绝更新、范围数组的值相等而非引用相等、键盘边界和 Rate allowHalf/allowClear。`examples/example/react/src/examples/rate/03/App.tsx:11` 显示清除模式，Vue 对应示例需复验。不动 Core 公共计算及其他事件。
 
 ### D010 CSS 继承 RTL 时 Slider 的视觉位置、指针和键盘方向不一致
 

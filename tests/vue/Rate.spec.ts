@@ -38,13 +38,25 @@ describe('Rate', () => {
   })
 
   // --- Selection (mouse) ---
-  it('selects a star on click', async () => {
-    const onChange = vi.fn()
-    const { container } = render(Rate, {
-      props: { modelValue: 0, 'onUpdate:modelValue': onChange }
+  it('skips a repeated value and emits both events in order on selection', async () => {
+    const events: Array<[string, number]> = []
+    const { container, getByRole } = render(Rate, {
+      props: {
+        modelValue: 0,
+        'onUpdate:modelValue': (next: number) => events.push(['update', next]),
+        onChange: (next: number) => events.push(['change', next])
+      }
     })
+    const slider = getByRole('slider')
+    await fireEvent.keyDown(slider, { key: 'Home' })
+    expect(events).toEqual([])
+
     await fireEvent.click(getStars(container)[2])
-    expect(onChange).toHaveBeenCalledWith(3)
+    expect(events).toEqual([
+      ['update', 3],
+      ['change', 3]
+    ])
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
   })
 
   it('reflects the current value via aria-valuenow (single source, no multi-checked)', () => {
@@ -100,12 +112,31 @@ describe('Rate', () => {
 
   // --- Allow clear ---
   it('clears value when clicking same star with allowClear', async () => {
+    const onUpdate = vi.fn()
     const onChange = vi.fn()
-    const { container } = render(Rate, {
-      props: { modelValue: 3, allowClear: true, 'onUpdate:modelValue': onChange }
+    const { container, getByRole, rerender } = render(Rate, {
+      props: { modelValue: 3, allowClear: true, 'onUpdate:modelValue': onUpdate, onChange }
     })
     await fireEvent.click(getStars(container)[2])
-    expect(onChange).toHaveBeenCalledWith(0)
+    const slider = getByRole('slider')
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
+    await rerender({ modelValue: 0 })
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
+    await fireEvent.keyDown(slider, { key: 'Home' })
+    expect(onUpdate.mock.calls).toEqual([[0]])
+    expect(onChange.mock.calls).toEqual([[0]])
+  })
+
+  it('skips both value events when clicking the current star with allowClear disabled', async () => {
+    const onUpdate = vi.fn()
+    const onChange = vi.fn()
+    const { container, getByRole } = render(Rate, {
+      props: { defaultValue: 3, allowClear: false, 'onUpdate:modelValue': onUpdate, onChange }
+    })
+    await fireEvent.click(getStars(container)[2])
+    expect(onUpdate).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(getByRole('slider')).toHaveAttribute('aria-valuenow', '3')
   })
 
   it('keeps a prevented ArrowRight at 2 and runs caller keydown and mouseleave', async () => {

@@ -71,7 +71,7 @@ export const Rate = defineComponent({
     )
 
     function commitValue(next: number) {
-      if (locked.value) return
+      if (locked.value || Object.is(next, currentValue.value)) return
       if (!isControlled.value) innerValue.value = next
       emit('update:modelValue', next)
       emit('change', next)

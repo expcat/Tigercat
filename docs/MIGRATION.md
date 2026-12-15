@@ -142,6 +142,29 @@ React 的 `onLayout` 和 Vue 的 `@layout` 此前可能随同一批中每个改�
 
 移除为旧重复调用设置的计数或 `defaultPrevented` 过滤。应用需要两步业务处理时，在同一个回调里按顺序执行。
 
+### D009 Vue Slider 与 Rate 只在值变化时发出变更事件
+
+Vue Slider 只在提交新值时发出 `update:modelValue`。范围 Slider 按两个端点的数值比较。在值为 30 的位置按下再抬起，以前收到一次 `update:modelValue(30)`，现在收到零次。
+
+Vue Rate 提交新评分时依次发出 `update:modelValue` 和 `change`。值为 0 时按 Home，以前各收到一次，现在收到零次。启用 `allowClear` 时，再次点选当前的非零评分会提交 0。
+
+```diff
+- <Slider v-model="volume" @update:model-value="recordVolumePress" />
++ <Slider v-model="volume" @pointerdown="recordVolumePress(volume)" />
+
+- <Rate v-model="rating" @change="recordRatingHome" />
++ <Rate v-model="rating" @keydown.home="recordRatingHome(rating)" />
+```
+
+按下时记录交互的逻辑移到 Slider 的 `@pointerdown`，响应 Home 的逻辑移到 Rate 的 `@keydown.home`。需要用户确认当前值时，可以保留 `v-model`，再用显式按钮执行操作。
+
+```vue
+<template>
+  <Rate v-model="rating" />
+  <button type="button" @click="saveRating(rating)">保存评分</button>
+</template>
+```
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
