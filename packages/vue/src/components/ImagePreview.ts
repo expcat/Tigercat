@@ -56,8 +56,10 @@ import {
   type ImageLightboxItem,
   type ImagePreviewToolbarItemContext,
   type ImagePreviewProps as CoreImagePreviewProps,
-  type TigerLocale
+  type TigerLocale,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import {
   renderVueBodyTeleport,
@@ -577,7 +579,7 @@ export const ImagePreview = defineComponent({
               coerceClassValue(attrClass),
               coerceClassValue(attrClassName)
             ),
-            style: rootStyle,
+            ...styleProp(rootStyle as StyleValue | undefined),
             role: 'dialog',
             'aria-modal': 'true',
             'aria-label': labels.value.previewDialogAriaLabel,

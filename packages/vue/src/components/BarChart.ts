@@ -38,6 +38,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartAxis } from './ChartAxis'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartGrid } from './ChartGrid'
@@ -531,7 +532,7 @@ export const BarChart = defineComponent({
                           props.animated && BAR_ANIMATED_CLASS,
                           interactive.value && barInteractiveClasses
                         ),
-                        style: corner.value.style,
+                        ...styleProp(corner.value.style),
                         tabindex:
                           interactive.value && visibleIndexes.has(bar.index)
                             ? chartMarkTabIndex(bar.index, rovingIndex, visibleIndexes)

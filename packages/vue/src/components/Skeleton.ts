@@ -126,7 +126,7 @@ export const Skeleton = defineComponent({
                 !props.paragraph && 'w-full',
                 i < rowCount - 1 && 'mb-2'
               ),
-              style: Object.keys(rowStyle).length > 0 ? rowStyle : undefined
+              ...styleProp(Object.keys(rowStyle).length > 0 ? rowStyle : undefined)
             })
           )
         }

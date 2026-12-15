@@ -566,14 +566,14 @@ export const Tour = defineComponent({
             class: classNames(tourMaskClasses, 'bg-transparent'),
             'data-tiger-tour-mask': '',
             'aria-hidden': 'true',
-            style: {
+            ...styleProp({
               ...(tourTargetExempt(current.step) && targetRect.value
                 ? getTourMaskHoleStyle(targetRect.value)
                 : null),
               ...(targetRect.value && !tourTargetExempt(current.step)
                 ? { backgroundColor: 'transparent' }
                 : null)
-            },
+            }),
             onClick: (event: MouseEvent) => {
               if (shouldCloseOnMaskClick(event, props.maskClosable)) close()
             }

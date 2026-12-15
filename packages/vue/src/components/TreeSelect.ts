@@ -96,13 +96,15 @@ import {
   type TreeLoadDataFn,
   type TreeNode,
   type TreeSelectValue,
-  type VisibleTreeItem
+  type VisibleTreeItem,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import {
   chevronDownSolidIcon20PathD,
   chevronRightSolidIcon20PathD,
   closeSolidIcon20PathD
 } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { VirtualList, type VirtualListHandle } from './VirtualList'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
@@ -1068,7 +1070,7 @@ export const TreeSelect = defineComponent({
             inputGroup != null,
             classNames(props.className, coerceClassValue(attrClass))
           ),
-          style: (attrStyle as CSSProperties) ?? undefined,
+          ...styleProp(attrStyle as StyleValue | undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS)
         },

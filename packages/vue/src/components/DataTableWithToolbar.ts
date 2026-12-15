@@ -482,7 +482,7 @@ export const DataTableWithToolbar = defineComponent({
                 {
                   key: filter.key,
                   class: filter.itemClass ?? 'w-full sm:w-auto',
-                  style: filter.itemStyle
+                  ...styleProp(filter.itemStyle)
                 },
                 filterNode == null ? [] : [filterNode]
               )
@@ -496,7 +496,7 @@ export const DataTableWithToolbar = defineComponent({
               {
                 key: filter.key,
                 class: filter.itemClass ?? 'w-full sm:w-auto sm:min-w-[120px] sm:max-w-[180px]',
-                style: filter.itemStyle
+                ...styleProp(filter.itemStyle)
               },
               [
                 h(Select, {
@@ -578,7 +578,7 @@ export const DataTableWithToolbar = defineComponent({
             bordered: props.bordered,
             className: props.toolbar?.className
           }),
-          style: props.toolbar?.style,
+          ...styleProp(props.toolbar?.style),
           role: 'toolbar',
           'aria-label': tableLabels.value.toolbarAriaLabel
         },

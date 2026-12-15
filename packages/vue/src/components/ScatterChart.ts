@@ -37,6 +37,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartAxis } from './ChartAxis'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartGrid } from './ChartGrid'
@@ -407,7 +408,7 @@ export const ScatterChart = defineComponent({
                           animDelay && SCATTER_ENTRANCE_CLASS,
                           interactive && 'cursor-pointer'
                         ),
-                        style: styleStr || undefined,
+                        ...styleProp(styleStr || undefined),
                         tabindex:
                           interactive && !hidden
                             ? chartMarkTabIndex(point.index, rovingIndex, visibleIndexes)

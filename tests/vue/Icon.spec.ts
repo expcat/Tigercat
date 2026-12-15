@@ -216,9 +216,22 @@ describe('Icon (Vue)', () => {
     const html = await renderToString(
       h(Icon, { name: 'search', style: 'color:red;width:31px;height:31px', color })
     )
-    expect(html).toContain(`color:${expectedColor};`)
-    expect(html).toContain('width:31px;')
-    expect(html).toContain('height:31px;')
+    expect(html).toContain(`<span style="color:${expectedColor};width:31px;height:31px;" class=`)
+  })
+
+  it('omits the style attribute during SSR without color or style declarations', async () => {
+    const html = await renderToString(h(Icon, { name: 'search' }))
+    expect(html).toContain('<span')
+    expect(html).not.toContain('style=')
+
+    const emptyStyle = await renderToString(
+      h(Icon, { name: 'search', style: {}, 'data-icon-test': 'kept' })
+    )
+    expect(emptyStyle).toContain('data-icon-test="kept"')
+    expect(emptyStyle).not.toContain('style=')
+
+    const colored = await renderToString(h(Icon, { name: 'search', color: 'blue' }))
+    expect(colored).toContain('style="color:blue;"')
   })
 
   it('prefers custom children over the icon prop', () => {

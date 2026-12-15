@@ -579,7 +579,7 @@ export const CommentThread = defineComponent({
             showDivider: props.showDivider,
             hasPreviousRoot
           }),
-          style: getCommentThreadItemStyle(depth),
+          ...styleProp(getCommentThreadItemStyle(depth)),
           key: node.id,
           id: articleId,
           'aria-posinset': posinset,

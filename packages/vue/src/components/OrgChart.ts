@@ -32,6 +32,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartCanvas } from './ChartCanvas'
 import { renderOrgBind } from './w9-chart-bind'
 import { useTigerConfig } from './tiger-config'
@@ -335,7 +336,7 @@ export const OrgChart = defineComponent({
                               'stroke-width': selected
                                 ? geometry.selectedStrokeWidth
                                 : geometry.strokeWidth,
-                              style: selected ? { stroke: node.color } : undefined
+                              ...styleProp(selected ? { stroke: node.color } : undefined)
                             }),
                             avatarHref
                               ? h('image', {

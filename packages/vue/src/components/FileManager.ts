@@ -70,7 +70,8 @@ import {
   type FileSortOrder,
   type FileColumn,
   type TigerLocale,
-  type FileManagerProps as CoreFileManagerProps
+  type FileManagerProps as CoreFileManagerProps,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
@@ -550,7 +551,7 @@ export const FileManager = defineComponent({
               if (!item.disabled) focusedIndex.value = index
             },
             class: classNames(itemClass, dragProps?.class as string | undefined),
-            style: dragProps?.style,
+            ...styleProp(dragProps?.style as StyleValue | undefined),
             onKeydown: (event: KeyboardEvent) => {
               const onKey = dragProps?.onKeydown as ((event: KeyboardEvent) => void) | undefined
               if (drag.isDragging.value) onKey?.(event)
@@ -600,9 +601,11 @@ export const FileManager = defineComponent({
                 class: fileWindow.virtual
                   ? fileManagerContentClasses
                   : getFileManagerContentClasses(props.viewMode),
-                style: fileWindow.virtual
-                  ? undefined
-                  : getFileManagerGridStyle(props.viewMode, props.gridColumns),
+                ...styleProp(
+                  fileWindow.virtual
+                    ? undefined
+                    : getFileManagerGridStyle(props.viewMode, props.gridColumns)
+                ),
                 role: 'listbox',
                 'aria-label': `${labels.value.listboxAriaLabel}, ${countText}`,
                 'aria-multiselectable': props.multiple || undefined,

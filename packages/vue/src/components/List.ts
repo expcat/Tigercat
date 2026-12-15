@@ -432,7 +432,7 @@ export const List = defineComponent({
               getListGridColumnClass(gridColumnCount.value),
               props.grid.gutter === undefined && 'gap-4'
             ),
-            style: getListGridGapStyle(props.grid.gutter),
+            ...styleProp(getListGridGapStyle(props.grid.gutter)),
             ...(props.draggable ? drag.getDropZoneAttrs() : {})
           },
           items

@@ -100,13 +100,15 @@ import {
   type SelectFilterOption,
   type SelectOptionSlotContext,
   type FloatingPlacement,
-  type SelectListRow
+  type SelectListRow,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import {
   chevronDownSolidIcon20PathD,
   closeSolidIcon20PathD,
   checkSolidIcon20PathD
 } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
@@ -1114,7 +1116,7 @@ export const Select = defineComponent({
             inputGroup != null,
             classNames(props.className, coerceClassValue(attrClass))
           ),
-          style: (attrStyle as CSSProperties) ?? undefined,
+          ...styleProp(attrStyle as StyleValue | undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS)
         },

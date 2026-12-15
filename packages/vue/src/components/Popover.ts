@@ -21,6 +21,7 @@ import {
   type FloatingPlacement,
   type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VuePopoverProps {
   open?: boolean
@@ -163,7 +164,7 @@ export const Popover = defineComponent({
           ...restAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: props.style
+          ...styleProp(props.style)
         },
         [
           renderOverlayTrigger({
@@ -205,7 +206,7 @@ export const Popover = defineComponent({
                           'aria-labelledby': hasTitle ? titleId : undefined,
                           'aria-describedby': hasContent ? contentId : undefined,
                           class: contentClasses.value,
-                          style: contentStyle.value
+                          ...styleProp(contentStyle.value)
                         },
                         [
                           hasTitle &&

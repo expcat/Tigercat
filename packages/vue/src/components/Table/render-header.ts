@@ -22,6 +22,7 @@ import {
   type TableColumnRenderEntry,
   type TigerLocaleTable
 } from '@expcat/tigercat-core'
+import { styleProp } from '../../utils/style-prop'
 import { Checkbox } from '../Checkbox'
 import { Input } from '../Input'
 import { LockIcon, SortIcon } from './icons'
@@ -212,7 +213,7 @@ export function renderTableHeader(
               fixedInfo: ctx.fixedColumnsInfo.value
             })
           ),
-          style,
+          ...styleProp(style),
           draggable: props.columnDraggable ? 'true' : undefined,
           onClick: column.sortable
             ? (event: MouseEvent) => {

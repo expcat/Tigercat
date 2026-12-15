@@ -435,7 +435,7 @@ export const SchemaForm = defineComponent({
           columns,
           labelAxis()
         ),
-        style: aligned ? schemaFormLabelColumnFieldStyle : undefined
+        ...styleProp(aligned ? schemaFormLabelColumnFieldStyle : undefined)
       }
     }
 
@@ -447,7 +447,7 @@ export const SchemaForm = defineComponent({
           'div',
           {
             class: layout.class,
-            style: layout.style,
+            ...styleProp(layout.style),
             'data-schema-field': field.name,
             'data-schema-readonly': ''
           },
@@ -464,7 +464,7 @@ export const SchemaForm = defineComponent({
         'div',
         {
           class: layout.class,
-          style: layout.style,
+          ...styleProp(layout.style),
           'data-schema-field': field.name
         },
         [
@@ -478,9 +478,9 @@ export const SchemaForm = defineComponent({
               disabled: field.disabled,
               condition: field.condition,
               extra: field.extra,
-              style: schemaFormUsesLabelColumns(labelAxis())
-                ? schemaFormLabelColumnItemStyle
-                : undefined
+              ...styleProp(
+                schemaFormUsesLabelColumns(labelAxis()) ? schemaFormLabelColumnItemStyle : undefined
+              )
             },
             { default: () => control }
           )

@@ -5,8 +5,10 @@ import {
   copyTextToClipboard,
   getSpaceClasses,
   getTextLabels,
-  resolveButtonClasses
+  resolveButtonClasses,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export type VueCopyButtonProps = InstanceType<typeof CopyButton>['$props']
@@ -41,7 +43,7 @@ export const CopyButton = defineComponent({
             getSpaceClasses({ size: 'sm', align: 'center' }),
             coerceClassValue(wrapperClass)
           ),
-          style: wrapperStyle,
+          ...styleProp(wrapperStyle as StyleValue | undefined),
           'data-tiger-copy': ''
         },
         [

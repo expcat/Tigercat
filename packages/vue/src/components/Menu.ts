@@ -779,7 +779,7 @@ export const MenuItemGroup = defineComponent({
                 id: titleId,
                 role: usesMenuRole.value ? 'presentation' : undefined,
                 class: classNames(menuItemGroupTitleClasses, hidden.value && 'sr-only'),
-                style: indentStyle.value
+                ...styleProp(indentStyle.value)
               },
               props.title
             )

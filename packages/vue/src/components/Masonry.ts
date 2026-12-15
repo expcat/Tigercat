@@ -282,10 +282,11 @@ export const Masonry = defineComponent({
                 key: child.key ?? `item-${index}`,
                 role: labelled ? 'listitem' : undefined,
                 class: getMasonryItemClasses(props.itemClassName),
-                style:
+                ...styleProp(
                   packedNow && positions.value[index]
                     ? getMasonryItemPositionStyle(positions.value[index])
-                    : undefined,
+                    : undefined
+                ),
                 'data-masonry-item': index,
                 ref: (el) => setItemRef(index, el instanceof Element ? el : null)
               },

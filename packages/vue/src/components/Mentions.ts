@@ -516,9 +516,11 @@ export const Mentions = defineComponent({
                 isDisabled: !!option.disabled,
                 size: effectiveSize.value
               }),
-              style: virtualize
-                ? { height: `${getAutoCompleteVirtualItemHeight(effectiveSize.value)}px` }
-                : undefined,
+              ...styleProp(
+                virtualize
+                  ? { height: `${getAutoCompleteVirtualItemHeight(effectiveSize.value)}px` }
+                  : undefined
+              ),
               onMousedown: (event: Event) => event.preventDefault(),
               onClick: () => selectOption(option),
               onMouseenter: () => {

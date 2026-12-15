@@ -13,6 +13,7 @@ import {
   getCollapsePanelHeaderClasses,
   isPanelActive
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { CollapseContextKey, type CollapseContext } from './Collapse'
 
 export interface VueCollapsePanelProps {
@@ -243,7 +244,7 @@ export const CollapsePanel = defineComponent({
         'div',
         {
           class: panelClasses.value,
-          style: props.style
+          ...styleProp(props.style)
         },
         [
           h('div', { class: collapseHeaderRowClasses }, [

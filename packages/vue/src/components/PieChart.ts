@@ -35,6 +35,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartLegend } from './ChartLegend'
 import { ChartTooltip } from './ChartTooltip'
@@ -357,13 +358,13 @@ export const PieChart = defineComponent({
                       interactive.value && 'cursor-pointer',
                       pieSliceTransitionClasses
                     ),
-                    style: {
+                    ...styleProp({
                       filter: props.shadow
                         ? isEmphasized
                           ? PIE_EMPHASIS_SHADOW
                           : PIE_BASE_SHADOW
                         : undefined
-                    },
+                    }),
                     onMouseenter: isLegendIndexHidden(slice.index)
                       ? undefined
                       : (e: MouseEvent) => handleMouseEnter(slice.index, e),

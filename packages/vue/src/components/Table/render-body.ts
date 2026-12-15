@@ -33,6 +33,7 @@ import {
   type TableVirtualWindow,
   type TigerLocaleTable
 } from '@expcat/tigercat-core'
+import { styleProp } from '../../utils/style-prop'
 import { Checkbox } from '../Checkbox'
 import { Empty } from '../Empty'
 import { Radio } from '../Radio'
@@ -367,7 +368,7 @@ export function renderTableBody(
               stickyCellClass,
               isEditableCell && !isEditing && getEditableCellClasses(false)
             ),
-            style,
+            ...styleProp(style),
             tabindex: props.grid
               ? props.gridCell?.row === index && props.gridCell.column === columnIndex
                 ? 0
@@ -432,9 +433,11 @@ export function renderTableBody(
         ),
         'aria-selected': props.rowSelection ? isSelected : undefined,
         'data-tiger-table-page-index': index,
-        style: props.virtualWindow
-          ? { minHeight: `${props.virtualItemHeight}px`, height: `${props.virtualItemHeight}px` }
-          : undefined,
+        ...styleProp(
+          props.virtualWindow
+            ? { minHeight: `${props.virtualItemHeight}px`, height: `${props.virtualItemHeight}px` }
+            : undefined
+        ),
         tabindex: props.grid
           ? -1
           : hasRowControls

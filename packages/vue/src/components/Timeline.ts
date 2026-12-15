@@ -172,7 +172,7 @@ export const Timeline = defineComponent({
       const dotClasses = getTimelineDotClasses(item.color)
       const dotStyle = item.color ? { backgroundColor: item.color } : {}
 
-      return h('div', { class: dotClasses, style: dotStyle })
+      return h('div', { class: dotClasses, ...styleProp(dotStyle) })
     }
 
     function renderRail(dot: ReturnType<typeof h>, isFirst: boolean, isLast: boolean) {

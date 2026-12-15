@@ -43,8 +43,10 @@ import {
   getInputNumberLabels,
   type ComponentSize,
   type InputStatus,
-  type InputNumberProps as CoreInputNumberProps
+  type InputNumberProps as CoreInputNumberProps,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { useTigerConfig } from './tiger-config'
@@ -561,7 +563,7 @@ export const InputNumber = defineComponent({
         {
           ref: wrapperRef,
           class: wrapperClasses.value,
-          style: attrStyle,
+          ...styleProp(attrStyle as StyleValue | undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => wrapperRef.value?.classList.remove(SHAKE_CLASS)
         },

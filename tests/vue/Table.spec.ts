@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/vue'
+import { renderToString } from '@vue/server-renderer'
 import { nextTick, h } from 'vue'
 import { Table } from '@expcat/tigercat-vue/Table'
 import type { TableColumn } from '@expcat/tigercat-core'
@@ -50,6 +51,20 @@ function stubCardViewport(isCard: boolean) {
 
 describe('Table', () => {
   describe('Rendering', () => {
+    it('omits empty style attributes on the wrapper, table, header and body cells during SSR', async () => {
+      const html = await renderToString(h(Table, { columns, dataSource }))
+      expect(html).toContain('<table')
+      expect(html).toContain('<th')
+      expect(html).toContain('<td')
+      expect(html).not.toContain('style=""')
+
+      const withEmptyAttr = await renderToString(
+        h(Table, { columns, dataSource, style: {}, 'data-table-test': 'kept' })
+      )
+      expect(withEmptyAttr).toContain('data-table-test="kept"')
+      expect(withEmptyAttr).not.toContain('style=""')
+    })
+
     it('should render column headers', async () => {
       const { getByText } = await renderSettled({
         columns,

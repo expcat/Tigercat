@@ -669,9 +669,11 @@ export const Modal = defineComponent({
                 class: modalHeaderClasses,
                 [OVERLAY_SWIPE_HANDLE_ATTR]: '',
                 onPointerdown: props.draggable ? handleDragPointerDown : undefined,
-                style: props.draggable
-                  ? `cursor: ${dragging.value ? 'grabbing' : 'grab'}; user-select: none; touch-action: none`
-                  : undefined
+                ...styleProp(
+                  props.draggable
+                    ? `cursor: ${dragging.value ? 'grabbing' : 'grab'}; user-select: none; touch-action: none`
+                    : undefined
+                )
               },
               [
                 props.title || slots.title

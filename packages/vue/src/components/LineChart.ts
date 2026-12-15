@@ -39,6 +39,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartAxis } from './ChartAxis'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartGrid } from './ChartGrid'
@@ -717,7 +718,9 @@ export const LineChart = defineComponent({
                                     props.animated ? linePointTransitionClasses : undefined,
                                     pointInteractive && 'cursor-pointer'
                                   ),
-                                  style: isHovered ? chartHoverShadowStyle(sd.color) : undefined,
+                                  ...styleProp(
+                                    isHovered ? chartHoverShadowStyle(sd.color) : undefined
+                                  ),
                                   role: pointInteractive ? 'button' : undefined,
                                   'aria-hidden': pointInteractive ? undefined : true,
                                   'aria-label': pointInteractive

@@ -63,9 +63,11 @@ import {
   sanitizeAutoCompleteExternalValue,
   syncAutoCompleteHighlight,
   runShakeAnimation,
-  shouldShowAutoCompleteClear
+  shouldShowAutoCompleteClear,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import { closeSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { useFixedListWindow } from './internal/useFixedListWindow'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
@@ -637,9 +639,11 @@ export const AutoComplete = defineComponent({
                 isActive,
                 size: props.size
               }),
-              style: virtualizeOptions
-                ? { height: `${getAutoCompleteVirtualItemHeight(props.size)}px` }
-                : undefined,
+              ...styleProp(
+                virtualizeOptions
+                  ? { height: `${getAutoCompleteVirtualItemHeight(props.size)}px` }
+                  : undefined
+              ),
               onMousedown: (event: Event) => event.preventDefault(),
               onClick: () => handleSelect(option),
               onMouseenter: () => {
@@ -748,7 +752,7 @@ export const AutoComplete = defineComponent({
             inputGroup != null,
             classNames(props.className, coerceClassValue(attrClass))
           ),
-          style: (attrStyle as CSSProperties) ?? undefined,
+          ...styleProp(attrStyle as StyleValue | undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS)
         },

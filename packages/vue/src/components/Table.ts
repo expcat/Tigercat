@@ -3,6 +3,8 @@ import {
   defineComponent,
   getCurrentInstance,
   h,
+  mergeProps,
+  normalizeStyle,
   onBeforeUnmount,
   onMounted,
   onUpdated,
@@ -76,14 +78,16 @@ import { renderTableBody } from './Table/render-body'
 import { renderSummaryRow } from './Table/render-summary'
 import { renderPagination } from './Table/render-pagination'
 import type { TableInternalProps } from './Table/types'
+import { styleProp } from '../utils/style-prop'
 
 export type { VueTableProps, VueTableProps as TableProps }
 
 export const Table = defineComponent({
   name: 'TigerTable',
+  inheritAttrs: false,
   props: tableProps,
   emits: tableEmits as unknown as string[],
-  setup(props, { emit, slots }) {
+  setup(props, { attrs, emit, slots }) {
     const config = useTigerConfig()
     const instance = getCurrentInstance()
     const wrapperRef = ref<HTMLElement | null>(null)
@@ -516,7 +520,7 @@ export const Table = defineComponent({
             }).map((entry, index) =>
               h('col', {
                 key: `${entry.key}-${index}`,
-                style: entry.width ? { width: entry.width } : undefined
+                ...styleProp(entry.width ? { width: entry.width } : undefined)
               })
             )
           )
@@ -610,11 +614,12 @@ export const Table = defineComponent({
               : undefined,
             resolvedProps.tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'
           ),
-          style:
+          ...styleProp(
             (ctx.fixedColumnsInfo.value.hasFixedColumns || columnSlice.active) &&
-            ctx.fixedColumnsInfo.value.minTableWidth
+              ctx.fixedColumnsInfo.value.minTableWidth
               ? { minWidth: `${ctx.fixedColumnsInfo.value.minTableWidth}px` }
               : undefined
+          )
         },
         tableChildren
       )
@@ -1056,40 +1061,47 @@ export const Table = defineComponent({
             'data-tiger-card-window': cardHeightWindow
               ? `${cardHeightWindow.start}-${cardHeightWindow.end}`
               : undefined,
-            style: effectiveVirtual ? virtualScrollerStyle : undefined,
+            ...styleProp(effectiveVirtual ? virtualScrollerStyle : undefined),
             onScroll: effectiveVirtual ? onVirtualScroll : undefined
           },
           cardChildren
         )
       })()
 
+      const { style: attrStyle, ...restAttrs } = attrs
       return h(
         'div',
-        {
-          ref: wrapperRef,
-          class: getTableWrapperClasses(
-            resolvedProps.bordered,
-            resolvedProps.maxHeight,
-            !effectiveVirtual
-          ),
-          style: wrapperStyle,
-          // Without a row window the wrapper itself is the horizontal
-          // scrollport, so it owns the column-window scroll position.
-          onScroll:
-            resolvedProps.virtualizeColumns && !effectiveVirtual
-              ? (event: Event) => {
-                  columnScrollLeft.value = (event.target as HTMLElement).scrollLeft
-                }
+        mergeProps(
+          {
+            ref: wrapperRef,
+            class: getTableWrapperClasses(
+              resolvedProps.bordered,
+              resolvedProps.maxHeight,
+              !effectiveVirtual
+            ),
+            ...styleProp(normalizeStyle([wrapperStyle, attrStyle])),
+            // Without a row window the wrapper itself is the horizontal
+            // scrollport, so it owns the column-window scroll position.
+            onScroll:
+              resolvedProps.virtualizeColumns && !effectiveVirtual
+                ? (event: Event) => {
+                    columnScrollLeft.value = (event.target as HTMLElement).scrollLeft
+                  }
+                : undefined,
+            'data-tiger-virtual': effectiveVirtual ? 'enabled' : undefined,
+            'data-tiger-virtual-recommended': virtualRecommendation.recommended
+              ? 'true'
               : undefined,
-          'data-tiger-virtual': effectiveVirtual ? 'enabled' : undefined,
-          'data-tiger-virtual-recommended': virtualRecommendation.recommended ? 'true' : undefined,
-          'data-tiger-virtual-threshold': virtualRecommendation.recommended
-            ? virtualRecommendation.threshold
-            : undefined,
-          'data-tiger-measured-row-height': Object.values(measuredRowHeights.value)[0] || undefined,
-          'data-tiger-table-layout': showCardTree ? 'card' : 'table',
-          'aria-busy': resolvedProps.loading
-        },
+            'data-tiger-virtual-threshold': virtualRecommendation.recommended
+              ? virtualRecommendation.threshold
+              : undefined,
+            'data-tiger-measured-row-height':
+              Object.values(measuredRowHeights.value)[0] || undefined,
+            'data-tiger-table-layout': showCardTree ? 'card' : 'table',
+            'aria-busy': resolvedProps.loading
+          },
+          restAttrs
+        ),
         [
           ctx.dragLive.value
             ? h('div', { role: 'status', 'data-tiger-drag-live': '' }, ctx.dragLive.value)

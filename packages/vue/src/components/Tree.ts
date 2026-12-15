@@ -91,8 +91,10 @@ import {
   type TreeNodeKey,
   type TreeSelectionMode,
   type TreeView,
-  type VirtualListHandle
+  type VirtualListHandle,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useDrag } from '../composables/useDrag'
 import { VirtualList } from './VirtualList'
 import { useTigerConfig } from './tiger-config'
@@ -1027,7 +1029,7 @@ export const Tree = defineComponent({
             props.className,
             coerceClassValue(attrClass)
           ),
-          style: attrStyle
+          ...styleProp(attrStyle as StyleValue | undefined)
         },
         [search, treeBody]
       )

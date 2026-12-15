@@ -6,6 +6,8 @@ import {
   ref,
   watch,
   h,
+  mergeProps,
+  normalizeStyle,
   PropType,
   type ComputedRef,
   cloneVNode,
@@ -37,6 +39,7 @@ import {
   type FormErrorDisplayMode,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { FormContextKey, type FormContext } from './Form'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 export { FORM_ITEM_CONTROL_INJECTION_KEY } from './FormItemContext'
@@ -73,6 +76,7 @@ export interface VueFormItemProps {
 
 export const FormItem = defineComponent({
   name: 'TigerFormItem',
+  inheritAttrs: false,
   props: {
     name: {
       type: String
@@ -389,7 +393,7 @@ export const FormItem = defineComponent({
             'label',
             {
               class: labelClasses.value,
-              style: labelStyles.value,
+              ...styleProp(labelStyles.value),
               id: labelId,
               for: isGroupControl ? undefined : controlId
             },
@@ -423,7 +427,7 @@ export const FormItem = defineComponent({
             'aria-live': announcement,
             role: announcement === 'assertive' ? 'alert' : 'status',
             class: errorClass,
-            style: popupOpen ? overlay.floatingStyles.value : undefined,
+            ...styleProp(popupOpen ? overlay.floatingStyles.value : undefined),
             'data-positioned': popupOpen ? overlay.positioned.value : undefined
           },
           errorMessage.value
@@ -491,15 +495,16 @@ export const FormItem = defineComponent({
         ]
       )
 
-      return h(
-        'div',
+      const { style: attrStyle, ...restAttrs } = attrs
+      const rootProps = mergeProps(
         {
           class: formItemClasses.value,
-          style: attrs.style as string | Record<string, string | number> | undefined,
+          ...styleProp(normalizeStyle([attrStyle])),
           'data-tiger-field': props.name || undefined
         },
-        [labelElement, contentElement]
+        restAttrs
       )
+      return h('div', rootProps, [labelElement, contentElement])
     }
   }
 })

@@ -59,8 +59,10 @@ import {
   type ScrollAreaScrollToOptions,
   type RtlScrollLeftModel,
   type ScrollAreaState,
-  type TigerLocale
+  type TigerLocale,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueScrollAreaProps extends CoreScrollAreaProps {}
@@ -416,7 +418,7 @@ export const ScrollArea = defineComponent({
         {
           ...restRoot,
           class: classNames(scrollAreaRootClasses, props.className, coerceClassValue(attrClass)),
-          style: attrStyle,
+          ...styleProp(attrStyle as StyleValue | undefined),
           'data-scroll-area': '',
           'data-native-bars': props.nativeBars ? '' : undefined,
           ref: (el: unknown) => {
@@ -439,10 +441,10 @@ export const ScrollArea = defineComponent({
                   ? scrollAreaViewportMeasuredClasses
                   : undefined
               ),
-              style: {
+              ...styleProp({
                 ...getScrollAreaBoxStyle(props),
                 ...getScrollAreaGutterStyle(props.scrollbarSize, visibleX, visibleY)
-              },
+              }),
               ...restA11y,
               tabindex: tabIndex,
               role: viewportName ? 'region' : undefined,

@@ -35,6 +35,7 @@ import {
   type TigerLocale,
   type TigerLocaleCodeEditor
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -387,7 +388,7 @@ export const CodeEditor = defineComponent({
         'div',
         {
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           'data-language': props.language,
           'data-theme': themeName
         },

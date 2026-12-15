@@ -507,7 +507,7 @@ export const TaskBoard = defineComponent({
             e.preventDefault()
             if (e.key === 'Escape') e.stopPropagation()
           },
-          style: props.columnDraggable ? 'cursor: grab' : undefined
+          ...styleProp(props.columnDraggable ? 'cursor: grab' : undefined)
         },
         headerContent
       )
