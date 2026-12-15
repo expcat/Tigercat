@@ -114,7 +114,7 @@ export const Badge = defineComponent({
       const userNamed = Boolean(ariaLabel || ariaLabelledby)
       const hideFromAT =
         ariaHidden == null
-          ? !userNamed && (isDot.value || !props.standalone)
+          ? !props.standalone || (isDot.value && !userNamed)
           : ariaHidden === true || ariaHidden === 'true'
 
       const {

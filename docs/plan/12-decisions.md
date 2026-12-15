@@ -755,6 +755,8 @@ function legacyStickyStyle(key, info, kind = 'body') {
 
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
+- **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
+
 ### D004 省略 collapsed 的独立 Vue Sidebar 点击后不改变折叠状态
 
 **来源**　C04-F02

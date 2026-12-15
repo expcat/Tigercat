@@ -4,6 +4,36 @@
 
 ## Unreleased
 
+下一破坏性版本的迁移，按决策编号排列。
+
+### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
+
+Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。
+
+调用方的名称属于宿主，不属于覆盖徽标。把名称写在宿主元素上；宿主名称要带上计数时，也在宿主元素上自己写 `aria-label`。计数是徽标 wrapper 里跟在宿主之后的 sr-only 文本，不进入宿主名称，宿主是原生 `button` 时它的名称、焦点和子树都不受徽标影响。此前文档的「计数写进宿主名字」与实际不符，已更正。
+
+把名称移到宿主上：
+
+```diff
+- <Badge :content="5" :standalone="false" aria-label="未读">
+-   <button>收件箱</button>
+- </Badge>
++ <Badge :content="5" :standalone="false">
++   <button aria-label="收件箱，5 条未读">收件箱</button>
++ </Badge>
+```
+
+要让徽标本身继续以调用方的名称暴露给辅助技术，显式传 `aria-hidden={false}`，React 写法相同：
+
+```diff
+- <Badge :content="5" :standalone="false" aria-label="未读">
++ <Badge :content="5" :standalone="false" aria-hidden="false" aria-label="未读">
+    <button>收件箱</button>
+  </Badge>
+```
+
+Chromium 无障碍树实测，宿主为原生 button `Inbox`：旧 Vue 的命名覆盖徽标是名为「Unread」的 generic 节点，React 没有；改后两端都没有该节点，button 名称仍为 Inbox，sr-only 文本各播报一次「5 notifications」。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

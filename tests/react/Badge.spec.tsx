@@ -68,6 +68,59 @@ describe('Badge', () => {
     expect(container.firstElementChild).not.toHaveAttribute('aria-hidden', 'true')
   })
 
+  it.each([
+    ['aria-label', { content: 5 }, { 'aria-label': 'Unread messages' }, '5 notifications'],
+    ['aria-labelledby', { content: 5 }, { 'aria-labelledby': 'unread-name' }, '5 notifications'],
+    ['dot with aria-label', { type: 'dot' }, { 'aria-label': 'New messages' }, 'notification'],
+    [
+      'text with aria-label',
+      { type: 'text', content: 'NEW' },
+      { 'aria-label': 'New messages' },
+      'NEW'
+    ]
+  ] as const)(
+    'hides a named overlay badge (%s) from AT and announces the count once',
+    (_label, props, ariaAttrs, srOnlyText) => {
+      const { container } = render(
+        <Badge {...props} {...ariaAttrs} standalone={false}>
+          <button>Inbox</button>
+        </Badge>
+      )
+      const wrapper = container.firstElementChild as HTMLElement
+      expect(screen.getByRole('button', { name: 'Inbox' })).toBeInTheDocument()
+      expect(wrapper.children[1]).toHaveAttribute('aria-hidden', 'true')
+      expect(wrapper.children[1]).not.toHaveAttribute('aria-label')
+      expect(wrapper.children[1]).not.toHaveAttribute('aria-labelledby')
+      expect(wrapper.querySelector('.sr-only')).toHaveTextContent(srOnlyText)
+    }
+  )
+
+  it.each([
+    [false, { 'aria-label': 'Unread messages' }, ['aria-label', 'Unread messages']],
+    ['false', { 'aria-labelledby': 'unread-name' }, ['aria-labelledby', 'unread-name']],
+    [true, { 'aria-label': 'Unread messages' }, null]
+  ] as const)(
+    'follows explicit aria-hidden=%s on a named overlay badge',
+    (ariaHidden, ariaAttrs, exposed) => {
+      const { container } = render(
+        <Badge content={5} standalone={false} aria-hidden={ariaHidden} {...ariaAttrs}>
+          <button>Inbox</button>
+        </Badge>
+      )
+      const wrapper = container.firstElementChild as HTMLElement
+      const badge = wrapper.children[1]
+      expect(screen.getByRole('button', { name: 'Inbox' })).toBeInTheDocument()
+      expect(badge).toHaveAttribute('aria-hidden', ariaHidden === true ? 'true' : 'false')
+      if (exposed) {
+        expect(badge).toHaveAttribute(exposed[0], exposed[1])
+      } else {
+        expect(badge).not.toHaveAttribute('aria-label')
+        expect(badge).not.toHaveAttribute('aria-labelledby')
+      }
+      expect(wrapper.querySelector('.sr-only')).toHaveTextContent('5 notifications')
+    }
+  )
+
   it('caps number content and leaves text content uncapped', () => {
     const { rerender } = render(<Badge content={150} max={99} />)
     expect(screen.getByText('99+')).toBeInTheDocument()
