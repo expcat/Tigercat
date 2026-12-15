@@ -397,7 +397,18 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
       const dependents = getDependentFields(fieldName, dependencyMap)
       const order = getValidationOrder(dependents, dependencyMap)
       for (const dependent of order) {
-        await validateFieldNow(dependent, undefined, undefined, visited)
+        try {
+          await validateFieldNow(dependent, undefined, undefined, visited)
+        } catch (error) {
+          // A dependent that lost its own request (rules re-registered while
+          // it was evaluating) is skipped; the result this field already
+          // wrote is still emitted below. Anything else, including this
+          // field no longer being current, propagates as before.
+          const dependentAlone =
+            isFormValidationSuperseded(error) &&
+            isFieldValidationCurrent(fieldName, request, version)
+          if (!dependentAlone) throw error
+        }
       }
     }
 

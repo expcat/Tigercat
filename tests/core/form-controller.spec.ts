@@ -270,6 +270,68 @@ describe('trigger and validate generation', () => {
     expect(engine.errors).toEqual([])
   })
 
+  it('notifies when a dependent field is superseded during validation', async () => {
+    let release: (value: boolean) => void = () => {}
+    const dependentValidator = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve
+        })
+    )
+    const engine = createFormEngine({
+      initialValues: { a: '', b: 'b' },
+      rules: {
+        a: { required: true, message: 'A' },
+        b: { validator: dependentValidator }
+      },
+      fieldDependencies: { b: ['a'] }
+    })
+    const listener = vi.fn(() => engine.getErrors())
+    engine.subscribe(listener)
+
+    const pending = engine.validateField('a')
+    await vi.waitFor(() => expect(dependentValidator).toHaveBeenCalledOnce())
+    engine.registerFieldRules('b', [])
+    release(true)
+
+    await expect(pending).resolves.toBe('A')
+    expect(listener.mock.results.map((result) => result.value)).toEqual([
+      [{ field: 'a', message: 'A' }]
+    ])
+  })
+
+  it('does not notify when the initiating field itself is superseded', async () => {
+    let release: (value: boolean) => void = () => {}
+    const dependentValidator = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve
+        })
+    )
+    const trailingValidator = vi.fn(() => Promise.resolve(true))
+    const engine = createFormEngine({
+      initialValues: { a: '', b: 'b', d: 'd' },
+      rules: {
+        a: { required: true, message: 'A' },
+        b: { validator: dependentValidator },
+        d: { validator: trailingValidator }
+      },
+      fieldDependencies: { b: ['a'], d: ['a'] }
+    })
+    const listener = vi.fn()
+    engine.subscribe(listener)
+
+    const pending = engine.validateField('a')
+    await vi.waitFor(() => expect(dependentValidator).toHaveBeenCalledOnce())
+    engine.registerFieldRules('a', [{ validator: () => true }])
+    engine.registerFieldRules('b', [])
+    release(true)
+
+    await expect(pending).resolves.toBe('A')
+    expect(trailingValidator).not.toHaveBeenCalled()
+    expect(listener).not.toHaveBeenCalled()
+  })
+
   it('does not push history when the value is unchanged', () => {
     const engine = createFormEngine({ initialValues: { name: 'Ada' }, undoable: true })
     engine.setFieldValue('name', 'Ada')
