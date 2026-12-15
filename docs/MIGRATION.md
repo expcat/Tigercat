@@ -218,6 +218,24 @@ Vue 单值 Slider 用 `modelValue` 的解析规则读取 `defaultValue` 中的�
 
 需要以字符串指定初值的调用方可沿用原写法。依赖旧版从 0 开始的调用方可显式传入 `:default-value="0"`。
 
+### D014 Vue NumberKeyboard 先调用外部 keydown 监听器
+
+内联与弹层 NumberKeyboard 都先调用原生 `@keydown` 监听器，再处理物理按键。此前按 `5` 即使有 `@keydown.prevent` 也会输入 `5`。现在 `.prevent` 或监听器内的 `event.preventDefault()` 会取消本次输入，也可取消删除、确认和方向键移焦。弹层的 Escape 由文档层栈处理。在键盘监听器内取消该键可让弹层继续打开。
+
+需要记录按键并继续输入时，移除 `.prevent`。
+
+```diff
+- <NumberKeyboard v-model="pin" @keydown.prevent="logKey" />
++ <NumberKeyboard v-model="pin" @keydown="logKey" />
+```
+
+此前在 `@keydown` 内读取新值的调用方，可改为接收 `update:modelValue` 的值参数。
+
+```diff
+- <NumberKeyboard v-model="pin" @keydown="() => recordValue(pin)" />
++ <NumberKeyboard v-model="pin" @update:modelValue="recordValue" />
+```
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

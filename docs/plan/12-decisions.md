@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-96 条来源归入 55 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+95 条来源归入 54 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -768,18 +768,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　在双端键盘步进边界读取有效编辑缓冲，复用现有 parser、精确字符串数值及步进/提交 helper，仅发一次最终提交事件。Home/End 及原有边界不顺带更改。空串、负号、单独小数点等中间态不可盲目当作有效数字，先明确其步进规则。消除已复现的两端各一次覆盖。按钮重复步进的真实交互另测，不把未经确认的收益累计。
 
 **收益与风险**　中，实测。happy-dom 双端探针均重现 42 被 6 覆盖。适用范围是已编辑但尚未提交时步进，实际用户频率未测。 两端 InputNumber、FormItem、formatter/parser、字符串大整数、precision、min/max、snapToStep、键盘和无障碍数值。输入框与格式化示例、SSR、文档和 API 行为说明须复核。保持未接受的受控请求与最终提交的区别。 复核补充（2026-12-11）：Chromium 真实鼠标下，未提交 42 后单击加号，两端都变为 1 并发出 change；长按从原值起逐次步进（Vue 1–5，React 1–6），同样覆盖编辑缓冲。按钮路径与键盘路径都要纳入取舍和迁移。
-
-### D014 Vue NumberKeyboard 外部 keydown 的取消发生在组件处理之后
-
-**来源**　C07-F02
-
-**公开面与调用方迁移**　破坏性候选。Vue `<NumberKeyboard @keydown.prevent="handler" ...>` 当前按 5 仍更新为 5。建议让外部处理先执行并尊重 defaultPrevented，与 React 对齐，则该写法不再输入。依赖当前行为者可移除 `.prevent`。若处理器依赖更新事件先发生，应改为在 update:modelValue 后处理。是否更改由用户决定。
-
-**现状**　Vue 先调用内部处理，再转发 attrs 中的 keydown，见 `packages/vue/src/components/NumberKeyboard.ts:237` 和 `packages/vue/src/components/NumberKeyboard.ts:380`。React 先调用 onKeyDown 再检查 event.defaultPrevented，见 `packages/react/src/components/NumberKeyboard.tsx:229`。
-
-**待选方案**　只调整 Vue group 的事件接线：转发一次外部处理器，未取消时再处理键盘。保留未取消的方向键、数字、删除、确认和事件参数。减少一处双端可见差异，无法据此估计应用数量或耗时。
-
-**收益与风险**　中，实测。happy-dom 中 Vue 的外部处理器执行一次但已发出 5，React 相同取消条件下不发值、隐藏字段保持空。差异涉及使用原生键盘和取消处理器的消费方，使用频率未测。 Vue 内联与弹层 NumberKeyboard、监听 keydown 的 FormItem 或外部应用、焦点移动、ARIA、禁用及只读、事件冒泡和弹层关闭。检查 React 对照、两端现有 axe、SSR、示例与文档。弹层键盘取消另与 O033 的滚动锁和 O034 的 Escape 所属文档对照。
 
 ### D015 optionFields 归一化丢弃显式 id 导致过滤后选项状态重建
 

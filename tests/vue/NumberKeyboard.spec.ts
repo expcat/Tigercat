@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, withModifiers } from 'vue'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -115,12 +115,78 @@ describe('NumberKeyboard', () => {
     }
   )
 
-  it('types from the focused keypad', async () => {
-    const { emitted } = render(NumberKeyboard)
-    keypad().focus()
-    await fireEvent.keyDown(keypad(), { key: '5' })
-    expect(emitted()['update:modelValue'][0][0]).toBe('5')
+  it('runs native keydown before typing and bubbles the same event', async () => {
+    const order: string[] = []
+    const onKeydown = vi.fn((event: KeyboardEvent) => {
+      expect(event.currentTarget).toBe(keypad())
+      expect(event.defaultPrevented).toBe(false)
+      order.push('keydown')
+    })
+    const onBubble = vi.fn((event: KeyboardEvent) => {
+      expect(event.defaultPrevented).toBe(true)
+      order.push('bubble')
+    })
+    const { container } = render(
+      defineComponent({
+        render: () =>
+          h('div', { onKeydown: onBubble }, [
+            h(NumberKeyboard, {
+              name: 'pin',
+              onKeydown,
+              'onUpdate:modelValue': (value: string) => order.push(value)
+            })
+          ])
+      })
+    )
+    const key = screen.getByRole('button', { name: '1' })
+    key.focus()
+    const event = new KeyboardEvent('keydown', { key: '5', bubbles: true, cancelable: true })
+    await fireEvent(key, event)
+    expect(order).toEqual(['keydown', '5', 'bubble'])
+    expect(onKeydown).toHaveBeenCalledWith(event)
+    expect(onBubble).toHaveBeenCalledWith(event)
+    expect(container.querySelector('input[name="pin"]')).toHaveValue('5')
   })
+
+  it.each([false, true])(
+    'honors keydown.prevent on the focused keypad (sheet=%s)',
+    async (sheet) => {
+      const observed = vi.fn((event: KeyboardEvent) => expect(event.defaultPrevented).toBe(true))
+      const cancelled = vi.fn((event: KeyboardEvent) => expect(event.currentTarget).toBe(keypad()))
+      const onKeyPress = vi.fn()
+      const onClose = vi.fn()
+      const { container } = render(
+        defineComponent({
+          render: () =>
+            h(NumberKeyboard, {
+              ...(sheet ? { open: true } : {}),
+              name: 'pin',
+              defaultValue: '7',
+              onKeydown: [withModifiers(cancelled, ['prevent']), observed],
+              onKeyPress,
+              'onUpdate:open': onClose
+            })
+        })
+      )
+      const firstKey = screen.getByRole('button', { name: '1' })
+      firstKey.focus()
+      for (const key of ['5', 'Backspace', 'ArrowRight', 'Enter']) {
+        await fireEvent.keyDown(firstKey, { key })
+      }
+      expect(cancelled.mock.calls.map(([event]) => event.key)).toEqual([
+        '5',
+        'Backspace',
+        'ArrowRight',
+        'Enter'
+      ])
+      expect(observed.mock.calls).toEqual(cancelled.mock.calls)
+      expect(firstKey).toHaveFocus()
+      expect(firstKey).toHaveAttribute('tabindex', '0')
+      expect(container.querySelector('input[name="pin"]')).toHaveValue('7')
+      expect(onKeyPress).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+    }
+  )
 
   it('does not submit an overlong decimal candidate from an empty amount', async () => {
     const { container, emitted } = render(NumberKeyboard, {

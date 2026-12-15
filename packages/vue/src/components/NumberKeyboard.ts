@@ -237,7 +237,7 @@ export const NumberKeyboard = defineComponent({
     }
 
     function handleGroupKeyDown(event: KeyboardEvent) {
-      if (effectiveDisabled.value) return
+      if (event.defaultPrevented || effectiveDisabled.value) return
       if (
         event.key === 'ArrowLeft' ||
         event.key === 'ArrowRight' ||
@@ -380,8 +380,8 @@ export const NumberKeyboard = defineComponent({
           'aria-invalid': status.value === 'error' || invalidValue.value ? true : undefined,
           'data-tiger-number-keyboard': '',
           onKeydown: (event: KeyboardEvent) => {
-            handleGroupKeyDown(event)
             callUnknownEventHandler(forwardedAttrs.onKeydown, event)
+            handleGroupKeyDown(event)
           },
           onFocusout: (event: FocusEvent) => {
             handleFocusOut(event)
