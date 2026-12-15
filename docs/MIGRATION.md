@@ -79,6 +79,28 @@ Vue 的独立 Sidebar 省略 `collapsed` 且带 `collapsible` 时，点击触发
 
 Vue 的 `#item` 等插槽同样只负责渲染，把数据副作用移到更新 `items.value` 的位置。按已渲染行记录曝光时，在行组件提交后执行，React 用 `useEffect`，Vue 用 `onMounted`。如需只统计进入视窗的行，可在该生命周期内观察行与滚动容器的相交状态，以排除预渲染的额外行。
 
+### D006 Masonry 按条目尺寸通知批次发出布局事件
+
+React 的 `onLayout` 和 Vue 的 `@layout` 此前可能随同一批中每个改变尺寸的条目重复触发。现在每个原生条目 `ResizeObserver` 投递批次最多触发一次，`MasonryLayoutDetail` 携带该次测量得到的列数和最终列高。调用 `relayout()` 仍会立即测量并同步通知。容器尺寸变化和媒体加载也可以触发布局事件。
+
+用事件给出的列高更新布局摘要：
+
+```diff
+- <Masonry onLayout={() => countResize()}>{cards}</Masonry>
++ <Masonry onLayout={({ columnHeights }) => showColumnSummary(columnHeights)}>
++   {cards}
++ </Masonry>
+```
+
+```diff
+- <Masonry @layout="countResize"><slot /></Masonry>
++ <Masonry @layout="({ columnHeights }) => showColumnSummary(columnHeights)">
++   <slot />
++ </Masonry>
+```
+
+需要知道具体哪个条目改变尺寸时，在应用侧用 `ResizeObserver` 观察相应的元素，在回调中遍历 `entries` 并按 `entry.target` 处理。元素移除时用 `unobserve()` 停止观察，组件卸载时调用 `disconnect()`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

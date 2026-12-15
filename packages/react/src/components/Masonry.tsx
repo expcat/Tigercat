@@ -21,7 +21,6 @@ import {
   hasMeasuredMasonryHeights,
   masonryLayoutColumnHeights,
   observeElementSize,
-  observeScrollAreaSize,
   readMasonryItemHeight,
   resolveMasonryColumnCount,
   resolveMasonryGap,
@@ -31,6 +30,10 @@ import {
   type MasonryLayoutDetail,
   type MasonryProps as CoreMasonryProps
 } from '@expcat/tigercat-core'
+import {
+  createMasonryItemObserver,
+  getMasonryItemElements
+} from '../../../core/src/internal/masonry-items'
 import { useTigerConfig } from './tiger-config'
 
 export interface MasonryProps
@@ -69,7 +72,7 @@ export const Masonry = forwardRef<MasonryInstance, MasonryProps>(function Masonr
   ref
 ) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef(new Map<number, HTMLDivElement>())
+  const itemObserverRef = useRef<ReturnType<typeof createMasonryItemObserver>>(null)
   const heightsRef = useRef<number[]>([])
   const lastSignatureRef = useRef('')
   const onLayoutRef = useRef(onLayout)
@@ -110,16 +113,14 @@ export const Masonry = forwardRef<MasonryInstance, MasonryProps>(function Masonr
   )
 
   const measure = useCallback(() => {
-    const nextHeights: number[] = childNodes.map((_, index) => {
-      const element = itemRefs.current.get(index)
-      return element ? readMasonryItemHeight(element) : 0
-    })
+    const nextHeights = Array.from(getMasonryItemElements(rootRef.current), readMasonryItemHeight)
     if (!sameHeights(heightsRef.current, nextHeights)) {
       heightsRef.current = nextHeights
       setHeights(nextHeights)
     }
     emitLayout(nextHeights)
-  }, [childNodes, emitLayout])
+  }, [emitLayout])
+  const measureRef = useRef(measure)
 
   useLayoutEffect(() => {
     const root = rootRef.current
@@ -135,32 +136,18 @@ export const Masonry = forwardRef<MasonryInstance, MasonryProps>(function Masonr
       setHeights([])
     }
     measure()
-  }, [signature, columnCount, gapPx, containerWidth, measure])
+  }, [signature, columnCount, gapPx, containerWidth, childNodes, measure])
 
-  useEffect(() => {
-    if (childNodes.length === 0) return undefined
-    let alive = true
-    const items = Array.from(itemRefs.current.values())
-    const stopRo = observeScrollAreaSize(items, () => {
-      if (alive) measure()
-    })
-    const medias = items.flatMap((el) => Array.from(el.querySelectorAll('img, video')))
-    const onMedia = (): void => {
-      if (alive) measure()
-    }
-    for (const media of medias) {
-      media.addEventListener('load', onMedia)
-      media.addEventListener('error', onMedia)
-    }
-    return () => {
-      alive = false
-      stopRo()
-      for (const media of medias) {
-        media.removeEventListener('load', onMedia)
-        media.removeEventListener('error', onMedia)
-      }
-    }
-  }, [signature, measure, childNodes.length])
+  useLayoutEffect(() => {
+    const observer = createMasonryItemObserver(() => measureRef.current())
+    itemObserverRef.current = observer
+    return observer.disconnect
+  }, [])
+
+  useLayoutEffect(() => {
+    measureRef.current = measure
+    itemObserverRef.current?.sync(rootRef.current)
+  })
 
   useImperativeHandle(
     ref,
@@ -212,14 +199,7 @@ export const Masonry = forwardRef<MasonryInstance, MasonryProps>(function Masonr
             style={
               packed && positions[index] ? getMasonryItemPositionStyle(positions[index]) : undefined
             }
-            data-masonry-item={index}
-            ref={(el) => {
-              if (el) itemRefs.current.set(index, el)
-              else {
-                const existing = itemRefs.current.get(index)
-                if (!existing || !existing.isConnected) itemRefs.current.delete(index)
-              }
-            }}>
+            data-masonry-item={index}>
             {child}
           </div>
         )

@@ -15,7 +15,7 @@ description: Compact Tigercat Layout Vue and React usage routes
 
 Runnable modules: `examples/example/vue3/src/examples/masonry/01/`, `examples/example/vue3/src/examples/masonry/02/`, `examples/example/vue3/src/examples/masonry/03/`, `examples/example/react/src/examples/masonry/01/`, `examples/example/react/src/examples/masonry/02/`, `examples/example/react/src/examples/masonry/03/`.
 
-Note: 默认 `layout="source"` 用 CSS 多列保持源顺序。`layout="shortest"` 按最短列定位，容器说明视觉顺序与源顺序不同。
+Note: 默认 `layout="source"` 用 CSS 多列保持源顺序。`layout="shortest"` 按最短列定位，容器说明视觉顺序与源顺序不同。每个条目 ResizeObserver 投递批次最多触发一次布局事件（Vue `layout` / React `onLayout`），携带最终列高。`relayout()` 会同步测量并通知。
 
 Vue: `<Masonry :columns="3"><slot /></Masonry>`
 

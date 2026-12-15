@@ -5,6 +5,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  onUpdated,
   ref,
   shallowRef,
   useId,
@@ -27,7 +28,6 @@ import {
   masonryLayoutColumnHeights,
   mergeStyleValues,
   observeElementSize,
-  observeScrollAreaSize,
   readMasonryItemHeight,
   resolveMasonryColumnCount,
   resolveMasonryGap,
@@ -39,6 +39,10 @@ import {
   type MasonryProps as CoreMasonryProps,
   type MasonryResponsiveValue
 } from '@expcat/tigercat-core'
+import {
+  createMasonryItemObserver,
+  getMasonryItemElements
+} from '../../../core/src/internal/masonry-items'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
@@ -85,12 +89,11 @@ export const Masonry = defineComponent({
     const config = useTigerConfig()
     const rootRef = ref<HTMLElement | null>(null)
     let alive = true
-    const itemElements = new Map<number, HTMLElement>()
     const heights = shallowRef<number[]>([])
     const containerWidth = ref(0)
-    const childrenSignature = shallowRef('')
+    let childrenSignature = ''
     let stopRoot: (() => void) | null = null
-    let stopItems: (() => void) | null = null
+    const itemObserver = createMasonryItemObserver(measure)
 
     const columnCount = computed(() =>
       resolveMasonryColumnCount(props.columns, containerWidth.value)
@@ -133,25 +136,11 @@ export const Masonry = defineComponent({
     }
 
     function measure(): void {
-      const childCount = collectChildren().length
-      const nextHeights: number[] = []
-      for (let index = 0; index < childCount; index++) {
-        const element = itemElements.get(index)
-        nextHeights.push(element ? readMasonryItemHeight(element) : 0)
-      }
+      const nextHeights = Array.from(getMasonryItemElements(rootRef.value), readMasonryItemHeight)
       if (!sameHeights(heights.value, nextHeights)) {
         heights.value = nextHeights
       }
       emitLayout(nextHeights)
-    }
-
-    function setItemRef(index: number, el: Element | null): void {
-      if (el instanceof HTMLElement) {
-        itemElements.set(index, el)
-        return
-      }
-      const existing = itemElements.get(index)
-      if (!existing || !existing.isConnected) itemElements.delete(index)
     }
 
     function bindRoot(): void {
@@ -164,57 +153,27 @@ export const Masonry = defineComponent({
       })
     }
 
-    function bindItems(): void {
-      stopItems?.()
-      stopItems = null
-      const items = Array.from(itemElements.values())
-      const stopSize = observeScrollAreaSize(items, () => {
-        if (alive) measure()
-      })
-      const medias = items.flatMap((el) => Array.from(el.querySelectorAll('img, video')))
-      const onMedia = (): void => {
-        if (alive) measure()
-      }
-      for (const media of medias) {
-        media.addEventListener('load', onMedia)
-        media.addEventListener('error', onMedia)
-      }
-      stopItems = () => {
-        stopSize()
-        for (const media of medias) {
-          media.removeEventListener('load', onMedia)
-          media.removeEventListener('error', onMedia)
-        }
-      }
-    }
-
-    // Children inserted after mount reset the signature during render; measure
-    // and rebind once the DOM patch lands. The mount-time assignment is skipped
-    // via measuredSignature so onMounted stays the single initial measure.
-    let measuredSignature: string | null = null
+    let measuredSignature = ''
     onMounted(() => {
-      measuredSignature = childrenSignature.value
+      measuredSignature = childrenSignature
       bindRoot()
       nextTick(() => {
+        if (!alive) return
         measure()
-        bindItems()
+        itemObserver.sync(rootRef.value)
       })
     })
-    watch(
-      childrenSignature,
-      (signature) => {
-        if (!alive || measuredSignature === null || signature === measuredSignature) return
-        measuredSignature = signature
+    onUpdated(() => {
+      if (measuredSignature !== childrenSignature) {
+        measuredSignature = childrenSignature
         measure()
-        bindItems()
-      },
-      { flush: 'post' }
-    )
+      }
+      itemObserver.sync(rootRef.value)
+    })
     onBeforeUnmount(() => {
       alive = false
       stopRoot?.()
-      stopItems?.()
-      stopItems = null
+      itemObserver.disconnect()
     })
 
     watch([columnCount, gapPx, containerWidth], () =>
@@ -235,8 +194,8 @@ export const Masonry = defineComponent({
     return () => {
       const childNodes = collectChildren()
       const signature = vnodeSignature(childNodes)
-      if (childrenSignature.value !== signature) {
-        childrenSignature.value = signature
+      if (childrenSignature !== signature) {
+        childrenSignature = signature
         heights.value = []
       }
       const packedNow = packed.value
@@ -287,8 +246,7 @@ export const Masonry = defineComponent({
                     ? getMasonryItemPositionStyle(positions.value[index])
                     : undefined
                 ),
-                'data-masonry-item': index,
-                ref: (el) => setItemRef(index, el instanceof Element ? el : null)
+                'data-masonry-item': index
               },
               [child]
             )

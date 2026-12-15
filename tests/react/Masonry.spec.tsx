@@ -7,6 +7,7 @@ import { act, render } from '@testing-library/react'
 import React, { createRef } from 'react'
 import { Masonry } from '@expcat/tigercat-react/Masonry'
 import type { MasonryInstance } from '@expcat/tigercat-core'
+import { MockResizeObserver } from '../utils/mock-observers'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 const LABELS = ['alpha', 'bravo', 'charlie', 'delta']
@@ -171,17 +172,49 @@ describe('Masonry', () => {
   })
 
   describe('Layout event', () => {
-    it('calls onLayout with the column count and heights', () => {
+    it('reports one final layout for a batch and keeps observing unchanged item nodes', () => {
+      const heights = [100, 50, 150, 10]
+      const rectSpy = stubPrototypeHeights(heights)
       const onLayout = vi.fn()
-      render(
+      const gallery = () => (
         <Masonry columns={2} gap={10} onLayout={onLayout}>
           {itemNodes(LABELS)}
         </Masonry>
       )
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
 
-      const detail = onLayout.mock.calls.at(-1)![0]
-      expect(detail.columnCount).toBe(2)
-      expect(detail.columnHeights).toHaveLength(2)
+      try {
+        const { container, rerender, unmount } = render(gallery())
+        const items = Array.from(container.querySelectorAll('[data-masonry-item]'))
+        const observer = MockResizeObserver.instances.find(({ observe }) =>
+          observe.mock.calls.some(([target]) => items.includes(target))
+        )!
+        expect(onLayout).toHaveBeenLastCalledWith({ columnCount: 2, columnHeights: [160, 170] })
+        expect(observer.observe.mock.calls.map(([item]) => item)).toEqual(items)
+
+        rerender(gallery())
+        expect(MockResizeObserver.instances).toHaveLength(2)
+        expect(observer.observe).toHaveBeenCalledTimes(items.length)
+        expect(observer.disconnect).not.toHaveBeenCalled()
+
+        heights[0] = 90
+        heights[3] = 50
+        onLayout.mockClear()
+        act(() => observer.trigger(90, 50, [items[0], items[3]]))
+        expect(onLayout).toHaveBeenCalledExactlyOnceWith({
+          columnCount: 2,
+          columnHeights: [150, 210]
+        })
+
+        unmount()
+        expect(observer.disconnect).toHaveBeenCalledTimes(1)
+        act(() => observer.trigger(90, 50, items))
+        expect(onLayout).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.unstubAllGlobals()
+        rectSpy.mockRestore()
+      }
     })
 
     it('re-emits layout when the gap changes', () => {
@@ -208,15 +241,21 @@ describe('Masonry', () => {
   describe('Exposed methods', () => {
     it('re-measures on demand after heights change externally', () => {
       const instance = createRef<MasonryInstance>()
+      const onLayout = vi.fn()
       const { container } = render(
-        <Masonry ref={instance} columns={2}>
+        <Masonry ref={instance} columns={2} onLayout={onLayout}>
           {itemNodes(LABELS)}
         </Masonry>
       )
       stubItemHeights(container, [100, 50, 150, 10])
 
+      onLayout.mockClear()
       act(() => {
         instance.current!.relayout()
+        expect(onLayout).toHaveBeenCalledExactlyOnceWith({
+          columnCount: 2,
+          columnHeights: [166, 176]
+        })
       })
 
       const lefts = itemInlineStarts(container)

@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-103 条来源归入 62 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+102 条来源归入 61 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D006 Masonry 每个条目的尺寸通知都全量测量所有条目
-
-**来源**　C05-F02
-
-**公开面与调用方迁移**　破坏性候选：把逐条通知合批将改变 React `<Masonry onLayout={handler}>` 和 Vue `<Masonry @layout="handler">` 的公开事件次数与时机。旧调用每次测量都可能触发，新约定建议每个尺寸通知批次最多一次、携带最终 `MasonryLayoutDetail`。逐条事件不能原样保留，依赖次数的消费方须改为读取最终布局或自行观察条目。`relayout()` 仍同步测量并通知。执行前由用户决定。
-
-**现状**　两端分别在 `packages/vue/src/components/Masonry.ts:134`、`packages/react/src/components/Masonry.tsx:112` 遍历全部子项读取 border rect，在 `packages/vue/src/components/Masonry.ts:166`、`packages/react/src/components/Masonry.tsx:140` 给每项订阅。`packages/core/src/utils/scroll-area-utils.ts:598` 对每项调用 `observeSize`，`packages/core/src/utils/responsive.ts:87` 每次新建一个 ResizeObserver。浏览器 600 px 容器、3 列 shortest、每项高 80–84 px、监听 layout：100 项挂载时 Vue/React 各 10,200 次条目 rect，200 项各 40,400 次，分别建立 101/201 个观察器（含 1 个根观察器）。
-
-**待选方案**　在 Masonry 范围内将所有条目交给一个 ResizeObserver，每个原生投递批次合并为一次全量 `measure`，保留媒体 load/error、动态条目增删及同步 `relayout`。React 在实际观测目标不变时避免因 children 数组身份变化重建订阅。200 个条目同批初始通知的条目 rect 理论上可由 40,000 次降至约 200 次，额外初始测量另计。这是操作数估算，不是已实现或时间收益。不要改变被其他组件使用的 `observeScrollAreaSize` 全局语义。
-
-**收益与风险**　高，估算：影响大量条目同时首次挂载或改变尺寸的场景。浏览器实测以下读取与事件数量，修改后的耗时、帧率和事件节省待测。 `onLayout`/`layout` 事件消费方及 `packages/core/src/types/masonry.ts:62` 的 detail 契约受影响。保留两种布局、列响应式、图像/视频加载与错误、条目替换或同 key 子节点变化的监听、卸载、无 RO、SSR 和 a11y。可能需同步 API 文档与示例。无须改公开类型或 exports。
 
 ### D007 Slider 的取消拖动仍提交预览值
 

@@ -402,7 +402,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Masonry: {
     notes:
-      '默认 `layout="source"` 用 CSS 多列保持源顺序。`layout="shortest"` 按最短列定位，容器说明视觉顺序与源顺序不同。'
+      '默认 `layout="source"` 用 CSS 多列保持源顺序。`layout="shortest"` 按最短列定位，容器说明视觉顺序与源顺序不同。每个条目 ResizeObserver 投递批次最多触发一次布局事件（Vue `layout` / React `onLayout`），携带最终列高。`relayout()` 会同步测量并通知。'
   },
   PrintLayout: {
     notes:
