@@ -207,6 +207,17 @@ Vue RadioGroup、CheckboxGroup 和 Slider 解除受控绑定时，会从最后�
 
 CheckboxGroup 可先设为初始选项数组，Slider 可先设为期望的数值或范围。也可以解除绑定并改变组件的 `key`，让新实例从 `defaultValue` 开始。具名 FormItem 仍可在控件省略 `modelValue` 时提供字段值；需要重置该字段时，使用表单的 `resetFields()` 或更新表单模型。Slider 的 `null` 仍表示受控空值。
 
+### D012 Vue Slider 接纳字符串初值
+
+Vue 单值 Slider 用 `modelValue` 的解析规则读取 `defaultValue` 中的有限数字字符串。默认上下界下，`default-value="50"` 会从 50 开始。空字符串、纯空白和非法字符串按省略 `defaultValue` 初始化。范围模式用数值二元组设置初值。具名 FormItem 从表单字段读取初值，显式 `modelValue` 优先。
+
+```diff
+- <Slider default-value="50" /> <!-- 初始为 0 -->
++ <Slider default-value="50" /> <!-- 初始为 50 -->
+```
+
+需要以字符串指定初值的调用方可沿用原写法。依赖旧版从 0 开始的调用方可显式传入 `:default-value="0"`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

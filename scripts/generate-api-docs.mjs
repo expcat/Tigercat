@@ -178,6 +178,7 @@ const COMPONENT_USAGE_NOTES = {
       'React `onChange` 收到 `number | string | null`。值可以是有限数字或数字字符串，`null` 和 `\'\'` 是空。`controlsPosition="both"` 是两侧按钮；`snapToStep` 默认关闭，步长只约束按钮和方向键。`controlsPosition="right"` 是阅读方向的尾侧。聚焦时显示裸数字，失焦再套 formatter。可访问名来自标签或 `aria-label`。'
   },
   Slider: {
+    vuePropVariants: ['defaultValue?'],
     notes:
       'Vue 值绑定用 `modelValue` / `update:modelValue`。解除受控绑定后沿用最后接纳并显示的单值或范围；`null` 表示受控空值。滑块、填充、刻度、指针和水平键都跟随浏览器计算的 `direction`，包括通过 CSS、祖先的 `dir` 或 ConfigProvider 继承的方向。通过 Portal 或 Teleport 挂载时，缺少 DOM `dir` 的 Slider 仍使用 ConfigProvider 的配置作为默认方向。RTL 中左键增大数值，右键减小数值。在轨道、外围空白或滑块上按下时，每次只调用一次 React `onPointerDown` 或 Vue `@pointerdown`。在回调中调用 `event.preventDefault()` 可阻止启动拖动。正常抬起指针时提交拖动结果，键盘立即提交。值变化时才发出更新事件，范围比较两个端点的数值。拖动中按 Escape 或收到 `pointercancel` 会恢复已提交的值，跳过值更新事件。`marks` 过密时只标两端。'
   },
@@ -915,6 +916,12 @@ function codeText(text) {
   return tableText(String(text).replace(/`/g, '\\`'))
 }
 
+function formatPropType(member, escapeType) {
+  const shared = `\`${escapeType(member.type)}\``
+  if (!member.vueType) return shared
+  return `${shared} (Core / React), \`${escapeType(member.vueType)}\` (Vue)`
+}
+
 function collectHeritageIdentifiers(node, names) {
   if (ts.isIntersectionTypeNode(node) || ts.isUnionTypeNode(node)) {
     node.types.forEach((part) => collectHeritageIdentifiers(part, names))
@@ -1264,10 +1271,20 @@ function getResolvedComponentRows(entry, interfaceDetails, coreByName, publicCom
     [frameworkReact, frameworkVue].filter(Boolean).map((detail) => detail.members || [])
   )
   const members = uniqueMembers([mergedCore, frameworkOwn])
+  const vuePropVariants = COMPONENT_USAGE_NOTES[component]?.vuePropVariants
+  const propRows = members.filter((member) => member.kind === 'prop')
 
   return {
     details: coreDetails,
-    propRows: members.filter((member) => member.kind === 'prop'),
+    propRows: vuePropVariants
+      ? propRows.map((member) => {
+          if (!vuePropVariants.includes(member.name)) return member
+          const variant = frameworkVue?.members.find((prop) => prop.name === member.name)
+          return variant
+            ? { ...member, vueType: variant.type, description: variant.description }
+            : member
+        })
+      : propRows,
     eventRows: members.filter((member) => member.kind === 'event'),
     methodRows: members.filter((member) => member.kind === 'method')
   }
@@ -1325,7 +1342,7 @@ function generatePublicPropsReference(
       markdownText += '| Prop | Type | Default | Notes |\n'
       markdownText += '| ---- | ---- | ------- | ----- |\n'
       for (const member of visiblePropRows) {
-        markdownText += `| \`${codeText(member.name)}\` | \`${codeText(member.type)}\` | \`${codeText(member.defaultValue)}\` | ${tableText(member.description)} |\n`
+        markdownText += `| \`${codeText(member.name)}\` | ${formatPropType(member, codeText)} | \`${codeText(member.defaultValue)}\` | ${tableText(member.description)} |\n`
       }
       markdownText += '\n'
       const additional = propRows.filter(
@@ -1334,7 +1351,8 @@ function generatePublicPropsReference(
       if (additional.length > 0) {
         markdownText += '### Remaining props (complete public API)\n\n'
         for (const member of additional) {
-          markdownText += `- \`${member.name}\`: \`${member.type.replace(/`/g, '\\`')}\`; default \`${member.defaultValue}\`. ${member.description.replaceAll('\\|', '|')}\n`
+          const type = formatPropType(member, (text) => text.replace(/`/g, '\\`'))
+          markdownText += `- \`${member.name}\`: ${type}; default \`${member.defaultValue}\`. ${member.description.replaceAll('\\|', '|')}\n`
         }
         markdownText += '\n'
       }

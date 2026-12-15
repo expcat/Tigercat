@@ -150,6 +150,54 @@ describe('Slider', () => {
       expect(getThumb(container)).toHaveAttribute('aria-valuenow', '75')
     })
 
+    it('initializes and submits a numeric string default without snapping it to the step', async () => {
+      const onUpdate = vi.fn()
+      const { container, rerender } = render(Slider, {
+        props: {
+          defaultValue: ' 42.5 ',
+          min: 10,
+          max: 70,
+          step: 5,
+          name: 'volume',
+          'onUpdate:modelValue': onUpdate
+        }
+      })
+      const thumb = getThumb(container)
+      const hidden = container.querySelector('input[name="volume"]')
+      expect(thumb).toHaveAttribute('aria-valuenow', '42.5')
+      expect(hidden).toHaveValue('42.5')
+
+      await rerender({ defaultValue: '55' })
+      expect(thumb).toHaveAttribute('aria-valuenow', '42.5')
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      await fireEvent.keyDown(thumb, { key: 'ArrowRight' })
+      expect(onUpdate.mock.calls).toEqual([[45]])
+      expect(thumb).toHaveAttribute('aria-valuenow', '45')
+      expect(hidden).toHaveValue('45')
+    })
+
+    it('uses the default bounds for unparseable strings and strings passed in range mode', async () => {
+      const onUpdate = vi.fn()
+      for (const defaultValue of ['', ' \t', '42px', 'Infinity']) {
+        const { container, unmount } = render(Slider, {
+          props: { defaultValue, min: -10, max: 20, 'onUpdate:modelValue': onUpdate }
+        })
+        const thumb = getThumb(container)
+        expect(thumb).toHaveAttribute('aria-valuenow', '-10')
+        await fireEvent.keyDown(thumb, { key: 'Home' })
+        unmount()
+      }
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      const { container } = render(Slider, {
+        props: { defaultValue: '25,75', range: true, min: 10, max: 90 }
+      })
+      expect(
+        Array.from(getThumbs(container), (thumb) => thumb.getAttribute('aria-valuenow'))
+      ).toEqual(['10', '90'])
+    })
+
     it('should initialize aria-valuenow from modelValue (default v-model)', () => {
       const { container } = render(Slider, { props: { modelValue: 40 } })
       expect(getThumb(container)).toHaveAttribute('aria-valuenow', '40')

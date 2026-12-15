@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-97 条来源归入 56 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+96 条来源归入 55 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D012 VueSliderProps 接受字符串默认值，但运行时将其显示为下界
-
-**来源**　C06-F08
-
-**公开面与调用方迁移**　破坏性候选。`packages/vue/src/components/Slider.ts:55` 导出的 VueSliderProps 声明 `defaultValue?: number | string | [number,number]`，但组件运行时只接受 Number/Array。如果选择收紧公开类型，旧 `defaultValue: '50'` 使用方须改为数值 50。如果选择兑现原类型，需扩展运行时 prop 并将有效字符串解析为数字。两种公共 prop 方案由用户决定。
-
-**现状**　Vue 根入口公开 VueSliderProps（`packages/vue/src/index.ts:19`），组件运行时声明在 `packages/vue/src/components/Slider.ts:101`，默认值原样写进 internalValue（`packages/vue/src/components/Slider.ts:157`），非 number 的单值最终按下界显示（`packages/vue/src/components/Slider.ts:76`）。受控 modelValue 路径在 `packages/vue/src/components/Slider.ts:140` 经 coerceSliderFormValue。
-
-**待选方案**　若选支持已公开的字符串，Vue 运行时接纳 string，并对默认值与受控值使用相同的现有解析规则后再初始化。或明确弃用并收紧 VueSliderProps。两者均不新增平行解析器。一个已复现初始化显示错误可消除，用户使用量未知。
-
-**收益与风险**　中，实测。传入字符串的默认值不被显示，普通 number 或数组不受这条证据影响。 Vue 组件推导类型与显式 VueSliderProps、根和 `/Slider` 子路径、空/非法字符串、min/max、range、SSR 和 FormItem 种子。Core 与 React 目前只承诺数字/数组，不能未经决定扩大跨框架公共类型。需要同步生成 API 声明、reference 和迁移说明。
 
 ### D013 InputNumber 输入尚未提交时方向键按旧值步进并覆盖编辑值
 

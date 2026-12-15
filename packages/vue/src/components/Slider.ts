@@ -52,6 +52,7 @@ import { useTigerConfig } from './tiger-config'
 
 export interface VueSliderProps {
   modelValue?: number | string | [number, number] | null
+  /** The initial value. Vue accepts finite numeric strings in single-value mode. */
   defaultValue?: number | string | [number, number]
   min?: number
   max?: number
@@ -107,7 +108,7 @@ export const Slider = defineComponent({
       type: [Number, String, Array] as PropType<number | string | [number, number] | null>
     },
     defaultValue: {
-      type: [Number, Array] as PropType<number | [number, number]>
+      type: [Number, String, Array] as PropType<VueSliderProps['defaultValue']>
     },
     min: { type: Number, default: 0 },
     max: { type: Number, default: 100 },
@@ -159,7 +160,11 @@ export const Slider = defineComponent({
       )
     })
 
-    const initialValue = props.defaultValue
+    const defaultValue = props.defaultValue
+    const initialValue =
+      typeof defaultValue === 'string'
+        ? coerceSliderFormValue(defaultValue, props.range)
+        : defaultValue
     const internalValue = ref<number | [number, number]>(
       (Array.isArray(initialValue) ? [initialValue[0], initialValue[1]] : initialValue) ??
         (props.range ? [props.min, props.max] : props.min)
