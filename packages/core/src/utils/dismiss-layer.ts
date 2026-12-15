@@ -4,6 +4,7 @@
  * Only the top layer receives Escape.
  */
 
+import { collectOverlayListenerDocuments } from './anchored-overlay'
 import { isNodeOfAnyRealm } from './node-realm'
 
 export interface DismissLayerOptions {
@@ -50,6 +51,7 @@ export function createDismissLayer(
     escape: options.escape !== false
   }
   let bound = false
+  let pointerDocs: Document[] = []
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !entry.escape) return
@@ -59,7 +61,6 @@ export function createDismissLayer(
   }
 
   const onPointerDown = (event: PointerEvent) => {
-    if (options.outsidePointer === false) return
     const target = event.target
     if (!isNodeOfAnyRealm(target)) return
     if (element.contains(target)) return
@@ -73,7 +74,10 @@ export function createDismissLayer(
       stackFor(doc).push(entry)
       doc.addEventListener('keydown', onKeyDown)
       if (options.outsidePointer !== false) {
-        doc.addEventListener('pointerdown', onPointerDown)
+        // A layer portaled into a same-origin iframe also hears the application and top
+        // documents, where an outside pointer can land. Escape and the stack stay on `doc`.
+        pointerDocs = collectOverlayListenerDocuments([element])
+        for (const target of pointerDocs) target.addEventListener('pointerdown', onPointerDown)
       }
     },
     unbind() {
@@ -83,7 +87,8 @@ export function createDismissLayer(
       const index = stack.indexOf(entry)
       if (index !== -1) stack.splice(index, 1)
       doc.removeEventListener('keydown', onKeyDown)
-      doc.removeEventListener('pointerdown', onPointerDown)
+      for (const target of pointerDocs) target.removeEventListener('pointerdown', onPointerDown)
+      pointerDocs = []
     }
   }
 }

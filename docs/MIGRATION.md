@@ -2,6 +2,14 @@
 
 从 2.x 升级到 3.0 请先读 [3.0 迁移指南](MIGRATION-3.0.md)，再按下方版本补充调整。当前组件用法以 [Tigercat Skill](../skills/tigercat/SKILL.md) 为准；历史版本的兼容说明不适用于 3.0。
 
+## Unreleased
+
+### `createDismissLayer` 的点外关闭同时监听应用文档与顶层文档
+
+- **变化**　Core 公开的 `createDismissLayer(element, options)` 在默认 `outsidePointer` 下，`pointerdown` 监听从层所在文档（`element.ownerDocument`）改为 `collectOverlayListenerDocuments([element])` 的结果，即模块 `document`、层所在文档与它们各自的顶层文档。`keydown`（Escape）与层栈仍只在层所在文档。
+- **影响**　层经 Portal / Teleport 挂在同源 iframe 文档时，在应用文档或顶层文档按下指针现在会发出一次 `onDismiss`，此前不发出。层在模块文档里的用法只得到同一份文档，监听数不变。其余同源 iframe（兄弟 frame）上的按下仍不送达，与两端浮层的点外关闭相同。传 `outsidePointer: false` 时行为不变。
+- **迁移**　依赖「只有层所在文档的指针才关闭」的调用方，改用自己的 `pointerdown` 生命周期，或传 `outsidePointer: false` 后自行监听。
+
 ## v3.0.3
 
 本次修复 Tigercat_Admin 消费 3.0.2 时汇总的上游问题。行为变化涉及工作流归约、Tailwind dark 变体、CronEditor、通知与 NotificationBell，新增的 prop 与导出见下面各段。

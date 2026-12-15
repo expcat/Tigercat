@@ -57,4 +57,47 @@ describe('dismiss layer', () => {
     expect(onOuter).toHaveBeenCalledTimes(1)
     outerLayer.unbind()
   })
+
+  it('hears a pointerdown from the application document when the layer lives in another document', () => {
+    const other = document.implementation.createHTMLDocument('frame')
+    const layer = other.createElement('div')
+    const inside = other.createElement('button')
+    layer.append(inside)
+    other.body.append(layer)
+    const outside = document.createElement('button')
+    document.body.append(outside)
+
+    const onDismiss = vi.fn()
+    const dismiss = createDismissLayer(layer, { onDismiss })
+    dismiss.bind()
+
+    outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+
+    inside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+
+    other.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(onDismiss).toHaveBeenCalledTimes(2)
+    dismiss.unbind()
+  })
+
+  it('removes the pointerdown listener from every document on unbind', () => {
+    const other = document.implementation.createHTMLDocument('frame')
+    const layer = other.createElement('div')
+    other.body.append(layer)
+    const outside = document.createElement('button')
+    document.body.append(outside)
+
+    const onDismiss = vi.fn()
+    const dismiss = createDismissLayer(layer, { onDismiss })
+    dismiss.bind()
+    dismiss.unbind()
+
+    outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    other.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    other.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
 })
