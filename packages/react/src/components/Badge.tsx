@@ -76,6 +76,7 @@ export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(function Badge(
       ? !standalone || (isDot && !userNamed)
       : ariaHiddenProp === true || ariaHiddenProp === 'true'
 
+  // The dot's locale label is only a fallback: `aria-labelledby` already names the dot.
   const badgeElement = !isHidden ? (
     <span
       {...(standalone ? props : undefined)}
@@ -83,7 +84,9 @@ export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(function Badge(
       className={classNames(badgeClasses, standalone && className)}
       aria-hidden={hideFromAT ? true : ariaHiddenProp}
       aria-label={
-        hideFromAT ? undefined : ariaLabelProp || (isDot ? statusLabels.badgeLabel : undefined)
+        hideFromAT
+          ? undefined
+          : ariaLabelProp || (isDot && !ariaLabelledbyProp ? statusLabels.badgeLabel : undefined)
       }
       aria-labelledby={hideFromAT ? undefined : ariaLabelledbyProp}>
       {resolved.kind === 'text' ? resolved.value : null}

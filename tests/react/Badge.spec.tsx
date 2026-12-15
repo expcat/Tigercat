@@ -68,6 +68,21 @@ describe('Badge', () => {
     expect(container.firstElementChild).not.toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('does not add the fallback label to a standalone dot named with aria-labelledby', () => {
+    const { container } = render(<Badge type="dot" aria-labelledby="dot-name" />)
+    const badge = container.firstElementChild
+    expect(badge).toHaveAttribute('aria-labelledby', 'dot-name')
+    expect(badge).not.toHaveAttribute('aria-label')
+    expect(badge).not.toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('keeps the aria-label of a standalone dot', () => {
+    const { container } = render(<Badge type="dot" aria-label="New messages" />)
+    const badge = container.firstElementChild
+    expect(badge).toHaveAttribute('aria-label', 'New messages')
+    expect(badge).not.toHaveAttribute('aria-labelledby')
+  })
+
   it.each([
     ['aria-label', { content: 5 }, { 'aria-label': 'Unread messages' }, '5 notifications'],
     ['aria-labelledby', { content: 5 }, { 'aria-labelledby': 'unread-name' }, '5 notifications'],

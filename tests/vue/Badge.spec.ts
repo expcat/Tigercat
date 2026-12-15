@@ -3,8 +3,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { createSSRApp, defineComponent, h, ref } from 'vue'
 import { render, screen, fireEvent } from '@testing-library/vue'
+import { renderToString } from '@vue/server-renderer'
 import { Badge } from '@expcat/tigercat-vue/Badge'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -65,6 +66,39 @@ describe('Badge', () => {
     expect(container.firstElementChild).toHaveClass('w-2.5', 'h-2.5')
     expect(container.firstElementChild).toHaveAttribute('aria-label', 'New message')
     expect(container.firstElementChild).not.toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it.each([
+    ['omitted', { content: 5 }],
+    ['{}', { content: 5, style: {} }],
+    ['[]', { content: 5, style: [] }],
+    ['[{}]', { content: 5, style: [{}] }],
+    ['{ color: undefined }', { content: 5, style: { color: undefined } }]
+  ])(
+    'does not render an empty style attribute on the wrapper or the badge when style is %s',
+    async (_, props) => {
+      const standalone = await renderToString(createSSRApp(() => h(Badge, props)))
+      expect(standalone).not.toContain('style=')
+      const overlay = await renderToString(
+        createSSRApp(() => h(Badge, { ...props, standalone: false }, () => h('button', 'Inbox')))
+      )
+      expect(overlay).not.toContain('style=')
+    }
+  )
+
+  it('keeps the merged style when given', async () => {
+    const standalone = await renderToString(
+      createSSRApp(() => h(Badge, { content: 5, style: { color: 'red' } }))
+    )
+    expect(standalone).toContain('style="color:red;"')
+    const overlay = await renderToString(
+      createSSRApp(() =>
+        h(Badge, { content: 5, standalone: false, style: { color: 'red' } }, () =>
+          h('button', 'Inbox')
+        )
+      )
+    )
+    expect(overlay).toContain('style="color:red;"')
   })
 
   it.each([

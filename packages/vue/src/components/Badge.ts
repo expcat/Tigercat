@@ -21,12 +21,24 @@ import {
   type BadgeSize,
   type BadgeType,
   type BadgePosition,
+  type StyleValue,
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueBadgeProps extends BadgeProps {
   style?: Record<string, string | number>
+}
+
+// `h()` serializes a `style` key even when its value has no declarations (Vue's
+// `normalizeStyle` also turns `[]` and `[{}]` into `{}` before they reach the
+// prop), so only pass the key when the merged value carries at least one
+// declaration Vue would actually write.
+const hasStyleDeclarations = (value: StyleValue | undefined): boolean => {
+  if (value == null) return false
+  if (typeof value === 'string') return true
+  if (Array.isArray(value)) return value.some(hasStyleDeclarations)
+  return Object.values(value).some((declaration) => declaration !== undefined)
 }
 
 export const Badge = defineComponent({
@@ -126,6 +138,9 @@ export const Badge = defineComponent({
         ...restAttrs
       } = attrsRecord
 
+      const mergedStyle = mergeStyleValues(attrsStyle, props.style)
+      const styleProp = hasStyleDeclarations(mergedStyle) ? { style: mergedStyle } : undefined
+
       const badgeElement = isHidden.value
         ? null
         : h(
@@ -137,7 +152,7 @@ export const Badge = defineComponent({
                 props.standalone && props.className,
                 props.standalone && coerceClassValue(attrsClass)
               ),
-              style: props.standalone ? mergeStyleValues(attrsStyle, props.style) : undefined,
+              ...(props.standalone ? styleProp : undefined),
               'aria-hidden': hideFromAT ? true : ariaHidden,
               'aria-label': hideFromAT ? undefined : ariaLabel,
               'aria-labelledby': hideFromAT ? undefined : ariaLabelledby
@@ -154,7 +169,7 @@ export const Badge = defineComponent({
         {
           ...restAttrs,
           class: classNames(badgeWrapperClasses, props.className, coerceClassValue(attrsClass)),
-          style: mergeStyleValues(attrsStyle, props.style)
+          ...styleProp
         },
         [
           ...defaultSlot,
