@@ -121,6 +121,15 @@ describe('tree-utils classes', () => {
     )
   })
 
+  it('emits the disabled tree node classes once, before the block width', () => {
+    expect(getTreeNodeClasses(false, true, true).split(' ')).toEqual([
+      ...treeNodeContentClasses.split(' '),
+      'relative',
+      ...treeNodeDisabledClasses.split(' '),
+      'w-full'
+    ])
+  })
+
   it('rotates the expand icon only when expanded, and flips in RTL when collapsed', () => {
     expect(getTreeNodeExpandIconClasses(true)).toContain(treeNodeExpandIconExpandedClasses)
     expect(getTreeNodeExpandIconClasses(false)).toContain('rtl:rotate-180')

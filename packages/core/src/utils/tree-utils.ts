@@ -436,7 +436,6 @@ export function getTreeNodeClasses(
     interactive && treeNodeHoverClasses,
     selected && treeNodeSelectedClasses,
     active && treeNodeActiveClasses,
-    disabled && treeNodeDisabledClasses,
     blockNode && 'w-full'
   )
 }
