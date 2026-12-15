@@ -61,6 +61,7 @@ import {
   type TaskBoardDragSnapshot
 } from '@expcat/tigercat-core'
 import { createTaskBoardMoveGuard } from '../../../core/src/internal/task-board-move'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { hasEmitHandler } from '../utils/emit-with-return'
 
@@ -703,7 +704,7 @@ export const TaskBoard = defineComponent({
           ...attrs,
           ref: boardRef,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: attrs.role ?? 'region',
           'aria-label': ariaLabel,
           'data-tiger-task-board': ''

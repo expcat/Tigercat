@@ -15,6 +15,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { Checkbox } from './Checkbox'
 
@@ -169,7 +170,7 @@ export const CheckboxGroup = /* @__PURE__ */ markFormItemGroupControl(
                 className: classNames(props.className, coerceClassValue(attrs.class))
               })
             ),
-            style: mergeStyleValues(attrs.style, props.style),
+            ...styleProp(mergeStyleValues(attrs.style, props.style)),
             'aria-labelledby': labelledby,
             'aria-describedby': describedBy,
             'aria-disabled': effectiveDisabled.value || undefined

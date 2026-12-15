@@ -47,6 +47,7 @@ import {
   useVueEscapeKey,
   useVueFocusTrap
 } from '../utils/overlay'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -367,7 +368,7 @@ export const NumberKeyboard = defineComponent({
           ...forwardedAttrs,
           ref: sheet ? sheetRef : rootRef,
           class: sheet ? sheetClasses.value : rootClasses.value,
-          style: sheet ? undefined : rootStyle.value,
+          ...(sheet ? undefined : styleProp(rootStyle.value)),
           role: sheet ? 'dialog' : 'group',
           'aria-modal': sheet || undefined,
           id: sheet ? undefined : effectiveId.value,
@@ -433,7 +434,11 @@ export const NumberKeyboard = defineComponent({
       const target = resolveAnchoredOverlayTarget(rootRef.value)
       return h(
         'div',
-        { ref: rootRef, class: classNames('contents', props.className), style: rootStyle.value },
+        {
+          ref: rootRef,
+          class: classNames('contents', props.className),
+          ...styleProp(rootStyle.value)
+        },
         [
           renderAnchorInput(),
           renderInvalidNote(),

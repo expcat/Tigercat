@@ -51,6 +51,7 @@ import {
   type DropdownTrigger,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 import type {
@@ -107,7 +108,7 @@ export const DropdownMenu = /* @__PURE__ */ defineComponent({
           ),
           role: 'menu',
           'data-tiger-dropdown-menu': '',
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         slots.default?.()
       )
@@ -246,7 +247,7 @@ export const DropdownItem = /* @__PURE__ */ defineComponent({
             handleKeyDown(event)
             callUnknownEventHandler(restAttrs.onKeydown, event)
           },
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         [
           slots.default?.(),
@@ -741,7 +742,7 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
             props.className,
             coerceClassValue(attrsClass)
           ),
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         [trigger, menu]
       )

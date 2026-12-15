@@ -48,6 +48,7 @@ import {
   type TableToolbarRenderContext,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Table } from './Table'
 import { tableProps, type VueTableProps } from './Table/props'
 import { useTigerConfig } from './tiger-config'
@@ -720,7 +721,7 @@ export const DataTableWithToolbar = defineComponent({
         {
           ...host,
           class: wrapperClass,
-          style: mergeStyleValues(host.style, props.style),
+          ...styleProp(mergeStyleValues(host.style, props.style)),
           'data-tiger-data-table-with-toolbar': ''
         },
         [

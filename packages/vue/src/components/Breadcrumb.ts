@@ -44,6 +44,7 @@ import {
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
 import { isMouseEventOfAnyRealm } from '../utils/event-realm'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export const BreadcrumbContextKey = Symbol('BreadcrumbContext')
@@ -178,7 +179,7 @@ export const BreadcrumbItem = defineComponent({
         {
           ...rest,
           class: classNames(getBreadcrumbItemClasses(props.className), coerceClassValue(attrClass)),
-          style: mergeStyleValues(attrStyle, props.style)
+          ...styleProp(mergeStyleValues(attrStyle, props.style))
         },
         [control]
       )
@@ -447,7 +448,7 @@ export const Breadcrumb = defineComponent({
           ...(hasExtra ? {} : attrs),
           'aria-label': ariaLabel,
           class: hasExtra ? undefined : rootClass,
-          style: hasExtra ? undefined : mergeStyleValues(attrsRecord.style, props.style)
+          ...(hasExtra ? undefined : styleProp(mergeStyleValues(attrsRecord.style, props.style)))
         },
         [
           h(
@@ -463,7 +464,11 @@ export const Breadcrumb = defineComponent({
       if (!hasExtra) return nav
       return h(
         'div',
-        { ...attrs, class: rootClass, style: mergeStyleValues(attrsRecord.style, props.style) },
+        {
+          ...attrs,
+          class: rootClass,
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style))
+        },
         [nav, h('div', { class: breadcrumbExtraClasses }, extraContent.value ?? undefined)]
       )
     }

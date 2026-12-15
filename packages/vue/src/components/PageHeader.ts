@@ -28,6 +28,7 @@ import {
   type TigerLocalePageHeader
 } from '@expcat/tigercat-core'
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { Button } from './Button'
 import { Link } from './Link'
 import { isMouseEventOfAnyRealm } from '../utils/event-realm'
@@ -282,7 +283,7 @@ export const PageHeader = defineComponent({
             getPageHeaderRootClasses(props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           'data-page-header': '',
           ...(hasTitle ? { 'aria-labelledby': titleId } : {})
         },

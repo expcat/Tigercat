@@ -66,6 +66,7 @@ import {
   closeIconPathStrokeWidth
 } from '@expcat/tigercat-core/icons/common'
 
+import { styleProp } from '../utils/style-prop'
 import { Button } from './Button'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
 import { useTigerConfig } from './tiger-config'
@@ -770,7 +771,7 @@ export const Modal = defineComponent({
                 {
                   ...(forwardedAttrs as Record<string, unknown>),
                   class: mergedClass,
-                  style: finalStyle,
+                  ...styleProp(finalStyle),
                   role: 'dialog',
                   'aria-modal': 'true',
                   'aria-labelledby': ariaLabelledby,

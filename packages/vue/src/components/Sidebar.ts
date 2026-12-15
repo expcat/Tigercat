@@ -12,6 +12,7 @@ import {
   type LayoutSiderSide,
   type SidebarLandmark
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { SidebarContextKey } from '../utils/layout-context'
 
@@ -124,7 +125,7 @@ export const Sidebar = defineComponent({
         {
           ...restAttrs,
           class: sidebarClasses.value,
-          style: mergeStyleValues(props.style, sidebarStyle.value),
+          ...styleProp(mergeStyleValues(props.style, sidebarStyle.value)),
           ...(fullyHidden.value ? { inert: true, tabindex: -1, 'aria-hidden': true } : {}),
           ...aria
         },

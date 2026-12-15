@@ -56,6 +56,7 @@ import {
   syncSignatureCanvasBackingStore,
   undoSignatureStroke
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -463,7 +464,7 @@ export const Signature = defineComponent({
           ...forwardedAttrs,
           ref: rootRef,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           onFocusout: handleFocusOut
         },
         [

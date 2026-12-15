@@ -42,6 +42,7 @@ import {
   type TigerLocaleChatWindow,
   type VirtualListHandle
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { Textarea } from './Textarea'
 import { Input } from './Input'
@@ -442,7 +443,7 @@ export const ChatWindow = defineComponent({
         {
           ...attrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           'data-tiger-chat-window': ''
         },
         [

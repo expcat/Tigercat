@@ -41,6 +41,7 @@ import {
   type ScrollSpyKey,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export const ScrollSpy = defineComponent({
@@ -248,10 +249,12 @@ export const ScrollSpy = defineComponent({
             getScrollSpyRootClasses(props.sticky, props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(
-            getScrollSpyRootStyle(props.sticky, offset.value),
-            attrsRecord.style,
-            props.style
+          ...styleProp(
+            mergeStyleValues(
+              getScrollSpyRootStyle(props.sticky, offset.value),
+              attrsRecord.style,
+              props.style
+            )
           ),
           'aria-label': props.ariaLabel ?? labels.value.ariaLabel,
           'data-tiger-section-behavior': sectionScrollBehavior(sectionModel.reducedMotion),

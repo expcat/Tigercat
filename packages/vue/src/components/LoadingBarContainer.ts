@@ -14,6 +14,7 @@ import {
   type LoadingBarContainerProps as CoreLoadingBarContainerProps,
   type LoadingBarStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useResolvedTigerLocale } from './tiger-config'
 
 export interface VueLoadingBarContainerProps extends CoreLoadingBarContainerProps {
@@ -98,7 +99,7 @@ export const LoadingBarContainer = /* @__PURE__ */ defineComponent({
         {
           ...domAttrs,
           class: containerClasses.value,
-          style: mergeStyleValues(attrStyle, props.style, { height: `${props.height}px` }),
+          ...styleProp(mergeStyleValues(attrStyle, props.style, { height: `${props.height}px` })),
           role: 'progressbar',
           'aria-label': resolvedAriaLabel.value,
           'aria-valuemin': 0,

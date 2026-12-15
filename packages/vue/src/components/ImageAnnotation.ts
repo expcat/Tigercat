@@ -60,6 +60,7 @@ import {
   type ImageAnnotationTool,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { isElementOfAnyRealm } from '../utils/node-realm'
 
@@ -795,7 +796,7 @@ export const ImageAnnotation = defineComponent({
         {
           ...forwardedAttrs,
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           onKeydown: (event: KeyboardEvent) => {
             handleKeyDown(event)
             callUnknownEventHandler(forwardedAttrs.onKeydown, event)

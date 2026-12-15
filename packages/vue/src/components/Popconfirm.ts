@@ -31,6 +31,7 @@ import {
   type FloatingPlacement,
   type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 const renderPopconfirmIcon = (iconType: PopconfirmIconType) =>
   h(
@@ -249,7 +250,7 @@ export const Popconfirm = defineComponent({
           ...restAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: mergeStyleValues(props.style)
+          ...styleProp(mergeStyleValues(props.style))
         },
         [
           trigger,

@@ -52,6 +52,7 @@ import {
   type IconName,
   OVERLAY_Z_INDEX
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Icon } from './Icon'
 import { useVueEscapeKey, useVueFocusTrap } from '../utils/overlay'
@@ -424,9 +425,11 @@ export const Spotlight = defineComponent({
                 props.className,
                 coerceClassValue(attrs.class)
               ),
-              style: mergeStyleValues(
-                props.style,
-                attrs.style as Record<string, unknown> | string | undefined
+              ...styleProp(
+                mergeStyleValues(
+                  props.style,
+                  attrs.style as Record<string, unknown> | string | undefined
+                )
               )
             },
             [

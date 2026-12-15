@@ -61,6 +61,7 @@ import {
   schemaFormNestedGroupClasses,
   schemaFormRootClasses
 } from '@expcat/tigercat-core/schema-form'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Form } from './Form'
 import { FormItem } from './FormItem'
@@ -536,7 +537,7 @@ export const SchemaForm = defineComponent({
           ...hostAttrs,
           ref: formRef,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           'data-tiger-schema-form': '',
           modelValue: formModel.value,
           conditions: formConditions.value,

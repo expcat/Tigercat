@@ -11,6 +11,7 @@ import {
   type DividerLineStyle,
   type DividerSpacing
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { flattenSlotVNodes } from '../utils/flatten-vnodes'
 
 /** Drop comments and fragments, then let hasDividerLabel judge text. */
@@ -78,9 +79,11 @@ export const Divider = defineComponent({
         {
           ...attrs,
           class: classes,
-          style: labeled
-            ? mergeStyleValues(attrsRecord.style, props.style)
-            : mergeStyleValues(lineStyleObj, attrsRecord.style, props.style),
+          ...styleProp(
+            labeled
+              ? mergeStyleValues(attrsRecord.style, props.style)
+              : mergeStyleValues(lineStyleObj, attrsRecord.style, props.style)
+          ),
           role: labeled ? 'separator' : undefined,
           'aria-orientation': labeled ? props.orientation : undefined,
           'aria-hidden': labeled ? undefined : 'true',
@@ -88,9 +91,9 @@ export const Divider = defineComponent({
         },
         labeled
           ? [
-              h('span', { 'aria-hidden': 'true', class: lineClass, style: lineStyleObj }),
+              h('span', { 'aria-hidden': 'true', class: lineClass, ...styleProp(lineStyleObj) }),
               h('span', children),
-              h('span', { 'aria-hidden': 'true', class: lineClass, style: lineStyleObj })
+              h('span', { 'aria-hidden': 'true', class: lineClass, ...styleProp(lineStyleObj) })
             ]
           : undefined
       )

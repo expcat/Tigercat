@@ -26,6 +26,7 @@ import {
   type ChartCanvasSize,
   type ChartPadding
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueChartCanvasProps extends ChartCanvasProps {
   padding?: ChartPadding
@@ -145,7 +146,7 @@ export const ChartCanvas = defineComponent({
               height: size.height,
               viewBox: `0 0 ${size.width} ${size.height}`,
               class: svgClasses.value,
-              style: svgStyle.value,
+              ...styleProp(svgStyle.value),
               role: CHART_SVG_ROLE,
               'data-chart-canvas': '',
               'aria-label': accessibleName,

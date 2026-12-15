@@ -28,6 +28,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Radio } from './Radio'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -226,7 +227,7 @@ export const RadioGroup = /* @__PURE__ */ markFormItemGroupControl(
               orientation: props.orientation,
               className: classNames(props.className, coerceClassValue(attrs.class))
             }),
-            style: mergeStyleValues(attrs.style, props.style),
+            ...styleProp(mergeStyleValues(attrs.style, props.style)),
             role: 'radiogroup',
             'aria-labelledby': labelledby,
             'aria-describedby': describedBy,

@@ -40,6 +40,7 @@ import {
   type TigerLocale,
   type TigerLocaleCode
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueCodeProps extends CoreCodeProps {
@@ -185,7 +186,7 @@ export const Code = defineComponent({
         {
           ...attrs,
           class: containerClasses.value,
-          style: mergeStyleValues((attrs as Record<string, unknown>).style, props.style)
+          ...styleProp(mergeStyleValues((attrs as Record<string, unknown>).style, props.style))
         },
         [
           showHeader

@@ -20,6 +20,7 @@ import {
   type ScrollRootInput,
   AFFIX_UNPINNED_STATE
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueAffixProps {
   offsetTop?: number
@@ -122,7 +123,7 @@ export const Affix = defineComponent({
           ref: wrapperRef,
           ...attrs,
           class: classNames(props.className, coerceClassValue(attrsRecord.class)),
-          style: contentStyle
+          ...styleProp(contentStyle)
         },
         children
       )

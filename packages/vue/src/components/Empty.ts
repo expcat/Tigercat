@@ -14,6 +14,7 @@ import {
   type TigerLocale,
   type EmptyPreset
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueEmptyProps {
@@ -126,7 +127,7 @@ export const Empty = defineComponent({
         {
           ...attrs,
           class: classNames(emptyBaseClasses, props.className, coerceClassValue(attrsRecord.class)),
-          style: mergeStyleValues(attrsRecord.style, props.style)
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style))
         },
         children
       )

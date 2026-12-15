@@ -27,6 +27,7 @@ import {
   type TimelineMode,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 type HChildren = Parameters<typeof h>[2]
@@ -287,7 +288,7 @@ export const Timeline = defineComponent({
         {
           ...attrs,
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           role: 'list',
           'aria-busy': attrs['aria-busy']
         },

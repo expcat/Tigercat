@@ -63,6 +63,7 @@ import {
   type WorkflowTimelineStep,
   type WorkflowTimelineStepStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
@@ -822,7 +823,7 @@ export const WorkflowActionBar = defineComponent({
         {
           ...attrs,
           class: toolbarClasses.value,
-          style: toolbarStyle.value,
+          ...styleProp(toolbarStyle.value),
           role: 'toolbar',
           'aria-label':
             props.ariaLabel ??
@@ -1011,7 +1012,7 @@ export const WorkflowTimeline = defineComponent({
         {
           ...restAttrs,
           class: rootClasses.value,
-          style: rootStyle.value
+          ...styleProp(rootStyle.value)
         },
         [
           h(

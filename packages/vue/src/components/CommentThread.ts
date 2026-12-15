@@ -70,6 +70,7 @@ import {
   commentThreadEmptyClasses,
   commentThreadEmptyIconClasses
 } from '../../../core/src/internal/comment-thread-styles'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { Tag } from './Tag'
 import { Button } from './Button'
@@ -963,7 +964,7 @@ export const CommentThread = defineComponent({
         {
           ...attrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: 'region',
           'data-tiger-comment-thread': true,
           'aria-label': ariaLabel

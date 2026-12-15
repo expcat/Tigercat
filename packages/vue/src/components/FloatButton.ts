@@ -45,6 +45,7 @@ import {
   type ViewportPlacement,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Badge } from './Badge'
 import { Tooltip } from './Tooltip'
@@ -226,10 +227,12 @@ export const FloatButton = defineComponent({
           ...attrs,
           class: classes.value,
           href,
-          style: mergeStyleValues(
-            getFloatButtonOffsetStyle(props.placement, props.offset, props.floating && !inGroup),
-            attrsRecord.style,
-            props.style
+          ...styleProp(
+            mergeStyleValues(
+              getFloatButtonOffsetStyle(props.placement, props.offset, props.floating && !inGroup),
+              attrsRecord.style,
+              props.style
+            )
           ),
           type: href ? undefined : 'button',
           disabled: href ? undefined : props.disabled,
@@ -472,10 +475,12 @@ export const FloatButtonGroup = defineComponent({
             ...attrs,
             ref: groupRef,
             class: groupClasses.value,
-            style: mergeStyleValues(
-              getFloatButtonOffsetStyle(props.placement, props.offset, true),
-              attrsRecord.style,
-              props.style
+            ...styleProp(
+              mergeStyleValues(
+                getFloatButtonOffsetStyle(props.placement, props.offset, true),
+                attrsRecord.style,
+                props.style
+              )
             )
           },
           props.trigger === 'hover'

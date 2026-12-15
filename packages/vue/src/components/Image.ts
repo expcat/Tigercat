@@ -39,6 +39,7 @@ import {
 } from '@expcat/tigercat-core'
 import { usePopup } from '../utils/use-popup'
 import { renderVueOverlayTeleport } from '../utils/overlay'
+import { styleProp } from '../utils/style-prop'
 import { IMAGE_GROUP_INJECTION_KEY, type ImageGroupContext } from './ImageGroup'
 import { ImagePreview } from './ImagePreview'
 import { useTigerConfig } from './tiger-config'
@@ -427,7 +428,7 @@ export const Image = defineComponent({
           ...forwardedAttrs,
           ref: setContainerRef,
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           type: previewHost ? 'button' : undefined,
           'aria-label': previewHost ? previewName : undefined,
           ...(hoverPreviewEnabled.value ? hoverTriggerHandlers.value : {}),

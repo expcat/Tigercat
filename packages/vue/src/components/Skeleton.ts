@@ -15,6 +15,7 @@ import {
   type SkeletonShape,
   type SkeletonProps
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueSkeletonProps extends SkeletonProps {
   style?: Record<string, string | number>
@@ -86,7 +87,7 @@ export const Skeleton = defineComponent({
           {
             ...attrs,
             class: classNames(props.className, coerceClassValue(attrsClass)),
-            style: mergeStyleValues(attrsStyle, props.style),
+            ...styleProp(mergeStyleValues(attrsStyle, props.style)),
             'data-tiger-skeleton': '',
             'aria-busy': 'false'
           },
@@ -140,7 +141,7 @@ export const Skeleton = defineComponent({
               props.className,
               coerceClassValue(attrsClass)
             ),
-            style: mergeStyleValues(inlineStyle, attrsStyle, props.style),
+            ...styleProp(mergeStyleValues(inlineStyle, attrsStyle, props.style)),
             'data-tiger-skeleton': '',
             ...a11y
           },
@@ -155,7 +156,7 @@ export const Skeleton = defineComponent({
           props.className,
           coerceClassValue(attrsClass)
         ),
-        style: mergeStyleValues(inlineStyle, attrsStyle, props.style),
+        ...styleProp(mergeStyleValues(inlineStyle, attrsStyle, props.style)),
         'data-tiger-skeleton': '',
         ...a11y
       })

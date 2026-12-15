@@ -18,6 +18,7 @@ import {
   getLocaleDirection,
   devWarn
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export type VueSegmentedProps = InstanceType<typeof Segmented>['$props']
@@ -118,9 +119,8 @@ export const Segmented = defineComponent({
             props.className,
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(
-            attrsRecord.style,
-            getSegmentedContainerStyle(props.options.length)
+          ...styleProp(
+            mergeStyleValues(attrsRecord.style, getSegmentedContainerStyle(props.options.length))
           ),
           role: 'radiogroup',
           'aria-label': attrsRecord['aria-labelledby']

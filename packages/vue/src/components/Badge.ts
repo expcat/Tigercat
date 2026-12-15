@@ -21,24 +21,13 @@ import {
   type BadgeSize,
   type BadgeType,
   type BadgePosition,
-  type StyleValue,
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueBadgeProps extends BadgeProps {
   style?: Record<string, string | number>
-}
-
-// `h()` serializes a `style` key even when its value has no declarations (Vue's
-// `normalizeStyle` also turns `[]` and `[{}]` into `{}` before they reach the
-// prop), so only pass the key when the merged value carries at least one
-// declaration Vue would actually write.
-const hasStyleDeclarations = (value: StyleValue | undefined): boolean => {
-  if (value == null) return false
-  if (typeof value === 'string') return true
-  if (Array.isArray(value)) return value.some(hasStyleDeclarations)
-  return Object.values(value).some((declaration) => declaration !== undefined)
 }
 
 export const Badge = defineComponent({
@@ -139,7 +128,7 @@ export const Badge = defineComponent({
       } = attrsRecord
 
       const mergedStyle = mergeStyleValues(attrsStyle, props.style)
-      const styleProp = hasStyleDeclarations(mergedStyle) ? { style: mergedStyle } : undefined
+      const resolvedStyleProp = styleProp(mergedStyle)
 
       const badgeElement = isHidden.value
         ? null
@@ -152,7 +141,7 @@ export const Badge = defineComponent({
                 props.standalone && props.className,
                 props.standalone && coerceClassValue(attrsClass)
               ),
-              ...(props.standalone ? styleProp : undefined),
+              ...(props.standalone ? resolvedStyleProp : undefined),
               'aria-hidden': hideFromAT ? true : ariaHidden,
               'aria-label': hideFromAT ? undefined : ariaLabel,
               'aria-labelledby': hideFromAT ? undefined : ariaLabelledby
@@ -169,7 +158,7 @@ export const Badge = defineComponent({
         {
           ...restAttrs,
           class: classNames(badgeWrapperClasses, props.className, coerceClassValue(attrsClass)),
-          ...styleProp
+          ...resolvedStyleProp
         },
         [
           ...defaultSlot,

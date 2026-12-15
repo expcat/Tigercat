@@ -22,6 +22,7 @@ import {
   type ViewportOffset,
   type ViewportPlacement
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueBackTopProps extends BackTopProps {
@@ -202,7 +203,7 @@ export const BackTop = defineComponent({
           ref: hostRef,
           type: 'button',
           class: buttonClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           'aria-label': ariaLabel,
           'aria-hidden': visible.value ? undefined : 'true',
           tabindex: visible.value ? 0 : -1,

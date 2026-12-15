@@ -70,6 +70,7 @@ import {
   type TigerLocaleCarousel
 } from '@expcat/tigercat-core'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface CarouselProps extends CoreCarouselProps {
@@ -675,7 +676,7 @@ export const Carousel = defineComponent({
             getCarouselContainerClasses(props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           'data-tiger-carousel': '',
           'data-axis': props.axis,
           'data-slides-per-view': String(getCarouselSlidesPerView(props.slidesPerView, count)),

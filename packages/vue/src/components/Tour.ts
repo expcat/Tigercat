@@ -72,6 +72,7 @@ import {
   useVueOverlayPortalTarget
 } from '../utils/overlay'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
+import { styleProp } from '../utils/style-prop'
 import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
 
@@ -708,7 +709,7 @@ export const Tour = defineComponent({
               }
             },
             class: classNames(tourPopoverClasses, props.className, coerceClassValue(attrs.class)),
-            style: popoverStyle,
+            ...styleProp(popoverStyle),
             role: 'dialog',
             'aria-modal': 'true',
             'aria-labelledby': ariaLabelledbyFromAttrs ?? (hasTitle ? titleId : undefined),

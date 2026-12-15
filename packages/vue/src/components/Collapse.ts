@@ -11,6 +11,7 @@ import {
   type CollapseProps as CoreCollapseProps,
   type ExpandIconPosition
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export const CollapseContextKey = Symbol('CollapseContext')
 
@@ -199,7 +200,7 @@ export const Collapse = defineComponent({
           ...attrs,
           ref: rootRef,
           class: containerClasses.value,
-          style: mergeStyleValues(attrs.style, props.style),
+          ...styleProp(mergeStyleValues(attrs.style, props.style)),
           'data-tiger-collapse': ''
         },
         children

@@ -23,6 +23,7 @@ import {
   registerEscapeDismiss,
   resolveChartTooltipPosition
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { renderVueOverlayTeleport, useVueOverlayPortalTarget } from '../utils/overlay'
 import { hasEmitHandler } from '../utils/emit-with-return'
 
@@ -177,9 +178,11 @@ export const ChartTooltip = defineComponent({
                 ref: tooltipRef,
                 id: props.id ?? generatedId,
                 class: tooltipClasses.value,
-                style: mergeStyleValues(
-                  { transform: getChartTooltipTransform(adjustedPosition.value) },
-                  attrs.style
+                ...styleProp(
+                  mergeStyleValues(
+                    { transform: getChartTooltipTransform(adjustedPosition.value) },
+                    attrs.style
+                  )
                 ),
                 role: 'tooltip',
                 'data-chart-tooltip': 'true'

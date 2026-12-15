@@ -23,6 +23,7 @@ import {
   type TigerLocale,
   type TigerLocaleMarquee
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 export interface VueMarqueeProps {
   direction?: MarqueeDirection
   duration?: number
@@ -222,7 +223,7 @@ export const Marquee = defineComponent({
             }),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           role: region.role,
           'aria-label': region.ariaLabel,
           'data-marquee': '',

@@ -31,6 +31,7 @@ import {
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { createStatusIcon } from '../utils/icon-helpers'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { isNodeOfAnyRealm } from '../utils/node-realm'
 
@@ -389,7 +390,7 @@ export const Alert = defineComponent({
           ...attrs,
           ref: alertRef,
           class: classNames(alertClasses.value, props.className, coerceClassValue(attrsClass)),
-          style: mergeStyleValues(attrsStyle, props.style),
+          ...styleProp(mergeStyleValues(attrsStyle, props.style)),
           role,
           'aria-live': live.ariaLive,
           onPointerenter: (event: PointerEvent) => {

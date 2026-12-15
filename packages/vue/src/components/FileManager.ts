@@ -72,6 +72,7 @@ import {
   type TigerLocale,
   type FileManagerProps as CoreFileManagerProps
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { useDrag } from '../composables/useDrag'
 
@@ -668,7 +669,7 @@ export const FileManager = defineComponent({
         {
           ...forwardedAttrs,
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           'aria-busy': props.loading || undefined
         },
         [

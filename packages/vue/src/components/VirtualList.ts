@@ -1,13 +1,4 @@
-import {
-  defineComponent,
-  h,
-  ref,
-  computed,
-  onMounted,
-  onUpdated,
-  PropType,
-  type CSSProperties
-} from 'vue'
+import { defineComponent, h, ref, computed, onMounted, onUpdated, PropType } from 'vue'
 import {
   callUnknownEventHandler,
   virtualListContainerClasses,
@@ -28,6 +19,7 @@ import {
   type VirtualListHandle,
   type VirtualListSizeStrategy
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export type { VirtualListHandle }
 export type VueVirtualListProps = InstanceType<typeof VirtualList>['$props']
@@ -296,7 +288,7 @@ export const VirtualList = defineComponent({
             props.className,
             coerceClassValue(attrClass)
           ),
-          style: mergeStyleValues(attrStyle, { height: `${props.height}px` }) as CSSProperties,
+          ...styleProp(mergeStyleValues(attrStyle, { height: `${props.height}px` })),
           onScroll: handleScroll,
           onKeydown: (event: KeyboardEvent) => {
             if (

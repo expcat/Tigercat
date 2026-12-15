@@ -7,8 +7,7 @@ import {
   watch,
   nextTick,
   useId,
-  type PropType,
-  type CSSProperties
+  type PropType
 } from 'vue'
 import { icon20ViewBox } from '@expcat/tigercat-core/icons/picker'
 import {
@@ -77,6 +76,7 @@ import {
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { clockSolidIcon20PathD, closeSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay, useVueFocusTrap } from '../utils/overlay'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
@@ -846,7 +846,7 @@ export const TimePicker = defineComponent({
           ...restAttrs,
           ref: rootRef,
           class: classNames(timePickerBaseClasses, props.className, coerceClassValue(_class)),
-          style: mergeStyleValues(attrStyle) as CSSProperties | undefined,
+          ...styleProp(mergeStyleValues(attrStyle)),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS),
           onFocusout: handleFocusOut

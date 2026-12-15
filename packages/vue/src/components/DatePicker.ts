@@ -7,8 +7,7 @@ import {
   watch,
   nextTick,
   useId,
-  type PropType,
-  type CSSProperties
+  type PropType
 } from 'vue'
 import { icon20ViewBox } from '@expcat/tigercat-core/icons/picker'
 import {
@@ -63,6 +62,7 @@ import {
   type WeekStartsOn
 } from '@expcat/tigercat-core'
 import { calendarSolidIcon20PathD, closeSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Calendar } from './Calendar'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay, useVueFocusTrap } from '../utils/overlay'
@@ -650,7 +650,7 @@ export const DatePicker = defineComponent({
             props.className,
             coerceClassValue(_class)
           ),
-          style: mergeStyleValues(attrStyle) as CSSProperties | undefined,
+          ...styleProp(mergeStyleValues(attrStyle)),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS),
           onFocusout: handleFocusOut

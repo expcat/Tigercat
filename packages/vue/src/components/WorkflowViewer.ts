@@ -66,6 +66,7 @@ import {
   type WorkflowViewerNode,
   type WorkflowViewerProps as CoreWorkflowViewerProps
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { useTigerConfig } from './tiger-config'
 import { Tag } from './Tag'
@@ -471,7 +472,7 @@ export const WorkflowViewer = defineComponent({
         {
           ...restAttrs,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           role: 'region',
           'aria-label':
             (typeof ariaLabel === 'string' ? ariaLabel : undefined) ??

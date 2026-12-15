@@ -56,6 +56,7 @@ import {
   type InputStatus
 } from '@expcat/tigercat-core'
 
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { Button } from './Button'
@@ -748,7 +749,7 @@ export const Upload = defineComponent({
             props.className,
             coerceClassValue((attrs as Record<string, unknown>).class)
           ),
-          style: mergeStyleValues((attrs as Record<string, unknown>).style, props.style),
+          ...styleProp(mergeStyleValues((attrs as Record<string, unknown>).style, props.style)),
           onFocusout: handleFocusOut
         },
         [

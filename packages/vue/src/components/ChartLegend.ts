@@ -14,6 +14,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { isNodeOfAnyRealm } from '../utils/node-realm'
 
@@ -99,7 +100,7 @@ export const ChartLegend = defineComponent({
         {
           ...attrs,
           class: containerClasses.value,
-          style: mergeStyleValues(containerStyle.value, attrs.style),
+          ...styleProp(mergeStyleValues(containerStyle.value, attrs.style)),
           role: props.interactive ? 'group' : 'list',
           'aria-label': resolvedAriaLabel.value,
           'data-chart-legend': 'true',

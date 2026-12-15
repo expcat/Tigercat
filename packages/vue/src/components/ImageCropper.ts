@@ -61,6 +61,7 @@ import {
   type DocumentDragSession,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueImageCropperProps {
@@ -744,7 +745,7 @@ export const ImageCropper = defineComponent({
           ...forwardedAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: mergedStyle,
+          ...styleProp(mergeStyleValues((attrs as Record<string, unknown>).style, props.style)),
           'data-image-cropper': '',
           'data-image-cropper-status': 'ready',
           'data-crop-rotation': String(rotation.value),

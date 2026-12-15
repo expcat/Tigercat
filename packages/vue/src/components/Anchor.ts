@@ -44,6 +44,7 @@ import {
   type TigerLocale,
   type TigerLocaleAnchor
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Affix } from './Affix'
 import { useTigerConfig } from './tiger-config'
 
@@ -419,7 +420,7 @@ export const Anchor = defineComponent({
           ...attrs,
           ref: anchorRef,
           class: wrapperClasses.value,
-          style: mergeStyleValues(attrs.style, props.style),
+          ...styleProp(mergeStyleValues(attrs.style, props.style)),
           'aria-label': navLabel
         },
         [

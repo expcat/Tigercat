@@ -21,6 +21,7 @@ import {
   sanitizeDataExportRows,
   yieldDataExportFrame
 } from '@expcat/tigercat-core/utils/data-export'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Dropdown, DropdownMenu, DropdownItem } from './Dropdown'
 
@@ -235,7 +236,7 @@ export const DataExport = defineComponent({
             props.className,
             coerceClassValue(attrsClass)
           ),
-          style: mergeStyleValues(attrsStyle),
+          ...styleProp(mergeStyleValues(attrsStyle)),
           disabled: triggerDisabled.value,
           'aria-busy': exporting.value || undefined,
           'aria-label':

@@ -87,6 +87,7 @@ import {
 } from '@expcat/tigercat-core'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { SidebarContextKey } from '../utils/layout-context'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Icon } from './Icon'
 import { Badge } from './Badge'
@@ -455,7 +456,7 @@ export const Menu = defineComponent({
         'nav',
         {
           class: menuClasses.value,
-          style: menuStyle.value,
+          ...styleProp(menuStyle.value),
           'data-tiger-menu': '',
           'data-tiger-menu-mode': resolvedMode.value,
           'data-tiger-menu-requested-mode': props.mode,
@@ -685,7 +686,7 @@ export const MenuItem = defineComponent({
 
       const shared = {
         class: itemClasses.value,
-        style: itemStyle.value,
+        ...styleProp(itemStyle.value),
         'data-tiger-menuitem': 'true',
         'data-tiger-selected': isSelected.value ? 'true' : 'false',
         'aria-disabled': props.disabled ? 'true' : undefined,
@@ -789,7 +790,7 @@ export const MenuItemGroup = defineComponent({
               {
                 role: usesMenuRole.value ? 'group' : undefined,
                 class: groupClasses.value,
-                style: groupStyle.value,
+                ...styleProp(groupStyle.value),
                 'aria-labelledby': props.title ? titleId : undefined,
                 ...passthroughAttrs.value
               },
@@ -1109,7 +1110,7 @@ export const SubMenu = defineComponent({
           type: 'button',
           ref: titleEl,
           class: titleClasses.value,
-          style: titleStyle.value,
+          ...styleProp(titleStyle.value),
           role: titleRole,
           'data-tiger-menuitem': 'true',
           'data-tiger-submenu-title': '',

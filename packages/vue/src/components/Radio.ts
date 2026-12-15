@@ -26,6 +26,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { RadioGroupKey, type RadioGroupContext } from './RadioGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { isEventOfAnyRealm } from '../utils/event-realm'
@@ -274,10 +275,13 @@ export const Radio = defineComponent({
       const children = slots.default?.()
 
       if (!children) {
-        return h('span', { ref: rootRef, class: rootClass, style: rootStyle }, [input, visual])
+        return h('span', { ref: rootRef, class: rootClass, ...styleProp(rootStyle) }, [
+          input,
+          visual
+        ])
       }
 
-      return h('label', { ref: rootRef, class: rootClass, style: rootStyle }, [
+      return h('label', { ref: rootRef, class: rootClass, ...styleProp(rootStyle) }, [
         input,
         visual,
         h('span', { class: labelClasses.value }, children)

@@ -58,6 +58,7 @@ import {
 } from '@expcat/tigercat-core'
 import { closeIconPathD, closeIconViewBox } from '@expcat/tigercat-core/icons/common'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Dropdown } from './Dropdown'
 import type { PopupMenuItem } from '@expcat/tigercat-core'
@@ -336,7 +337,7 @@ export const TabPane = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(attrs.style, props.style),
+          ...styleProp(mergeStyleValues(attrs.style, props.style)),
           role: 'tabpanel',
           id: props.panelId,
           'aria-labelledby': props.tabId,
@@ -793,7 +794,7 @@ export const Tabs = defineComponent({
             props.className,
             coerceClassValue((attrs as { class?: unknown }).class)
           ),
-          style: mergeStyleValues((attrs as { style?: unknown }).style, props.style)
+          ...styleProp(mergeStyleValues((attrs as { style?: unknown }).style, props.style))
         },
         props.tabPosition === 'bottom' ? [tabContent, tabNavContent] : [tabNavContent, tabContent]
       )

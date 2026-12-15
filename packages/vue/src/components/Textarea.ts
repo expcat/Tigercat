@@ -34,6 +34,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -274,7 +275,7 @@ export const Textarea = defineComponent({
         ...restAttrs,
         ref: textareaRef,
         class: textareaClasses.value,
-        style: mergeStyleValues(attrStyle, props.style),
+        ...styleProp(mergeStyleValues(attrStyle, props.style)),
         value: localValue.value,
         disabled: effectiveDisabled.value,
         readonly: props.readonly,

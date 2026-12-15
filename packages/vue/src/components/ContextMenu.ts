@@ -61,6 +61,7 @@ import {
   type ContextMenuPoint,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 import type {
@@ -115,7 +116,7 @@ export const ContextMenuMenu = /* @__PURE__ */ defineComponent({
             coerceClassValue(attrsClass)
           ),
           role: 'menu',
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         slots.default?.()
       )
@@ -212,7 +213,7 @@ export const ContextMenuItem = /* @__PURE__ */ defineComponent({
           'aria-disabled': props.disabled || undefined,
           disabled: isLink ? undefined : props.disabled,
           onClick: handleClick,
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         slots.default?.()
       )
@@ -430,7 +431,7 @@ export const ContextMenuSub = /* @__PURE__ */ defineComponent({
             props.className,
             coerceClassValue(attrsClass)
           ),
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: 'menuitem',
           tabindex: -1,
           'aria-haspopup': 'menu',
@@ -1001,7 +1002,7 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
           ...restAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         [trigger, menu]
       )

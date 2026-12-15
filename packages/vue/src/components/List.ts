@@ -56,6 +56,7 @@ import {
   type ListProps as CoreListProps,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { VirtualList } from './VirtualList'
 import { Pagination } from './Pagination'
 import { Empty } from './Empty'
@@ -508,7 +509,7 @@ export const List = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(attrs.style, props.style)
+          ...styleProp(mergeStyleValues(attrs.style, props.style))
         },
         [
           slots.header || props.header != null

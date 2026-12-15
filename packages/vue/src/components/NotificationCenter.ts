@@ -53,6 +53,7 @@ import {
   notificationCenterFilterActiveClasses,
   notificationCenterFilterIdleClasses
 } from '../../../core/src/internal/notification-center-styles'
+import { styleProp } from '../utils/style-prop'
 import { Card } from './Card'
 import { Tabs, TabPane } from './Tabs'
 import { List } from './List'
@@ -763,7 +764,7 @@ export const NotificationCenter = defineComponent({
         {
           ...attrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: (attrs.role as string | undefined) ?? 'region',
           'aria-busy': props.loading ? 'true' : undefined,
           'aria-label': ariaLabel,

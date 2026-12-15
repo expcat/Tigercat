@@ -20,6 +20,7 @@ import {
   type QRCodeStatus,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueQRCodeProps {
@@ -192,10 +193,12 @@ export const QRCode = defineComponent({
             props.className,
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, {
-            width: `${props.size}px`,
-            height: `${props.size}px`
-          })
+          ...styleProp(
+            mergeStyleValues(attrsRecord.style, {
+              width: `${props.size}px`,
+              height: `${props.size}px`
+            })
+          )
         },
         children
       )

@@ -27,6 +27,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
@@ -442,9 +443,11 @@ export const TagsInput = defineComponent({
             !hasExtras ? props.className : undefined,
             !hasExtras ? coerceClassValue(attrClass) : undefined
           ),
-          style: !hasExtras
-            ? mergeStyleValues(props.style, attrStyle as Record<string, unknown> | undefined)
-            : undefined,
+          ...(!hasExtras
+            ? styleProp(
+                mergeStyleValues(props.style, attrStyle as Record<string, unknown> | undefined)
+              )
+            : undefined),
           'data-state': isFull ? 'full' : undefined,
           [TIGER_CHROME_ATTR]: '',
           onClick: (event: MouseEvent) => {

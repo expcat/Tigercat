@@ -30,6 +30,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { CheckboxGroupKey, type CheckboxGroupContext } from './CheckboxGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { isEventOfAnyRealm } from '../utils/event-realm'
@@ -283,7 +284,7 @@ export const Checkbox = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(attrs.style, props.style)
+          ...styleProp(mergeStyleValues(attrs.style, props.style))
         },
         [
           input,

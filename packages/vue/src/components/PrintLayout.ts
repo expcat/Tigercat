@@ -37,6 +37,7 @@ import {
   type PrintPageSize,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 const printUnitMm: Record<string, number> = {
@@ -138,7 +139,7 @@ export const PrintLayout = defineComponent({
           ...attrs,
           ref: rootRef,
           class: classNames(getPrintLayoutClasses(props.className), coerceClassValue(attrs.class)),
-          style: mergeStyleValues(getPrintLayoutBoxStyle(box.value), attrs.style),
+          ...styleProp(mergeStyleValues(getPrintLayoutBoxStyle(box.value), attrs.style)),
           'data-tiger-print': pageKey.value,
           'data-tiger-print-instance': instanceId,
           'data-tiger-print-size': box.value.pageSize

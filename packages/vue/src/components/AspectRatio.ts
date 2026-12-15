@@ -10,6 +10,7 @@ import {
   type AspectRatioValue,
   type AspectRatioFit
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueAspectRatioProps {
   ratio?: AspectRatioValue
@@ -41,7 +42,7 @@ export const AspectRatio = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(getAspectRatioStyle(props.ratio), attrs.style),
+          ...styleProp(mergeStyleValues(getAspectRatioStyle(props.ratio), attrs.style)),
           'data-aspect-ratio': ''
         },
         [

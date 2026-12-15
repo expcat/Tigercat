@@ -63,6 +63,7 @@ import {
   shouldOpenMentions
 } from '@expcat/tigercat-core'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { useFixedListWindow } from './internal/useFixedListWindow'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
@@ -583,7 +584,7 @@ export const Mentions = defineComponent({
           !hasExtras.value ? props.className : undefined,
           !hasExtras.value ? coerceClassValue(attrClass) : undefined
         ),
-        style: !hasExtras.value ? mergeStyleValues(undefined, attrStyle) : undefined,
+        ...(!hasExtras.value ? styleProp(mergeStyleValues(undefined, attrStyle)) : undefined),
         value: currentValue.value,
         placeholder: props.placeholder,
         disabled: effectiveDisabled.value,
@@ -745,7 +746,7 @@ export const Mentions = defineComponent({
           props.className,
           coerceClassValue(attrClass)
         ),
-        style: mergeStyleValues(undefined, attrStyle)
+        ...styleProp(mergeStyleValues(undefined, attrStyle))
       }
       if (!inGroup.value) return h('div', hostProps, [textarea, ...messages, dropdown])
 

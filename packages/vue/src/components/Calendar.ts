@@ -67,6 +67,7 @@ import {
   toCalendarDate,
   toIsoDate
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueCalendarProps extends Omit<
@@ -573,7 +574,7 @@ export const Calendar = defineComponent({
           ...restAttrs,
           ref: rootEl,
           class: containerClass,
-          style: mergeStyleValues(attrStyle),
+          ...styleProp(mergeStyleValues(attrStyle)),
           'data-tiger': 'calendar'
         },
         [h('div', { 'aria-live': 'polite', class: 'sr-only' }, viewLive.value), header, body]

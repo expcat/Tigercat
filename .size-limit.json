@@ -9,7 +9,7 @@
   {
     "name": "Vue (full)",
     "path": "packages/vue/dist/index.mjs",
-    "limit": "264 kB",
+    "limit": "265 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
@@ -198,7 +198,7 @@
   {
     "name": "Vue MaskInput subpath",
     "path": "packages/vue/dist/components/MaskInput.mjs",
-    "limit": "3 kB",
+    "limit": "4 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },

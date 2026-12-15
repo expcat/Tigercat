@@ -40,6 +40,7 @@ import {
   type MasonryResponsiveValue
 } from '@expcat/tigercat-core'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueMasonryProps extends CoreMasonryProps {}
@@ -267,7 +268,7 @@ export const Masonry = defineComponent({
           ref: rootRef,
           role: labelled ? 'list' : (attrs.role as string | undefined),
           class: classNames(getMasonryRootClasses(props.className), coerceClassValue(attrs.class)),
-          style: mergeStyleValues(rootStyle, attrs.style),
+          ...styleProp(mergeStyleValues(rootStyle, attrs.style)),
           'data-masonry': '',
           'data-masonry-order': shortest.value ? 'visual' : undefined,
           'aria-describedby': describedBy || undefined

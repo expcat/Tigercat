@@ -18,6 +18,7 @@ import {
   type ResultHeadingLevel,
   type ResultStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { flattenSlotVNodes } from '../utils/flatten-vnodes'
 import { createStatusIcon } from '../utils/icon-helpers'
 
@@ -162,7 +163,7 @@ export const Result = defineComponent({
             props.className,
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style)
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style))
         },
         children
       )

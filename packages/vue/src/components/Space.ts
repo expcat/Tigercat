@@ -18,6 +18,7 @@ import {
   type SpaceProps,
   type SpaceSize
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 function flattenSpaceChildren(nodes: readonly unknown[]): VNodeChild[] {
   const out: VNodeChild[] = []
@@ -116,7 +117,7 @@ export const Space = defineComponent({
         {
           ...attrs,
           class: classNames(classes.value, props.className, coerceClassValue(attrsRecord.class)),
-          style: mergeStyleValues(gapStyle.value, attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(gapStyle.value, attrsRecord.style, props.style)),
           'data-tiger-space': ''
         },
         content

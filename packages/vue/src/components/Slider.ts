@@ -49,6 +49,7 @@ import {
   getElementTextDirection,
   type DocumentDragSession
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { useTigerConfig } from './tiger-config'
 
@@ -538,7 +539,7 @@ export const Slider = defineComponent({
             classNames(props.className, coerceClassValue(attrs.class)),
             status.value
           ),
-          style: mergeStyleValues(attrs.style, props.style),
+          ...styleProp(mergeStyleValues(attrs.style, props.style)),
           'data-status': status.value === 'default' ? undefined : status.value
         },
         [

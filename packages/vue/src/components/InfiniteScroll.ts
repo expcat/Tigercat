@@ -8,8 +8,7 @@ import {
   onMounted,
   onBeforeUnmount,
   onUpdated,
-  PropType,
-  type CSSProperties
+  PropType
 } from 'vue'
 import {
   classNames,
@@ -32,6 +31,7 @@ import {
   isHTMLElement,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { emitWithReturn } from '../utils/emit-with-return'
 
@@ -318,10 +318,12 @@ export const InfiniteScroll = defineComponent({
           ...(props.root === 'container' ? { tabindex: 0 } : {}),
           ref: containerRef,
           class: containerClasses.value,
-          style: mergeStyleValues(
-            attrStyle,
-            props.height !== undefined ? { height: `${props.height}px` } : undefined
-          ) as CSSProperties,
+          ...styleProp(
+            mergeStyleValues(
+              attrStyle,
+              props.height !== undefined ? { height: `${props.height}px` } : undefined
+            )
+          ),
           'aria-busy': props.loading || undefined
         },
         children

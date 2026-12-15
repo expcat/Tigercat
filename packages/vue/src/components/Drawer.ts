@@ -68,6 +68,7 @@ import {
   useVueFocusTrap,
   useVueOverlayPortalTarget
 } from '../utils/overlay'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueDrawerProps {
@@ -707,7 +708,7 @@ export const Drawer = defineComponent({
         {
           ...(forwardedAttrs as Record<string, unknown>),
           class: panelClasses,
-          style: mergedStyle,
+          ...styleProp(mergedStyle),
           role: 'dialog',
           'aria-modal': 'true',
           'aria-labelledby': ariaLabelledby,

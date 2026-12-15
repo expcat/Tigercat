@@ -63,6 +63,7 @@ import {
   activityFeedTimelineStyle,
   getActivityFeedDotClasses
 } from '../../../core/src/internal/activity-feed-styles'
+import { styleProp } from '../utils/style-prop'
 import { Timeline } from './Timeline'
 import { VirtualList } from './VirtualList'
 import { Avatar } from './Avatar'
@@ -448,7 +449,7 @@ export const ActivityFeed = defineComponent({
           {
             ...attrs,
             class: wrapperClasses.value,
-            style: wrapperStyle.value,
+            ...styleProp(wrapperStyle.value),
             role: feedRole.value,
             'aria-label': feedAriaLabel.value,
             'aria-busy': feedAriaBusy.value,
@@ -506,7 +507,7 @@ export const ActivityFeed = defineComponent({
           {
             ...attrs,
             class: wrapperClasses.value,
-            style: wrapperStyle.value,
+            ...styleProp(wrapperStyle.value),
             role: feedRole.value,
             'aria-label': feedAriaLabel.value,
             'aria-busy': feedAriaBusy.value,
@@ -534,7 +535,7 @@ export const ActivityFeed = defineComponent({
         {
           ...attrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: feedRole.value,
           'aria-label': feedAriaLabel.value,
           'aria-busy': feedAriaBusy.value,

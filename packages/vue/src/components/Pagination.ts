@@ -51,6 +51,7 @@ import {
   type TigerLocalePagination
 } from '@expcat/tigercat-core'
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export type PaginationProps = VuePaginationProps
@@ -701,7 +702,7 @@ export const Pagination = defineComponent({
         {
           ...restAttrs,
           class: containerClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           dir: isRtl.value ? 'rtl' : 'ltr',
           'aria-label':
             typeof ariaLabelAttr === 'string' ? ariaLabelAttr : labels.value.paginationAriaLabel

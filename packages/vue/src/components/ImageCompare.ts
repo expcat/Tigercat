@@ -32,6 +32,7 @@ import {
   type ImageCompareOrientation,
   type ImageFit
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueImageCompareProps {
@@ -357,13 +358,15 @@ export const ImageCompare = defineComponent({
             }),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(
-            getImageCompareRootStyle({
-              width: props.width,
-              height: props.height
-            }),
-            attrsRecord.style,
-            props.style
+          ...styleProp(
+            mergeStyleValues(
+              getImageCompareRootStyle({
+                width: props.width,
+                height: props.height
+              }),
+              attrsRecord.style,
+              props.style
+            )
           ),
           'data-image-compare': '',
           'data-image-compare-orientation': orientation,
