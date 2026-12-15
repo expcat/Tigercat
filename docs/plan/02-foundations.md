@@ -12,28 +12,29 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                               | 来源    | 可观察验收                                                                                       |
-| ---- | ---- | ---- | -------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为      | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                                             |
-| O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言  | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                                                      |
-| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言             | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                                            |
-| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
-| O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
-| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled             | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                                                   |
-| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                                                          |
-| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档      | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                                                   |
-| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
-| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域         | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                                                      |
-| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线   | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。                                                |
-| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar      | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。                                               |
-| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较      | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                        |
-| O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                   | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。                                       |
-| O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径          | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。                                           |
-| O075 | W2   | 双端 | 纠错重编码时八种掩码重复放置相同数据               | C03-F03 | 八种掩码复用放置结果，矩阵、评分及选中掩码逐项一致。                                             |
-| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待               | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                       |
-| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印   | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。                                             |
-| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线          | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                  |
-| O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住            | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。 |
+| 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                                                                                                                                                                             |
+| ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O010 | W5   | 测试 | 类名与 React 受控状态测试重复相同的可观察行为                                    | K01-F06 | 同一状态转移只挂载一次，保留受控拒绝与类名顺序断言。                                                                                                                                                                   |
+| O011 | W5   | 测试 | Core 入口源码 spec 收集时依赖 dist 并重复样式断言                                | K01-F07 | 源码 spec 不依赖 dist；安装包另验真实导出。                                                                                                                                                                            |
+| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言                                           | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                                                                                                                                                                  |
+| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案                               | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                                                                                                                                                 |
+| O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键                                         | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                                                                                                                                                 |
+| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled                                           | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                                                                                                                                                                         |
+| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                                              | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                                                                                                                                                                                |
+| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档                                    | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                                                                                                                                                                         |
+| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试                                   | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                                                                                                                                                   |
+| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域                                       | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                                                                                                                                                                            |
+| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线                                 | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。                                                                                                                                                                      |
+| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar                                    | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。                                                                                                                                                                     |
+| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较                                    | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                                                                                                                                              |
+| O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                                                 | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。                                                                                                                                                             |
+| O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径                                        | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。                                                                                                                                                                 |
+| O075 | W2   | 双端 | 纠错重编码时八种掩码重复放置相同数据                                             | C03-F03 | 八种掩码复用放置结果，矩阵、评分及选中掩码逐项一致。                                                                                                                                                                   |
+| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待                                             | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                                                                                                                                             |
+| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印                                 | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。                                                                                                                                                                   |
+| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线                                        | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                                                                                                                                        |
+| O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住                                          | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。                                                                                                                       |
+| O294 | W1   | 双端 | Badge 的两端 HTML 输出不一致：standalone dot 的回退 aria-label 与 Vue 的空 style | I01-F23 | standalone 的 dot 只带 aria-labelledby 时 React 不再多输出回退 aria-label，带 aria-label 时照旧；Vue Badge 的 wrapper 与徽标元素不再输出空的 style=""；两端无障碍名称、类名顺序与 sr-only 计数不变，SSR 输出逐项对照。 |
 
 ## 实施与验证
 
@@ -227,6 +228,14 @@
 - **收益（实测依据）**　没有运行时收益。O026 的 unpacked 差 110,187 B（4,744,862 → 4,634,675 B）此前没有任何门禁守住，本项把它交给 `pnpm publish:check`。
 - **消费方与回归**　只改本地发布检查脚本，不改包产物、exports 与测试。`pnpm publish:check` 在当前 UTF-8 产物上继续通过，tarball 冒烟与四个示例的结果不变。
 - **本地验证**　`pnpm publish:check --skip-build`、`pnpm format:check`。
+
+### O294 Badge 的两端 HTML 输出不一致：standalone dot 的回退 aria-label 与 Vue 的空 style
+
+- **现状**　(A) React `packages/react/src/components/Badge.tsx:85–87` 的 `aria-label` 取 `ariaLabelProp || (isDot ? statusLabels.badgeLabel : undefined)`，不看 `ariaLabelledbyProp`，standalone 的 dot 只带 `aria-labelledby` 时同时输出 `aria-labelledby` 与回退 `aria-label="notification"`；Vue 只输出 `aria-labelledby`。无障碍名称两端相同（`aria-labelledby` 优先），它是 D003 的 AX 探针里唯一两端不一致的场景（S4）。(B) Vue `packages/vue/src/components/Badge.ts:157` 的 wrapper 固定 `style: mergeStyleValues(attrsStyle, props.style)`，两者都空时得到空串，SSR 输出 `style=""`，standalone 的徽标元素（`:140`）同样；React 没有。SSR 每个徽标多 18 字节，无行为影响。来源是 D003 实现报告（2026-12-15）的范围外事实，用户 2026-12-15 答复「登记为一个任务」。
+- **实施**　(A) React 只在没有 `aria-labelledby` 时使用 dot 的回退名称；(B) Vue 的样式合并结果为空时不传 `style`（在 Badge 里判断，或让合并函数在空输入时返回 `undefined`——它若在别处被依赖，先查清调用方再定），不改公开签名与导出。两端无障碍名称、D003 的默认隐藏、sr-only 计数与类名顺序不变。要改公开导出时停下报告。
+- **收益（实测依据）**　两端 24 个场景的 HTML 逐项一致；Vue SSR 每个徽标少 18 字节。未测耗时。
+- **消费方与回归**　两端 `Badge.spec`、D003 的 AX 探针（`scratch/D003/probe-ax.mjs`，S4 场景两端一致）、`NotificationBell`、`FloatButton`、`Menu` 的 Badge 用法与它们的 spec；`mergeStyleValues` 的其他调用方（`rg mergeStyleValues packages/vue/src`）；`tests/core/ssr-frameworks.spec.ts` 的 SSR 字节受影响时按工具更新。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/vue/Badge.spec.ts tests/react/Badge.spec.tsx tests/core/style-values.spec.ts`、`pnpm test:group:basic`，加 SSR 探针（两端 24 个场景的 HTML 逐项对照，复用 `scratch/D003/` 的场景表）。
 
 ## 测试空档与折并
 
