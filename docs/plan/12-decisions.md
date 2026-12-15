@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-94 条来源归入 53 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+93 条来源归入 52 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -768,18 +768,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　在双端键盘步进边界读取有效编辑缓冲，复用现有 parser、精确字符串数值及步进/提交 helper，仅发一次最终提交事件。Home/End 及原有边界不顺带更改。空串、负号、单独小数点等中间态不可盲目当作有效数字，先明确其步进规则。消除已复现的两端各一次覆盖。按钮重复步进的真实交互另测，不把未经确认的收益累计。
 
 **收益与风险**　中，实测。happy-dom 双端探针均重现 42 被 6 覆盖。适用范围是已编辑但尚未提交时步进，实际用户频率未测。 两端 InputNumber、FormItem、formatter/parser、字符串大整数、precision、min/max、snapToStep、键盘和无障碍数值。输入框与格式化示例、SSR、文档和 API 行为说明须复核。保持未接受的受控请求与最终提交的区别。 复核补充（2026-12-11）：Chromium 真实鼠标下，未提交 42 后单击加号，两端都变为 1 并发出 change；长按从原值起逐次步进（Vue 1–5，React 1–6），同样覆盖编辑缓冲。按钮路径与键盘路径都要纳入取舍和迁移。
-
-### D016 Core 把受控空值 null 当成选中项并序列化成字符串
-
-**来源**　C08-F07
-
-**公开面与调用方迁移**　破坏性候选。当前公开 `getSelectSelectedValues(null,false)` 返回 `[null]`，`serializeSelectFormValues(null,false)` 返回 `['null']`。拟改为都返回 `[]` 后，这两种返回行为不再保留。实施前由用户决定。依赖旧数组的调用方应显式处理 null，确需旧序列化时自行返回 `['null']`，并更新精确相等断言。
-
-**现状**　`packages/core/src/types/select.ts:10` 定义 SelectValue 为 string 或 number，`packages/core/src/types/select.ts:14` 明确 null 为受控单选空值。`packages/core/src/utils/select-utils.ts:471` 将 null 判空，`packages/core/src/utils/select-utils.ts:498` 仅排除 undefined 后将 null 强制断言成 SelectValue，`packages/core/src/utils/select-utils.ts:949` 再对其 String 转换。
-
-**待选方案**　若用户批准公开行为变化，在 getSelectSelectedValues 排除 null 和 undefined，保持 `''`、0、多选及受控语义。下游序列化自然得到空数组。收益是消除 1 种非法数组元素及其字符串化，包外依赖规模未知。
-
-**收益与风险**　低，实测。公开 helper 对合法输入违反声明的 `SelectValue[]` 元素类型。两端组件隐藏表单目前有额外空值守卫，未证实组件表单输出受影响。 Core 公开导出、两端 Select 的选中判断与缓存、表单隐藏值及仓外直接调用。保留空字符串选项、受控 null 和非受控 undefined 的区别，检查 SSR、类型、技能文档与 API baseline。此候选不声称两端表单目前序列化了 null。
 
 ### D017 Spotlight 按组显示结果时方向键会跨组跳过屏幕上的下一项
 

@@ -27,7 +27,9 @@ import {
   resolveSelectFilteredOptions,
   serializeSelectFormValues,
   shouldShowSelectClear,
-  type SelectOptions
+  type SelectModelValue,
+  type SelectOptions,
+  type SelectValue
 } from '@expcat/tigercat-core'
 
 const options: SelectOptions = [
@@ -234,10 +236,36 @@ describe('select-utils', () => {
       expect(clearSelectValue(true)).toEqual([])
     })
 
-    it('serializes hidden form values', () => {
-      expect(serializeSelectFormValues('a', false)).toEqual(['a'])
+    it('excludes controlled single null from selected and serialized values', () => {
+      expect(normalizeSelectValue(null, false)).toBeNull()
+      expect({
+        selected: getSelectSelectedValues(null, false),
+        serialized: serializeSelectFormValues(null, false)
+      }).toEqual({ selected: [], serialized: [] })
+    })
+
+    it('selects and serializes values without losing falsy options', () => {
+      const singleCases: [SelectModelValue, SelectValue[], string[]][] = [
+        ['a', ['a'], ['a']],
+        [undefined, [], []],
+        ['', [''], ['']],
+        [0, [0], ['0']],
+        ['null', ['null'], ['null']],
+        [[], [], []],
+        [['', 'x'], [''], ['']],
+        [[0, 1], [0], ['0']]
+      ]
+      for (const [value, selected, serialized] of singleCases) {
+        expect(normalizeSelectValue(value, false)).toBe(selected[0])
+        expect(getSelectSelectedValues(value, false)).toEqual(selected)
+        expect(serializeSelectFormValues(value, false)).toEqual(serialized)
+      }
+
+      const values = [0, '', 'null']
+      expect(normalizeSelectValue(values, true)).toBe(values)
+      expect(getSelectSelectedValues(values, true)).toBe(values)
+      expect(serializeSelectFormValues(values, true)).toEqual(['0', '', 'null'])
       expect(serializeSelectFormValues(['a', 'b'], true)).toEqual(['a', 'b'])
-      expect(serializeSelectFormValues(undefined, false)).toEqual([])
     })
   })
 

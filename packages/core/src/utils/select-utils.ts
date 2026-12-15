@@ -495,12 +495,13 @@ export function normalizeSelectValue(
   return value
 }
 
+/** An empty single selection (`null` or `undefined`) yields no selected values. */
 export function getSelectSelectedValues(value: SelectModelValue, multiple: boolean): SelectValue[] {
   const normalized = normalizeSelectValue(value, multiple, false)
   if (multiple) {
     return Array.isArray(normalized) ? normalized : []
   }
-  return normalized === undefined ? [] : [normalized as SelectValue]
+  return normalized === undefined || normalized === null ? [] : [normalized as SelectValue]
 }
 
 export function isSelectOptionSelected(
@@ -948,6 +949,7 @@ export function getSelectActiveAlignScrollTop(options: {
   })
 }
 
+/** Convert selected values to strings. An empty single selection yields `[]`. */
 export function serializeSelectFormValues(value: SelectModelValue, multiple: boolean): string[] {
   return getSelectSelectedValues(value, multiple).map((item) => String(item))
 }

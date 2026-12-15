@@ -254,6 +254,32 @@ Vue 单值 Slider 用 `modelValue` 的解析规则读取 `defaultValue` 中的�
 
 Vue 和 React Select 用非空 `id` 复用同一列表或同一分组容器里持续渲染的选项实例。使用自定义选项渲染时，请为同一列表里的选项提供唯一的非空字符串 `id`。空字符串会留在归一化结果中，列表键仍按序号和值生成。
 
+### D016 Select Core 工具将单选 null 视为空选择
+
+从 `@expcat/tigercat-core` 导入的 `getSelectSelectedValues(null, false)` 和 `serializeSelectFormValues(null, false)` 现在都返回 `[]`。直接调用这两个工具的测试可更新精确相等断言。
+
+```diff
+  import { deepStrictEqual } from 'node:assert/strict'
+  import { getSelectSelectedValues, serializeSelectFormValues } from '@expcat/tigercat-core'
+
+- deepStrictEqual(getSelectSelectedValues(null, false), [null])
+- deepStrictEqual(serializeSelectFormValues(null, false), ['null'])
++ deepStrictEqual(getSelectSelectedValues(null, false), [])
++ deepStrictEqual(serializeSelectFormValues(null, false), [])
+```
+
+`normalizeSelectValue(null, false)` 仍返回 `null`。空字符串 `''`、数字 `0` 和字面量 `'null'` 都是合法选项。需要给旧接口保留 `['null']` 的调用方，可以在自己的序列化边界显式处理单选 `null`。
+
+```ts
+import { serializeSelectFormValues, type SelectModelValue } from '@expcat/tigercat-core'
+
+function serializeForLegacyEndpoint(value: SelectModelValue, multiple: boolean): string[] {
+  return value === null && !multiple ? ['null'] : serializeSelectFormValues(value, multiple)
+}
+```
+
+Vue 和 React Select 的具名隐藏字段仍将单选 `null` 提交为空字符串。选中 `''` 也提交为空字符串，选中 `0` 或 `'null'` 分别提交 `'0'` 或 `'null'`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
