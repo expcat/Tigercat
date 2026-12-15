@@ -549,6 +549,7 @@ export const Slider = defineComponent({
             {
               class: sliderHitAreaClasses,
               onPointerdown: (e: PointerEvent) => {
+                if (e.target !== e.currentTarget) return
                 const target = e.target as HTMLElement
                 if (target.closest('[role="slider"]')) return
                 handlePointerDown(e, null)

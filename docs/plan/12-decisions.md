@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-101 条来源归入 60 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+100 条来源归入 59 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D008 Slider 轨道一次 pointerdown 会调用消费方两次
-
-**来源**　C06-F04
-
-**公开面与调用方迁移**　破坏性候选。现有 `onPointerDown` / Vue `onPointerdown` 在轨道一次按下接收两次。修正后只接收一次。依赖两次回调的调用方须去掉重复计数或改为自身显式处理。用户决定后再改事件语义。
-
-**现状**　Vue `packages/vue/src/components/Slider.ts:261` 先调 attrs 回调再查 defaultPrevented，轨道及外层命中区域分别接同一逻辑，见 `packages/vue/src/components/Slider.ts:548`、`packages/vue/src/components/Slider.ts:561`。React 对应 `packages/react/src/components/Slider.tsx:349`、`packages/react/src/components/Slider.tsx:400`、`packages/react/src/components/Slider.tsx:482`。
-
-**待选方案**　各框架将轨道和外围的同一次冒泡统一处理一次，保留 thumb 独立命中、先给消费方取消的能力和 pointer capture。不能仅吞掉所有已取消事件而破坏其他来源的取消约定。预期每次相关轨道按下减少 1 次消费方回调，尚无时间收益测量。
-
-**收益与风险**　中，实测。每次点击轨道从两次回调降至预期一次的潜力明确，消费方回调的实际耗时未知。 双端原生指针属性、轨道/滑块/外围命中、被外部 preventDefault、disabled/readOnly、表单与多指捕获。相关 Slider 示例及透传 attrs 的调用者。无 Core 值计算变化。需检查公开事件文档与 a11y/浏览器接线。
 
 ### D009 Vue Slider 与 Rate 在值未变化时仍发变更事件
 

@@ -249,27 +249,77 @@ describe('Slider', () => {
   describe('Track click', () => {
     it('should update value via track click, and ignore it when disabled', async () => {
       const onUpdate = vi.fn()
+      const onPointerdown = vi.fn()
       const { container } = render(Slider, {
-        props: { modelValue: 0, min: 0, max: 100, step: 1, 'onUpdate:modelValue': onUpdate }
+        props: {
+          modelValue: 0,
+          min: 0,
+          max: 100,
+          step: 1,
+          'onUpdate:modelValue': onUpdate,
+          onPointerdown
+        }
       })
       await fireEvent.pointerDown(stubTrackRect(container, 200), {
         clientX: 80,
         pointerId: 1,
         button: 0
       })
+      expect(onPointerdown).toHaveBeenCalledTimes(1)
       await fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onUpdate).toHaveBeenCalledTimes(1)
       expect(onUpdate).toHaveBeenCalledWith(40)
 
       const off = vi.fn()
       const { container: disabled } = render(Slider, {
-        props: { modelValue: 0, disabled: true, 'onUpdate:modelValue': off }
+        props: { modelValue: 0, disabled: true, 'onUpdate:modelValue': off, onPointerdown }
       })
       await fireEvent.pointerDown(stubTrackRect(disabled, 200), {
         clientX: 80,
         pointerId: 1,
         button: 0
       })
+      expect(onPointerdown).toHaveBeenCalledTimes(2)
       expect(off).not.toHaveBeenCalled()
+    })
+
+    it('should notify once on track, hit area and thumb when the pointerdown is canceled', async () => {
+      // Vue's native listeners use the clock to ignore events that predate their attachment.
+      let now = Date.now()
+      using clock = vi.spyOn(Date, 'now').mockImplementation(() => ++now)
+      const onUpdate = vi.fn()
+      const received: Array<[EventTarget | null, boolean]> = []
+      const { container } = render(Slider, {
+        props: {
+          defaultValue: 0,
+          'onUpdate:modelValue': onUpdate,
+          onPointerdown: (event: PointerEvent) => {
+            received.push([event.currentTarget, event.defaultPrevented])
+            event.preventDefault()
+          }
+        }
+      })
+      const track = stubTrackRect(container)
+      const area = track.parentElement!
+      const thumb = getThumb(container)
+      const event = new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 80,
+        pointerId: 1
+      })
+
+      await fireEvent(track, event)
+      await fireEvent(area, event)
+      await fireEvent(thumb, event)
+      expect(received).toEqual([
+        [track, false],
+        [area, true],
+        [thumb, true]
+      ])
+      expect(thumb).toHaveAttribute('aria-valuenow', '0')
+      await fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onUpdate).not.toHaveBeenCalled()
     })
 
     it('should move the nearer thumb when clicking the track in range mode', async () => {

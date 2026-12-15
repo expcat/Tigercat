@@ -479,7 +479,11 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
         if (next && event.currentTarget.contains(next as Node)) return
         formItemControl?.onBlur?.()
       }}>
-      <div className={sliderHitAreaClasses} onPointerDown={handleTrackPointerDown}>
+      <div
+        className={sliderHitAreaClasses}
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) handlePointerDown(event, null)
+        }}>
         <div ref={trackRef} className={trackClasses} onPointerDown={handleTrackPointerDown}>
           {showRange ? <div className={sliderRangeClasses} style={rangeStyles} /> : null}
           {range && Array.isArray(displayed) ? (

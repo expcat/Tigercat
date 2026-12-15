@@ -285,17 +285,66 @@ describe('Slider', () => {
   describe('Track click', () => {
     it('should set value via track click, and ignore it when disabled', () => {
       const onChange = vi.fn()
+      const onPointerDown = vi.fn()
       const { container } = render(
-        <Slider value={0} min={0} max={100} step={1} onChange={onChange} />
+        <Slider
+          value={0}
+          min={0}
+          max={100}
+          step={1}
+          onChange={onChange}
+          onPointerDown={onPointerDown}
+        />
       )
       fireEvent.pointerDown(stubTrackRect(container, 200), { clientX: 80, pointerId: 1, button: 0 })
+      expect(onPointerDown).toHaveBeenCalledTimes(1)
       fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
       expect(onChange).toHaveBeenCalledWith(40)
 
       const off = vi.fn()
-      const { container: disabled } = render(<Slider value={0} disabled onChange={off} />)
+      const { container: disabled } = render(
+        <Slider value={0} disabled onChange={off} onPointerDown={onPointerDown} />
+      )
       fireEvent.pointerDown(stubTrackRect(disabled, 200), { clientX: 80, pointerId: 1, button: 0 })
+      expect(onPointerDown).toHaveBeenCalledTimes(2)
       expect(off).not.toHaveBeenCalled()
+    })
+
+    it('should notify once on track, hit area and thumb when the pointerdown is canceled', () => {
+      const onChange = vi.fn()
+      const received: Array<[EventTarget, boolean]> = []
+      const { container } = render(
+        <Slider
+          defaultValue={0}
+          onChange={onChange}
+          onPointerDown={(event) => {
+            received.push([event.currentTarget, event.defaultPrevented])
+            event.preventDefault()
+          }}
+        />
+      )
+      const track = stubTrackRect(container)
+      const area = track.parentElement!
+      const thumb = getThumb(container)
+      const event = new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 80,
+        pointerId: 1
+      })
+
+      fireEvent(track, event)
+      fireEvent(area, event)
+      fireEvent(thumb, event)
+      expect(received).toEqual([
+        [track, false],
+        [area, true],
+        [thumb, true]
+      ])
+      expect(thumb).toHaveAttribute('aria-valuenow', '0')
+      fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it.each([

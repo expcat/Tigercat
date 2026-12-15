@@ -124,6 +124,24 @@ React 的 `onLayout` 和 Vue 的 `@layout` 此前可能随同一批中每个改�
 + <button type="button" @click="saveVolume(volume)">保存</button>
 ```
 
+### D008 Slider 每次按下只调用一次指针回调
+
+在 Slider 轨道上按下一次，以前会触发两次 React `onPointerDown` 或 Vue `@pointerdown`。现在每次在轨道、外围空白或滑块上按下只触发一次。回调先于 Slider 更新拖动预览，可以用 `event.preventDefault()` 阻止启动拖动。
+
+```diff
+- <Slider onPointerDown={(event) => {
+-   if (event.defaultPrevented) recordPress(event)
+- }} />
++ <Slider onPointerDown={recordPress} />
+```
+
+```diff
+- <Slider @pointerdown="(event) => { if (event.defaultPrevented) recordPress(event) }" />
++ <Slider @pointerdown="recordPress" />
+```
+
+移除为旧重复调用设置的计数或 `defaultPrevented` 过滤。应用需要两步业务处理时，在同一个回调里按顺序执行。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
