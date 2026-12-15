@@ -12,48 +12,52 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                               | 来源    | 可观察验收                                                                                                         |
-| ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                   |
-| O124 | W2   | 双端 | React Drawer 每次渲染面板时重复扫描同一层栈                                        | C16-F01 | 每次 Drawer 面板更新复用同一层栈快照。                                                                             |
-| O125 | W2   | 双端 | React Tour 忽略已解析的 Portal 目标，跨文档步骤和错误层落在应用文档                | C16-F02 | Tour 在目标 iframe 文档渲染步骤与错误层。                                                                          |
-| O126 | W2   | 双端 | Drawer 取消缩放或卸载时留下指针监听                                                | C16-F04 | 取消缩放或卸载后，后续指针不能继续改变宽度。                                                                       |
-| O127 | W2   | 双端 | Vue Popover 在关闭或禁用滚动关闭时仍处理每次捕获 scroll                            | C16-F05 | 关闭或禁用 closeOnScroll 的实例不监听，打开后仍能关闭。                                                            |
-| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                         |
-| O129 | W2   | 双端 | 两端 Drawer 的其他实例开关后，已打开的面板仍显示旧遮罩与推开位置                   | C16-F07 | 其它实例开关会同步更新已打开 Drawer 的 push 和遮罩。                                                               |
-| O130 | W2   | 双端 | 初始打开的 Dropdown 在 Escape 后丢失焦点                                           | C17-F01 | 初始打开的 Dropdown 按 Escape 归还真实触发器焦点。                                                                 |
-| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                 |
-| O132 | W2   | 双端 | Vue ContextMenu 配置式子菜单悬停展开后方向键无法进入                               | C17-F03 | 悬停打开的配置子菜单可按方向键进入，焦点落在可用项。                                                               |
-| O133 | W2   | 双端 | iframe 内触发的 ContextMenu 关闭后将焦点归还 iframe 元素                           | C17-F05 | iframe 内触发的右键菜单关闭后焦点回到原触发元素。                                                                  |
-| O134 | W2   | 双端 | 配置式菜单的按字母查找跨越已展开的菜单层级                                         | C17-F06 | 字母查找限于当前展开层，父子同首字母不会串层。                                                                     |
-| O135 | W2   | 双端 | 大菜单每次方向键导航都预读全部 typeahead 标签                                      | C17-F07 | 方向键不预读全部标签；字符输入仍按层查找。                                                                         |
-| O137 | W2   | 双端 | iframe 内右击时 ContextMenu 忽略触发文档的视口偏移                                 | C17-F09 | 右击 iframe 内元素时菜单与指针位置对齐。                                                                           |
-| O138 | W2   | 双端 | 方向键移动后更新选中项会让 Vue Menu 产生两个 Tab 停靠点                            | C18-F02 | 改变选中项后只保留一个 Tab 停靠点。                                                                                |
-| O139 | W2   | 双端 | 两端 Menu 与 NavigationMenu 把带 Ctrl、Alt 或 Meta 的字符当作字母导航              | C18-F03 | Ctrl/Alt/Meta 加字符不进入 typeahead，普通字符仍工作。                                                             |
-| O140 | W2   | 双端 | 同一次键盘打开切换 mega 时，React NavigationMenu 按上一个模式聚焦                  | C18-F04 | 键盘打开并切换 mega 时焦点进入当前模式的第一项。                                                                   |
-| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                    |
-| O142 | W2   | 双端 | 键值含引号时菜单失去焦点或主导航指示条渲染失败                                     | C18-F06 | 含引号的键可聚焦，指示条正确定位且无选择器异常。                                                                   |
-| O143 | W2   | 双端 | 大菜单搜索反复扫描用户已展开的键                                                   | C18-F07 | 搜索只遍历展开键集合一次，命中与原打开顺序相同。                                                                   |
-| O144 | W2   | 双端 | 双端 Breadcrumb 菜单关闭时仍重复计算折叠索引                                       | C19-F01 | 关闭菜单时不再反复派生折叠索引；打开后顺序正确。                                                                   |
-| O145 | W2   | 双端 | React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab                                    | C19-F02 | 关闭按钮与 tab 不形成嵌套交互；关闭、禁用及焦点均受保护。                                                          |
-| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                          |
-| O147 | W2   | 双端 | Vue Tabs 在尺寸稳定的根节点更新中逐项重复读几何                                    | C19-F04 | 尺寸稳定的 Vue Tabs 更新不重复测量；真实 resize 仍更新。                                                           |
-| O148 | W2   | 双端 | Tabs 溢出把数字键与同文本字符串键合并                                              | C19-F05 | 数字与同文本字符串键分别保留正确激活和溢出身份。                                                                   |
-| O149 | W2   | 双端 | More 挤占测量口使 Tabs 扩宽后仍保留溢出                                            | C19-F06 | 扩宽后能收回 More，收窄后按实际容量重新折叠。                                                                      |
-| O150 | W2   | 双端 | Tabs 从 More 选中标签后焦点留在触发器                                              | C19-F07 | 从 More 选择后焦点跟随激活标签。                                                                                   |
-| O151 | W2   | 双端 | Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换                                     | C19-F08 | 带修饰键的导航不切 tab，裸方向键仍正确。                                                                           |
-| O152 | W2   | 双端 | Pagination 默认省略号仍枚举所有隐藏页                                              | C19-F09 | 默认省略只生成可见页；显示序列与边界相同。                                                                         |
-| O153 | W2   | 双端 | Vue Pagination 常规模式缺少随页码更新的实时状态                                    | C19-F10 | Vue 常规模式更换页码时更新实时状态文字。                                                                           |
-| O154 | W2   | 双端 | Breadcrumb 折叠项丢失标记内容的名称与当前页语义                                    | C19-F11 | 折叠当前页仍保留原标记的名称与 aria-current。                                                                      |
-| O155 | W2   | 双端 | React Pagination 的省略号跳转按钮没有操作                                          | C19-F12 | 操作 React 省略号聚焦跳页输入；提交之前不翻页。                                                                    |
-| O172 | W2   | 双端 | Vue NotificationContainer 按位置共用 outlet 登记，挂载时相互覆盖并在换位后留下旧层 | C22-F01 | 同位置多通知实例与换位不覆盖登记，卸载无旧层。                                                                     |
-| O173 | W2   | 双端 | 首次只调用 clear 仍载入三套反馈实现，SSR 的根代理也载入下一层                      | C22-F02 | 首次单独 clear 不加载实现；之后首次有效调用仍可用。                                                                |
-| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                            |
-| O175 | W2   | 双端 | 两端 LoadingBar 首次 error 在减少动态效果模式下没有状态节点                        | C22-F04 | 减少动态效果时首次 error 存在可读取的状态区。                                                                      |
-| O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                          |
-| O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                |
-| O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                           |
-| O288 | W1   | Vue  | Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区                            | I01-F17 | 目标元素与 Tour 在同一次渲染里出现时，Vue Tour 这次打开把目标滚入视区，读数与 React 相同；其余打开路径的读数不变。 |
+| 编号 | 波次 | 端   | 任务                                                                               | 来源    | 可观察验收                                                                                                                                                                                       |
+| ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                                                                                 |
+| O124 | W2   | 双端 | React Drawer 每次渲染面板时重复扫描同一层栈                                        | C16-F01 | 每次 Drawer 面板更新复用同一层栈快照。                                                                                                                                                           |
+| O125 | W2   | 双端 | React Tour 忽略已解析的 Portal 目标，跨文档步骤和错误层落在应用文档                | C16-F02 | Tour 在目标 iframe 文档渲染步骤与错误层。                                                                                                                                                        |
+| O126 | W2   | 双端 | Drawer 取消缩放或卸载时留下指针监听                                                | C16-F04 | 取消缩放或卸载后，后续指针不能继续改变宽度。                                                                                                                                                     |
+| O127 | W2   | 双端 | Vue Popover 在关闭或禁用滚动关闭时仍处理每次捕获 scroll                            | C16-F05 | 关闭或禁用 closeOnScroll 的实例不监听，打开后仍能关闭。                                                                                                                                          |
+| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                                                                                       |
+| O129 | W2   | 双端 | 两端 Drawer 的其他实例开关后，已打开的面板仍显示旧遮罩与推开位置                   | C16-F07 | 其它实例开关会同步更新已打开 Drawer 的 push 和遮罩。                                                                                                                                             |
+| O130 | W2   | 双端 | 初始打开的 Dropdown 在 Escape 后丢失焦点                                           | C17-F01 | 初始打开的 Dropdown 按 Escape 归还真实触发器焦点。                                                                                                                                               |
+| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                                                                                               |
+| O132 | W2   | 双端 | Vue ContextMenu 配置式子菜单悬停展开后方向键无法进入                               | C17-F03 | 悬停打开的配置子菜单可按方向键进入，焦点落在可用项。                                                                                                                                             |
+| O133 | W2   | 双端 | iframe 内触发的 ContextMenu 关闭后将焦点归还 iframe 元素                           | C17-F05 | iframe 内触发的右键菜单关闭后焦点回到原触发元素。                                                                                                                                                |
+| O134 | W2   | 双端 | 配置式菜单的按字母查找跨越已展开的菜单层级                                         | C17-F06 | 字母查找限于当前展开层，父子同首字母不会串层。                                                                                                                                                   |
+| O135 | W2   | 双端 | 大菜单每次方向键导航都预读全部 typeahead 标签                                      | C17-F07 | 方向键不预读全部标签；字符输入仍按层查找。                                                                                                                                                       |
+| O137 | W2   | 双端 | iframe 内右击时 ContextMenu 忽略触发文档的视口偏移                                 | C17-F09 | 右击 iframe 内元素时菜单与指针位置对齐。                                                                                                                                                         |
+| O138 | W2   | 双端 | 方向键移动后更新选中项会让 Vue Menu 产生两个 Tab 停靠点                            | C18-F02 | 改变选中项后只保留一个 Tab 停靠点。                                                                                                                                                              |
+| O139 | W2   | 双端 | 两端 Menu 与 NavigationMenu 把带 Ctrl、Alt 或 Meta 的字符当作字母导航              | C18-F03 | Ctrl/Alt/Meta 加字符不进入 typeahead，普通字符仍工作。                                                                                                                                           |
+| O140 | W2   | 双端 | 同一次键盘打开切换 mega 时，React NavigationMenu 按上一个模式聚焦                  | C18-F04 | 键盘打开并切换 mega 时焦点进入当前模式的第一项。                                                                                                                                                 |
+| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                                                                                  |
+| O142 | W2   | 双端 | 键值含引号时菜单失去焦点或主导航指示条渲染失败                                     | C18-F06 | 含引号的键可聚焦，指示条正确定位且无选择器异常。                                                                                                                                                 |
+| O143 | W2   | 双端 | 大菜单搜索反复扫描用户已展开的键                                                   | C18-F07 | 搜索只遍历展开键集合一次，命中与原打开顺序相同。                                                                                                                                                 |
+| O144 | W2   | 双端 | 双端 Breadcrumb 菜单关闭时仍重复计算折叠索引                                       | C19-F01 | 关闭菜单时不再反复派生折叠索引；打开后顺序正确。                                                                                                                                                 |
+| O145 | W2   | 双端 | React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab                                    | C19-F02 | 关闭按钮与 tab 不形成嵌套交互；关闭、禁用及焦点均受保护。                                                                                                                                        |
+| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                                                                                        |
+| O147 | W2   | 双端 | Vue Tabs 在尺寸稳定的根节点更新中逐项重复读几何                                    | C19-F04 | 尺寸稳定的 Vue Tabs 更新不重复测量；真实 resize 仍更新。                                                                                                                                         |
+| O148 | W2   | 双端 | Tabs 溢出把数字键与同文本字符串键合并                                              | C19-F05 | 数字与同文本字符串键分别保留正确激活和溢出身份。                                                                                                                                                 |
+| O149 | W2   | 双端 | More 挤占测量口使 Tabs 扩宽后仍保留溢出                                            | C19-F06 | 扩宽后能收回 More，收窄后按实际容量重新折叠。                                                                                                                                                    |
+| O150 | W2   | 双端 | Tabs 从 More 选中标签后焦点留在触发器                                              | C19-F07 | 从 More 选择后焦点跟随激活标签。                                                                                                                                                                 |
+| O151 | W2   | 双端 | Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换                                     | C19-F08 | 带修饰键的导航不切 tab，裸方向键仍正确。                                                                                                                                                         |
+| O152 | W2   | 双端 | Pagination 默认省略号仍枚举所有隐藏页                                              | C19-F09 | 默认省略只生成可见页；显示序列与边界相同。                                                                                                                                                       |
+| O153 | W2   | 双端 | Vue Pagination 常规模式缺少随页码更新的实时状态                                    | C19-F10 | Vue 常规模式更换页码时更新实时状态文字。                                                                                                                                                         |
+| O154 | W2   | 双端 | Breadcrumb 折叠项丢失标记内容的名称与当前页语义                                    | C19-F11 | 折叠当前页仍保留原标记的名称与 aria-current。                                                                                                                                                    |
+| O155 | W2   | 双端 | React Pagination 的省略号跳转按钮没有操作                                          | C19-F12 | 操作 React 省略号聚焦跳页输入；提交之前不翻页。                                                                                                                                                  |
+| O172 | W2   | 双端 | Vue NotificationContainer 按位置共用 outlet 登记，挂载时相互覆盖并在换位后留下旧层 | C22-F01 | 同位置多通知实例与换位不覆盖登记，卸载无旧层。                                                                                                                                                   |
+| O173 | W2   | 双端 | 首次只调用 clear 仍载入三套反馈实现，SSR 的根代理也载入下一层                      | C22-F02 | 首次单独 clear 不加载实现；之后首次有效调用仍可用。                                                                                                                                              |
+| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                                                                                          |
+| O175 | W2   | 双端 | 两端 LoadingBar 首次 error 在减少动态效果模式下没有状态节点                        | C22-F04 | 减少动态效果时首次 error 存在可读取的状态区。                                                                                                                                                    |
+| O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                                                                                        |
+| O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                                                                              |
+| O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                                                                         |
+| O288 | W1   | Vue  | Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区                            | I01-F17 | 目标元素与 Tour 在同一次渲染里出现时，Vue Tour 这次打开把目标滚入视区，读数与 React 相同；其余打开路径的读数不变。                                                                               |
+| O289 | W1   | 双端 | 采纳进另一份文档的节点不被任何跨 realm 判断认出                                    | I01-F18 | 在另一份文档创建、被采纳进层所在文档的节点（如 FloatButtonGroup 面板里的按钮）被跨 realm 判断认出，点它时面板按 closeOnAction 关闭，两端读数与同文档相同；O282、O284 的跨文档层读数不变。        |
+| O290 | W1   | 双端 | FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档                      | I01-F19 | FloatButtonGroup 的面板挂在组件根所在的文档：组件位于同源 iframe 文档 B 时面板落在 B 并按 B 的视口定位，两端读数相同；同文档与 SSR 输出不变。                                                    |
+| O291 | W1   | Vue  | Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告   | I01-F20 | 层挂在同源 iframe 文档 B 时，Checkbox、Radio 的 change 与 Link、Breadcrumb、PageHeader 的 click 在 Vue 开发模式不再报无效事件参数的警告，事件照常发出；同文档与生产行为不变。                    |
+| O292 | W1   | 双端 | 层在文档 B、指针在兄弟 iframe 文档 C 时点外关闭收不到事件                          | I01-F21 | 按 14 篇方向行的选择：纳入兄弟 frame 时，层在 B、指针在兄弟文档 C 按下，createDismissLayer 的 onDismiss 与两端浮层的点外关闭各触发 1 次，A、B 上的读数与 Escape 归属不变；维持现状时以文档了结。 |
 
 ## 实施与验证
 
@@ -404,6 +408,38 @@
 - **收益（实测依据）**　边界探针的 targetTop 1181 → 782，与 React 相同；O283 的 `verify-run.log` 与 `verify-steps.log` 逐项不变。未测耗时。
 - **消费方与回归**　Vue Tour 的打开、关闭、换步、挂载时即 `open: true` 的 hydrate 路径、报错层与连续开关；`useVueBodyScrollLock` 的其他调用方不变。四项覆盖率阈值与 a11y 保护不变。
 - **本地验证**　`pnpm exec vitest run tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O283/boundaries.mjs`）。
+
+### O289 采纳进另一份文档的节点不被任何跨 realm 判断认出
+
+- **现状**　O282、O284 后 Core 公开的 `isHTMLElement`（`packages/core/src/utils/focus-utils.ts:7`）、Core 私有的 `node-realm.ts`（`isNodeOfAnyRealm` `:14`）与两端私有的 `utils/node-realm.ts` 都是先按本 realm `instanceof`，再按 `ownerDocument.defaultView` 上的构造器回退。在文档 B 创建、被采纳（移入）文档 A 的节点保留 B realm 的原型，`ownerDocument` 已指向 A，两种判断都不成立。O284 的 Chromium 探针里这是 40 个跨文档样本中唯一与同文档不一致的一个：两端 FloatButtonGroup 的 `handleActionClick`（React `FloatButton.tsx:341`、Vue `FloatButton.ts:378`）因 `target instanceof Element` 为假直接返回，点采纳进面板的按钮时面板不按 `closeOnAction` 关闭。来源是 O284 实现报告（2026-12-15）登记的范围外事实，用户 2026-12-15 答复「四项都登记」。
+- **实施**　跨 realm 的节点判断改为不依赖构造器身份：按 `nodeType`、`namespaceURI`（或沿原型链找构造器）识别，Core 的 `isHTMLElement` 与 Core、两端的 `node-realm.ts` 一起改，两端 FloatButton 的 `handleActionClick` 改用新判断。O282、O284 已验证的站点读数不变。`isHTMLElement` 是 Core 公开导出，变化只对采纳节点放宽（原先返回 false 的现在返回 true）；要新增或改名公开导出时停下报告。不做与采纳节点无关的站点扩展。
+- **收益（实测依据）**　O284 的 Chromium 探针里点采纳进面板的按钮后面板关闭，与同文档一致（40 个样本里与同文档一致的从 39 个到 40 个），其余 39 个读数不变。未测耗时。
+- **消费方与回归**　`scratch/O282/`、`scratch/O284/` 的 Chromium 站点表与读数（Core 40 个站点、两端 37 个组件文件）；焦点作用域与 `getFocusableElements` 对另一份文档节点的读数（O273、O281）；两端 FloatButton 的 `closeOnAction`；`tests/core/focus-utils.spec.ts`、两端 `FloatButton.spec`。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/core/focus-utils.spec.ts tests/react/FloatButton.spec.tsx tests/vue/FloatButton.spec.ts`、`pnpm test:group:core`、`pnpm test:group:navigation`，加 Chromium 探针（复用 `scratch/O284/` 的站点探针）。
+
+### O290 FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档
+
+- **现状**　两端 FloatButtonGroup 的面板用 `resolveViewportPortalTarget()` 不传文档（React `FloatButton.tsx:377`、Vue `FloatButton.ts:465`），固定挂到模块所在的 `document`；组件本身位于同源 iframe 文档 B 时面板仍渲染进 A，fixed 定位按 A 的视口计算。Modal、Drawer、Tour 等按锚点或目标所在文档挂载（O035、O273）。来源是 O284 实现报告（2026-12-15）登记的范围外事实，用户 2026-12-15 答复「四项都登记」。
+- **实施**　面板按组件根所在文档挂载：把 `groupRoot`（或组的容器元素）的 `ownerDocument` 传给 `resolveViewportPortalTarget`（`packages/core/src/utils/anchored-overlay.ts:56`，已接受 `doc` 参数），SSR 与 `portal: false` 的输出不变。需要改 `resolveViewportPortalTarget` 的签名或新增公开导出时停下报告。不顺带改采纳节点的判断（归 O289）。
+- **收益（实测依据）**　Chromium 探针里组件挂在文档 B 时面板落在 B 的 overlay 目标，位置按 B 的视口计算；同文档读数不变。未测耗时。
+- **消费方与回归**　两端 FloatButton 的 `portal` 默认行为与示例站里的 float-button Demo；`tests/react/FloatButton.spec.tsx`、`tests/vue/FloatButton.spec.ts`、`tests/core/ssr-frameworks.spec.ts` 的 SSR 字节。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/react/FloatButton.spec.tsx tests/vue/FloatButton.spec.ts tests/core/anchored-overlay.spec.ts`、`pnpm test:group:navigation`，加 Chromium 探针（组件挂在同源 iframe 文档 B，读面板的 `ownerDocument` 与位置）。
+
+### O291 Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告
+
+- **现状**　Vue 的 emits 校验器用本 realm 的构造器判断事件对象：`Checkbox.ts:86`、`Radio.ts:80`（`event instanceof Event`），`Link.ts:61`、`Breadcrumb.ts:122`、`PageHeader.ts:147`（`event instanceof MouseEvent`）。层挂在同源 iframe 文档 B 时事件对象由 B 的窗口创建，校验返回 false，Vue 开发模式发出无效事件参数的警告，事件仍照常 emit，生产无警告。按源码推断，O284 实现报告登记时未实测。来源是 O284 实现报告（2026-12-15）登记的范围外事实，用户 2026-12-15 答复「四项都登记」。
+- **实施**　先在 Chromium 实测（层在 B 时五个事件是否警告，记下条数）。校验改为跨 realm 判断（按事件所属窗口的构造器回退，或用 Core 现成的判断），不改公开 emits、类型与触发时机。React 没有对应校验器，不改。
+- **收益（实测依据）**　开发模式的警告按实测从登记的条数到 0，事件载荷与同文档相同。未测耗时。
+- **消费方与回归**　五个组件的 spec 与 `basic`、`form`、`navigation` 分组的 Vue 侧；SSR 字节不变。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/vue/Checkbox.spec.ts tests/vue/Radio.spec.ts tests/vue/Link.spec.ts tests/vue/Breadcrumb.spec.ts tests/vue/PageHeader.spec.ts`、`pnpm test:group:form -- --framework vue`、`pnpm test:group:navigation -- --framework vue`、`pnpm test:group:basic -- --framework vue`，加 Chromium 探针（层在 B，五个事件各触发一次，统计控制台警告）。
+
+### O292 层在文档 B、指针在兄弟 iframe 文档 C 时点外关闭收不到事件
+
+- **现状**　O285 后 `createDismissLayer`（`packages/core/src/utils/dismiss-layer.ts:79`）与两端浮层的点外关闭都监听 `collectOverlayListenerDocuments([element])`（`anchored-overlay.ts:62`）的结果：模块文档、层所在文档与各自的顶层文档。兄弟 iframe 文档 C 不在集合里，层在 B、指针在 C 按下时 `onDismiss` 与两端 Dropdown 都不关闭（O285 实测，已作为已知限制写进 CHANGELOG 的 O285 条目与 `docs/MIGRATION-3.0.md`）。同文档的层在点击 iframe 时也不关闭，是 DOM 事件不跨文档的通用限制。来源是 O285 验证报告（2026-12-15），用户 2026-12-15 答复「四项都登记」。
+- **实施**　方向见 14 篇「开工前要先定方向」的「兄弟 iframe 的点外关闭」。纳入时：`collectOverlayListenerDocuments` 加入顶层文档内各同源 iframe 的 `contentDocument`（跨源时为 null，自然跳过），`createDismissLayer` 与两端浮层随之覆盖，监听集合在每次打开时重算。Escape 与层栈仍只在层所在文档（O034）。维持现状时任务以文档了结。
+- **收益（实测依据）**　Chromium 探针里 C 上按下时 `onDismiss` 0 → 1、两端 Dropdown 关闭；A、B 的读数与 O285 的 112 条跨文档 Escape 记录不变。未测耗时。
+- **消费方与回归**　`tests/core/w9-focus-primitives.spec.ts`（`createDismissLayer`）、`tests/core/anchored-overlay.spec.ts`、两端 `Dropdown.spec`；O034 的跨文档 Escape 读数。四项覆盖率阈值与 a11y 保护不变。
+- **本地验证**　`pnpm exec vitest run tests/core/w9-focus-primitives.spec.ts tests/core/anchored-overlay.spec.ts tests/core/overlay-utils.spec.ts`、`pnpm test:group:navigation`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O285/`）。
 
 ## 测试空档与折并
 
