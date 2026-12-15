@@ -5,7 +5,6 @@ import {
   h,
   inject,
   onBeforeUnmount,
-  onMounted,
   watch,
   useId,
   type PropType
@@ -32,8 +31,6 @@ import {
   sliderValuesEqual,
   sliderApplyThumbValue,
   sliderPickRangeThumb,
-  sliderThumbInsetStyle,
-  sliderRangeFillStyle,
   sliderSortRange,
   sliderDisplayValue,
   sliderNormalizeValue,
@@ -72,6 +69,16 @@ export interface VueSliderProps {
   name?: string
   className?: string
   style?: Record<string, string | number>
+}
+
+function sliderInlineInsets(start: number, end: number): string {
+  return `${start}% ${100 - end}%`
+}
+
+function sliderCenteredInsets(percentage: number): string {
+  // Auto margins center the item in a box that extends equally on both sides of its value.
+  const half = 'max(50%, 1rem)'
+  return `calc(${percentage}% - ${half}) calc(${100 - percentage}% - ${half})`
 }
 
 function displaySliderValue(
@@ -216,22 +223,6 @@ export const Slider = defineComponent({
       formItemControl?.onChange(next)
     }
 
-    const elementDir = ref<'ltr' | 'rtl' | null>(null)
-    const readDirection = () => {
-      const closest = rootElement.value?.closest('[dir]')
-      const attr = closest?.getAttribute('dir')
-      if (attr === 'rtl' || attr === 'ltr') {
-        elementDir.value = attr
-        return
-      }
-      elementDir.value = null
-    }
-    onMounted(readDirection)
-    watch(() => config.value.direction, readDirection)
-    const rtl = computed(
-      () => (elementDir.value ?? (config.value.direction === 'rtl' ? 'rtl' : 'ltr')) === 'rtl'
-    )
-
     const stopDrag = () => {
       dragSession?.dispose()
       dragSession = null
@@ -341,20 +332,17 @@ export const Slider = defineComponent({
       )
       const attrId = typeof restAttrs.id === 'string' ? restAttrs.id : undefined
       const effectiveId = attrId ?? formItemControl?.id.value ?? generatedId
-      const directionRtl = rtl.value
       const bounds = sliderBounds(props.min, props.max)
       const getPercentage = (val: number) => sliderGetPercentage(val, props.min, props.max)
       const current = displayed.value
       const rangeStyles = (() => {
         if (props.range && Array.isArray(current)) {
-          return sliderRangeFillStyle(
-            getPercentage(current[0]),
-            getPercentage(current[1]),
-            directionRtl
-          )
+          return {
+            insetInline: sliderInlineInsets(getPercentage(current[0]), getPercentage(current[1]))
+          }
         }
         const val = typeof current === 'number' ? current : current[0]
-        return sliderRangeFillStyle(0, getPercentage(val), directionRtl)
+        return { insetInline: sliderInlineInsets(0, getPercentage(val)) }
       })()
       const thumbClasses = getSliderThumbClasses(
         props.size,
@@ -389,8 +377,12 @@ export const Slider = defineComponent({
           {
             ref: thumbType === null ? thumbElement : undefined,
             id: thumbId,
-            class: thumbClasses,
-            style: { ...sliderThumbInsetStyle(getPercentage(value), directionRtl), zIndex },
+            class: `${thumbClasses} mx-auto`,
+            style: {
+              insetInline: sliderCenteredInsets(getPercentage(value)),
+              translate: '0 -50%',
+              zIndex
+            },
             tabindex: effectiveDisabled.value ? -1 : 0,
             role: 'slider',
             'aria-valuenow': value,
@@ -424,7 +416,7 @@ export const Slider = defineComponent({
             },
             onKeydown: (e: KeyboardEvent) => {
               if (effectiveDisabled.value || props.readOnly) return
-              const isRtl = directionRtl
+              const isRtl = getElementTextDirection(trackElement.value) === 'rtl'
               const newValue = sliderGetKeyboardValue(
                 e.key,
                 value,
@@ -500,8 +492,9 @@ export const Slider = defineComponent({
                   'button',
                   {
                     type: 'button',
-                    class: 'absolute text-xs text-[var(--tiger-text-secondary)] -translate-x-1/2',
-                    style: sliderThumbInsetStyle(getPercentage(Number(key)), directionRtl),
+                    class:
+                      'absolute mx-auto w-max max-w-full text-xs text-[var(--tiger-text-secondary)]',
+                    style: { insetInline: sliderCenteredInsets(getPercentage(Number(key))) },
                     disabled: effectiveDisabled.value || props.readOnly || undefined,
                     onClick: () => {
                       if (effectiveDisabled.value || props.readOnly) return
@@ -537,11 +530,16 @@ export const Slider = defineComponent({
           'data-push-apart': props.pushApart || undefined,
           class: getSliderRootClasses(
             effectiveDisabled.value,
-            classNames(props.className, coerceClassValue(attrs.class)),
+            classNames(
+              '[writing-mode:horizontal-tb]',
+              props.className,
+              coerceClassValue(attrs.class)
+            ),
             status.value
           ),
           ...styleProp(mergeStyleValues(attrs.style, props.style)),
-          'data-status': status.value === 'default' ? undefined : status.value
+          'data-status': status.value === 'default' ? undefined : status.value,
+          'data-tiger-slider-provider-dir': config.value.direction
         },
         [
           h(

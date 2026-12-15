@@ -165,6 +165,29 @@ Vue Rate 提交新评分时依次发出 `update:modelValue` 和 `change`。值�
 </template>
 ```
 
+### D010 Slider 的位置、指针与键盘采用同一书写方向
+
+两端 Slider 的滑块、轨道填充、刻度、指针和水平键都跟随浏览器计算的 `direction`。在仅由 CSS 继承 RTL 的页面中，值 30 的滑块现在位于轨道左起 70% 处。对准滑块按下并抬起时数值仍为 30，以前会请求 70。右方向键现在两端都请求 29，左方向键请求 31。
+
+```diff
+  <div style={{ direction: 'rtl' }}>
+-   <Slider
+-     value={100 - volume}
+-     onChange={(next) => typeof next === 'number' && setVolume(100 - next)}
+-   />
++   <Slider value={volume} onChange={(next) => typeof next === 'number' && setVolume(next)} />
+  </div>
+```
+
+```diff
+  <div style="direction: rtl">
+-   <Slider :model-value="100 - volume" @update:model-value="volume = 100 - Number($event)" />
++   <Slider v-model="volume" />
+  </div>
+```
+
+移除为旧位置或事件值添加的镜像样式、水平键补偿和数值反转。直接传入业务值，范围继续传入按数值排列的两个端点。ConfigProvider 的 `dir` 可由其 DOM 子树继承。通过 Portal 或 Teleport 挂载到别处时，如果 Slider 与其 DOM 祖先都没有 `dir`，则使用 ConfigProvider 的配置作为默认方向。局部 CSS `direction` 仍适用浏览器的层叠规则。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

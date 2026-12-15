@@ -25,6 +25,39 @@ for (const { framework, baseUrl } of exampleApps) {
       await expect(dialog.getByRole('button', { name: '上一张图片', exact: true })).toBeFocused()
     })
 
+    test('the slider follows CSS-inherited RTL for layout, pointer and keyboard', async ({
+      page
+    }) => {
+      const { preview } = await openDemo(page, baseUrl, 'slider', 'slider-05')
+      const thumb = preview.getByRole('slider', { name: 'Volume' })
+      const position = () =>
+        thumb.evaluate((element) => {
+          const track = element.parentElement!.getBoundingClientRect()
+          const box = element.getBoundingClientRect()
+          return Math.round(((box.left + box.width / 2 - track.left) / track.width) * 100)
+        })
+
+      await expect.poll(position).toBe(70)
+      await thumb.click()
+      await expect(thumb).toHaveAttribute('aria-valuenow', '30')
+      await thumb.press('ArrowRight')
+      await expect(thumb).toHaveAttribute('aria-valuenow', '29')
+      await expect.poll(position).toBe(71)
+
+      const track = (await thumb.locator('..').boundingBox())!
+      const y = track.y + track.height / 2
+      await page.mouse.move(track.x + track.width * 0.71, y)
+      await page.mouse.down()
+      await page.mouse.move(track.x + track.width * 0.4, y)
+      await page.mouse.up()
+      await expect(thumb).toHaveAttribute('aria-valuenow', '60')
+      await expect.poll(position).toBe(40)
+
+      await preview.getByRole('button', { name: '0', exact: true }).click()
+      await expect(thumb).toHaveAttribute('aria-valuenow', '0')
+      await expect.poll(position).toBe(100)
+    })
+
     test('modal form validates and submits', async ({ page }) => {
       const { moduleRoot, preview } = await openDemo(page, baseUrl, 'modal', 'modal-04')
       await preview.getByRole('button', { name: '编辑资料', exact: true }).click()

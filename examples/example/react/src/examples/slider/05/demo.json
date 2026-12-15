@@ -1,7 +1,7 @@
 {
   "id": "slider-05",
   "title": "格式化提示与刻度",
-  "description": "拖动滑块或点击刻度调整值，提示气泡显示格式化的百分比。",
+  "description": "滑块从 CSS 继承 RTL 方向。拖动滑块或点击刻度调整值，提示气泡显示格式化的百分比。",
   "entry": "App.tsx",
   "order": 5,
   "viewport": {

@@ -61,6 +61,11 @@ const tigercatComponentStyleParts: Array<Record<string, unknown>> = [
   menuBaseStyles,
   printLayoutBaseStyles,
   skeletonBaseStyles,
+  {
+    // Portals retain the Provider context. A DOM dir at the mount point takes precedence.
+    ':where([data-tiger-slider-provider-dir="ltr"]:not([dir], [dir] *))': { direction: 'ltr' },
+    ':where([data-tiger-slider-provider-dir="rtl"]:not([dir], [dir] *))': { direction: 'rtl' }
+  },
   spaceBaseStyles,
   stepConnectorBaseStyles,
   timelineBaseStyles,
