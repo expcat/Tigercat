@@ -314,8 +314,9 @@ export const Slider = defineComponent({
             activeThumbLive
           )
         },
-        onEnd: () => {
-          if (preview.value !== null) commit(preview.value)
+        onEnd: ({ cancelled }) => {
+          if (cancelled) preview.value = null
+          else if (preview.value !== null) commit(preview.value)
           stopDrag()
         }
       })

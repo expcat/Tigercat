@@ -385,8 +385,8 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
           applyThumbProposal(previewRef.current ?? valueRef.current, moved, activeThumbRef.current)
         )
       },
-      onEnd: () => {
-        if (previewRef.current !== null) commit(previewRef.current)
+      onEnd: ({ cancelled }) => {
+        if (!cancelled && previewRef.current !== null) commit(previewRef.current)
         rememberPreview(null)
         dragSessionRef.current = null
         setIsDragging(false)

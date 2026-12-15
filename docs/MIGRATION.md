@@ -101,6 +101,29 @@ React 的 `onLayout` 和 Vue 的 `@layout` 此前可能随同一批中每个改�
 
 需要知道具体哪个条目改变尺寸时，在应用侧用 `ResizeObserver` 观察相应的元素，在回调中遍历 `entries` 并按 `entry.target` 处理。元素移除时用 `unobserve()` 停止观察，组件卸载时调用 `disconnect()`。
 
+### D007 Slider 取消拖动时恢复已提交的值
+
+在 Vue 和 React 中，拖动 Slider 时按 Escape 或收到 `pointercancel` 现在会丢弃预览，界面恢复到当前已提交的值，跳过 Vue 的 `update:modelValue`、React 的 `onChange` 和 FormItem 的值更新。例如，把 30 拖到 70 后取消，界面回到 30。正常抬起指针会提交 70，方向键仍会立即提交。
+
+依赖取消操作保存预览值的应用，应改为在正常抬起指针后通过原有值更新事件保存。需要用户确认时，可以用值更新事件维护应用状态，再通过保存按钮提交选定值。
+
+```diff
+ <>
+-  <Slider value={volume} onChange={(next) => {
+-    setVolume(next)
+-    saveVolume(next)
+-  }} />
++  <Slider value={volume} onChange={setVolume} />
++  <button type="button" onClick={() => saveVolume(volume)}>保存</button>
+ </>
+```
+
+```diff
+- <Slider v-model="volume" @update:model-value="saveVolume" />
++ <Slider v-model="volume" />
++ <button type="button" @click="saveVolume(volume)">保存</button>
+```
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

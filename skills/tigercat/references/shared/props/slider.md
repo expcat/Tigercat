@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/slider.ts` · `SliderProps` · 4/19 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: Vue 只认 `modelValue` / `update:modelValue`。方向读最近的 `dir`，否则读 ConfigProvider。拖动松手才写入表单，键盘立即写入。`marks` 过密时只标两端。
+Note: Vue 只认 `modelValue` / `update:modelValue`。方向读最近的 `dir`，否则读 ConfigProvider。正常抬起指针时提交拖动结果，键盘立即提交。拖动中按 Escape 或收到 `pointercancel` 会恢复已提交的值，跳过值更新事件。`marks` 过密时只标两端。
 
 | Prop            | Type                         | Default | Notes                                                                                     |
 | --------------- | ---------------------------- | ------- | ----------------------------------------------------------------------------------------- |

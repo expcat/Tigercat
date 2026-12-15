@@ -201,6 +201,31 @@ describe('Slider', () => {
   })
 
   describe('Pointer drag', () => {
+    it('should reset both thumbs after pointer cancellation and allow the next drag', () => {
+      const onChange = vi.fn()
+      const { container } = render(
+        <Slider defaultValue={[40, 50]} range pushApart step={10} onChange={onChange} />
+      )
+      stubTrackRect(container, 200)
+      const [minThumb, maxThumb] = getThumbs(container)
+
+      fireEvent.pointerDown(minThumb, { clientX: 80, pointerId: 1, button: 0 })
+      fireEvent.pointerMove(document, { clientX: 160, pointerId: 1 })
+      expect(minThumb).toHaveAttribute('aria-valuenow', '50')
+      expect(maxThumb).toHaveAttribute('aria-valuenow', '60')
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.pointerCancel(document, { clientX: 160, pointerId: 1 })
+      expect(minThumb).toHaveAttribute('aria-valuenow', '40')
+      expect(maxThumb).toHaveAttribute('aria-valuenow', '50')
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.pointerDown(minThumb, { clientX: 80, pointerId: 1, button: 0 })
+      fireEvent.pointerMove(document, { clientX: 60, pointerId: 1 })
+      fireEvent.pointerUp(document, { clientX: 60, pointerId: 1 })
+      expect(onChange.mock.calls).toEqual([[[30, 50]]])
+    })
+
     it('should update value via mouse drag', () => {
       const onChange = vi.fn()
       const { container } = render(

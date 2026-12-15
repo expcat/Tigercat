@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-102 条来源归入 61 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+101 条来源归入 60 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D007 Slider 的取消拖动仍提交预览值
-
-**来源**　C06-F03
-
-**公开面与调用方迁移**　破坏性候选。旧调用中默认值 30 的 Slider 拖到 70 后按 Escape 或收到 pointercancel，Vue `update:modelValue(70)` / React `onChange(70)` 各调用一次。若改为取消不提交，依赖取消事件保存数据的调用方应改为监听正常 pointerup 提交或显式保存。应先由用户决定取消契约与迁移。
-
-**现状**　`packages/core/src/utils/drag.ts:499`、`packages/core/src/utils/drag.ts:525`、`packages/core/src/utils/drag.ts:530` 对 pointercancel/Escape 传 `cancelled:true`，`tests/core/drag.spec.ts:587`、`tests/core/drag.spec.ts:606` 断言此契约。Vue `packages/vue/src/components/Slider.ts:316` 和 React `packages/react/src/components/Slider.tsx:388` 均忽略 payload，直接提交 preview。Chromium 两端非受控 30→70：真实鼠标拖动后真实 Escape 均显示 70 且事件各 [70]。
-
-**待选方案**　让两端框架接线读取共享拖动会话的 cancelled，取消时清除 preview、关闭拖动状态且不 commit。正常 pointerup 保持现状，无须修改 Core 算法。可避免每次此类取消造成的 1 次提交。未测总使用频次或耗时。
-
-**收益与风险**　高，实测。真实 Escape 与合成 pointercancel 均复现错误提交。是否将 Escape 定义为回滚需产品确认，不能把共享 helper 的 cancelled 字段单独当成产品文档。 双端单值/范围、pushApart、FormItem onChange、受控父是否接受、键盘和 pointer capture 清理。`examples/example/react/src/examples/slider/01/App.tsx:11`、`examples/example/react/src/examples/slider/02/App.tsx:11` 代表单值及范围消费者。取消是事件行为变更，不删 props/导出。需检查公开交互文档及发布门禁。
 
 ### D008 Slider 轨道一次 pointerdown 会调用消费方两次
 

@@ -73,6 +73,29 @@ describe('Slider', () => {
   })
 
   describe('Events', () => {
+    it('should restore the committed value on Escape and allow a keyboard commit', async () => {
+      const onUpdate = vi.fn()
+      const { container } = render(Slider, {
+        props: { defaultValue: 30, 'onUpdate:modelValue': onUpdate }
+      })
+      stubTrackRect(container, 200)
+      const thumb = getThumb(container)
+
+      await fireEvent.pointerDown(thumb, { clientX: 60, pointerId: 1, button: 0 })
+      await fireEvent.pointerMove(document, { clientX: 140, pointerId: 1 })
+      expect(thumb).toHaveAttribute('aria-valuenow', '70')
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      await fireEvent.keyDown(thumb, { key: 'Escape' })
+      await fireEvent.pointerUp(document, { clientX: 140, pointerId: 1 })
+      expect(thumb).toHaveAttribute('aria-valuenow', '30')
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      await fireEvent.keyDown(thumb, { key: 'ArrowRight' })
+      expect(onUpdate.mock.calls).toEqual([[31]])
+      expect(thumb).toHaveAttribute('aria-valuenow', '31')
+    })
+
     it('emits update:modelValue on arrow key', async () => {
       const onUpdate = vi.fn()
       const { container } = render(Slider, {
