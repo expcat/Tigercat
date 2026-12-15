@@ -43,6 +43,7 @@ import {
 } from '@expcat/tigercat-core'
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { isMouseEventOfAnyRealm } from '../utils/event-realm'
 import { useTigerConfig } from './tiger-config'
 
 export const BreadcrumbContextKey = Symbol('BreadcrumbContext')
@@ -119,7 +120,7 @@ export const BreadcrumbItem = defineComponent({
     isLast: { type: Boolean, default: false }
   },
   emits: {
-    click: (event: MouseEvent) => event instanceof MouseEvent
+    click: (event: MouseEvent) => isMouseEventOfAnyRealm(event)
   },
   setup(props, { slots, emit, attrs }) {
     const isCurrent = computed(() => resolveBreadcrumbItemCurrent(props.current, props.isLast))

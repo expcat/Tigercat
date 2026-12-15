@@ -25,7 +25,7 @@ export const TEST_GROUPS = Object.freeze([
 const FRAMEWORKS = new Set(['react', 'vue'])
 
 const FRAMEWORK_EXTRAS = {
-  basic: ['ButtonSpinnerLazy', 'ImagePreview.ssr', 'example-zh-cn-locale'],
+  basic: ['ButtonSpinnerLazy', 'ImagePreview.ssr', 'example-zh-cn-locale', 'event-realm'],
   form: [
     'custom-text',
     'useFormController',

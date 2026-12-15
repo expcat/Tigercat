@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                                                                                        |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                                                                              |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                                                                         |
-| O291 | W1   | Vue  | Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告   | I01-F20 | 层挂在同源 iframe 文档 B 时，Checkbox、Radio 的 change 与 Link、Breadcrumb、PageHeader 的 click 在 Vue 开发模式不再报无效事件参数的警告，事件照常发出；同文档与生产行为不变。                    |
 | O292 | W1   | 双端 | 层在文档 B、指针在兄弟 iframe 文档 C 时点外关闭收不到事件                          | I01-F21 | 按 14 篇方向行的选择：纳入兄弟 frame 时，层在 B、指针在兄弟文档 C 按下，createDismissLayer 的 onDismiss 与两端浮层的点外关闭各触发 1 次，A、B 上的读数与 Escape 归属不变；维持现状时以文档了结。 |
 
 ## 实施与验证
@@ -397,14 +396,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O291 Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告
-
-- **现状**　Vue 的 emits 校验器用本 realm 的构造器判断事件对象：`Checkbox.ts:86`、`Radio.ts:80`（`event instanceof Event`），`Link.ts:61`、`Breadcrumb.ts:122`、`PageHeader.ts:147`（`event instanceof MouseEvent`）。层挂在同源 iframe 文档 B 时事件对象由 B 的窗口创建，校验返回 false，Vue 开发模式发出无效事件参数的警告，事件仍照常 emit，生产无警告。按源码推断，O284 实现报告登记时未实测。来源是 O284 实现报告（2026-12-15）登记的范围外事实，用户 2026-12-15 答复「四项都登记」。
-- **实施**　先在 Chromium 实测（层在 B 时五个事件是否警告，记下条数）。校验改为跨 realm 判断（按事件所属窗口的构造器回退，或用 Core 现成的判断），不改公开 emits、类型与触发时机。React 没有对应校验器，不改。
-- **收益（实测依据）**　开发模式的警告按实测从登记的条数到 0，事件载荷与同文档相同。未测耗时。
-- **消费方与回归**　五个组件的 spec 与 `basic`、`form`、`navigation` 分组的 Vue 侧；SSR 字节不变。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/vue/Checkbox.spec.ts tests/vue/Radio.spec.ts tests/vue/Link.spec.ts tests/vue/Breadcrumb.spec.ts tests/vue/PageHeader.spec.ts`、`pnpm test:group:form -- --framework vue`、`pnpm test:group:navigation -- --framework vue`、`pnpm test:group:basic -- --framework vue`，加 Chromium 探针（层在 B，五个事件各触发一次，统计控制台警告）。
 
 ### O292 层在文档 B、指针在兄弟 iframe 文档 C 时点外关闭收不到事件
 

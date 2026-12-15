@@ -30,6 +30,7 @@ import {
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
 import { Button } from './Button'
 import { Link } from './Link'
+import { isMouseEventOfAnyRealm } from '../utils/event-realm'
 import { useTigerConfig } from './tiger-config'
 
 export interface VuePageHeaderProps {
@@ -144,7 +145,7 @@ export const PageHeader = defineComponent({
     /**
      * Emitted when the default back control is activated
      */
-    back: (event: MouseEvent) => event instanceof MouseEvent
+    back: (event: MouseEvent) => isMouseEventOfAnyRealm(event)
   },
   setup(props, { slots, emit, attrs }) {
     const instance = getCurrentInstance()

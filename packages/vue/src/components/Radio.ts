@@ -28,6 +28,7 @@ import {
 } from '@expcat/tigercat-core'
 import { RadioGroupKey, type RadioGroupContext } from './RadioGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { isEventOfAnyRealm } from '../utils/event-realm'
 
 export interface VueRadioProps {
   value: string | number
@@ -77,7 +78,8 @@ export const Radio = defineComponent({
     }
   },
   emits: {
-    change: (value: boolean, event: Event) => typeof value === 'boolean' && event instanceof Event,
+    change: (value: boolean, event: Event) =>
+      typeof value === 'boolean' && isEventOfAnyRealm(event),
     'update:modelValue': (value: boolean) => typeof value === 'boolean'
   },
   setup(props, { slots, emit, attrs, expose }) {

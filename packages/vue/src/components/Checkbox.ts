@@ -32,6 +32,7 @@ import {
 } from '@expcat/tigercat-core'
 import { CheckboxGroupKey, type CheckboxGroupContext } from './CheckboxGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { isEventOfAnyRealm } from '../utils/event-realm'
 
 export interface VueCheckboxProps {
   modelValue?: boolean
@@ -83,7 +84,7 @@ export const Checkbox = defineComponent({
   },
   emits: {
     'update:modelValue': (value: boolean) => typeof value === 'boolean',
-    change: (value: boolean, event: Event) => typeof value === 'boolean' && event instanceof Event
+    change: (value: boolean, event: Event) => typeof value === 'boolean' && isEventOfAnyRealm(event)
   },
   setup(props, { slots, emit, attrs, expose }) {
     const groupContextRef = inject<ComputedRef<CheckboxGroupContext> | null>(CheckboxGroupKey, null)

@@ -5,6 +5,7 @@ import {
   type LinkVariant,
   type LinkSize
 } from '@expcat/tigercat-core'
+import { isMouseEventOfAnyRealm } from '../utils/event-realm'
 
 export interface VueLinkProps {
   variant?: LinkVariant
@@ -58,7 +59,7 @@ export const Link = defineComponent({
     }
   },
   emits: {
-    click: (event: MouseEvent) => event instanceof MouseEvent
+    click: (event: MouseEvent) => isMouseEventOfAnyRealm(event)
   },
   setup(props, { slots, emit, attrs }) {
     const linkClasses = computed(() =>
