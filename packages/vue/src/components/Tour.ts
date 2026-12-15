@@ -50,6 +50,7 @@ import {
   mergeTigerLocale,
   captureActiveElement,
   restoreFocus,
+  isHTMLElement,
   type TourStep,
   type TourStepLoader,
   type TourStepContext,
@@ -331,7 +332,7 @@ export const Tour = defineComponent({
           focusKey.value = String(currentStep.value)
           if (opened && props.initialFocus) {
             const specified = root.querySelector(props.initialFocus)
-            if (specified instanceof HTMLElement) {
+            if (isHTMLElement(specified)) {
               specified.focus()
               return
             }

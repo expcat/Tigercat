@@ -38,6 +38,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { PieBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface PieChartProps
   extends CorePieChartProps, Omit<React.HTMLAttributes<HTMLDivElement>, keyof CorePieChartProps> {
@@ -295,7 +296,7 @@ export const PieChart: React.FC<PieChartProps> = ({
       const node = event.currentTarget.ownerSVGElement?.querySelector(
         `[data-pie-slice][data-index="${next}"]`
       )
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }

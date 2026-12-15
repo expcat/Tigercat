@@ -30,6 +30,7 @@ import {
   getTabKeyboardDelta,
   getTabSwipeDelta,
   isSwipeBlockedByNestedScroll,
+  isHTMLElement,
   measureTabIndicatorBox,
   formatTabKey,
   parseTabKey,
@@ -154,9 +155,7 @@ export const TabPane: React.FC<TabPaneProps> = ({
 
     const tabList = (event.currentTarget as HTMLElement).closest('[role="tablist"]')
     const dir =
-      tabList instanceof HTMLElement && getComputedStyle(tabList).direction === 'rtl'
-        ? 'rtl'
-        : 'ltr'
+      isHTMLElement(tabList) && getComputedStyle(tabList).direction === 'rtl' ? 'rtl' : 'ltr'
     const delta = getTabKeyboardDelta(event.key, tabsContext.tabPosition, dir)
 
     if (event.key === 'Enter' || event.key === ' ') {

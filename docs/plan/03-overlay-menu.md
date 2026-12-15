@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                      |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                 |
-| O284 | W1   | 双端 | 两端组件里能收到另一份文档节点的 instanceof 判断没有核对                           | I01-F13 | 逐个站点有能否收到另一份文档节点的结论；能收到的在跨文档层里的读数与同文档一致。                                         |
 | O285 | W1   | 双端 | 层在文档 A、指针在文档 B 时点外关闭收不到指针事件                                  | I01-F14 | 按用户选定的方向：层挂在一份文档、指针按下发生在另一份文档时，点外关闭发出一次 onDismiss；同文档读数与 Escape 归属不变。 |
 | O286 | W1   | 双端 | Tour 换步时不把视区外的目标滚入视区                                                | I01-F15 | 换步时视区外的目标滚入视区，关闭后仍回到打开前的位置，两端读数相同；嵌套滚动容器内的目标照旧滚入容器。                   |
 | O287 | W1   | 双端 | 嵌套层外层先关时内层 Tour 把打开前位置记成 {0, 0}，关闭后页面回到顶部              | I01-F16 | 外层先开、内层 Tour 后开，外层先关、内层后关时，内层关闭后页面停在外层打开前的位置，两端读数相同；只关内层仍不还原。     |
@@ -400,14 +399,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O284 两端组件里能收到另一份文档节点的 instanceof 判断没有核对
-
-- **现状**　O282（`99fc0cc96`）只核对了 Core 的 40 行。两端 `packages/vue/src`（66 行）与 `packages/react/src`（28 行）里 `instanceof Element / Node / SVGElement / HTML*Element / Document` 的同类判断没有核对（正则见 O282 的实现报告）。例如 Vue `NotificationContainer.ts:210` 的 `onFocusin` 用 `next instanceof Node`，两端 ImageAnnotation、List、FloatButton 与 Table `render-header` 的 `target instanceof Element`，各 Chart 的 `node instanceof SVGElement` 聚焦判断（React `BarChart.tsx:280` 等），Vue `Tree.ts:977`、`Alert.ts:244`、`MessageContainer.ts:119`、`InputOTP.ts:241`。层经 React Portal 或 Vue Teleport 挂在同源 iframe 文档时，这些节点通不过应用 realm 的判断。来源是 O282 实现报告（2026-12-14）的「未做的事及原因」，用户 2026-12-14 答复「登记为路线图任务」。
-- **实施**　逐个站点列出调用方与入口，回答「能否收到另一份文档的节点」：事件的目标（连同监听注册在哪份文档上，React 的合成事件与原生监听分别看）、`ownerDocument.activeElement`、`relatedTarget`、指针捕获目标、祖先链。结论写成一张表（文件:行、调用方、能否、处置）。能收到的改用跨 realm 判断：`HTMLElement` 用 Core 已公开的 `isHTMLElement`；`Node`、`Element`、`SVGElement` 的判断在 Core 是私有模块 `node-realm.ts`，两端各写本地判断（按 `nodeType`、`namespaceURI` 或节点所在窗口的构造器），要在 Core 新增公开导出时先停下报告。不能收到的站点逐个写明理由。不改公开 props、事件与默认值。
-- **收益（实测依据）**　O282 在 Core 的 26 项函数读数里，改前 24 项在跨文档层里与同文档不同，改后全部相同。两端站点先测后改，每个要改的站点给 Chromium 的改前、改后读数与同文档对照。未测耗时。
-- **消费方与回归**　被改组件的既有 spec 与所在分组；四项覆盖率阈值与 a11y 保护不变。Vue (full) 与 React (full) 的余量以派出时的读数为准，超出预算时由验证对话按口径重记。
-- **本地验证**　按被改组件所在分组各跑 `pnpm test:group:<group>`，再跑 `pnpm test:a11y`；Chromium 探针：React Modal 经 Portal 挂在同源 iframe 文档里放被改组件，Vue 用 Teleport 作应用 realm 对照，记录改前、改后读数。
 
 ### O285 层在文档 A、指针在文档 B 时点外关闭收不到指针事件
 

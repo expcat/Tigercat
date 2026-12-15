@@ -16,6 +16,7 @@ import {
   popupMenuItemHref,
   popupMenuItemRole,
   resolvePopupMenuItemType,
+  isHTMLElement,
   type PopupMenuCheckChange,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
@@ -39,7 +40,7 @@ export function PopupMenuList({ items, onCheck, onSelect, onClose }: PopupMenuLi
       listRef.current?.querySelectorAll<HTMLElement>('[data-tiger-popup-item]') ?? []
     )
     const labels = nodes.map((node) => node.textContent ?? '')
-    const current = event.target instanceof HTMLElement ? event.target : null
+    const current = isHTMLElement(event.target) ? event.target : null
     const from = current ? Math.max(0, nodes.indexOf(current)) : 0
     const hit = typeaheadRef.current.push(
       event.key,

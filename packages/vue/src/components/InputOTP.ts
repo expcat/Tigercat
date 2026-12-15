@@ -43,6 +43,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export type VueInputOTPProps = InstanceType<typeof InputOTP>['$props']
 export type InputOTPProps = VueInputOTPProps
@@ -238,7 +239,7 @@ export const InputOTP = defineComponent({
     }
 
     function containsNode(node: EventTarget | null) {
-      return node instanceof Node && !!containerRef.value?.contains(node)
+      return isNodeOfAnyRealm(node) && !!containerRef.value?.contains(node)
     }
 
     expose({

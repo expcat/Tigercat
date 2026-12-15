@@ -10,6 +10,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 import { ChartCanvas } from './ChartCanvas'
+import { isSVGSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface WaterfallChartProps
   extends
@@ -47,7 +48,7 @@ export function WaterfallChart({
   const span = max - min || 1
   const exportChart = () => {
     const svg = hostRef.current?.querySelector('svg')
-    if (svg instanceof SVGSVGElement) downloadChartSvg(svg, 'waterfall')
+    if (isSVGSVGElementOfAnyRealm(svg)) downloadChartSvg(svg, 'waterfall')
   }
   return (
     <div {...rest} ref={hostRef} className={className}>

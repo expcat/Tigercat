@@ -28,6 +28,7 @@ import {
 import { Checkbox } from '../Checkbox'
 import { Input } from '../Input'
 import { LockIcon, SortIcon } from './icons'
+import { isElementOfAnyRealm } from '../../utils/node-realm'
 import type { TableContext } from './types'
 
 export interface RenderHeaderViewProps {
@@ -46,7 +47,7 @@ export interface RenderHeaderViewProps {
 }
 
 function isHeaderSortClickTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('[data-tiger-table-filter], button:not([data-tiger-table-sort])'))
 }
 

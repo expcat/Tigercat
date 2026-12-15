@@ -23,6 +23,7 @@ import {
   shouldSubmitNativeField,
   coerceTagsFormValue,
   runShakeAnimation,
+  isHTMLElement,
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
@@ -259,7 +260,7 @@ export const TagsInput = defineComponent({
     }
 
     function handleContainerClick(event: MouseEvent) {
-      if (event.target instanceof HTMLButtonElement) return
+      if (isHTMLElement(event.target) && event.target.tagName === 'BUTTON') return
       inputRef.value?.focus()
     }
 

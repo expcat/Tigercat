@@ -58,6 +58,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 import { useControlledState } from '../hooks/useControlledState'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 export interface ImageAnnotationProps
   extends
@@ -462,7 +463,7 @@ export function ImageAnnotation({
   }, [activeSelectedId, annotations, canEdit, removeAnnotation])
 
   const isCanvasTarget = (target: EventTarget | null): boolean => {
-    if (!(target instanceof Element)) return false
+    if (!isElementOfAnyRealm(target)) return false
     if (target.closest('button')) return false
     return Boolean(target.closest('[data-tiger-annotation-stage]'))
   }
@@ -486,7 +487,7 @@ export function ImageAnnotation({
         annotations.length > 0
       ) {
         const target = event.target
-        if (target instanceof Element && target.closest('[role="option"]')) return
+        if (isElementOfAnyRealm(target) && target.closest('[role="option"]')) return
         event.preventDefault()
         const selected = annotations.findIndex((annotation) => annotation.id === activeSelectedId)
         const next = selected >= 0 ? selected : 0

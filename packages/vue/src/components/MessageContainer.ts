@@ -20,6 +20,7 @@ import {
 import { createStatusIcon, createStatusIconWithLoading } from '../utils/icon-helpers'
 import { createOverlayOutletId, renderVueOverlayOutlet } from '../utils/overlay-outlet'
 import { useResolvedTigerLocale } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export interface VueMessageContainerProps {
   position?: MessagePosition
@@ -116,7 +117,7 @@ export const MessageContainer = /* @__PURE__ */ defineComponent({
           onFocusin: (event: FocusEvent) => {
             const next = event.relatedTarget
             if (
-              next instanceof Node &&
+              isNodeOfAnyRealm(next) &&
               event.currentTarget instanceof Node &&
               event.currentTarget.contains(next)
             ) {
@@ -127,7 +128,7 @@ export const MessageContainer = /* @__PURE__ */ defineComponent({
           onFocusout: (event: FocusEvent) => {
             const next = event.relatedTarget
             if (
-              next instanceof Node &&
+              isNodeOfAnyRealm(next) &&
               event.currentTarget instanceof Node &&
               event.currentTarget.contains(next)
             ) {

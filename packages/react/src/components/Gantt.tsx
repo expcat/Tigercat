@@ -34,6 +34,7 @@ import {
 import { ChartCanvas } from './ChartCanvas'
 import { useTigerConfig } from './tiger-config'
 import { GanttBind } from './w9-chart-bind'
+import { isElementOfAnyRealm, isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 const GANTT_BAR_CLICK_PX = 4
 
@@ -251,12 +252,11 @@ export function Gantt({
   }
 
   const pointerScale = (currentTarget: EventTarget | null): number => {
-    const svg =
-      currentTarget instanceof SVGElement
-        ? (currentTarget.ownerSVGElement ?? currentTarget.closest('svg'))
-        : currentTarget instanceof Element
-          ? currentTarget.closest('svg')
-          : null
+    const svg = isSVGElementOfAnyRealm(currentTarget)
+      ? (currentTarget.ownerSVGElement ?? currentTarget.closest('svg'))
+      : isElementOfAnyRealm(currentTarget)
+        ? currentTarget.closest('svg')
+        : null
     const clientWidth = svg?.clientWidth ?? 0
     if (!(clientWidth > 0)) return 1
     const viewBoxWidth = svg?.viewBox?.baseVal?.width
@@ -266,7 +266,7 @@ export function Gantt({
   }
 
   const captureBarPointer = (target: EventTarget | null, pointerId: number) => {
-    if (!(target instanceof Element) || typeof target.setPointerCapture !== 'function') return
+    if (!isElementOfAnyRealm(target) || typeof target.setPointerCapture !== 'function') return
     try {
       target.setPointerCapture(pointerId)
     } catch {
@@ -400,7 +400,7 @@ export function Gantt({
     if (!canDrag || task.task.disabled || dragSessionRef.current) return
     if (event.button !== undefined && event.button !== 0) return
     event.preventDefault()
-    const captureTarget = event.currentTarget instanceof Element ? event.currentTarget : null
+    const captureTarget = isElementOfAnyRealm(event.currentTarget) ? event.currentTarget : null
     dragSessionRef.current = {
       pointerId: event.pointerId,
       startClientX: event.clientX,
@@ -562,7 +562,7 @@ export function Gantt({
                         const node = event.currentTarget.ownerSVGElement?.querySelector(
                           `[data-gantt-task-index="${next}"]`
                         )
-                        if (node instanceof SVGElement) node.focus()
+                        if (isSVGElementOfAnyRealm(node)) node.focus()
                         return
                       }
                       if (event.key === 'Enter' || event.key === ' ') {

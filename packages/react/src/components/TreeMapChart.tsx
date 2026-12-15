@@ -34,6 +34,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { DrillHost } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface TreeMapChartProps
   extends
@@ -205,7 +206,7 @@ export const TreeMapChart: React.FC<TreeMapChartProps> = ({
       const node = event.currentTarget.parentElement?.querySelector(
         `[data-treemap-node][data-index="${next}"]`
       )
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }

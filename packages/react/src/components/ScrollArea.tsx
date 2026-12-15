@@ -44,6 +44,7 @@ import {
   scrollAreaMotionBehavior,
   shouldRenderScrollAreaScrollbar,
   SCROLL_AREA_MIN_THUMB_SIZE,
+  isHTMLElement,
   type DocumentDragSession,
   type ScrollAreaAxis,
   type ScrollAreaInstance,
@@ -287,7 +288,7 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
     const viewport = viewportRef.current
     if (!viewport) return
     const marker = viewport.querySelector(`[id="${CSS.escape(id)}"]`)
-    if (!(marker instanceof HTMLElement)) return
+    if (!isHTMLElement(marker)) return
     viewport.scrollTo({
       // offsetTop measures against the offsetParent, not the viewport — a
       // relatively-positioned wrapper breaks it. Rect math is parent-proof.

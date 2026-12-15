@@ -43,6 +43,7 @@ import { ChartTooltip } from './ChartTooltip'
 import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface ScatterChartProps
   extends
@@ -411,7 +412,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
                 const node = (e.currentTarget as SVGElement).ownerSVGElement?.querySelector(
                   `[data-point-index="${next}"]`
                 )
-                if (node instanceof SVGElement) node.focus()
+                if (isSVGElementOfAnyRealm(node)) node.focus()
                 handleMouseEnter(next, e)
                 return
               }

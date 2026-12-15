@@ -30,6 +30,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { DrillHost } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface SunburstChartProps
   extends
@@ -200,7 +201,7 @@ export const SunburstChart: React.FC<SunburstChartProps> = ({
       const node = event.currentTarget.parentElement?.querySelector(
         `[data-sunburst-arc][data-index="${next}"]`
       )
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }

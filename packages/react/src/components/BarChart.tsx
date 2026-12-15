@@ -41,6 +41,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { BarBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface BarChartProps
   extends CoreBarChartProps, Omit<React.HTMLAttributes<HTMLDivElement>, keyof CoreBarChartProps> {
@@ -277,7 +278,7 @@ export const BarChart: React.FC<BarChartProps> = ({
       if (next === undefined) return
       setFocusedIndex(next)
       const node = event.currentTarget.parentElement?.querySelector(`[data-bar-index="${next}"]`)
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }

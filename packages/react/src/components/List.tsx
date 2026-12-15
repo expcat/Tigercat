@@ -47,6 +47,7 @@ import { Empty } from './Empty'
 import { Loading } from './Loading'
 import { useTigerConfig } from './tiger-config'
 import { useDrag } from '../hooks/useDrag'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 export interface ListProps<T extends ListItem = ListItem>
   extends
@@ -68,7 +69,7 @@ export interface ListProps<T extends ListItem = ListItem>
 }
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('button, a, input, textarea, select, [data-list-drag-handle]'))
 }
 

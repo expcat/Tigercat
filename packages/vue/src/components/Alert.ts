@@ -32,6 +32,7 @@ import {
 } from '@expcat/tigercat-core'
 import { createStatusIcon } from '../utils/icon-helpers'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export interface VueAlertProps {
   locale?: Partial<TigerLocale>
@@ -241,7 +242,7 @@ export const Alert = defineComponent({
     const enteringAlert = (event: FocusEvent) => {
       const next = event.relatedTarget
       return !(
-        next instanceof Node &&
+        isNodeOfAnyRealm(next) &&
         event.currentTarget instanceof Node &&
         event.currentTarget.contains(next)
       )

@@ -15,6 +15,7 @@ import {
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export interface VueChartLegendProps extends ChartLegendProps {
   items: ChartLegendItem[]
@@ -86,7 +87,7 @@ export const ChartLegend = defineComponent({
       if (!props.interactive) return
       const current = event?.currentTarget
       const related = event && 'relatedTarget' in event ? event.relatedTarget : null
-      if (current instanceof Node && related instanceof Node && current.contains(related)) {
+      if (current instanceof Node && isNodeOfAnyRealm(related) && current.contains(related)) {
         return
       }
       emit('item-leave')

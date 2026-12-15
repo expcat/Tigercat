@@ -65,6 +65,7 @@ import {
   getOpenPanelFromMenubar,
   shouldKeepNavigationMenuOpen,
   warnNavigationMenuOpenWithoutValue,
+  isHTMLElement,
   type NavigationMenuValue,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
@@ -193,7 +194,7 @@ function commitMenubarKey(root: NavigationMenuContext | null, event: KeyboardEve
   if (!root?.menubarRef.value) return false
   if (isTypeaheadCharacter(event.key)) {
     const nodes = getNavigationMenuBarItems(root.menubarRef.value)
-    const current = event.target instanceof HTMLElement ? event.target : null
+    const current = isHTMLElement(event.target) ? event.target : null
     const hit = root.typeahead.push(
       event.key,
       nodes.map((node) => (node.textContent ?? '').trim()),

@@ -96,6 +96,7 @@ import {
 import { useDrag } from '../composables/useDrag'
 import { VirtualList } from './VirtualList'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 const spinnerSvg = getSpinnerSVG('spinner')
 
@@ -974,7 +975,7 @@ export const Tree = defineComponent({
               },
               onFocusout: (event: FocusEvent) => {
                 const next = event.relatedTarget
-                if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) {
+                if (isNodeOfAnyRealm(next) && (event.currentTarget as HTMLElement).contains(next)) {
                   return
                 }
                 focusInsideTree = false

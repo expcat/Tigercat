@@ -11,6 +11,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 import { ChartCanvas } from './ChartCanvas'
+import { isSVGSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface SankeyChartProps
   extends CoreSankeyChartProps, Omit<HTMLAttributes<HTMLDivElement>, keyof CoreSankeyChartProps> {}
@@ -36,7 +37,7 @@ export function SankeyChart({
   const direction = readPageWritingDirection() === 'rtl' ? 'rtl' : 'ltr'
   const exportChart = () => {
     const svg = hostRef.current?.querySelector('svg')
-    if (svg instanceof SVGSVGElement) downloadChartSvg(svg, 'sankey')
+    if (isSVGSVGElementOfAnyRealm(svg)) downloadChartSvg(svg, 'sankey')
   }
   return (
     <div

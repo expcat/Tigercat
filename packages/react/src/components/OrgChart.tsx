@@ -23,6 +23,7 @@ import {
   orgChartNodeStrokeClasses,
   orgChartNodeSubtitleClasses,
   orgChartNodeTitleClasses,
+  isHTMLElement,
   type ChartPadding,
   type OrgChartLayoutNode,
   type OrgChartNode,
@@ -31,6 +32,7 @@ import {
 import { ChartCanvas } from './ChartCanvas'
 import { useTigerConfig } from './tiger-config'
 import { OrgBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface OrgChartProps
   extends
@@ -179,7 +181,7 @@ export function OrgChart({
     event.preventDefault()
     setFocusedIndex(next)
     const nextEl = (event.currentTarget as Element | null)?.parentElement?.children[next]
-    if (nextEl instanceof HTMLElement || nextEl instanceof SVGElement) nextEl.focus()
+    if (isHTMLElement(nextEl) || isSVGElementOfAnyRealm(nextEl)) nextEl.focus()
   }
 
   return (

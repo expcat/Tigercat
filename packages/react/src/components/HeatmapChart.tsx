@@ -39,6 +39,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { HeatBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface HeatmapChartProps
   extends
@@ -283,7 +284,7 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
         const node = event.currentTarget.parentElement?.querySelector(
           `[data-heatmap-cell][data-index="${next}"]`
         )
-        if (node instanceof SVGElement) node.focus()
+        if (isSVGElementOfAnyRealm(node)) node.focus()
       }
       handleMouseEnter(next, event)
       return

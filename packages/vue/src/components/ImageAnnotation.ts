@@ -61,6 +61,7 @@ import {
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 export interface VueImageAnnotationProps {
   locale?: Partial<TigerLocale>
@@ -399,7 +400,7 @@ export const ImageAnnotation = defineComponent({
     }
 
     const isCanvasTarget = (target: EventTarget | null): boolean => {
-      if (!(target instanceof Element)) return false
+      if (!isElementOfAnyRealm(target)) return false
       if (target.closest('button')) return false
       return Boolean(target.closest('[data-tiger-annotation-stage]'))
     }
@@ -422,7 +423,7 @@ export const ImageAnnotation = defineComponent({
         annotations.value.length > 0
       ) {
         const target = event.target
-        if (target instanceof Element && target.closest('[role="option"]')) return
+        if (isElementOfAnyRealm(target) && target.closest('[role="option"]')) return
         event.preventDefault()
         const selected = annotations.value.findIndex(
           (annotation) => annotation.id === activeSelectedId.value

@@ -29,6 +29,7 @@ import {
   infiniteScrollEndClasses,
   infiniteScrollSentinelClasses,
   infiniteScrollContainerFocusClasses,
+  isHTMLElement,
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
@@ -162,7 +163,7 @@ export const InfiniteScroll = defineComponent({
       const el = containerRef.value
       if (!el) return
       const content = Array.from(el.children).find((child) => {
-        if (!(child instanceof HTMLElement)) return false
+        if (!isHTMLElement(child)) return false
         if (child.classList.contains(infiniteScrollSentinelClasses)) return false
         const role = child.getAttribute('role')
         if (role === 'status' || role === 'alert') return false

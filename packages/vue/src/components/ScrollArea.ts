@@ -48,6 +48,7 @@ import {
   scrollAreaViewportMeasuredClasses,
   shouldRenderScrollAreaScrollbar,
   SCROLL_AREA_MIN_THUMB_SIZE,
+  isHTMLElement,
   type DocumentDragSession,
   type ScrollAreaAxis,
   type ScrollAreaDirection,
@@ -312,7 +313,7 @@ export const ScrollArea = defineComponent({
       const viewport = viewportRef.value
       if (!viewport) return
       const marker = viewport.querySelector(`[id="${CSS.escape(id)}"]`)
-      if (!(marker instanceof HTMLElement)) return
+      if (!isHTMLElement(marker)) return
       // offsetTop measures against the offsetParent, not the viewport — a
       // relatively-positioned wrapper breaks it. Rect math is parent-proof.
       const top =

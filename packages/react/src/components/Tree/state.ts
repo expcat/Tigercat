@@ -55,6 +55,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from '../tiger-config'
 import { useDrag } from '../../hooks/useDrag'
+import { isNodeOfAnyRealm } from '../../utils/node-realm'
 import type { TreeContext, TreeProps } from './types'
 
 function checkedKeysInput(
@@ -667,8 +668,8 @@ export function useTreeState(props: TreeProps): TreeContext & {
     // swap) is transient; the tree still logically owns focus, keep the latch.
     // An explicit blur() on a connected row means the user left the tree.
     const target = event.target
-    if (target instanceof Node && !target.isConnected) return
-    if (next instanceof Node && event.currentTarget.contains(next)) return
+    if (isNodeOfAnyRealm(target) && !target.isConnected) return
+    if (isNodeOfAnyRealm(next) && event.currentTarget.contains(next)) return
     focusInsideTreeRef.current = false
   }, [])
 

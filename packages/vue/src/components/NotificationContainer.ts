@@ -27,6 +27,7 @@ import {
 import { createStatusIcon } from '../utils/icon-helpers'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
 import { useResolvedTigerLocale } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 type HArrayChildren = Extract<NonNullable<Parameters<typeof h>[2]>, unknown[]>
 
@@ -207,7 +208,7 @@ export const NotificationContainer = /* @__PURE__ */ defineComponent({
           onFocusin: (event: FocusEvent) => {
             const next = event.relatedTarget
             if (
-              next instanceof Node &&
+              isNodeOfAnyRealm(next) &&
               event.currentTarget instanceof Node &&
               event.currentTarget.contains(next)
             ) {
@@ -218,7 +219,7 @@ export const NotificationContainer = /* @__PURE__ */ defineComponent({
           onFocusout: (event: FocusEvent) => {
             const next = event.relatedTarget
             if (
-              next instanceof Node &&
+              isNodeOfAnyRealm(next) &&
               event.currentTarget instanceof Node &&
               event.currentTarget.contains(next)
             ) {

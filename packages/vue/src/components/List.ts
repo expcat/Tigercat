@@ -62,6 +62,7 @@ import { Empty } from './Empty'
 import { Loading } from './Loading'
 import { useDrag } from '../composables/useDrag'
 import { useTigerConfig } from './tiger-config'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 type RawChildren = string | number | boolean | VNode | VNodeArrayChildren
 
@@ -76,7 +77,7 @@ export interface VueListProps extends CoreListProps {
 export type ListProps = VueListProps
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('button, a, input, textarea, select, [data-list-drag-handle]'))
 }
 
