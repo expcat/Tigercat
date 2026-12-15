@@ -46,6 +46,7 @@ import { useTigerConfig } from './tiger-config'
 import { Badge } from './Badge'
 import { Tooltip } from './Tooltip'
 import { renderVueOverlayTeleport, useVueClickOutside, useVueEscapeKey } from '../utils/overlay'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 function renderDefaultPlusIcon(size: FloatButtonSize) {
   return h(
@@ -375,7 +376,7 @@ export const FloatButtonGroup = defineComponent({
     const handleActionClick = (event: MouseEvent) => {
       if (!props.closeOnAction) return
       const target = event.target
-      if (!(target instanceof Element)) return
+      if (!isElementOfAnyRealm(target)) return
       if (target.closest('button, a, [role="button"]')) close()
     }
 

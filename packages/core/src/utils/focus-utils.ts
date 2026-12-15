@@ -1,13 +1,14 @@
 import { isBrowser } from './env'
+import { isElementOfAnyRealm } from './node-realm'
 
 export interface FocusElementOptions {
   preventScroll?: boolean
 }
 
+/** An HTMLElement of any realm; a node adopted from another document keeps its own realm's prototypes. */
 export function isHTMLElement(value: unknown): value is HTMLElement {
   if (typeof HTMLElement !== 'undefined' && value instanceof HTMLElement) return true
-  const constructor = (value as HTMLElement | null)?.ownerDocument?.defaultView?.HTMLElement
-  return typeof constructor === 'function' && value instanceof constructor
+  return isElementOfAnyRealm(value) && value.namespaceURI === 'http://www.w3.org/1999/xhtml'
 }
 
 export function getActiveElement(doc?: Document): HTMLElement | null {

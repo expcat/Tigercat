@@ -12,6 +12,7 @@ import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { FloatButton, FloatButtonGroup } from '@expcat/tigercat-vue/FloatButton'
 import { expectNoA11yViolations } from '../utils'
+import { createAdoptedElement } from '../utils/foreign-node'
 
 describe('FloatButton (Vue)', () => {
   it('names an icon-only button from locale', () => {
@@ -181,6 +182,38 @@ describe('FloatButtonGroup (Vue)', () => {
       }
     }
   )
+
+  it('closes on an action adopted from another document', async () => {
+    // Created by another document and moved into the panel: it fails this realm's
+    // instanceof Element, so the panel must read the node itself to see the action.
+    const adopted = createAdoptedElement('button')
+    adopted.setAttribute('aria-label', 'Child')
+    render({
+      setup: () => () =>
+        h(
+          FloatButtonGroup,
+          { portal: false, defaultOpen: true },
+          {
+            trigger: () => h(FloatButton, { ariaLabel: 'Open' }),
+            default: () =>
+              h('span', {
+                ref: (el: unknown) => {
+                  const host = el as HTMLElement | null
+                  if (host && !host.firstChild) host.appendChild(adopted)
+                }
+              })
+          }
+        )
+    })
+    const trigger = screen.getByRole('button', { name: 'Open' })
+    expect(adopted.closest('[role="group"]')).not.toBeNull()
+    expect(adopted instanceof Element).toBe(false)
+
+    await fireEvent.click(adopted)
+
+    expect(adopted.isConnected).toBe(false)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
 
   it.each(['click', 'hover'] as const)(
     'preserves root mouse handlers with the %s trigger',

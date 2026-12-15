@@ -39,6 +39,7 @@ import { Tooltip } from './Tooltip'
 import { useControlledState } from '../hooks/useControlledState'
 import { composeEventHandlers } from '../utils/overlay-trigger'
 import { renderOverlayPortal, useClickOutside, useEscapeKey } from '../utils/overlay'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 const FloatButtonGroupContext = createContext<{
   shape?: FloatButtonShape
@@ -338,7 +339,7 @@ export const FloatButtonGroup = forwardRef<HTMLDivElement, FloatButtonGroupProps
     const handleActionClick = (event: React.MouseEvent<HTMLDivElement>) => {
       if (!closeOnAction) return
       const target = event.target
-      if (!(target instanceof Element)) return
+      if (!isElementOfAnyRealm(target)) return
       if (target.closest('button, a, [role="button"]')) close()
     }
 

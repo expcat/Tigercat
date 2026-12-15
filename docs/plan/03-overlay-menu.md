@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                                                                                        |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                                                                              |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                                                                         |
-| O289 | W1   | 双端 | 采纳进另一份文档的节点不被任何跨 realm 判断认出                                    | I01-F18 | 在另一份文档创建、被采纳进层所在文档的节点（如 FloatButtonGroup 面板里的按钮）被跨 realm 判断认出，点它时面板按 closeOnAction 关闭，两端读数与同文档相同；O282、O284 的跨文档层读数不变。        |
 | O290 | W1   | 双端 | FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档                      | I01-F19 | FloatButtonGroup 的面板挂在组件根所在的文档：组件位于同源 iframe 文档 B 时面板落在 B 并按 B 的视口定位，两端读数相同；同文档与 SSR 输出不变。                                                    |
 | O291 | W1   | Vue  | Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告   | I01-F20 | 层挂在同源 iframe 文档 B 时，Checkbox、Radio 的 change 与 Link、Breadcrumb、PageHeader 的 click 在 Vue 开发模式不再报无效事件参数的警告，事件照常发出；同文档与生产行为不变。                    |
 | O292 | W1   | 双端 | 层在文档 B、指针在兄弟 iframe 文档 C 时点外关闭收不到事件                          | I01-F21 | 按 14 篇方向行的选择：纳入兄弟 frame 时，层在 B、指针在兄弟文档 C 按下，createDismissLayer 的 onDismiss 与两端浮层的点外关闭各触发 1 次，A、B 上的读数与 Escape 归属不变；维持现状时以文档了结。 |
@@ -399,14 +398,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O289 采纳进另一份文档的节点不被任何跨 realm 判断认出
-
-- **现状**　O282、O284 后 Core 公开的 `isHTMLElement`（`packages/core/src/utils/focus-utils.ts:7`）、Core 私有的 `node-realm.ts`（`isNodeOfAnyRealm` `:14`）与两端私有的 `utils/node-realm.ts` 都是先按本 realm `instanceof`，再按 `ownerDocument.defaultView` 上的构造器回退。在文档 B 创建、被采纳（移入）文档 A 的节点保留 B realm 的原型，`ownerDocument` 已指向 A，两种判断都不成立。O284 的 Chromium 探针里这是 40 个跨文档样本中唯一与同文档不一致的一个：两端 FloatButtonGroup 的 `handleActionClick`（React `FloatButton.tsx:341`、Vue `FloatButton.ts:378`）因 `target instanceof Element` 为假直接返回，点采纳进面板的按钮时面板不按 `closeOnAction` 关闭。来源是 O284 实现报告（2026-12-15）登记的范围外事实，用户 2026-12-15 答复「四项都登记」。
-- **实施**　跨 realm 的节点判断改为不依赖构造器身份：按 `nodeType`、`namespaceURI`（或沿原型链找构造器）识别，Core 的 `isHTMLElement` 与 Core、两端的 `node-realm.ts` 一起改，两端 FloatButton 的 `handleActionClick` 改用新判断。O282、O284 已验证的站点读数不变。`isHTMLElement` 是 Core 公开导出，变化只对采纳节点放宽（原先返回 false 的现在返回 true）；要新增或改名公开导出时停下报告。不做与采纳节点无关的站点扩展。
-- **收益（实测依据）**　O284 的 Chromium 探针里点采纳进面板的按钮后面板关闭，与同文档一致（40 个样本里与同文档一致的从 39 个到 40 个），其余 39 个读数不变。未测耗时。
-- **消费方与回归**　`scratch/O282/`、`scratch/O284/` 的 Chromium 站点表与读数（Core 40 个站点、两端 37 个组件文件）；焦点作用域与 `getFocusableElements` 对另一份文档节点的读数（O273、O281）；两端 FloatButton 的 `closeOnAction`；`tests/core/focus-utils.spec.ts`、两端 `FloatButton.spec`。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/core/focus-utils.spec.ts tests/react/FloatButton.spec.tsx tests/vue/FloatButton.spec.ts`、`pnpm test:group:core`、`pnpm test:group:navigation`，加 Chromium 探针（复用 `scratch/O284/` 的站点探针）。
 
 ### O290 FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档
 

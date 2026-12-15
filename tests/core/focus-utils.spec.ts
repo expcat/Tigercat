@@ -15,6 +15,7 @@ import {
   focusFirstMenuItem,
   focusFirstMenuItemWhenVisible
 } from '@expcat/tigercat-core'
+import { createAdoptedElement } from '../utils/foreign-node'
 
 describe('focus-utils', () => {
   let cleanup: HTMLElement[] = []
@@ -43,6 +44,17 @@ describe('focus-utils', () => {
       button.focus()
       expect(isHTMLElement(button)).toBe(true)
       expect(captureActiveElement(iframe.contentDocument!)).toBe(button)
+    })
+
+    it('returns true for an element adopted from another document', () => {
+      // Created by another document and moved into this one: its prototypes stay in
+      // the other realm, so every instanceof here fails while ownerDocument is ours.
+      const adopted = createAdoptedElement('button')
+      document.body.appendChild(adopted)
+      cleanup.push(adopted)
+      expect(adopted instanceof Element).toBe(false)
+      expect(adopted.ownerDocument).toBe(document)
+      expect(isHTMLElement(adopted)).toBe(true)
     })
 
     it('returns false for null', () => {
