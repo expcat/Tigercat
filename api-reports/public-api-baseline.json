@@ -3102,6 +3102,7 @@
       "isToolbarSeparator",
       "isTopViewportPlacement",
       "isTourStepSkipped",
+      "isTourTargetInViewport",
       "isTreeAncestor",
       "isTreeNodeExpandable",
       "isTreeSelectValueEmpty",

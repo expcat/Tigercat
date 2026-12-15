@@ -25,6 +25,7 @@ import {
   tourPrevButtonGapClass,
   resolveTourTarget,
   scrollTourTargetIntoView,
+  isTourTargetInViewport,
   getTourRectFromElement,
   getTourSizeFromElement,
   getFirstTourStepIndex,
@@ -215,6 +216,8 @@ export const Tour = defineComponent({
     }
     onBeforeUnmount(() => advanceCleanup?.())
 
+    // Filled in by the scroll lock declared below.
+    let scrollUnlocked: ((scroll: () => void) => void) | null = null
     const measure = (shouldScroll: boolean) => {
       const current = step.value
       if (!props.open || !current) {
@@ -227,7 +230,19 @@ export const Tour = defineComponent({
       targetExemptRef.value = tourTargetExempt(current) ? (targetEl ?? null) : null
       bindAdvance(targetEl ?? null, current)
       if (targetEl) {
-        if (shouldScroll) scrollTourTargetIntoView(targetEl)
+        if (shouldScroll) {
+          // The lock holds the page while the tour is open. A step target outside
+          // the viewport needs the lock released for the scroll; the retaken lock
+          // then records the scrolled-to position, and closing still returns to
+          // the position from before the tour opened. A target already inside the
+          // viewport, or one that only scrolls a nested container, leaves the
+          // lock alone.
+          if (isTourTargetInViewport(targetEl) || !scrollUnlocked) {
+            scrollTourTargetIntoView(targetEl)
+          } else {
+            scrollUnlocked(() => scrollTourTargetIntoView(targetEl))
+          }
+        }
         targetRect.value = getTourRectFromElement(targetEl)
       } else {
         targetRect.value = undefined
@@ -384,7 +399,10 @@ export const Tour = defineComponent({
       layerRef: rootRef
     })
     onBeforeUnmount(detachEscape)
-    useVueBodyScrollLock(computed(() => overlayActive.value && openingScrollDone.value))
+    const bodyScrollLock = useVueBodyScrollLock(
+      computed(() => overlayActive.value && openingScrollDone.value)
+    )
+    scrollUnlocked = bodyScrollLock.scrollUnlocked
     // Declared after the lock, so it runs after the release has scrolled back to
     // the position the lock was taken at. Both scrolls happen in one flush,
     // before the browser paints.

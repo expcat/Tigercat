@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                            |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                  |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                             |
-| O286 | W1   | 双端 | Tour 换步时不把视区外的目标滚入视区                                                | I01-F15 | 换步时视区外的目标滚入视区，关闭后仍回到打开前的位置，两端读数相同；嵌套滚动容器内的目标照旧滚入容器。               |
 | O287 | W1   | 双端 | 嵌套层外层先关时内层 Tour 把打开前位置记成 {0, 0}，关闭后页面回到顶部              | I01-F16 | 外层先开、内层 Tour 后开，外层先关、内层后关时，内层关闭后页面停在外层打开前的位置，两端读数相同；只关内层仍不还原。 |
 | O288 | W1   | Vue  | Vue Tour 的目标与 Tour 同次渲染出现时这次打开不滚入视区                            | I01-F17 | 目标元素与 Tour 在同一次渲染里出现时，Vue Tour 这次打开把目标滚入视区，读数与 React 相同；其余打开路径的读数不变。   |
 
@@ -398,14 +397,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O286 Tour 换步时不把视区外的目标滚入视区
-
-- **现状**　滚动锁在 Tour 打开期间持续持有，换步时调用了 `scrollIntoView` 但文档滚不动。O280 的读数（`log/O280-impl.md`「换步读数」，探针 `scratch/O280/steps.mjs`）：在 y=0 打开，下一步的目标在文档下方视区外（y≈1620）时，两端 `scrollY` 不变；嵌套滚动容器内的目标会滚入容器。`tour.md` 已由 O280 的验证对话按实测写成「换步时两端都不滚动窗口」。打开时的滚入视区由 O280（React）与 O283（Vue）处理。来源是 O280 实现报告（2026-12-14）的换步读数，用户 2026-12-14 答复「登记为路线图任务」。
-- **实施**　换步时让视区外的目标滚入视区，关闭后仍回到打开前的位置（O280 的 `pagePositionRef` 保存的始终是打开前的位置）。候选做法：换步时释放滚动锁、滚入后重取，重取不改记下的打开前位置；或 Tour 持有可临时解除的锁。不动 Core `lockBodyScroll` 的契约与其他层的锁。重取期间出现可观察的闪动或重排而无法消除、或需要改锁 hook 的公开行为时，停下报告。卸载的 Tour 停在滚入后的位置（O280 记下的已知限制）不在本项内。
-- **收益（实测依据）**　O280 探针 `steps-after-scroll` 的第二步目标滚入视区，目标距视口顶与打开时滚入的读数同口径；关闭后回到打开前的位置（O280 样本里是 240）。未测耗时。
-- **消费方与回归**　两端 Tour 的打开、换步、报错层、连续开关、嵌套容器内的目标与跨文档样本（O280 的 `verify-final.log` 逐项相同，只有换步一项变化）；Modal、Drawer 与 ColorPicker 的锁与还原读数不变；`tests/react/Tour.spec.tsx`、`tests/vue/Tour.spec.ts`。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/react/Tour.spec.tsx tests/vue/Tour.spec.ts`、`pnpm test:group:feedback`，加 Chromium 探针（复用 `scratch/O280/steps.mjs`）。
 
 ### O287 嵌套层外层先关时内层 Tour 把打开前位置记成 {0, 0}，关闭后页面回到顶部
 

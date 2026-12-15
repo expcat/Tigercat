@@ -23,6 +23,7 @@ import {
   tourPrevButtonGapClass,
   resolveTourTarget,
   scrollTourTargetIntoView,
+  isTourTargetInViewport,
   getTourRectFromElement,
   getTourSizeFromElement,
   getFirstTourStepIndex,
@@ -219,6 +220,8 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     }
   }, [])
 
+  // Filled in by the scroll lock declared after the measure effect below.
+  const scrollUnlockedRef = useRef<((scroll: () => void) => void) | null>(null)
   const measure = useCallback(
     (shouldScroll: boolean) => {
       if (!open || !step) {
@@ -229,7 +232,20 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
       const targetEl = resolveTourTarget(step.target)
       targetExemptRef.current = tourTargetExempt(step) ? (targetEl ?? null) : null
       if (targetEl) {
-        if (shouldScroll) scrollTourTargetIntoView(targetEl)
+        if (shouldScroll) {
+          // The lock holds the page while the tour is open. A step target outside
+          // the viewport needs the lock released for the scroll; the retaken lock
+          // then records the scrolled-to position, and closing still returns to
+          // the position from before the tour opened. A target already inside the
+          // viewport, or one that only scrolls a nested container, leaves the
+          // lock alone.
+          const scrollUnlocked = scrollUnlockedRef.current
+          if (isTourTargetInViewport(targetEl) || !scrollUnlocked) {
+            scrollTourTargetIntoView(targetEl)
+          } else {
+            scrollUnlocked(() => scrollTourTargetIntoView(targetEl))
+          }
+        }
         setTargetRect(getTourRectFromElement(targetEl))
       } else {
         setTargetRect(undefined)
@@ -340,7 +356,8 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     onEscape: keyboard ? close : undefined,
     layerRef: rootRef
   })
-  useBodyScrollLock({ enabled: overlayActive })
+  const { scrollUnlocked } = useBodyScrollLock({ enabled: overlayActive })
+  scrollUnlockedRef.current = scrollUnlocked
   // Declared after the lock, so it runs after the release has scrolled back to
   // the position the lock was taken at. Both scrolls happen in one layout pass,
   // before the browser paints.

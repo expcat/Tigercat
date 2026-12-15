@@ -152,17 +152,43 @@ export function useVueEscapeKey({
   }
 }
 
-export function useVueBodyScrollLock(enabled: Ref<boolean>): void {
+export interface UseVueBodyScrollLockReturn {
+  /**
+   * Runs `scroll` while the document can scroll. A held lock is released before
+   * and retaken after, so the lock ends up recording wherever `scroll` left the
+   * page. Without a held lock it just runs `scroll`.
+   */
+  scrollUnlocked: (scroll: () => void) => void
+}
+
+export function useVueBodyScrollLock(enabled: Ref<boolean>): UseVueBodyScrollLockReturn {
+  // The lock held while enabled. Replaced when scrollUnlocked retakes it.
+  let heldUnlock: (() => void) | null = null
   watch(
     enabled,
     (isEnabled, _prevEnabled, onCleanup) => {
       if (!isEnabled || !isBrowser()) return
 
-      const unlock = lockBodyScroll()
-      onCleanup(() => unlock())
+      heldUnlock = lockBodyScroll()
+      onCleanup(() => {
+        const current = heldUnlock
+        heldUnlock = null
+        current?.()
+      })
     },
     { immediate: true }
   )
+  const scrollUnlocked = (scroll: () => void) => {
+    const held = heldUnlock
+    if (!held) {
+      scroll()
+      return
+    }
+    held()
+    scroll()
+    heldUnlock = lockBodyScroll()
+  }
+  return { scrollUnlocked }
 }
 
 const portaledLayerReleases = new WeakMap<HTMLElement, () => void>()

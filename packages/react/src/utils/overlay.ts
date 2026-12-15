@@ -174,19 +174,31 @@ export interface UseBodyScrollLockOptions {
   enabled: boolean
 }
 
-export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): void {
+export interface UseBodyScrollLockReturn {
+  /**
+   * Runs `scroll` while the document can scroll. A held lock is released before
+   * and retaken after, so the lock ends up recording wherever `scroll` left the
+   * page. Without a held lock it just runs `scroll`.
+   */
+  scrollUnlocked: (scroll: () => void) => void
+}
+
+export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): UseBodyScrollLockReturn {
   // The unlock of a closing or unmounting layer, released once the layout
   // cleanups of the commit have run.
   const pendingUnlockRef = useRef<(() => void) | null>(null)
+  // The lock held while enabled. Replaced when scrollUnlocked retakes it.
+  const heldUnlockRef = useRef<(() => void) | null>(null)
   // Layout phase: the lock precedes the layer's first painted frame, the focus
   // trap's focus move and any effect that scrolls the document to reveal the layer.
   useLayoutEffect(() => {
     if (!enabled) return
-    const unlock = lockBodyScroll()
+    heldUnlockRef.current = lockBodyScroll()
     // Not released here: the create below runs after every layout cleanup of this
     // commit, the focus trap's refocus included.
     return () => {
-      pendingUnlockRef.current = unlock
+      pendingUnlockRef.current = heldUnlockRef.current
+      heldUnlockRef.current = null
     }
   }, [enabled])
   // The focus trap has put focus back while the document was still locked, so that
@@ -204,6 +216,17 @@ export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): void {
       pending?.()
     }
   }, [])
+  const scrollUnlocked = useCallback((scroll: () => void) => {
+    const held = heldUnlockRef.current
+    if (!held) {
+      scroll()
+      return
+    }
+    held()
+    scroll()
+    heldUnlockRef.current = lockBodyScroll()
+  }, [])
+  return useMemo(() => ({ scrollUnlocked }), [scrollUnlocked])
 }
 
 function PortaledOverlayLayer({

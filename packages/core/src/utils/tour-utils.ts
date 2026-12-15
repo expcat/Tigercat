@@ -204,6 +204,53 @@ export function scrollTourTargetIntoView(target: HTMLElement): void {
   }
 }
 
+function clipsOnAxis(overflow: string): boolean {
+  return overflow === 'auto' || overflow === 'scroll' || overflow === 'hidden'
+}
+
+/**
+ * Whether a clipping ancestor that lies entirely inside `view` hides `target`,
+ * so scrolling the ancestor reveals it and the document need not scroll.
+ */
+function hiddenByInsetScroller(target: HTMLElement, view: Window): boolean {
+  const rect = target.getBoundingClientRect()
+  let current = target.parentElement
+  while (current && current !== target.ownerDocument.body) {
+    const style = view.getComputedStyle(current)
+    const bound = current.getBoundingClientRect()
+    const inset =
+      bound.top >= 0 &&
+      bound.left >= 0 &&
+      bound.bottom <= view.innerHeight &&
+      bound.right <= view.innerWidth
+    const clips =
+      (clipsOnAxis(style.overflowY) && (rect.bottom <= bound.top || rect.top >= bound.bottom)) ||
+      (clipsOnAxis(style.overflowX) && (rect.right <= bound.left || rect.left >= bound.right))
+    if (inset && clips) return true
+    current = current.parentElement
+  }
+  return false
+}
+
+/**
+ * Whether `target` lies entirely inside its document's viewport, so scrolling
+ * it into view needs no scroll of the document itself. A target hidden by a
+ * scroll container that itself lies inside the viewport counts as inside: the
+ * scroll reveals it without moving the document. Out of the browser, with no
+ * layout, this is true.
+ */
+export function isTourTargetInViewport(target: HTMLElement): boolean {
+  const view = target.ownerDocument.defaultView
+  if (!view) return true
+  const rect = target.getBoundingClientRect()
+  const inside =
+    rect.top >= 0 &&
+    rect.left >= 0 &&
+    rect.bottom <= view.innerHeight &&
+    rect.right <= view.innerWidth
+  return inside || hiddenByInsetScroller(target, view)
+}
+
 // ---------------------------------------------------------------------------
 // Positioning helpers
 // ---------------------------------------------------------------------------
