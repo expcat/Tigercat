@@ -131,7 +131,7 @@ function isNestedOverlayTarget(target: HTMLElement | null | undefined): boolean 
  * component's first render the renderer has set its vnode's `el` to the server
  * node only when hydrating; a client-side mount gets `el` after its first patch.
  */
-function isHydrationMount(): boolean {
+export function isHydrationMount(): boolean {
   const instance = getCurrentInstance()
   return instance != null && !instance.isMounted && instance.vnode.el != null
 }

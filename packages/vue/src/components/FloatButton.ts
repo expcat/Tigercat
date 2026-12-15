@@ -1,13 +1,16 @@
 import {
   defineComponent,
   computed,
+  getCurrentInstance,
   h,
   mergeProps,
   ref,
+  shallowRef,
   provide,
   inject,
   onMounted,
   onBeforeUnmount,
+  watch,
   cloneVNode,
   isVNode,
   useId,
@@ -46,6 +49,7 @@ import { useTigerConfig } from './tiger-config'
 import { Badge } from './Badge'
 import { Tooltip } from './Tooltip'
 import { renderVueOverlayTeleport, useVueClickOutside, useVueEscapeKey } from '../utils/overlay'
+import { isHydrationMount } from '../utils/overlay-outlet'
 import { isElementOfAnyRealm } from '../utils/node-realm'
 
 function renderDefaultPlusIcon(size: FloatButtonSize) {
@@ -320,8 +324,21 @@ export const FloatButtonGroup = defineComponent({
     const instanceId = useId()
     const panelId = `tiger-float-group-${instanceId}`
     const groupRef = ref<HTMLElement | null>(null)
+    // The whole group is teleported, so the document it mounts in is read from the component's
+    // own root: a Teleport leaves its placeholder at the mount position. Undefined until the
+    // group has mounted; a client-side mount then teleports to the module document first and
+    // moves once the document is known, a hydration renders in place until then, as the server did.
+    const instance = getCurrentInstance()
+    const hydrating = isHydrationMount()
+    const mounted = ref(false)
+    const portalDocument = shallowRef<Document | undefined>(undefined)
     const internalOpen = ref(props.defaultOpen)
     const isOpen = computed(() => props.open ?? internalOpen.value)
+    const resolvePortalDocument = () => {
+      const root = instance?.proxy?.$el as Node | null | undefined
+      // A node without a document falls back to the module document, as before.
+      portalDocument.value = root?.ownerDocument ?? undefined
+    }
 
     provide(
       FloatButtonGroupShapeKey,
@@ -359,6 +376,8 @@ export const FloatButtonGroup = defineComponent({
     let cleanupEscape: (() => void) | undefined
 
     onMounted(() => {
+      if (props.portal) resolvePortalDocument()
+      mounted.value = true
       cleanupOutside = useVueClickOutside({
         enabled: isOpen,
         containerRef: groupRef,
@@ -367,6 +386,13 @@ export const FloatButtonGroup = defineComponent({
       })
       cleanupEscape = useVueEscapeKey({ enabled: isOpen, onEscape: close, layerRef: groupRef })
     })
+    // Runs before the re-render, while an inline group root still sits in the component's document.
+    watch(
+      () => props.portal,
+      (portal) => {
+        if (portal) resolvePortalDocument()
+      }
+    )
 
     onBeforeUnmount(() => {
       cleanupOutside?.()
@@ -462,8 +488,14 @@ export const FloatButtonGroup = defineComponent({
         [trigger, actions]
       )
 
+      // A hydration keeps the server's in-place structure for its first frame, so the server
+      // nodes are reused; the group moves into its document once mounted.
+      const inPlace = !isBrowser() || (hydrating && !mounted.value)
       return props.portal
-        ? renderVueOverlayTeleport(groupRoot, isBrowser() ? resolveViewportPortalTarget() : null)
+        ? renderVueOverlayTeleport(
+            groupRoot,
+            inPlace ? null : resolveViewportPortalTarget(portalDocument.value)
+          )
         : groupRoot
     }
   }

@@ -53,7 +53,6 @@
 | O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                                                                                        |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                                                                                              |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                                                                                         |
-| O290 | W1   | 双端 | FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档                      | I01-F19 | FloatButtonGroup 的面板挂在组件根所在的文档：组件位于同源 iframe 文档 B 时面板落在 B 并按 B 的视口定位，两端读数相同；同文档与 SSR 输出不变。                                                    |
 | O291 | W1   | Vue  | Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告   | I01-F20 | 层挂在同源 iframe 文档 B 时，Checkbox、Radio 的 change 与 Link、Breadcrumb、PageHeader 的 click 在 Vue 开发模式不再报无效事件参数的警告，事件照常发出；同文档与生产行为不变。                    |
 | O292 | W1   | 双端 | 层在文档 B、指针在兄弟 iframe 文档 C 时点外关闭收不到事件                          | I01-F21 | 按 14 篇方向行的选择：纳入兄弟 frame 时，层在 B、指针在兄弟文档 C 按下，createDismissLayer 的 onDismiss 与两端浮层的点外关闭各触发 1 次，A、B 上的读数与 Escape 归属不变；维持现状时以文档了结。 |
 
@@ -398,14 +397,6 @@
 - **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
 - **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
-
-### O290 FloatButtonGroup 的面板固定挂在模块所在文档，不随组件所在文档
-
-- **现状**　两端 FloatButtonGroup 的面板用 `resolveViewportPortalTarget()` 不传文档（React `FloatButton.tsx:377`、Vue `FloatButton.ts:465`），固定挂到模块所在的 `document`；组件本身位于同源 iframe 文档 B 时面板仍渲染进 A，fixed 定位按 A 的视口计算。Modal、Drawer、Tour 等按锚点或目标所在文档挂载（O035、O273）。来源是 O284 实现报告（2026-12-15）登记的范围外事实，用户 2026-12-15 答复「四项都登记」。
-- **实施**　面板按组件根所在文档挂载：把 `groupRoot`（或组的容器元素）的 `ownerDocument` 传给 `resolveViewportPortalTarget`（`packages/core/src/utils/anchored-overlay.ts:56`，已接受 `doc` 参数），SSR 与 `portal: false` 的输出不变。需要改 `resolveViewportPortalTarget` 的签名或新增公开导出时停下报告。不顺带改采纳节点的判断（归 O289）。
-- **收益（实测依据）**　Chromium 探针里组件挂在文档 B 时面板落在 B 的 overlay 目标，位置按 B 的视口计算；同文档读数不变。未测耗时。
-- **消费方与回归**　两端 FloatButton 的 `portal` 默认行为与示例站里的 float-button Demo；`tests/react/FloatButton.spec.tsx`、`tests/vue/FloatButton.spec.ts`、`tests/core/ssr-frameworks.spec.ts` 的 SSR 字节。四项覆盖率阈值与 a11y 保护不变。
-- **本地验证**　`pnpm exec vitest run tests/react/FloatButton.spec.tsx tests/vue/FloatButton.spec.ts tests/core/anchored-overlay.spec.ts`、`pnpm test:group:navigation`，加 Chromium 探针（组件挂在同源 iframe 文档 B，读面板的 `ownerDocument` 与位置）。
 
 ### O291 Vue 5 个组件的 emits 校验器用 instanceof Event，层挂在另一份文档时开发模式报警告
 

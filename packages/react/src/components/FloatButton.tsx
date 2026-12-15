@@ -6,8 +6,10 @@ import React, {
   useCallback,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactElement,
   type ReactNode
 } from 'react'
@@ -249,6 +251,12 @@ export const FloatButtonGroup = forwardRef<HTMLDivElement, FloatButtonGroupProps
     const instanceId = useId()
     const panelId = `tiger-float-group-${instanceId}`
     const groupRef = useRef<HTMLDivElement | null>(null)
+    // The whole group is portaled, so the document of its root is known only once the root
+    // has mounted in place. Undefined until then: the first render stays inline, as SSR does.
+    const [portalDocument, setPortalDocument] = useState<Document | null | undefined>(undefined)
+    useLayoutEffect(() => {
+      if (portal) setPortalDocument(groupRef.current?.ownerDocument ?? null)
+    }, [portal])
 
     const setGroupRef = useCallback(
       (node: HTMLDivElement | null) => {
@@ -374,9 +382,11 @@ export const FloatButtonGroup = forwardRef<HTMLDivElement, FloatButtonGroupProps
       </FloatButtonGroupContext.Provider>
     )
 
-    return portal
-      ? renderOverlayPortal(content, isBrowser() ? resolveViewportPortalTarget() : null)
-      : content
+    const portalTarget =
+      isBrowser() && portalDocument !== undefined
+        ? resolveViewportPortalTarget(portalDocument ?? undefined)
+        : null
+    return portal ? renderOverlayPortal(content, portalTarget) : content
   }
 )
 
