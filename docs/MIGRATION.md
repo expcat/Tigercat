@@ -4,10 +4,16 @@
 
 ## Unreleased
 
+### 点外关闭同时监听页面里的同源 iframe
+
+- **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
+- **影响**　层挂在同源 iframe 文档 B、指针在兄弟 iframe 文档 C 按下时会发出一次关闭，此前不发出。同文档的层在页面里任一同源 iframe 上按下也会关闭，此前不关闭。层自己嵌的 iframe 里的按下仍不关闭。跨源 iframe 上的按下仍收不到。iframe 增删后的下一次打开生效，React 在每次提交时重算，Vue 与 Core 在打开时计算。
+- **迁移**　依赖「点击页面里的 iframe 不关闭浮层」的页面，把 iframe 放进浮层自己的内容里，或在 iframe 外覆盖同文档元素并承接 `pointerdown` 与 `click`，在事件到达 document 前停止传播。公开调用 `collectOverlayListenerDocuments` 的代码不传 `includeFrames` 时结果不变。
+
 ### `createDismissLayer` 的点外关闭同时监听应用文档与顶层文档
 
 - **变化**　Core 公开的 `createDismissLayer(element, options)` 在默认 `outsidePointer` 下，`pointerdown` 监听从层所在文档（`element.ownerDocument`）改为 `collectOverlayListenerDocuments([element])` 的结果，即模块 `document`、层所在文档与它们各自的顶层文档。`keydown`（Escape）与层栈仍只在层所在文档。
-- **影响**　层经 Portal / Teleport 挂在同源 iframe 文档时，在应用文档或顶层文档按下指针现在会发出一次 `onDismiss`，此前不发出。层在模块文档里的用法只得到同一份文档，监听数不变。其余同源 iframe（兄弟 frame）上的按下仍不送达，与两端浮层的点外关闭相同。传 `outsidePointer: false` 时行为不变。
+- **影响**　层经 Portal / Teleport 挂在同源 iframe 文档时，在应用文档或顶层文档按下指针现在会发出一次 `onDismiss`，此前不发出。层在模块文档里的用法只得到同一份文档，监听数不变。同源 iframe（兄弟 frame）上的按下自 O292 起也会送达。传 `outsidePointer: false` 时行为不变。
 - **迁移**　依赖「只有层所在文档的指针才关闭」的调用方，改用自己的 `pointerdown` 生命周期，或传 `outsidePointer: false` 后自行监听。
 
 ## v3.0.3

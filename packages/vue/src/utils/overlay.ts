@@ -76,10 +76,12 @@ export function useVueClickOutside({
 
   let listening: Document[] = []
   const attach = () => {
+    // Pointer events do not cross documents, so same-origin frames are heard too.
     listening = collectOverlayListenerDocuments(
       (refs?.length ? refs.map((item) => item?.value) : [containerRef?.value]).filter(
         (node): node is HTMLElement => Boolean(node)
-      )
+      ),
+      { includeFrames: true }
     )
     for (const doc of listening) doc.addEventListener('click', handler)
   }

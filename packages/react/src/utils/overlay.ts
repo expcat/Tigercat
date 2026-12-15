@@ -73,7 +73,11 @@ export function useClickOutside({
     // sync only releases the documents that are no longer needed and registers new ones.
     const sync = () => {
       if (!ready) return
-      const documents = collectOverlayListenerDocuments(refsRef.current.map((ref) => ref?.current))
+      // Pointer events do not cross documents, so same-origin frames are heard too.
+      const documents = collectOverlayListenerDocuments(
+        refsRef.current.map((ref) => ref?.current),
+        { includeFrames: true }
+      )
       for (const doc of listening) {
         if (!documents.includes(doc)) {
           doc.removeEventListener('click', handler)

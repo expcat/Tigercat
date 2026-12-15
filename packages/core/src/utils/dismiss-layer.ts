@@ -75,8 +75,10 @@ export function createDismissLayer(
       doc.addEventListener('keydown', onKeyDown)
       if (options.outsidePointer !== false) {
         // A layer portaled into a same-origin iframe also hears the application and top
-        // documents, where an outside pointer can land. Escape and the stack stay on `doc`.
-        pointerDocs = collectOverlayListenerDocuments([element])
+        // documents, where an outside pointer can land, and every same-origin frame under
+        // the top document, since pointer events do not cross documents. Escape and the
+        // stack stay on `doc`.
+        pointerDocs = collectOverlayListenerDocuments([element], { includeFrames: true })
         for (const target of pointerDocs) target.addEventListener('pointerdown', onPointerDown)
       }
     },
