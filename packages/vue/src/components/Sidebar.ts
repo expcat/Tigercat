@@ -1,4 +1,4 @@
-import { defineComponent, h, PropType, computed, provide } from 'vue'
+import { defineComponent, h, PropType, computed, provide, ref, watch } from 'vue'
 import {
   classNames,
   coerceClassValue,
@@ -44,7 +44,7 @@ export const Sidebar = defineComponent({
     },
     collapsed: {
       type: Boolean as PropType<boolean>,
-      default: false
+      default: undefined
     },
     collapsible: {
       type: Boolean as PropType<boolean>,
@@ -67,16 +67,31 @@ export const Sidebar = defineComponent({
   setup(props, { slots, attrs, emit }) {
     const config = useTigerConfig()
     const fallbackName = computed(() => getSidebarAriaLabel(config.value.locale))
-    const collapsedRef = computed(() => props.collapsed)
 
-    provide(SidebarContextKey, { collapsed: collapsedRef })
+    // An explicit boolean is controlled: the trigger only emits `update:collapsed`.
+    // Omitting `collapsed` is uncontrolled: the trigger toggles a local state that
+    // starts expanded. Same split as the React Sidebar.
+    const localCollapsed = ref(false)
+    const collapsed = computed(() =>
+      props.collapsed !== undefined ? props.collapsed : localCollapsed.value
+    )
+    // Dropping `collapsed` after controlling it keeps the last controlled value
+    // instead of snapping back to the initial expanded state.
+    watch(
+      () => props.collapsed,
+      (value, previous) => {
+        if (value === undefined && previous !== undefined) localCollapsed.value = previous
+      }
+    )
 
-    const fullyHidden = computed(() => isSidebarFullyHidden(props.collapsed, props.collapsedWidth))
+    provide(SidebarContextKey, { collapsed })
+
+    const fullyHidden = computed(() => isSidebarFullyHidden(collapsed.value, props.collapsedWidth))
 
     const sidebarClasses = computed(() =>
       classNames(
         getLayoutSidebarClasses({
-          collapsed: props.collapsed,
+          collapsed: collapsed.value,
           side: props.side,
           widthProvided: props.width !== undefined
         }),
@@ -86,7 +101,7 @@ export const Sidebar = defineComponent({
     )
 
     const sidebarStyle = computed(() =>
-      getSidebarStyle(props.collapsed, props.width, props.collapsedWidth)
+      getSidebarStyle(collapsed.value, props.width, props.collapsedWidth)
     )
 
     return () => {
@@ -116,7 +131,7 @@ export const Sidebar = defineComponent({
         slots.default?.()
       )
       if (!props.collapsible) return aside
-      const triggerLabel = props.collapsed
+      const triggerLabel = collapsed.value
         ? getFeedbackLayoutLabels(config.value.locale).sidebarExpand
         : getFeedbackLayoutLabels(config.value.locale).sidebarCollapse
       return h('div', { 'data-tiger-sidebar-shell': '', 'data-side': props.side }, [
@@ -126,9 +141,13 @@ export const Sidebar = defineComponent({
           {
             type: 'button',
             'data-tiger-sidebar-trigger': '',
-            'aria-expanded': props.collapsed ? 'false' : 'true',
+            'aria-expanded': collapsed.value ? 'false' : 'true',
             'aria-label': triggerLabel,
-            onClick: () => emit('update:collapsed', !props.collapsed)
+            onClick: () => {
+              const next = !collapsed.value
+              if (props.collapsed === undefined) localCollapsed.value = next
+              emit('update:collapsed', next)
+            }
           },
           h('span', { 'aria-hidden': 'true' }, '☰')
         )

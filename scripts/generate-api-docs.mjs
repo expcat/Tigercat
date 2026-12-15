@@ -485,7 +485,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Sidebar: {
     notes:
-      '`collapsedWidth="0px"` 时 `inert` + `aria-hidden`，里面的控件离开 Tab。边框是 `border-inline-end`。未传 `width` 时默认宽走 class。未传名时 landmark 走 locale。内层未传 `collapsed` 的 Menu 跟随侧栏。'
+      '未传 `collapsed` 时 `collapsible` 触发器自己切换折叠（初始展开），并发 `update:collapsed`；传了布尔值时只发事件，由父级更新。`collapsedWidth="0px"` 时 `inert` + `aria-hidden`，里面的控件离开 Tab。边框是 `border-inline-end`。未传 `width` 时默认宽走 class。未传名时 landmark 走 locale。内层未传 `collapsed` 的 Menu 跟随侧栏。'
   },
   Content: {
     notes:

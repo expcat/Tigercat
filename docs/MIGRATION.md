@@ -34,6 +34,26 @@ Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏�
 
 Chromium 无障碍树实测，宿主为原生 button `Inbox`：旧 Vue 的命名覆盖徽标是名为「Unread」的 generic 节点，React 没有；改后两端都没有该节点，button 名称仍为 Inbox，sr-only 文本各播报一次「5 notifications」。
 
+### D004 省略 collapsed 的 Vue Sidebar 点击触发器后自行折叠
+
+Vue 的独立 Sidebar 省略 `collapsed` 且带 `collapsible` 时，点击触发器现在自行切换折叠，与 React 一致：aside 的宽度、`aria-expanded`、触发器名称、`collapsedWidth="0px"` 时的 `inert` / `aria-hidden` / `tabindex`、`SidebarContext` 以及内层未传 `collapsed` 的 Menu 都跟随当前状态，同时照旧发出 `update:collapsed`。此前 Vue 只读取 `collapsed` prop 并发出相反值，省略时每次点击都发出 `true`，界面不变。显式传布尔值时两端仍是受控：触发器只发出 `update:collapsed`（React 调用 `onCollapsedChange`），界面等父级更新。React 的行为不变。
+
+想保留原来只发事件、由父级决定是否折叠的写法，显式传 `false`，或改用 `v-model:collapsed`：
+
+```diff
+- <Sidebar collapsible @update:collapsed="onToggle" />
++ <Sidebar :collapsed="false" collapsible @update:collapsed="onToggle" />
+```
+
+```diff
+- <Sidebar collapsible @update:collapsed="onToggle" />
++ <Sidebar v-model:collapsed="collapsed" collapsible />
+```
+
+依赖 Vue 省略 `collapsed` 但又自己管理折叠状态的页面，点击后会叠加上 Sidebar 自己的切换，传 `collapsed` 即回到受控。父级先传布尔值再去掉时，Sidebar 保留最后一次受控的值并从此自行切换，与 React 相同；`:collapsed="undefined"` 按省略处理。
+
+实测（happy-dom，两端同一组调用）：省略时第一次点击宽度 240px → 64px、`aria-expanded` 由 `true` 变 `false`、发出 `true`，第二次点击恢复并发出 `false`；显式 `false` 时点击只发出 `true`，宽度与 `aria-expanded` 不变。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

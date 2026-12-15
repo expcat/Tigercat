@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-105 条来源归入 64 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+104 条来源归入 63 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -756,18 +756,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
 
 - **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D004 省略 collapsed 的独立 Vue Sidebar 点击后不改变折叠状态
-
-**来源**　C04-F02
-
-**公开面与调用方迁移**　破坏性候选。把 Vue 的省略 `collapsed` 改为非受控会改变现有点击后的可观察行为。需用户决定是否统一。想保留原来的只发事件行为，旧调用 `<Sidebar collapsible @update:collapsed="handler" />` 应迁至显式 `<Sidebar :collapsed="false" collapsible @update:collapsed="handler" />`，或由父组件以 `v-model:collapsed` 控制。
-
-**现状**　`packages/vue/src/components/Sidebar.ts:45` 默认 `collapsed=false`，:70-74、:118-131 只读取该 prop 并发出相反值。`packages/react/src/components/Sidebar.tsx:45` 使用受控/非受控状态，:101 点击时更新。
-
-**待选方案**　若用户选择统一，在 Vue Sidebar 区分省略值与显式布尔：省略时使用初始 false 的本地状态，显式传值时保持只请求变更。统一以有效状态驱动类、宽度、ARIA、inert 和 SidebarContext，保留 `update:collapsed`。修改一个组件的状态接线，不复制 React 实现。收益为一条双端行为一致性，不宣称行数下降。
-
-**收益与风险**　中，实测。双端独立 Sidebar 的默认可交互行为可一致。外部项目依赖 Vue 当前行为的数量未知。无体积或运行时节省估计。 可能影响仅监听事件但未传值的 Vue 独立调用方。动态受控切换、`collapsedWidth="0px"`、内层 Menu、SSR 初值和 AppShell 均需保持一致。`tests/react/LayoutSections.spec.tsx:160` 覆盖显式受控，`tests/vue/LayoutSections.spec.ts:107` 覆盖宽度与 inert，尚缺省略值点击。需检查两端 layout 示例和生成文档的行为说明、docs:api、类型与子路径。现有示例 `skills/tigercat/references/examples/sidebar.md:20` 显式传值。
 
 ### D005 List 虚拟模式仍提前构造全部分页结果
 
