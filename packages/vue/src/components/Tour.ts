@@ -56,6 +56,7 @@ import {
   type TourStep,
   type TourStepLoader,
   type TourStepContext,
+  type TourTargetInput,
   type TourPlacement,
   type TourRect,
   type TourSize,
@@ -97,6 +98,32 @@ export interface VueTourProps {
 }
 
 export type TourProps = VueTourProps
+
+// The selector resolveTourTarget would look up, or undefined for an element, a
+// blank or an unusable target. Mirrors the unwrap inside resolveTourTarget,
+// which is not exported: a string, or a { value } holding one.
+function tourTargetSelector(target: TourTargetInput): string | undefined {
+  let value = target
+  if (value != null && typeof value === 'object' && !isHTMLElement(value)) value = value.value
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined
+}
+
+// resolveTourTarget without its development warning for a selector that is not
+// in the document. For the attempts that run before the render holding the
+// target: the pre flush of an opening, and the resize observer's first run
+// during setup. The opening is resolved again once the render is committed,
+// and a selector that stays missing warns once from that attempt.
+function resolveTourTargetQuietly(target: TourTargetInput): HTMLElement | undefined {
+  const selector = tourTargetSelector(target)
+  if (selector === undefined) return resolveTourTarget(target)
+  let found = false
+  try {
+    found = isHTMLElement(document.querySelector(selector))
+  } catch {
+    // An invalid selector is not found; resolveTourTarget reports it later.
+  }
+  return found ? resolveTourTarget(target) : undefined
+}
 
 export const Tour = defineComponent({
   name: 'TigerTour',
@@ -201,7 +228,7 @@ export const Tour = defineComponent({
     }
     const scrollOpeningTarget = () => {
       const current = step.value
-      const targetEl = current ? resolveTourTarget(current.target) : undefined
+      const targetEl = current ? resolveTourTargetQuietly(current.target) : undefined
       if (current && !targetEl && current.target != null) {
         // A target that this render inserts (a v-if toggled with open, a
         // Teleport) is not in the document in the pre flush: the parent patches
@@ -351,7 +378,7 @@ export const Tour = defineComponent({
         if (typeof ResizeObserver !== 'function') return
         resizeObserver = new ResizeObserver(() => measure(false))
         if (popoverRef.value) resizeObserver.observe(popoverRef.value)
-        const targetEl = resolveTourTarget(step.value?.target)
+        const targetEl = resolveTourTargetQuietly(step.value?.target)
         if (targetEl) resizeObserver.observe(targetEl)
       },
       { immediate: true, flush: 'post' }

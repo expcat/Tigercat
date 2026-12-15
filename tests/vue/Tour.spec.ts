@@ -627,6 +627,68 @@ describe('Tour', () => {
       }
     })
 
+    it('does not warn for a target inserted in the same render as the tour', async () => {
+      // Both openings resolve the selector before the target is in the
+      // document: at mount the watcher runs during setup, and an update patches
+      // the tour before it mounts the sibling holding the target. The
+      // development warning is reserved for a target that stays missing.
+      const warnings: string[] = []
+      const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '))
+      })
+      const scrolled: string[] = []
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(function (this: Element) {
+          scrolled.push(this.id)
+        })
+      try {
+        // Open at mount, with the target after the tour.
+        const mounted = render(
+          defineComponent({
+            setup() {
+              return () => [
+                h(Tour, {
+                  steps: [{ title: 'Mounted open', target: '#tour-mounted-target' }],
+                  open: true
+                }),
+                h('div', { id: 'tour-mounted-target' }, 'Tour target')
+              ]
+            }
+          })
+        )
+        await screen.findByRole('dialog', { name: 'Mounted open' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        mounted.unmount()
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+
+        // Opened by the same update that inserts the target.
+        const shown = ref(false)
+        render(
+          defineComponent({
+            setup() {
+              return () => [
+                shown.value ? h('div', { id: 'tour-same-render-target' }, 'Tour target') : null,
+                h(Tour, {
+                  steps: [{ title: 'Same render', target: '#tour-same-render-target' }],
+                  open: shown.value
+                })
+              ]
+            }
+          })
+        )
+        shown.value = true
+        await screen.findByRole('dialog', { name: 'Same render' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+
+        expect(warnings.filter((text) => text.includes('Tour target not found'))).toEqual([])
+        expect(scrolled).toEqual(['tour-mounted-target', 'tour-same-render-target'])
+      } finally {
+        scrollIntoView.mockRestore()
+        warn.mockRestore()
+      }
+    })
+
     it('does not scroll and still locks when a declared target never renders', async () => {
       let scrollY = 240
       const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
@@ -655,6 +717,30 @@ describe('Tour', () => {
         scrollIntoView.mockRestore()
         if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
         else delete window.scrollY
+      }
+    })
+
+    it('warns once for a declared target that never renders', async () => {
+      const warnings: string[] = []
+      const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '))
+      })
+      try {
+        render(Tour, {
+          props: {
+            steps: [{ title: 'Absent target', target: '#tour-absent-target' }],
+            open: true
+          }
+        })
+        await screen.findByRole('dialog', { name: 'Absent target' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        // The tour resolves the target again while open (after the render, in
+        // measure and in the resize observer); the report stays at one.
+        expect(warnings.filter((text) => text.includes('Tour target not found'))).toEqual([
+          'Tour target not found: #tour-absent-target'
+        ])
+      } finally {
+        warn.mockRestore()
       }
     })
 
