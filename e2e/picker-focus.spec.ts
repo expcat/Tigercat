@@ -288,3 +288,167 @@ for (const { framework, baseUrl } of exampleApps) {
     await expect(drawer.getByRole('button', { name: 'After tree', exact: true })).toBeFocused()
   })
 }
+
+test('React controlled pickers restore the visible virtual list when reopened', async ({
+  page
+}) => {
+  const { baseUrl } = exampleApps.find(({ framework }) => framework === 'React')!
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  for (const [component, route, demoId] of [
+    ['AutoComplete', 'auto-complete', 'auto-complete-04'],
+    ['Mentions', 'mentions', 'mentions-05']
+  ] as const) {
+    await test.step(component, async () => {
+      const { moduleRoot, preview } = await openDemo(page, baseUrl, route, demoId)
+      const source = `import { useState } from 'react'
+import { ${component} } from '@expcat/tigercat-react/${component}'
+
+const options = Array.from({ length: 1000 }, (_, i) => ({ value: 'item-' + i, label: 'Option ' + i }))
+
+export default function App() {
+  const [open, setOpen] = useState(true)
+  return (
+    <div onKeyDown={(event) => {
+      if (event.key === 'F2') setOpen((previous) => !previous)
+    }}>
+      <${component} aria-label="Suggestions" open={open} options={options} filterOption={false} />
+    </div>
+  )
+}`
+      await moduleRoot.getByTestId('demo-edit-source').click()
+      await moduleRoot.getByRole('textbox', { name: /Code editor|代码编辑器/ }).fill(source)
+      await moduleRoot.getByTestId('demo-run').click()
+
+      const field = preview.getByLabel('Suggestions', { exact: true })
+      const list = preview.getByRole('listbox')
+      const query = component === 'Mentions' ? 'hi @query' : 'query'
+      await page.mouse.move(2, 2)
+      await field.focus()
+      await field.pressSequentially(query)
+      await expect(list).toBeVisible()
+      await field.press('Home')
+      const first = list.getByRole('option', { name: 'Option 0', exact: true })
+      const firstId = await first.getAttribute('id')
+      await expect(field).toHaveAttribute('aria-activedescendant', firstId!)
+
+      const visibleOptions = () =>
+        list.evaluate((node) => {
+          const start = node.getBoundingClientRect().top + node.clientTop
+          const end = start + node.clientHeight
+          return [...node.querySelectorAll('[role="option"]')]
+            .filter((row) => {
+              const { top, bottom } = row.getBoundingClientRect()
+              return top < end && bottom > start
+            })
+            .map((row) => row.textContent)
+        })
+      const expectedVisible = Array.from({ length: 7 }, (_, index) => `Option ${975 + index}`)
+      await list.evaluate((node) => {
+        node.scrollTop = 39_000
+      })
+      await expect.poll(visibleOptions).toEqual(expectedVisible)
+
+      await field.press('F2')
+      await expect(list).toHaveCount(0)
+      await field.press('F2')
+      await expect(list).toBeVisible()
+      await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(39_000)
+      await expect.poll(visibleOptions).toEqual(expectedVisible)
+      await expect(field).toBeFocused()
+      await expect(field).toHaveValue(query)
+      await expect(field).not.toHaveAttribute('aria-activedescendant')
+
+      await field.press('Home')
+      await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(0)
+      await expect(field).toHaveAttribute('aria-activedescendant', firstId!)
+    })
+  }
+})
+
+test('React Mentions preserves the scroll position when the open list becomes virtual', async ({
+  page
+}) => {
+  const { baseUrl } = exampleApps.find(({ framework }) => framework === 'React')!
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { moduleRoot, preview } = await openDemo(page, baseUrl, 'mentions', 'mentions-05')
+  const source = `import { useEffect, useState } from 'react'
+import { Mentions } from '@expcat/tigercat-react/Mentions'
+
+const options = Array.from({ length: 1000 }, (_, i) => ({ value: 'item-' + i, label: 'Option ' + i }))
+const disabledOptions = options.map((option) => ({ ...option, disabled: true }))
+type Candidates = { count: number; disabled: boolean }
+
+export default function App() {
+  const [{ count, disabled }, setCandidates] = useState<Candidates>({ count: 6, disabled: false })
+  useEffect(() => {
+    const update = (event: Event) => setCandidates((event as CustomEvent<Candidates>).detail)
+    window.addEventListener('test-update-candidates', update)
+    return () => window.removeEventListener('test-update-candidates', update)
+  }, [])
+  return (
+    <Mentions aria-label="Suggestions" open options={(disabled ? disabledOptions : options).slice(0, count)} filterOption={false} />
+  )
+}`
+  await moduleRoot.getByTestId('demo-edit-source').click()
+  await moduleRoot.getByRole('textbox', { name: /Code editor|代码编辑器/ }).fill(source)
+  await moduleRoot.getByTestId('demo-run').click()
+
+  const field = preview.getByLabel('Suggestions', { exact: true })
+  const list = preview.getByRole('listbox')
+  await page.mouse.move(2, 2)
+  await field.focus()
+  await field.pressSequentially('hi @query')
+  await expect(list).toBeVisible()
+  await list.evaluate((node) => {
+    const style = node.ownerDocument.createElement('style')
+    style.textContent =
+      '@layer theme { [data-positioned="true"]:has([role="listbox"]) { max-height: 144px !important } }'
+    node.ownerDocument.head.append(style)
+  })
+  await expect.poll(() => list.evaluate((node) => node.clientHeight)).toBe(142)
+  await field.press('Home')
+  await field.press('ArrowDown')
+  await field.press('ArrowDown')
+  const active = list.getByRole('option', { name: 'Option 2', exact: true })
+  const activeId = await active.evaluate((node) => node.id)
+  await expect(field).toHaveAttribute('aria-activedescendant', activeId)
+
+  const originalList = await list.elementHandle()
+  const readTop = () => list.evaluate((node) => node.scrollTop)
+  const scroll = (top: number) => list.evaluate((node, next) => (node.scrollTop = next), top)
+  const updateCandidates = (count: number, disabled: boolean) =>
+    field.evaluate(
+      (_, detail) => {
+        window.dispatchEvent(new CustomEvent('test-update-candidates', { detail }))
+      },
+      { count, disabled }
+    )
+  const expectPositionAfterGrowing = async (disabled: boolean) => {
+    await expect(list.getByRole('option')).toHaveCount(6)
+    await expect(list).not.toHaveAttribute('data-tiger-mentions-virtual')
+    await scroll(33)
+    await expect.poll(readTop).toBe(33)
+    await updateCandidates(20, disabled)
+    await expect(list).toHaveAttribute('data-tiger-mentions-virtual', '')
+    expect(await list.evaluate((node, original) => node === original, originalList)).toBe(true)
+    await expect.poll(readTop).toBe(33)
+    if (disabled) await expect(field).not.toHaveAttribute('aria-activedescendant')
+    else await expect(field).toHaveAttribute('aria-activedescendant', activeId)
+    await expect(field).toBeFocused()
+  }
+
+  await test.step('entering the virtual window for the first time', async () => {
+    await expectPositionAfterGrowing(false)
+  })
+  for (const disabled of [false, true]) {
+    await test.step(`returning to a virtual window with ${disabled ? 'disabled' : 'enabled'} options`, async () => {
+      await updateCandidates(1_000, disabled)
+      await expect.poll(() => list.evaluate((node) => node.scrollHeight)).toBe(40_000)
+      await scroll(39_000)
+      await expect(list.getByRole('option', { name: 'Option 975', exact: true })).toBeAttached()
+      await updateCandidates(6, disabled)
+      await expectPositionAfterGrowing(disabled)
+    })
+  }
+})

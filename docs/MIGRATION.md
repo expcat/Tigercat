@@ -369,6 +369,19 @@ Vue 和 React 的 `listHeight` 限制锚定选项列表的最大高度，默认 
 
 使用 `dropdownClassName` 覆盖高度时，检查短视窗和浮层翻转后的布局。可用 1,000 个候选和 256 px 上限测试虚拟列表。滚动区能容纳一行时，按 End 后最后一个可用候选应完整可见，且输入框的 `aria-activedescendant` 应指向它。
 
+### D022 React AutoComplete 与 Mentions 重开时恢复虚拟列表位置
+
+父级用 `open` 关闭再打开同一查询的虚拟列表时，React AutoComplete 和 Mentions 会恢复上次的滚动位置。如果当前列表范围缩短，渲染按浏览器实际能到达的位置显示候选。继续原搜索会话的调用可以保留原有的受控写法。
+
+如果每次打开都要从首项开始，可在开始新搜索会话时更新组件的 `key`。
+
+```diff
+- <AutoComplete open={open} options={options} />
++ <AutoComplete key={searchSessionId} open={open} options={options} />
+```
+
+Mentions 使用相同的重挂载方式。要保留输入，向新的 AutoComplete 传入 `searchValue`，向新的 Mentions 传入 `value`。重挂载后检查输入焦点是否回到新字段，并在 Mentions 中检查光标和当前提及查询。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

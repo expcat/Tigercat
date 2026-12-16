@@ -27,6 +27,7 @@ export function useFixedVirtualWindow(options: {
   const scrollRef = useRef(0)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const stopMeasuring = useRef<(() => void) | undefined>(undefined)
+  const initializedNodes = useRef<WeakSet<HTMLDivElement> | undefined>(undefined)
   const latest = useRef({ activeIndex, itemHeight })
   latest.current = { activeIndex, itemHeight }
 
@@ -39,26 +40,35 @@ export function useFixedVirtualWindow(options: {
     (element: HTMLDivElement | null) => {
       stopMeasuring.current?.()
       keyboardScroll.reset()
-      scrollerRef.current = element
-      stopMeasuring.current =
-        element === null
-          ? undefined
-          : observeFixedPickerHeight(element, (height, previous) => {
-              setHeight(height)
-              if (previous <= 0 || height <= 0) return
-              const { activeIndex, itemHeight } = latest.current
-              updateTop(
-                getFixedPickerResizeTop(
-                  element,
-                  activeIndex,
-                  itemHeight,
-                  scrollRef.current,
-                  previous
-                )
-              )
-            })
+      scrollerRef.current = enabled ? element : null
+      stopMeasuring.current = undefined
+      if (!element) return
+
+      const initialized = (initializedNodes.current ??= new WeakSet())
+      if (!enabled) {
+        // This listbox can become virtual while it is still mounted.
+        initialized.add(element)
+        return
+      }
+
+      stopMeasuring.current = observeFixedPickerHeight(element, (height, previous) => {
+        setHeight(height)
+        if (height <= 0) return
+        if (!initialized.has(element)) {
+          initialized.add(element)
+          updateTop(writeFixedPickerScrollTop(element, scrollRef.current))
+          return
+        }
+
+        const { activeIndex, itemHeight } = latest.current
+        updateTop(
+          previous > 0
+            ? getFixedPickerResizeTop(element, activeIndex, itemHeight, scrollRef.current, previous)
+            : element.scrollTop
+        )
+      })
     },
-    [keyboardScroll, updateTop]
+    [enabled, keyboardScroll, updateTop]
   )
 
   const align = useCallback(

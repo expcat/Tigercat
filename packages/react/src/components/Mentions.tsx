@@ -652,7 +652,7 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
             <div
               className={classNames(mentionsListboxClasses, fixedPickerViewportClasses)}
               style={getMentionsPanelStyle(listHeight)}
-              ref={virtualizeMentions ? mentionWindow.bindRef : undefined}
+              ref={mentionWindow.bindRef}
               onScroll={virtualizeMentions ? mentionWindow.onScroll : undefined}
               onMouseMove={(event) => pointerActivity.move(event.nativeEvent)}
               onMouseLeave={(event) => pointerActivity.leave(event.nativeEvent)}

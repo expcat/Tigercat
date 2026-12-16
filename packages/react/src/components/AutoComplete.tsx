@@ -738,7 +738,7 @@ export const AutoComplete = forwardRef<HTMLInputElement, AutoCompleteProps>(
           <div
             className={classNames(autoCompleteListboxClasses, fixedPickerViewportClasses)}
             style={getAutoCompletePanelStyle(listHeight)}
-            ref={virtualizeOptions ? optionWindow.bindRef : undefined}
+            ref={optionWindow.bindRef}
             onScroll={virtualizeOptions ? optionWindow.onScroll : undefined}
             onMouseMove={({ clientX: x, clientY: y, target }) => {
               const mouse = mouseRef.current
