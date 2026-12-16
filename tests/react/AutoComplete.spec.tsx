@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React, { useRef, useState } from 'react'
 import { AutoComplete } from '@expcat/tigercat-react/AutoComplete'
@@ -360,6 +360,58 @@ describe('AutoComplete', () => {
     expect(getByRole('option', { name: 'Apple' })).toHaveAttribute('data-active', 'true')
   })
 
+  it('reads only rendered option identities when the virtual list scrolls', async () => {
+    const readId = vi.fn((index: number) => `option-${index}`)
+    const candidates = Array.from({ length: 1000 }, (_, index) => ({
+      get id() {
+        return readId(index)
+      },
+      label: `Option ${index}`,
+      value: index
+    }))
+    const ref = React.createRef<HTMLInputElement>()
+    const { getByRole, getAllByRole } = render(<AutoComplete ref={ref} options={candidates} open />)
+    const input = getByRole('combobox')
+    const listbox = getByRole('listbox')
+    expect(ref.current).toBe(input)
+    expect(input).toHaveAttribute('aria-activedescendant')
+
+    readId.mockClear()
+    await act(async () => {
+      listbox.scrollTop = 39_000
+      fireEvent.scroll(listbox)
+    })
+
+    expect(getByRole('option', { name: 'Option 975' })).toBeInTheDocument()
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+    const mounted = new Set(getAllByRole('option').map((option) => option.textContent))
+    const offscreenReads = readId.mock.calls.filter(([index]) => !mounted.has(`Option ${index}`))
+    expect(offscreenReads).toHaveLength(0)
+  })
+
+  it('rechecks an option id changed in place when the parent renders with the same options', () => {
+    const candidates = [
+      { id: 'apple', label: 'Apple', value: 'apple' },
+      { id: 'apricot', label: 'Apricot', value: 'apricot' }
+    ]
+    const { getByRole, rerender } = render(
+      <AutoComplete options={candidates} searchValue="Ap" open />
+    )
+    const input = getByRole('combobox')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Apricot' }).id
+    )
+
+    candidates[1].id = 'new-apricot'
+    rerender(<AutoComplete options={candidates} searchValue="Ap" open />)
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Apple' }).id
+    )
+  })
+
   it('selects the hovered option by id after the results are reordered', async () => {
     const user = userEvent.setup()
     const first = { id: 'first', label: 'Apple', value: 'fruit' }
@@ -438,8 +490,12 @@ describe('AutoComplete', () => {
     const input = getByRole('combobox')
     expect(input).toHaveValue('Ban')
     await user.click(input)
-    await user.type(input, 'a')
-    expect(onSearchChange).toHaveBeenCalled()
+    // The parent keeps "Ban" after each attempted query change.
+    await user.keyboard('x')
+    expect(input).toHaveValue('Ban')
+    await user.keyboard('x')
+    expect(input).toHaveValue('Ban')
+    expect(onSearchChange.mock.calls).toEqual([['Banx'], ['Banx']])
   })
 
   it('shows loading instead of empty when filterOption is false', async () => {

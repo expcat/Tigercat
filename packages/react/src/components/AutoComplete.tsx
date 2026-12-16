@@ -108,6 +108,12 @@ function AutoCompleteClearIcon() {
 
 export const AutoComplete = forwardRef<HTMLInputElement, AutoCompleteProps>(
   function AutoComplete(props, ref) {
+    return <AutoCompleteView ref={ref} props={props} />
+  }
+)
+
+const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps }>(
+  function AutoCompleteView({ props }, ref) {
     const {
       value,
       defaultValue,
@@ -273,7 +279,12 @@ export const AutoComplete = forwardRef<HTMLInputElement, AutoCompleteProps>(
       query,
       committed: committedValue
     })
-    const filteredIdentity = filteredOptions.map(autoCompleteOptionIdentity).join('\0')
+    const filteredIdentity = useMemo(
+      () => filteredOptions.map(autoCompleteOptionIdentity).join('\0'),
+      // Parent renders and query changes can refresh identities with the same options reference.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [filteredOptions, props, query]
+    )
     const previousResultsRef = useRef({ options: filteredOptions, identity: filteredIdentity })
 
     const resetHover = useCallback(() => {

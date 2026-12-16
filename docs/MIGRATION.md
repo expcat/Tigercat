@@ -382,6 +382,31 @@ Vue 和 React 的 `listHeight` 限制锚定选项列表的最大高度，默认 
 
 Mentions 使用相同的重挂载方式。要保留输入，向新的 AutoComplete 传入 `searchValue`，向新的 Mentions 传入 `value`。重挂载后检查输入焦点是否回到新字段，并在 Mentions 中检查光标和当前提及查询。
 
+### D023 React AutoComplete 只在滚动窗口内读取候选身份
+
+React AutoComplete 滚动虚拟列表时只读取当前渲染行的候选身份，行为与 Vue 一致。父级渲染和查询变化仍会同步候选身份。
+
+如果应用原地改写候选后靠滚动重新定位活动项，请通过 React 状态发布新数组和变更后的候选。
+
+```diff
+- options[changedIndex].id = nextId
++ setOptions((previous) =>
++   previous.map((option, index) =>
++     index === changedIndex ? { ...option, id: nextId } : option
++   )
++ )
+```
+
+如果集成测试用离屏候选的 `id` 读取来判断滚动完成，可改为检查目标候选是否渲染。例如，1,000 行、每行 40 px 的列表滚动到 39,000 px 后可以查询第 976 行。
+
+```diff
+  await listbox.evaluate((list) => { list.scrollTop = 39_000 })
+- expect(readIds).toContain('item-1')
++ await expect(listbox.getByRole('option', { name: '条目 976', exact: true })).toBeVisible()
+```
+
+异步替换候选时为同一候选保留稳定的 `id`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
