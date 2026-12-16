@@ -449,6 +449,26 @@ React 和 Vue 的 Spotlight 只在查询归一化后为空时按 `recentIds` 排
 
 Vue 可用 `computed` 派生同样的 `searchItems`，再传给 `:items`。依赖截断结果的调用方应按 `item.key` 检查预期命令，并用传入顺序明确需要的同分优先级。
 
+### D027 TreeSelect 初始打开时初始化展开、活动项和焦点
+
+Vue 的 `defaultOpen` 和初始 `open=true` 现在会展开由组件管理的已选路径，并优先将可见的已选项设为活动项。启用 `searchable` 时，已打开的组件在挂载后尝试聚焦搜索框。React 打开时也按当轮实际展开的列表选择活动项。
+
+若页面需要在挂载后自行选择首次打开的时机，把打开状态初始设为 `false`。在原来负责打开的交互中把 `showPicker` 设为 `true`。
+
+```diff
+- <TreeSelect v-model="value" default-open searchable :tree-data="treeData" />
++ <TreeSelect v-model="value" v-model:open="showPicker" searchable :tree-data="treeData" />
+```
+
+若页面要从一开始就显示浮层，并保留应用指定的展开路径，传入受控的 `expandedKeys`。空数组会保留初始折叠状态。需要响应后续用户展开时，用 `v-model:expanded-keys` 更新该值。
+
+```diff
+- <TreeSelect v-model="value" default-open searchable :tree-data="treeData" />
++ <TreeSelect v-model="value" default-open searchable :tree-data="treeData" :expanded-keys="expandedKeys" />
+```
+
+若页面要同时保留初始打开和浮层外的焦点，在父组件的 `onMounted` 中等待 `nextTick()`，再对目标元素调用 `focus()`。在 Drawer 或 Modal 中也可用容器的 `initialFocus` 指定它的初始焦点。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

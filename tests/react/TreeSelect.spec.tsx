@@ -226,8 +226,12 @@ describe('TreeSelect', () => {
     const { getByRole } = render(
       <TreeSelect treeData={treeData} defaultValue="apple" aria-label="Open" />
     )
-    await user.click(getByRole('combobox'))
-    expect(getByRole('treeitem', { name: /Apple/ })).toBeInTheDocument()
+    const trigger = getByRole('combobox')
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Apple' }).id
+    )
   })
 
   it('applies listHeight as the overlay height', async () => {

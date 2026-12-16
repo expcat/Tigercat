@@ -494,17 +494,16 @@ export function useTreeSelectController(props: TreeSelectProps) {
 
   useEffect(() => {
     if (!isOpen) return
-    setExpanded(
-      getTreeSelectOpenExpandedKeys({
-        treeData,
-        selectedKeys,
-        defaultExpandAll: false,
-        expandedKeys: expandedSet
-      })
-    )
+    const nextExpanded = getTreeSelectOpenExpandedKeys({
+      treeData,
+      selectedKeys,
+      defaultExpandAll: false,
+      expandedKeys: expandedSet
+    })
+    setExpanded(nextExpanded)
     const visible = resolveTreeSelectVisibleItems({
       treeData,
-      expandedKeys: expandedSet,
+      expandedKeys: expandedKeys === undefined ? nextExpanded : expandedSet,
       searchQuery,
       filterFn
     })

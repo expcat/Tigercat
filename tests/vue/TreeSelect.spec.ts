@@ -11,6 +11,7 @@ import { TreeSelect } from '@expcat/tigercat-vue/TreeSelect'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
+import { arSA } from '@expcat/tigercat-core/locales/ar-SA'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
 
@@ -95,17 +96,31 @@ describe('TreeSelect', () => {
   })
 
   it('keeps an active visible node after narrowing the search', async () => {
-    const { getByRole, rerender, emitted } = render(TreeSelect, {
+    const { container, getByRole, rerender, emitted } = render(TreeSelect, {
       props: {
         treeData: [
+          { key: 'group', label: 'Group', children: [{ key: 'g', label: 'Gamma' }] },
           { key: 'a', label: 'Alpha' },
           { key: 'b', label: 'Beta' }
         ],
+        defaultValue: 'g',
         searchable: true,
-        defaultOpen: true
+        defaultOpen: true,
+        'aria-label': 'Searchable tree'
       }
     })
     const input = getByRole('combobox')
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Gamma' }).id
+    )
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(emitted()['update:expandedKeys']).toBeUndefined()
+    expect(emitted()['expand']).toBeUndefined()
+    expect(emitted()['update:open']).toBeUndefined()
+    expect(emitted()['update:modelValue']).toBeUndefined()
+    await expectNoA11yViolations(container)
+
     await fireEvent.keyDown(input, { key: 'End' })
     expect(input).toHaveAttribute(
       'aria-activedescendant',
@@ -188,8 +203,68 @@ describe('TreeSelect', () => {
     const { getByRole } = render(TreeSelect, {
       props: { treeData, defaultValue: 'apple', 'aria-label': 'Open' }
     })
-    await fireEvent.click(getByRole('combobox'))
-    expect(getByRole('treeitem', { name: /Apple/ })).toBeInTheDocument()
+    const trigger = getByRole('combobox')
+    await fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Apple' }).id
+    )
+  })
+
+  it('uses the provided expansion on a controlled initial open', async () => {
+    const { getByRole, queryByRole, rerender, emitted } = render(TreeSelect, {
+      props: {
+        treeData,
+        defaultValue: 'apple',
+        open: true,
+        expandedKeys: [],
+        searchable: true,
+        'aria-label': 'Controlled tree'
+      }
+    })
+    const input = getByRole('combobox')
+    const parent = getByRole('treeitem', { name: /Fruits/ })
+    expect(parent).toHaveAttribute('aria-expanded', 'false')
+    expect(queryByRole('treeitem', { name: 'Apple' })).not.toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-activedescendant', parent.id)
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(emitted()['expand']).toBeUndefined()
+    expect(emitted()['update:expandedKeys']).toBeUndefined()
+
+    await rerender({ expandedKeys: ['fruits'] })
+    expect(getByRole('treeitem', { name: 'Apple' })).toBeInTheDocument()
+    expect(emitted()['update:expandedKeys']).toBeUndefined()
+  })
+
+  it('opens and navigates parent and child rows with RTL inline keys', async () => {
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(
+            ConfigProvider,
+            { locale: arSA },
+            {
+              default: () => h(TreeSelect, { treeData, 'aria-label': 'RTL' })
+            }
+          )
+      }
+    })
+    const { getByRole, queryByRole } = render(Wrapper)
+    const trigger = getByRole('combobox')
+    trigger.focus()
+    await fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const parent = getByRole('treeitem', { name: /Fruits/ })
+    expect(parent).toHaveAttribute('aria-expanded', 'false')
+    expect(queryByRole('treeitem', { name: 'Apple' })).not.toBeInTheDocument()
+
+    await fireEvent.keyDown(trigger, { key: 'ArrowLeft' })
+    expect(parent).toHaveAttribute('aria-expanded', 'true')
+    const child = getByRole('treeitem', { name: 'Apple' })
+    await fireEvent.keyDown(trigger, { key: 'ArrowLeft' })
+    expect(trigger).toHaveAttribute('aria-activedescendant', child.id)
+    await fireEvent.keyDown(trigger, { key: 'ArrowRight' })
+    expect(trigger).toHaveAttribute('aria-activedescendant', parent.id)
   })
 
   it('insets tree rows and floors the panel at the trigger width', async () => {

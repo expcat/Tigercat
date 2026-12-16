@@ -4,6 +4,7 @@ import {
   ref,
   h,
   inject,
+  onMounted,
   onUnmounted,
   watch,
   nextTick,
@@ -108,6 +109,7 @@ import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { VirtualList, type VirtualListHandle } from './VirtualList'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
+import { isHydrationMount } from '../utils/overlay-outlet'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -265,6 +267,7 @@ export const TreeSelect = defineComponent({
     const loadedData = ref<TreeNode[] | null>(null)
     const localExpanded = ref(new Set<string | number>(props.defaultExpandedKeys ?? []))
     const activeKey = ref<string | number | undefined>(undefined)
+    const mounted = ref(false)
     const labelCache = new Map<string | number, string>()
     const rootRef = ref<HTMLElement | null>(null)
     const triggerRef = ref<HTMLElement | null>(null)
@@ -295,19 +298,14 @@ export const TreeSelect = defineComponent({
       props.expandedKeys ? new Set(props.expandedKeys) : localExpanded.value
     )
     const selectedKeys = computed(() => getTreeSelectSelectedKeys(selected.value, props.multiple))
-    const visibleItems = computed(() =>
+    const resolveVisibleItems = () =>
       resolveTreeSelectVisibleItems({
         treeData: treeData.value,
         expandedKeys: expandedSet.value,
         searchQuery: searchQuery.value,
         filterFn: props.filterFn
       })
-    )
-    watch([visibleItems, isOpen], () => {
-      if (!isOpen.value) return
-      if (visibleItems.value.some((item) => sameTreeKey(item.key, activeKey.value))) return
-      activeKey.value = visibleItems.value.find((item) => !item.node.disabled)?.key
-    })
+    const visibleItems = computed(resolveVisibleItems)
     const placeholderText = computed(() => props.placeholder ?? selectLabels.value.placeholder)
     const displayText = computed(() =>
       isTreeSelectValueEmpty(selected.value, props.multiple)
@@ -436,6 +434,13 @@ export const TreeSelect = defineComponent({
     function focusCombobox() {
       triggerRef.value?.focus()
     }
+    function focusComboboxAfterClose() {
+      nextTick(async () => {
+        // A controlled update inside a Drawer can reach the input through its outlet.
+        if (isOpen.value) await nextTick()
+        focusCombobox()
+      })
+    }
     function commitKey(key: string | number) {
       if (isReadOnly.value || effectiveDisabled.value) return
       const node = visibleItems.value.find((item) => sameTreeKey(item.key, key))?.node
@@ -455,7 +460,7 @@ export const TreeSelect = defineComponent({
         return
       }
       closeDropdown()
-      nextTick(() => triggerRef.value?.focus())
+      focusComboboxAfterClose()
     }
     function toggleExpand(key: string | number) {
       setExpanded(toggleTreeSelectExpandedKey(expandedSet.value, key))
@@ -640,8 +645,8 @@ export const TreeSelect = defineComponent({
           closeDropdown()
           // Defer: in search mode the input trigger unmounts on close and the
           // div trigger takes its place, so focus must land after the swap.
-          if (event.key !== 'Tab') nextTick(() => triggerRef.value?.focus())
-          else triggerRef.value?.focus()
+          if (event.key !== 'Tab') focusComboboxAfterClose()
+          else focusCombobox()
           return
         case 'clear':
           event.preventDefault()
@@ -700,25 +705,47 @@ export const TreeSelect = defineComponent({
     }
     maybeSeedTreeSelect()
 
-    watch(isOpen, (open, previous) => {
-      if (!open || previous) return
-      setExpanded(
-        getTreeSelectOpenExpandedKeys({
+    function initializeOpen(initial: boolean) {
+      if (!initial || props.expandedKeys === undefined) {
+        const next = getTreeSelectOpenExpandedKeys({
           treeData: treeData.value,
           selectedKeys: selectedKeys.value,
           defaultExpandAll: false,
           expandedKeys: expandedSet.value
         })
-      )
-      const visible = resolveTreeSelectVisibleItems({
-        treeData: treeData.value,
-        expandedKeys: expandedSet.value,
-        searchQuery: searchQuery.value,
-        filterFn: props.filterFn
-      })
+        if (initial) localExpanded.value = next
+        else setExpanded(next)
+      }
+      const visible = initial ? visibleItems.value : resolveVisibleItems()
       const index = getTreeSelectVisibleIndex(visible, selected.value)
       activeKey.value = visible[index]?.key ?? visible[0]?.key
-      if (props.searchable) nextTick(() => searchInputRef.value?.focus())
+    }
+
+    function focusSearchInput() {
+      if (!effectiveDisabled.value) searchInputRef.value?.focus()
+    }
+
+    if (isOpen.value) initializeOpen(true)
+    onMounted(() => {
+      mounted.value = true
+      const owner = searchInputRef.value?.ownerDocument
+      if (!owner) return
+      const previousFocus = owner.activeElement
+      nextTick(() => {
+        // Let a mounting Drawer or Modal assign its own initial focus.
+        if (owner.activeElement === previousFocus) focusSearchInput()
+      })
+    })
+
+    watch([visibleItems, isOpen], () => {
+      if (!isOpen.value) return
+      if (visibleItems.value.some((item) => sameTreeKey(item.key, activeKey.value))) return
+      activeKey.value = visibleItems.value.find((item) => !item.node.disabled)?.key
+    })
+    watch(isOpen, (open, previous) => {
+      if (!open || previous) return
+      initializeOpen(false)
+      if (props.searchable) nextTick(focusSearchInput)
     })
 
     watch(
@@ -726,6 +753,7 @@ export const TreeSelect = defineComponent({
         [
           isOpen.value,
           props.virtual,
+          virtualRef.value,
           activeKey.value,
           visibleItems.value,
           itemHeight.value,
@@ -1050,7 +1078,8 @@ export const TreeSelect = defineComponent({
                 ])
               ]
             ),
-            overlay.target.value
+            // Keep the server's inline panel through the first hydration render.
+            isHydrationMount() && !mounted.value ? null : overlay.target.value
           )
         : null
 

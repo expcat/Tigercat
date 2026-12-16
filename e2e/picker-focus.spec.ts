@@ -240,13 +240,17 @@ for (const { framework, baseUrl } of exampleApps) {
             <button>After tree</button>
           </Drawer>
         }`
-        : `<script setup lang="ts">${imports}</script>
+        : `<script setup lang="ts">
+        import { ref } from 'vue'
+        ${imports}
+        const treeOpen = ref(true)
+        </script>
         <template><Drawer open title="Picker focus" :width="520">
           <DatePicker aria-label="Date" /><button>After date</button>
           <DatePicker range aria-label="Date range" /><button>After date range</button>
           <TimePicker aria-label="Time" /><button>After time</button>
           <TimePicker range aria-label="Time range" /><button>After time range</button>
-          <TreeSelect aria-label="Tree" searchable default-expand-all :tree-data="[{ key: 'root', label: 'Root', children: [{ key: 'leaf', label: 'Leaf' }] }]" />
+          <TreeSelect v-model:open="treeOpen" aria-label="Tree" searchable default-value="leaf" :clearable="false" :tree-data="[{ key: 'root', label: 'Root', children: [{ key: 'leaf', label: 'Leaf' }] }]" />
           <button>After tree</button>
         </Drawer></template>`
     await moduleRoot.getByTestId('demo-edit-source').click()
@@ -254,6 +258,19 @@ for (const { framework, baseUrl } of exampleApps) {
     await moduleRoot.getByTestId('demo-run').click()
     const drawer = preview.getByRole('dialog', { name: 'Picker focus' })
     await expect(drawer).toBeVisible()
+    const tree = drawer.getByRole('combobox', { name: 'Tree', exact: true })
+    if (framework === 'Vue') {
+      await expect(tree).toHaveAttribute('aria-expanded', 'true')
+      const leaf = preview.getByRole('treeitem', { name: 'Leaf', exact: true, selected: true })
+      await expect(leaf).toBeVisible()
+      await expect(tree).toHaveAttribute(
+        'aria-activedescendant',
+        await leaf.evaluate((el) => el.id)
+      )
+      await tree.press('Escape')
+      await expect(tree).toHaveAttribute('aria-expanded', 'false')
+      await expect(tree).toBeFocused()
+    }
     for (const name of ['Date', 'Date range', 'Time', 'Time range']) {
       const input = drawer.getByRole('textbox', { name, exact: true })
       await input.focus()
@@ -278,7 +295,6 @@ for (const { framework, baseUrl } of exampleApps) {
         drawer.getByRole('button', { name: `After ${name.toLowerCase()}`, exact: true })
       ).toBeFocused()
     }
-    const tree = drawer.getByRole('combobox', { name: 'Tree', exact: true })
     await tree.click()
     await expect(preview.getByRole('treeitem', { name: /Root/ })).toBeVisible()
     await page.keyboard.press('Escape')
