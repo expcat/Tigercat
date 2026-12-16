@@ -280,10 +280,17 @@ for (const { framework, baseUrl } of exampleApps) {
         '[data-tiger="datepicker-panel"], [data-tiger="timepicker-panel"]'
       )
       await expect(panel).toBeVisible()
-      await panel.locator('button:not([disabled]), [tabindex="0"]').first().focus()
-      await expect
-        .poll(() => panel.evaluate((node) => node.contains(node.ownerDocument.activeElement)))
-        .toBe(true)
+      if (name.startsWith('Time')) {
+        await expect(panel).toHaveAttribute('data-positioned', 'true')
+        await expect(
+          panel.locator('[data-tiger-timepicker-unit="hour"][tabindex="0"]')
+        ).toBeFocused()
+      } else {
+        await panel.locator('button:not([disabled]), [tabindex="0"]').first().focus()
+        await expect
+          .poll(() => panel.evaluate((node) => node.contains(node.ownerDocument.activeElement)))
+          .toBe(true)
+      }
       await page.keyboard.press('Escape')
       await expect(panel).toHaveCount(0)
       await expect(drawer).toBeVisible()
@@ -302,6 +309,58 @@ for (const { framework, baseUrl } of exampleApps) {
     await expect(tree).toBeFocused()
     await tree.press(tabKey)
     await expect(drawer.getByRole('button', { name: 'After tree', exact: true })).toBeFocused()
+  })
+
+  test(`${framework} TimePicker focuses the visible hour after positioning`, async ({ page }) => {
+    for (const withoutMatchMedia of [false, true]) {
+      if (withoutMatchMedia) {
+        await page.addInitScript(() => {
+          if (window !== window.parent) {
+            Object.defineProperty(window, 'matchMedia', { value: undefined })
+          }
+        })
+        await page.goto('about:blank')
+      }
+      for (const width of [1280, 500, 640]) {
+        await test.step(`${width}px, matchMedia ${withoutMatchMedia ? 'absent' : 'available'}`, async () => {
+          await page.setViewportSize({ width, height: 1400 })
+          const { moduleRoot, preview } = await openDemo(
+            page,
+            baseUrl,
+            'timepicker',
+            'timepicker-01'
+          )
+          // The preview has its own CSS viewport inside the example shell.
+          const iframe = moduleRoot.locator('iframe')
+          await iframe.evaluate((frame, width) => {
+            frame.style.setProperty('width', `${width}px`, 'important')
+            frame.style.setProperty('max-width', 'none', 'important')
+          }, width)
+          await expect(iframe).toHaveCSS('width', `${width}px`)
+          const input = preview.locator('input[aria-haspopup="dialog"]').first()
+          // The iframe viewport can update after the host applies its width.
+          await expect.poll(() => input.evaluate(() => innerWidth)).toBe(width)
+          expect(await input.evaluate(() => typeof matchMedia === 'function')).toBe(
+            !withoutMatchMedia
+          )
+          const panel = preview.locator('[data-tiger="timepicker-panel"]')
+          const hour =
+            width < 640
+              ? panel.getByRole('combobox').first()
+              : panel.getByRole('option', { name: '09 时', exact: true })
+
+          for (let opening = 0; opening < 2; opening += 1) {
+            await input.press('ArrowDown')
+            await expect(panel).toHaveAttribute('data-positioned', 'true')
+            await expect(hour).toBeVisible()
+            await expect(hour).toBeFocused()
+            await page.keyboard.press('Escape')
+            await expect(panel).toHaveCount(0)
+            await expect(input).toBeFocused()
+          }
+        })
+      }
+    }
   })
 }
 

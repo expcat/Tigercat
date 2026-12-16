@@ -531,6 +531,25 @@ React 和 Vue 的 Calendar 都优先用有效选中日期建立初始面板。Re
 
 日期回放和截图请始终传入稳定有效的 `now`。需要隐藏标记时，传入面板全部 42 格之外的有效日期，判断范围包括相邻月份的补位格。允许翻页的应用应为可访问的月份选择合适的日期。DatePicker 的「今天」操作也会取同一个 `now` 对应的日期。依赖 React 空面板的测试请改为断言选中月份已显示，再断言今日标记随时钟出现。
 
+### D031 TimePicker 定位后聚焦可见的小时控件
+
+React 和 Vue 的 TimePicker 在面板可见且完成定位后自动聚焦。移动布局聚焦 `Hour` 原生选择框，桌面布局聚焦选中且启用的小时或首个可见且启用的小时。范围切换开始和结束时按当前布局聚焦，按 Escape 关闭面板并回到输入框。
+
+以下是值为 `09:30`、语言为 en-US 的键盘测试。
+
+```diff
+  await input.press('ArrowDown')
+- await expect(panel.locator('select').first()).toBeFocused()
++ await expect(panel).toHaveAttribute('data-positioned', 'true')
++ const hour = mobileLayout
++   ? panel.getByRole('combobox', { name: 'Hour', exact: true })
++   : panel.getByRole('option', { name: '09 Hour', selected: true })
++ await expect(hour).toBeVisible()
++ await expect(hour).toBeFocused()
+```
+
+调用方沿用现有 props。更新依赖聚焦时机或控件类型的键盘流程和测试，从浮层所在文档读取布局。默认 CSS 在 640 px 切换到桌面布局，嵌入 iframe 时由面板所在文档的视口决定。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

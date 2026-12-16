@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-83 条来源归入 42 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+82 条来源归入 41 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -824,18 +824,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　让组件的列表、打开初始化取同一轮派生。先把与展开无关的匹配集合和自动展开按树、查询、谓词共用，再从当轮实际生效的展开集合选择可见项。相同成员的内部展开 Set 可保留其身份，同时保留外部展开通知。让打开边沿继续只初始化一次活动项，避免把整个搜索结果当成打开 effect 的触发项。目标数据下相同查询 3→最多 1 次过滤与自动展开，预填查询已有匹配时点击打开可复用已有结果。次数是验收目标，毫秒以两项改动后的组件实测为准。
 
 **收益与风险**　高，实测。当前一次行为有 1–3 次解析，具体取决于是否同时修改查询及展开所有权。去重后的时延取决于 O097 的单次成本。 双端根及 `/TreeSelect` 的 `open`、`expandedKeys`、`defaultSearchValue`、`filterFn`、键入打开、受控回调、活动项和虚拟滚动。Vue 非受控设置同步生效，React effect 持有渲染快照。受控父级接受或拒绝展开、以及两端的 `onExpand` / `update:expandedKeys` 与 `expand` 都要保留。
-
-### D031 TimePicker 打开时两端在缺少 matchMedia 时聚焦不同列
-
-**来源**　C11-F05
-
-**公开面与调用方迁移**　破坏性变更候选。应用不需改 props，键盘流程或测试若约定聚焦 `select`，应在可见移动布局断言 `Hour`，桌面断言选中或首个启用的 hour option。嵌入自定义文档时以实际渲染布局为准。
-
-**现状**　`packages/core/src/utils/timepicker-controller.ts:29–34` 在无浏览器或无 `matchMedia` 时返回桌面，Vue 由 `packages/vue/src/components/TimePicker.ts:368–385` 调用。React `packages/react/src/components/TimePicker.tsx:74–95` 走相反的无 API 分支。Chromium 1280/500 px 原样式下，打开时均在 `data-positioned=false` 且面板 `visibility:hidden` 上尝试聚焦，之后焦点落到 `BODY`。 复核补充（2026-12-11）：Chromium 里两端已构建示例页的 timepicker-01 与源码构造的 Drawer 内 TimePicker 夹具结果相同，`focus()` 都在面板隐藏时调用并落空。两端组件已把 `overlay.positioned` 写到 `data-positioned`（`packages/vue/src/components/TimePicker.ts:782`、`packages/react/src/components/TimePicker.tsx:118`）。
-
-**待选方案**　两端以面板当前可聚焦的 hour option 或 native select 为共同候选，等可见并定位后的首个必要提交执行一次，切换 start/end 仍按该分支重新选候选。用现有 overlay 可见性和焦点工具判断成功，保持关面板取消及按键恢复。用可见性选择可覆盖缺 `matchMedia` 的两档，保持当前 640 px CSS 分支。
-
-**收益与风险**　中，实测。缺少媒体查询 API 的宿主不再因框架默认值而尝试聚焦 CSS 隐藏的控件。也复现了定位前调用 `focus()` 的共同失败。 两端 TimePicker 单值及范围、默认打开、独立 overlay portal 和同源 iframe。若修改共享定位或 `inert`，按 V-K05-03 核对定位前的焦点，并验证关闭后不会重新聚焦旧面板。`tests/setup.ts:31` 默认 mock 媒体，`tests/react/TimePicker.spec.tsx:18` 和 `tests/vue/TimePicker.spec.ts:15` 都有桌面 mock。`e2e/picker-focus.spec.ts:95–111` 手动聚焦面板项才按 Escape。
 
 ### D032 CronEditor 的下次运行提示在跨时区 hydration 时不匹配
 
