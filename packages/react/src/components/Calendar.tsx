@@ -246,11 +246,9 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
   useEffect(() => {
     const iso = pendingFocusIsoRef.current
     if (!iso) return
+    pendingFocusIsoRef.current = null
     const el = dayGridRef.current?.querySelector<HTMLButtonElement>(`button[data-date="${iso}"]`)
-    if (el && !el.disabled) {
-      el.focus()
-      pendingFocusIsoRef.current = null
-    }
+    if (el && !el.disabled) el.focus()
   }, [days])
 
   const handleDayGridKeyDown = (event: React.KeyboardEvent) => {

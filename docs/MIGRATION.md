@@ -485,6 +485,37 @@ React 和 Vue 的 Calendar 渲染日视图时，`disabledDate` 只判断日网�
 
 让 `disabledDate` 只读取已有数据并返回禁用结果。请求、计数和状态更新移到应用的数据层，或者由面板切换事件触发。React 用 `onPanelChange`，Vue 用 `@panel-change`，两端的回调都接收面板日期和目标模式。
 
+### D029 React Calendar 跨月键盘聚焦只尝试一次
+
+React Calendar 和 DatePicker 内嵌的 Calendar 在键盘导航跨月后尝试聚焦目标日一次。目标日当时禁用或未渲染时，后续翻页遵循浏览器对按钮的焦点处理。此前日期后来可用时，旧的键盘导航可能把焦点从翻页按钮移走。
+
+应用需要在后续主动翻页后聚焦某天时，只在那次操作前把目标 ISO 日期写入 `focusForThisPage`。下例在新面板提交后查找可用的日期按钮。
+
+```diff
++const calendarRef = useRef<HTMLDivElement>(null)
++const focusForThisPage = useRef<string | null>(null)
++const [focusRequest, setFocusRequest] = useState<{ iso: string } | null>(null)
+
+ function handlePanelChange(date: Date, mode: CalendarMode) {
+   updateAvailability(date, mode)
++  const iso = focusForThisPage.current
++  focusForThisPage.current = null
++  if (mode === 'month' && iso) setFocusRequest({ iso })
+ }
+
++useEffect(() => {
++  if (!focusRequest) return
++  calendarRef.current
++    ?.querySelector<HTMLButtonElement>(`button[data-date="${focusRequest.iso}"]:enabled`)
++    ?.focus()
++}, [focusRequest])
+
+-<Calendar disabledDate={isDisabled} onPanelChange={handlePanelChange} />
++<Calendar ref={calendarRef} disabledDate={isDisabled} onPanelChange={handlePanelChange} />
+```
+
+日期可用性由异步数据决定时，等新面板和解禁状态都提交后再调用 `focus()`。操作 DatePicker 的应用可以通过 `getPopupContainer` 提供查询范围，在对应浮层内聚焦目标。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

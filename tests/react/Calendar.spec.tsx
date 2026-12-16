@@ -152,6 +152,49 @@ describe('Calendar', () => {
     expect(dayButton('2024-06-17')).toHaveFocus()
   })
 
+  it('keeps focus on the paging button after a cross-month focus attempt fails', () => {
+    const january = new Date(2026, 0, 5)
+    const onPanelChange = vi.fn()
+    const onChange = vi.fn()
+
+    function Harness() {
+      const [blocked, setBlocked] = useState(false)
+      return (
+        <Calendar
+          value={january}
+          now={january}
+          weekStartsOn={0}
+          disabledDate={(date) => blocked && toIsoDate(date) === '2026-02-05'}
+          onChange={onChange}
+          onPanelChange={(date, mode) => {
+            setBlocked(date.getMonth() === 1)
+            onPanelChange(date, mode)
+          }}
+        />
+      )
+    }
+
+    render(<Harness />)
+    const start = dayButton('2026-01-05')
+    act(() => start.focus())
+    fireEvent.keyDown(start, { key: 'PageDown' })
+    expect(dayButton('2026-02-05')).toBeDisabled()
+    expect(dayButton('2026-02-01')).toHaveAttribute('tabindex', '0')
+
+    const previous = screen.getByLabelText('Previous month')
+    act(() => previous.focus())
+    fireEvent.click(previous)
+
+    expect(previous).toHaveFocus()
+    expect(dayButton('2026-02-05')).toBeEnabled()
+    expect(dayButton('2026-02-05')).toHaveAttribute('tabindex', '0')
+    expect(onPanelChange.mock.calls).toEqual([
+      [new Date(2026, 1, 1), 'month'],
+      [new Date(2026, 0, 1), 'month']
+    ])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('flips inline arrows in RTL', () => {
     render(
       <ConfigProvider locale={arSA}>
