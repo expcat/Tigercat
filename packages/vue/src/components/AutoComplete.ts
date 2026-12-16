@@ -67,6 +67,7 @@ import {
   type StyleValue
 } from '@expcat/tigercat-core'
 import { closeSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { fixedPickerViewportClasses } from '../../../core/src/internal/fixed-picker-viewport'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { useFixedListWindow } from './internal/useFixedListWindow'
@@ -246,13 +247,11 @@ export const AutoComplete = defineComponent({
       filterAutoCompleteOptions(props.options, searchQuery.value, props.filterOption)
     )
     const hasOptions = computed(() => filteredOptions.value.length > 0)
+    const virtualize = computed(() =>
+      shouldVirtualizeAutoCompleteList(filteredOptions.value.length, props.listHeight, props.size)
+    )
     const optionWindow = useFixedListWindow({
-      enabled: () =>
-        shouldVirtualizeAutoCompleteList(
-          filteredOptions.value.length,
-          props.listHeight,
-          props.size
-        ),
+      enabled: () => virtualize.value,
       activeIndex: () => activeIndex.value,
       itemHeight: () => getAutoCompleteVirtualItemHeight(props.size),
       viewport: () => props.listHeight,
@@ -601,6 +600,7 @@ export const AutoComplete = defineComponent({
             activeIndex.value,
             intent.key
           )
+          optionWindow.align(index, true)
           setKeyboardOption(index, filteredOptions.value[index])
           return
         }
@@ -626,6 +626,8 @@ export const AutoComplete = defineComponent({
     }
 
     function handleMouseOption(event: MouseEvent, option: AutoCompleteOption, index: number) {
+      const keyboardHover = optionWindow.keyboardHover(event)
+      if (keyboardHover === 'rehit') return
       const { clientX: x, clientY: y, currentTarget } = event
       const row = currentTarget as HTMLElement
       const mouse = mousePosition
@@ -633,7 +635,7 @@ export const AutoComplete = defineComponent({
       const rehit = refresh && (refresh.row ? refresh.row === row : refresh.list.contains(row))
       if (event.type === 'mousemove') {
         // Movement within the re-hit row need not dispatch another mouseenter.
-        if (!rehit) return
+        if (!rehit && keyboardHover !== 'move') return
       } else if (refresh && rehit && mouse?.x === x && mouse.y === y) {
         const bounds = refresh.list.getBoundingClientRect()
         if (
@@ -695,11 +697,7 @@ export const AutoComplete = defineComponent({
       }
 
       const options = filteredOptions.value
-      const virtualizeOptions = shouldVirtualizeAutoCompleteList(
-        options.length,
-        props.listHeight,
-        props.size
-      )
+      const virtualizeOptions = virtualize.value
       const renderAutoCompleteOptionRows = () => {
         const range = optionWindow.range.value
         const source =
@@ -769,28 +767,11 @@ export const AutoComplete = defineComponent({
                   ? h(
                       'div',
                       {
-                        class: autoCompleteListboxClasses,
-                        style: shouldVirtualizeAutoCompleteList(
-                          options.length,
-                          props.listHeight,
-                          props.size
-                        )
-                          ? { height: `${props.listHeight}px`, overflow: 'auto' }
-                          : getAutoCompletePanelStyle(props.listHeight),
-                        ref: (shouldVirtualizeAutoCompleteList(
-                          options.length,
-                          props.listHeight,
-                          props.size
-                        )
-                          ? optionWindow.bindRef
-                          : undefined) as VNodeRef | undefined,
-                        onScroll: shouldVirtualizeAutoCompleteList(
-                          options.length,
-                          props.listHeight,
-                          props.size
-                        )
-                          ? optionWindow.onScroll
-                          : undefined,
+                        class: classNames(autoCompleteListboxClasses, fixedPickerViewportClasses),
+                        style: getAutoCompletePanelStyle(props.listHeight),
+                        ref: (virtualizeOptions ? optionWindow.bindRef : undefined) as
+                          VNodeRef | undefined,
+                        onScroll: virtualizeOptions ? optionWindow.onScroll : undefined,
                         onMousemove: ({ clientX: x, clientY: y, target }: MouseEvent) => {
                           if (mousePosition?.x !== x || mousePosition.y !== y) {
                             mousePosition = { x, y, target }
@@ -799,13 +780,7 @@ export const AutoComplete = defineComponent({
                         onMouseleave: () => {
                           mousePosition = undefined
                         },
-                        'data-tiger-autocomplete-virtual': shouldVirtualizeAutoCompleteList(
-                          options.length,
-                          props.listHeight,
-                          props.size
-                        )
-                          ? ''
-                          : undefined,
+                        'data-tiger-autocomplete-virtual': virtualizeOptions ? '' : undefined,
                         ...getPickerListboxAria({ id: listboxId })
                       },
                       renderAutoCompleteOptionRows()

@@ -54,6 +54,7 @@ import {
   runShakeAnimation,
   shouldOpenMentions
 } from '@expcat/tigercat-core'
+import { fixedPickerViewportClasses } from '../../../core/src/internal/fixed-picker-viewport'
 import {
   createMentionPointerActivity,
   getRefreshedMentionIndex,
@@ -188,7 +189,13 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       onChange: onOpenChange
     })
     const [query, setQuery] = useState('')
-    const [activeIndex, setActiveIndex] = useState(-1)
+    const [activeIndex, setRenderedActiveIndex] = useState(-1)
+    // Multiple key events can run before React commits the next highlight.
+    const activeIndexRef = useRef(activeIndex)
+    const setActiveIndex = useCallback((index: number) => {
+      activeIndexRef.current = index
+      setRenderedActiveIndex(index)
+    }, [])
 
     const setRefs = (node: HTMLTextAreaElement | null) => {
       textareaRef.current = node
@@ -237,10 +244,10 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
           filteredOptions
         )
       }
-      setActiveIndex((current) =>
+      setActiveIndex(
         getRefreshedMentionIndex(
           filteredOptions,
-          current,
+          activeIndexRef.current,
           sameSession ? previous.options : undefined
         )
       )
@@ -252,7 +259,8 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       mentionStart,
       pointerActivity,
       prefix,
-      query
+      query,
+      setActiveIndex
     ])
 
     useLayoutEffect(() => pointerActivity.reset, [pointerActivity])
@@ -294,7 +302,7 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
         setOpen(false)
         setActiveIndex(-1)
       },
-      [filterOption, loading, onSearch, options, prefix, query, setOpen]
+      [filterOption, loading, onSearch, options, prefix, query, setActiveIndex, setOpen]
     )
 
     useEffect(() => {
@@ -325,7 +333,18 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
           filterMentionOptions(options, result.query, filterOption as MentionsFilterOption)
         )
       )
-    }, [currentValue, filterOption, isReadOnly, loading, onSearch, options, prefix, query, setOpen])
+    }, [
+      currentValue,
+      filterOption,
+      isReadOnly,
+      loading,
+      onSearch,
+      options,
+      prefix,
+      query,
+      setActiveIndex,
+      setOpen
+    ])
 
     useLayoutEffect(() => {
       if (pendingCaret.current === null || !textareaRef.current) return
@@ -347,7 +366,7 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       pointerActivity.reset()
       setOpen(false)
       setActiveIndex(-1)
-    }, [pointerActivity, setOpen])
+    }, [pointerActivity, setActiveIndex, setOpen])
 
     const overlay = useAnchoredOverlay({
       enabled: expanded,
@@ -441,10 +460,13 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       if (composingRef.current || isImeCompositionEvent(event.nativeEvent) || isReadOnly) return
       const intent = getMentionsKeyIntent(event.key, expanded)
       switch (intent.type) {
-        case 'navigate':
+        case 'navigate': {
           event.preventDefault()
-          setActiveIndex((prev) => getPickerNavigationIndex(filteredOptions, prev, intent.key))
+          const next = getPickerNavigationIndex(filteredOptions, activeIndexRef.current, intent.key)
+          mentionWindow.align(next, true)
+          setActiveIndex(next)
           return
+        }
         case 'select-active': {
           const option = filteredOptions[activeIndex]
           if (!option || option.disabled) return
@@ -586,12 +608,19 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => selectOption(option)}
           onMouseEnter={(event) => {
+            if (mentionWindow.keyboardHover(event.nativeEvent) === 'rehit') return
             if (pointerActivity.enter(event.nativeEvent, event.currentTarget) && !option.disabled) {
               setActiveIndex(index)
             }
           }}
           onMouseMove={(event) => {
-            if (pointerActivity.move(event.nativeEvent) && !option.disabled) setActiveIndex(index)
+            const keyboardHover = mentionWindow.keyboardHover(event.nativeEvent)
+            if (
+              (pointerActivity.move(event.nativeEvent) || keyboardHover === 'move') &&
+              !option.disabled
+            ) {
+              setActiveIndex(index)
+            }
           }}>
           {option.label}
         </div>
@@ -621,13 +650,9 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
             </div>
           ) : (
             <div
-              className={mentionsListboxClasses}
-              style={
-                virtualizeMentions
-                  ? { height: listHeight, overflow: 'auto' }
-                  : getMentionsPanelStyle(listHeight)
-              }
-              ref={virtualizeMentions ? mentionWindow.scrollerRef : undefined}
+              className={classNames(mentionsListboxClasses, fixedPickerViewportClasses)}
+              style={getMentionsPanelStyle(listHeight)}
+              ref={virtualizeMentions ? mentionWindow.bindRef : undefined}
               onScroll={virtualizeMentions ? mentionWindow.onScroll : undefined}
               onMouseMove={(event) => pointerActivity.move(event.nativeEvent)}
               onMouseLeave={(event) => pointerActivity.leave(event.nativeEvent)}

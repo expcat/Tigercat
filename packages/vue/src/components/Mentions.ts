@@ -63,6 +63,7 @@ import {
   runShakeAnimation,
   shouldOpenMentions
 } from '@expcat/tigercat-core'
+import { fixedPickerViewportClasses } from '../../../core/src/internal/fixed-picker-viewport'
 import {
   createMentionPointerActivity,
   getRefreshedMentionIndex,
@@ -203,13 +204,15 @@ export const Mentions = defineComponent({
     const filteredOptions = computed(() =>
       filterMentionOptions(props.options, query.value, props.filterOption)
     )
+    const virtualizeMentions = computed(() =>
+      shouldVirtualizeAutoCompleteList(
+        filteredOptions.value.length,
+        props.listHeight,
+        effectiveSize.value
+      )
+    )
     const mentionWindow = useFixedListWindow({
-      enabled: () =>
-        shouldVirtualizeAutoCompleteList(
-          filteredOptions.value.length,
-          props.listHeight,
-          effectiveSize.value
-        ),
+      enabled: () => virtualizeMentions.value,
       activeIndex: () => activeIndex.value,
       itemHeight: () => getAutoCompleteVirtualItemHeight(effectiveSize.value),
       viewport: () => props.listHeight,
@@ -485,14 +488,17 @@ export const Mentions = defineComponent({
       if (composing.value || isImeCompositionEvent(event) || isReadOnly.value) return
       const intent = getMentionsKeyIntent(event.key, expanded.value)
       switch (intent.type) {
-        case 'navigate':
+        case 'navigate': {
           event.preventDefault()
-          activeIndex.value = getPickerNavigationIndex(
+          const index = getPickerNavigationIndex(
             filteredOptions.value,
             activeIndex.value,
             intent.key
           )
+          mentionWindow.align(index, true)
+          activeIndex.value = index
           return
+        }
         case 'select-active': {
           const option = filteredOptions.value[activeIndex.value]
           if (!option || option.disabled) return
@@ -530,13 +536,9 @@ export const Mentions = defineComponent({
     })
 
     return () => {
+      const virtualize = virtualizeMentions.value
       const renderMentionRows = () => {
         const options = filteredOptions.value
-        const virtualize = shouldVirtualizeAutoCompleteList(
-          options.length,
-          props.listHeight,
-          effectiveSize.value
-        )
         const range = mentionWindow.range.value
         const source =
           virtualize && range.endIndex >= range.startIndex
@@ -568,6 +570,7 @@ export const Mentions = defineComponent({
               onMousedown: (event: Event) => event.preventDefault(),
               onClick: () => selectOption(option),
               onMouseenter: (event: MouseEvent) => {
+                if (mentionWindow.keyboardHover(event) === 'rehit') return
                 if (
                   pointerActivity.enter(event, event.currentTarget as HTMLElement) &&
                   !option.disabled
@@ -576,7 +579,10 @@ export const Mentions = defineComponent({
                 }
               },
               onMousemove: (event: MouseEvent) => {
-                if (pointerActivity.move(event) && !option.disabled) activeIndex.value = index
+                const keyboardHover = mentionWindow.keyboardHover(event)
+                if ((pointerActivity.move(event) || keyboardHover === 'move') && !option.disabled) {
+                  activeIndex.value = index
+                }
               }
             },
             option.label
@@ -721,28 +727,11 @@ export const Mentions = defineComponent({
                     : h(
                         'div',
                         {
-                          class: mentionsListboxClasses,
-                          style: shouldVirtualizeAutoCompleteList(
-                            filteredOptions.value.length,
-                            props.listHeight,
-                            effectiveSize.value
-                          )
-                            ? { height: `${props.listHeight}px`, overflow: 'auto' }
-                            : getMentionsPanelStyle(props.listHeight),
-                          ref: (shouldVirtualizeAutoCompleteList(
-                            filteredOptions.value.length,
-                            props.listHeight,
-                            effectiveSize.value
-                          )
-                            ? mentionWindow.bindRef
-                            : undefined) as VNodeRef | undefined,
-                          onScroll: shouldVirtualizeAutoCompleteList(
-                            filteredOptions.value.length,
-                            props.listHeight,
-                            effectiveSize.value
-                          )
-                            ? mentionWindow.onScroll
-                            : undefined,
+                          class: classNames(mentionsListboxClasses, fixedPickerViewportClasses),
+                          style: getMentionsPanelStyle(props.listHeight),
+                          ref: (virtualize ? mentionWindow.bindRef : undefined) as
+                            VNodeRef | undefined,
+                          onScroll: virtualize ? mentionWindow.onScroll : undefined,
                           onMousemove: pointerActivity.move,
                           onMouseleave: pointerActivity.leave,
                           ...getPickerListboxAria({ id: listboxId })

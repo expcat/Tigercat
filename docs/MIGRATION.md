@@ -354,6 +354,21 @@ Vue 和 React Mentions 在前缀、触发位置和查询都相同时，用候选
 
 为异步候选提供稳定且唯一的 `id`，尤其是多个候选共用 `value` 时。仅使用 `value` 的调用方应为不同候选提供可区分的值。验证写入正文和表单的 `prefix + option.value + ' '` 与预期一致。
 
+### D021 AutoComplete 与 Mentions 按列表可见高度滚动
+
+Vue 和 React 的 `listHeight` 限制锚定选项列表的最大高度，默认 256 px。窗口空间或样式可以进一步缩短列表。小屏全屏列表使用实际可用空间。启用虚拟滚动时，Home、End 和方向键根据滚动区的实际高度将活动项移入可视区。滚动区能容纳一行时，活动项完整可见。
+
+如果旧页面利用浮层撑高列表，在 Vue 用 `:list-height`、React 用 `listHeight` 显式配置所需上限。例如，原本希望锚定列表最多显示 12 行 40 px 的候选时，可以设置 480 px。
+
+```diff
+- <AutoComplete options={options} />
++ <AutoComplete options={options} listHeight={480} />
+- <Mentions :options="options" />
++ <Mentions :options="options" :list-height="480" />
+```
+
+使用 `dropdownClassName` 覆盖高度时，检查短视窗和浮层翻转后的布局。可用 1,000 个候选和 256 px 上限测试虚拟列表。滚动区能容纳一行时，按 End 后最后一个可用候选应完整可见，且输入框的 `aria-activedescendant` 应指向它。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

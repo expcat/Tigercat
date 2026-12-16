@@ -47,7 +47,7 @@ Note: 插入读文本框当前值和选区。解析和插入共用同一套分�
 - `offset?`: `number`; default `-`. Overlay offset in pixels
 - `dropdownClassName?`: `string`; default `-`. Extra class on the dropdown panel
 - `getPopupContainer?`: `() => HTMLElement | null`; default `-`. Override portal target (otherwise overlay-host → ConfigProvider → body)
-- `listHeight?`: `number`; default `256`. Dropdown list max height in pixels.
+- `listHeight?`: `number`; default `256`. Maximum height in pixels for the anchored option list. On small screens the fullscreen...
 - `locale?`: `Partial<TigerLocale>`; default `-`. Locale override merged on top of ConfigProvider locale
 - `className?`: `string`; default `-`. Custom class name
 - `modelValue?`: `string`; default `-`. -

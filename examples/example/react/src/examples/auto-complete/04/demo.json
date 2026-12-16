@@ -1,0 +1,8 @@
+{
+  "id": "auto-complete-04",
+  "title": "长列表的键盘导航",
+  "description": "打开列表后用 Home 和 End 跳到首末项。锚定列表最大高 256 px，小屏全屏使用可用空间。",
+  "entry": "App.tsx",
+  "order": 4,
+  "viewport": { "mode": "auto", "minHeight": 120, "maxHeight": 720 }
+}

@@ -2,6 +2,70 @@ import { expect, test } from '@playwright/test'
 import { exampleApps, nativeControlTabKey, openDemo } from './example-helpers'
 
 for (const { framework, baseUrl } of exampleApps) {
+  for (const [route, demoId, fieldName, optionName] of [
+    ['auto-complete', 'auto-complete-04', '查找条目', '条目'],
+    ['mentions', 'mentions-05', '查找成员', '成员']
+  ] as const) {
+    test(`${framework} ${route} keeps keyboard navigation within the visible option list`, async ({
+      page
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      const { preview } = await openDemo(page, baseUrl, route, demoId)
+      const input = preview.getByLabel(fieldName, { exact: true })
+      const options = preview.getByRole('listbox')
+      await input.focus()
+      if (route === 'mentions') await input.press('@')
+      await expect(options).toBeVisible()
+      await expect.poll(() => options.evaluate((list) => list.clientHeight)).toBe(256)
+
+      await options.evaluate((list) => {
+        const style = list.ownerDocument.createElement('style')
+        style.textContent =
+          '@layer theme { [data-positioned="true"]:has([role="listbox"]) { max-height: 144px !important } }'
+        list.ownerDocument.head.append(style)
+      })
+      await expect.poll(() => options.evaluate((list) => list.clientHeight)).toBe(142)
+
+      const expectActiveVisible = async (index: number) => {
+        const option = options.getByRole('option', { name: `${optionName} ${index}`, exact: true })
+        await expect(option).toBeAttached()
+        await expect(input).toHaveAttribute(
+          'aria-activedescendant',
+          await option.evaluate((el) => el.id)
+        )
+        const visible = await option.evaluate((row) => {
+          const list = row.closest<HTMLElement>('[role=listbox]')!
+          const top = list.getBoundingClientRect().top + list.clientTop
+          const rect = row.getBoundingClientRect()
+          return rect.top >= top - 0.5 && rect.bottom <= top + list.clientHeight + 0.5
+        })
+        expect(visible).toBe(true)
+      }
+
+      for (const [key, index] of [
+        ['End', 1000],
+        ['ArrowUp', 999],
+        ['Home', 1],
+        ['ArrowDown', 2]
+      ] as const) {
+        await input.press(key)
+        await expectActiveVisible(index)
+      }
+
+      await input.evaluate((field) => {
+        for (let i = 0; i < 3; i += 1) {
+          field.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+          )
+        }
+      })
+      await expectActiveVisible(5)
+      await input.press('Enter')
+      await expect(input).toHaveValue(route === 'mentions' ? '@member5 ' : '条目 5')
+      await expect(options).toBeHidden()
+    })
+  }
+
   for (const moveAfterRefresh of [false, true]) {
     const scenario = moveAfterRefresh ? 'with new mouse movement' : 'with a stationary mouse'
     test(`${framework} AutoComplete selects the hovered option after an async refresh ${scenario}`, async ({

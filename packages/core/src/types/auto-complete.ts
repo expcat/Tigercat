@@ -128,7 +128,8 @@ export interface AutoCompleteProps {
    */
   getPopupContainer?: () => HTMLElement | null
   /**
-   * Height of the dropdown panel content area in pixels.
+   * Maximum height in pixels for the anchored option list. On small screens the
+   * fullscreen list uses the available space.
    * @default 256
    */
   listHeight?: number

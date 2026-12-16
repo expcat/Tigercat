@@ -45,7 +45,7 @@ Note: 关层（完成、点外面、受控关闭）提交或还原。原生 `nam
 - `offset?`: `number`; default `4`. Overlay offset in pixels.
 - `dropdownClassName?`: `string`; default `-`. Extra class names for the dropdown panel.
 - `getPopupContainer?`: `() => HTMLElement | null`; default `-`. Portal container. Defaults to the overlay-host → ConfigProvider → body chain.
-- `listHeight?`: `number`; default `256`. Height of the dropdown panel content area in pixels.
+- `listHeight?`: `number`; default `256`. Maximum height in pixels for the anchored option list. On small screens the fullscreen...
 - `id?`: `string`; default `-`. Combobox input id. Also read from FormItem when omitted.
 - `modelValue?`: `AutoCompleteValue`; default `-`. -
 
