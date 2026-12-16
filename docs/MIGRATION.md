@@ -550,6 +550,31 @@ React 和 Vue 的 TimePicker 在面板可见且完成定位后自动聚焦。移
 
 调用方沿用现有 props。更新依赖聚焦时机或控件类型的键盘流程和测试，从浮层所在文档读取布局。默认 CSS 在 640 px 切换到桌面布局，嵌入 iframe 时由面板所在文档的视口决定。
 
+### D032 CronEditor 挂载后显示下次运行提示
+
+React 和 Vue 的 CronEditor 在 SSR 和首次 hydration 时为有效表达式显示规则摘要。下次运行提示在挂载后添加，使用客户端时钟和时区。此前服务端 HTML 也会写入按服务端当地时间计算的提示。
+
+需要在服务端 HTML 显示调度器给出的下一次运行时间时，在应用中渲染独立的时间提示。以下示例的调度时区为 UTC。
+
+```diff
+- <CronEditor value={expression} onChange={setExpression} />
++ <>
++   <CronEditor value={expression} onChange={setExpression} />
++   {serverNextRun && (
++     <p>调度器下次运行（UTC）<time dateTime={serverNextRun.iso}>{serverNextRun.text}</time></p>
++   )}
++ </>
+```
+
+```diff
+  <CronEditor v-model="expression" />
++ <p v-if="serverNextRun">
++   调度器下次运行（UTC）<time :datetime="serverNextRun.iso">{{ serverNextRun.text }}</time>
++ </p>
+```
+
+用调度器的时钟和时区生成 `serverNextRun`，并随 SSR 页面数据把已格式化的文本传给客户端。依赖组件内置提示的测试应等挂载后再读取它。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
