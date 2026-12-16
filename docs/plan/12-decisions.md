@@ -781,6 +781,8 @@ function legacyStickyStyle(key, info, kind = 'body') {
 
 **收益与风险**　中，实测。影响两个框架的交错分组、键盘选择和可访问性焦点。 核对跳过 disabled、键盘循环、重复 shortcut 仍取原有命令、指针、aria-activedescendant 和选项 ID。消费方为两端根和 /Spotlight、spotlight Demo 以及 Spotlight 单测和 React SSR spec。若文档补充导航顺序，同步 spotlight 手写参考和发布检查。
 
+- **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，独立自动门禁通过。干净基点、正式候选和隔离安装包的双端根及 `/Spotlight` 入口均在 Chromium 完成重放，同分 A/B/A 的 Home、两次 ArrowDown 从 A、B、A 改为 A、A、B，Enter 从 `a2` 改为 `b1`；Core `flatResults`、`flatIndex`、limit、重复 shortcut、禁用跳过、环回、受控查询、无组、单组、指针、活动 ID、滚动和焦点归还均通过。等内容刷新不再回跳，真实命令替换与重新打开仍滚入视口。等待人工验收：VoiceOver 或 NVDA 在双端实际播报的命令顺序、组名及组名重复次数。夹具和记录表见 `.local/review/2026-12-11/scratch/D017/README.md`，本轮证据在 `scratch/D017/verify-r2/`。本决策保留在决策篇，待真实读屏验收后归档。
+
 ### D018 Vue Spotlight 更新 recentIds 后可把禁用结果显示为活动项
 
 **来源**　C09-F02

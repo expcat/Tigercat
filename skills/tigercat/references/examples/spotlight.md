@@ -15,7 +15,7 @@ description: Compact Tigercat Navigation Vue and React usage routes
 
 Runnable modules: `examples/example/vue3/src/examples/spotlight/01/`, `examples/example/vue3/src/examples/spotlight/02/`, `examples/example/react/src/examples/spotlight/01/`, `examples/example/react/src/examples/spotlight/02/`.
 
-Note: 打开后等待输入节点挂载并自动聚焦。焦点约束、关闭后的焦点返回和滚动锁由共享 focus scope 管理。
+Note: 打开后等待输入节点挂载并自动聚焦。焦点约束、关闭后的焦点返回和滚动锁由共享 focus scope 管理。初始活动项、方向键和 Home/End 按分组后的显示顺序跳过禁用项，Enter 选择当前活动项。重复快捷键仍按搜索排名取首个可用命令。
 
 Vue: `<Spotlight :items="items" />`
 

@@ -280,6 +280,20 @@ function serializeForLegacyEndpoint(value: SelectModelValue, multiple: boolean):
 
 Vue 和 React Select 的具名隐藏字段仍将单选 `null` 提交为空字符串。选中 `''` 也提交为空字符串，选中 `0` 或 `'null'` 分别提交 `'0'` 或 `'null'`。
 
+### D017 Spotlight 键盘导航遵循分组后的显示顺序
+
+Vue 和 React Spotlight 都按屏幕上的结果次序确定初始活动项并响应方向键、Home 和 End。Enter 选择当前高亮的命令。搜索排名为 A 组的 `a1`、B 组的 `b1`、A 组的 `a2` 时，显示和导航顺序都是 `a1`、`a2`、`b1`。
+
+```diff
+  await search.press('Home')
+  await search.press('ArrowDown')
+  await search.press('Enter')
+- expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'b1' }))
++ expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'a2' }))
+```
+
+按排名位置模拟键盘的测试应按实际显示顺序更新，并用 `item.key` 核对选择结果。要让导航沿用全局排名，可将命令放在同一组或省略 `group`。Core 的 `flatResults` 和 `flatIndex` 仍表示搜索排名，重复快捷键继续选取排名最靠前的可用命令。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

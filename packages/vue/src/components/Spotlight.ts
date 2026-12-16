@@ -8,6 +8,7 @@ import {
   useId,
   watch,
   type PropType,
+  type VNode,
   type VNodeChild
 } from 'vue'
 import {
@@ -186,6 +187,31 @@ export const Spotlight = defineComponent({
         }
       )
     )
+    const navigationResults = computed(() =>
+      searchState.value.groups.flatMap((group) => group.items)
+    )
+    const activeResult = computed(() => navigationResults.value[activeIndex.value])
+    const activeKey = computed(() => activeResult.value?.item.key)
+    const activeOptionId = computed(() => {
+      const result = activeResult.value
+      return result ? getPickerOptionId(listboxId, result.flatIndex) : undefined
+    })
+
+    // Keep the hook stable while the active command and its position stay the same.
+    const scrollActiveOption = computed(() => {
+      if (
+        activeKey.value === undefined ||
+        activeIndex.value < 0 ||
+        activeOptionId.value === undefined
+      ) {
+        return undefined
+      }
+      return (option: VNode, previous?: VNode | null) => {
+        if (option.props?.onVnodeUpdated !== previous?.props?.onVnodeUpdated) {
+          option.el?.scrollIntoView({ block: 'nearest' })
+        }
+      }
+    })
 
     const setOpenValue = (nextOpen: boolean) => {
       if (props.open === undefined) uncontrolledOpen.value = nextOpen
@@ -218,7 +244,7 @@ export const Spotlight = defineComponent({
     const updateActiveIndex = () => {
       activeIndex.value = resolvedOpen.value
         ? getInitialPickerActiveIndex(
-            searchState.value.flatResults,
+            navigationResults.value,
             props.defaultActiveFirstItem,
             (result) => result.item.disabled === true
           )
@@ -233,7 +259,7 @@ export const Spotlight = defineComponent({
         case 'End':
           event.preventDefault()
           activeIndex.value = getPickerNavigationIndex(
-            searchState.value.flatResults,
+            navigationResults.value,
             activeIndex.value,
             event.key,
             (result) => result.item.disabled === true,
@@ -242,7 +268,7 @@ export const Spotlight = defineComponent({
           break
         case 'Enter': {
           event.preventDefault()
-          const result = searchState.value.flatResults[activeIndex.value]
+          const result = activeResult.value
           if (result) selectItem(result.item)
           break
         }
@@ -333,25 +359,16 @@ export const Spotlight = defineComponent({
       { immediate: true }
     )
 
-    watch(activeIndex, (index) => {
-      if (!resolvedOpen.value || index < 0) return
-      document
-        .getElementById(getPickerOptionId(listboxId, index))
-        ?.scrollIntoView({ block: 'nearest' })
-    })
-
     return () => {
       if (!resolvedOpen.value) return null
 
       const state = searchState.value
-      const activeResult = state.flatResults[activeIndex.value]
-      const activeOptionId = activeResult
-        ? getPickerOptionId(listboxId, activeResult.flatIndex)
-        : undefined
+      const currentResult = activeResult.value
       const showTitle = Boolean(resolvedTitle.value)
 
-      const renderOption = (result: (typeof state.flatResults)[number]) => {
-        const active = result.flatIndex === activeIndex.value
+      const renderOption = (result: (typeof navigationResults.value)[number]) => {
+        const active = result === currentResult
+        const scroll = active ? scrollActiveOption.value : undefined
         const shortcutLabel = getSpotlightShortcutLabel(result.item.shortcut)
         const iconKind = resolveSpotlightIconKind(result.item.icon)
         const iconNode = slots.icon
@@ -367,6 +384,8 @@ export const Spotlight = defineComponent({
           {
             key: String(result.item.key),
             id: getPickerOptionId(listboxId, result.flatIndex),
+            onVnodeMounted: scroll,
+            onVnodeUpdated: scroll,
             ...getPickerOptionAria({
               selected: active,
               disabled: result.item.disabled
@@ -374,7 +393,7 @@ export const Spotlight = defineComponent({
             class: getSpotlightOptionClasses(active, result.item.disabled === true),
             onMouseenter: () => {
               if (result.item.disabled) return
-              activeIndex.value = result.flatIndex
+              activeIndex.value = navigationResults.value.indexOf(result)
             },
             onMousedown: (event: MouseEvent) => event.preventDefault(),
             onClick: () => selectItem(result.item)
@@ -448,7 +467,7 @@ export const Spotlight = defineComponent({
                   ...getPickerComboboxAria({
                     expanded: true,
                     listboxId,
-                    activeOptionId,
+                    activeOptionId: activeOptionId.value,
                     autocomplete: 'list'
                   }),
                   onInput: (event: Event) =>
@@ -486,7 +505,7 @@ export const Spotlight = defineComponent({
                   ]
                 })
               ),
-              state.flatResults.length === 0
+              navigationResults.value.length === 0
                 ? h(
                     'div',
                     { class: spotlightEmptyClasses, role: 'status', 'aria-live': 'polite' },

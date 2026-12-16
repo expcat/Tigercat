@@ -160,13 +160,19 @@ for (const { framework, baseUrl } of exampleApps) {
       }
     })
 
-    test('spotlight focuses the mounted input and restores focus on Escape', async ({ page }) => {
+    test('spotlight focuses the search, navigates displayed groups, and restores focus on Escape', async ({
+      page
+    }) => {
       const { preview } = await openDemo(page, baseUrl, 'spotlight', 'spotlight-01')
       const trigger = preview.getByRole('button', { name: '打开命令面板', exact: true })
       await trigger.focus()
       await trigger.press('Enter')
       const input = preview.getByRole('combobox')
       await expect(input).toBeFocused()
+      await input.press('ArrowDown')
+      const help = preview.getByRole('option', { name: '打开帮助中心', exact: true })
+      await expect(help).toHaveAttribute('aria-selected', 'true')
+      await expect(input).toHaveAttribute('aria-activedescendant', (await help.getAttribute('id'))!)
       await input.fill('邀请')
       await expect(preview.getByRole('option', { name: /邀请成员/ })).toBeVisible()
       await input.press('Escape')

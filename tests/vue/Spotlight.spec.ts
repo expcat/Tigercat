@@ -2,9 +2,9 @@
  * @vitest-environment happy-dom
  */
 
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
 import { fireEvent, render, waitFor } from '@testing-library/vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Spotlight } from '@expcat/tigercat-vue/Spotlight'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import type { SpotlightItem } from '@expcat/tigercat-core'
@@ -96,6 +96,108 @@ describe('Spotlight (Vue)', () => {
 
     await fireEvent.keyDown(input, { key: 'Enter' })
     expect(emitted().select).toEqual([[disabledFirstItems[1]]])
+  })
+
+  it('follows the displayed groups for keyboard and hover while keeping shortcut priority', async () => {
+    const groupedItems: SpotlightItem[] = [
+      { key: 'a1', label: 'Command 1', group: 'A' },
+      { key: 'b1', label: 'Command 2', group: 'B', shortcut: 'Ctrl Y' },
+      { key: 'a2', label: 'Command 3', group: 'A', shortcut: 'Ctrl Y' },
+      { key: 'a3', label: 'Command 4', group: 'A', disabled: true }
+    ]
+    const { emitted, getAllByRole, getByRole } = render(Spotlight, {
+      props: { open: true, query: 'command', items: groupedItems, closeOnSelect: false }
+    })
+    const input = getByRole('combobox')
+    const first = getByRole('option', { name: 'Command 1' })
+    const second = getByRole('option', { name: /^Command 2/ })
+    const third = getByRole('option', { name: /^Command 3/ })
+    const disabled = getByRole('option', { name: 'Command 4' })
+    const press = (key: string) => fireEvent.keyDown(input, { key })
+    const expectActive = (option: HTMLElement) => {
+      expect(input).toHaveAttribute('aria-activedescendant', option.id)
+      expect(getAllByRole('option', { selected: true })).toEqual([option])
+    }
+
+    expect(getAllByRole('option')).toEqual([first, third, disabled, second])
+    expectActive(first)
+    await press('End')
+    expectActive(second)
+    await press('Home')
+    await press('ArrowDown')
+    expectActive(third)
+    await press('ArrowDown')
+    await press('Enter')
+    expectActive(second)
+    expect(emitted().select).toEqual([[groupedItems[1]]])
+    await press('ArrowDown')
+    expectActive(first)
+    await press('ArrowUp')
+    expectActive(second)
+
+    await fireEvent.mouseEnter(disabled)
+    expectActive(second)
+    await fireEvent.mouseEnter(third)
+    expectActive(third)
+    await press('Enter')
+    await press('ArrowDown')
+    expectActive(second)
+    await fireEvent.keyDown(input, { key: 'y', ctrlKey: true })
+    expect(emitted().select).toEqual([[groupedItems[1]], [groupedItems[2]], [groupedItems[1]]])
+  })
+
+  it('scrolls a replacement at the same id and skips refreshes of the active option', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const commands: SpotlightItem[] = [
+      { key: 'd1', label: 'Disabled first', group: 'A', disabled: true },
+      { key: 1, label: 'Original', group: 'B' },
+      { key: 'd2', label: 'Disabled second', group: 'A', disabled: true }
+    ]
+    const menu = shallowRef({ items: commands, title: 'Commands' })
+    const Menu = defineComponent({
+      setup: () => () => h(ConfigProvider, null, () => h(Spotlight, { open: true, ...menu.value }))
+    })
+
+    try {
+      const { findByRole, getByRole } = render(Menu)
+      const original = await findByRole('option', { name: 'Original' })
+      expect(getByRole('combobox')).toHaveAttribute('aria-activedescendant', original.id)
+      expect(scroll.mock.contexts).toContain(original)
+      scroll.mockClear()
+
+      const clonedCommands = commands.map((command) => ({ ...command }))
+      const expectStable = async (items: SpotlightItem[], title: string) => {
+        menu.value = { items, title }
+        await findByRole('dialog', { name: title })
+        expect(getByRole('combobox')).toHaveAttribute('aria-activedescendant', original.id)
+        expect(scroll).not.toHaveBeenCalled()
+      }
+      await expectStable([...commands], 'New array')
+      await expectStable(clonedCommands, 'New command objects')
+      await expectStable(clonedCommands, 'New title')
+
+      menu.value = {
+        items: [commands[0], { key: '1', label: 'Updated command', group: 'B' }, commands[2]],
+        title: 'Commands'
+      }
+      const sameNode = await findByRole('option', { name: 'Updated command' })
+      expect(sameNode).toBe(original)
+      expect(getByRole('combobox')).toHaveAttribute('aria-activedescendant', sameNode.id)
+      expect(scroll.mock.contexts).toContain(sameNode)
+      scroll.mockClear()
+
+      menu.value = {
+        items: [commands[0], { key: 'replacement', label: 'Replacement', group: 'B' }, commands[2]],
+        title: 'Commands'
+      }
+
+      const replacement = await findByRole('option', { name: 'Replacement' })
+      expect(replacement.id).toBe(original.id)
+      expect(getByRole('combobox')).toHaveAttribute('aria-activedescendant', replacement.id)
+      expect(scroll.mock.contexts).toContain(replacement)
+    } finally {
+      scroll.mockRestore()
+    }
   })
 
   it('supports controlled query updates', async () => {
