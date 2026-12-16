@@ -30,6 +30,31 @@ describe('Calendar', () => {
     expect(document.querySelectorAll('[data-date]').length).toBeGreaterThan(20)
   })
 
+  it('opens an empty panel for a newly selected date while the clock is unavailable', () => {
+    vi.stubGlobal(
+      'Date',
+      new Proxy(Date, {
+        construct(target, args, newTarget) {
+          return Reflect.construct(target, args.length ? args : [NaN], newTarget)
+        }
+      })
+    )
+    try {
+      const { container, rerender } = render(<Calendar value={null} />)
+      expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+
+      rerender(<Calendar value="2024-06-20" />)
+      expect(screen.getAllByRole('gridcell')).toHaveLength(42)
+      expect(dayButton('2024-06-20')).toHaveAttribute('aria-selected', 'true')
+      expect(container.querySelector('[aria-current="date"]')).toBeNull()
+
+      rerender(<Calendar value="2024-06-20" now={now} />)
+      expect(dayButton('2024-06-15')).toHaveAttribute('aria-current', 'date')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('renders the month title and weekday headers', () => {
     render(<Calendar value={testDate} now={now} />)
     expect(screen.getByText('June 2024')).toBeInTheDocument()

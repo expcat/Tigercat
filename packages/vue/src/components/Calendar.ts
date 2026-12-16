@@ -120,7 +120,13 @@ export const Calendar = defineComponent({
 
     const wallClock = ref<Date | null>(null)
     onMounted(() => {
-      if (!(props.now && !Number.isNaN(props.now.getTime()))) wallClock.value = new Date()
+      watch(
+        () => props.now,
+        (now) => {
+          if (!now || Number.isNaN(now.getTime())) wallClock.value = new Date()
+        },
+        { immediate: true }
+      )
     })
     const today = computed(() => {
       const source = props.now && !Number.isNaN(props.now.getTime()) ? props.now : wallClock.value
@@ -149,9 +155,7 @@ export const Calendar = defineComponent({
       (ymd) => {
         const next = view.value
           ? followCalendarValue(view.value, selected.value, followedYmd.value)
-          : selected.value
-            ? { viewYear: selected.value.getFullYear(), viewMonth: selected.value.getMonth() }
-            : null
+          : getInitialCalendarView(selected.value, today.value)
         followedYmd.value = ymd
         if (next) view.value = next
       }

@@ -97,6 +97,7 @@ export interface DatePickerProps {
   maxDate?: DatePickerInputDate | null
   disabledDate?: (date: Date) => boolean
   weekStartsOn?: WeekStartsOn
+  /** Clock snapshot for the embedded Calendar and the Today action. */
   now?: Date
   /**
    * @default true

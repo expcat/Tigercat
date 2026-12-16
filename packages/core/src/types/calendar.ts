@@ -69,9 +69,9 @@ export interface CalendarProps {
    */
   weekStartsOn?: WeekStartsOn
   /**
-   * Clock snapshot for “today” and the default panel month.
-   * Omit on the client to use the wall clock after mount; omit during SSR
-   * so the first HTML does not paint a today highlight.
+   * Clock snapshot for today and the initial panel when no date is selected.
+   * When omitted or invalid, take a client wall-clock snapshot on mount and on changes to this prop.
+   * During SSR and initial hydration, only a valid clock supplies the today marker.
    */
   now?: Date
   /**

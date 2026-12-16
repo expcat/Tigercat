@@ -516,6 +516,21 @@ React Calendar 和 DatePicker 内嵌的 Calendar 在键盘导航跨月后尝试�
 
 日期可用性由异步数据决定时，等新面板和解禁状态都提交后再调用 `focus()`。操作 DatePicker 的应用可以通过 `getPopupContainer` 提供查询范围，在对应浮层内聚焦目标。
 
+### D030 Calendar 统一初始面板与今日标记
+
+React 和 Vue 的 Calendar 都优先用有效选中日期建立初始面板。React 在空面板收到有效选中日期时即显示该月，时钟可以晚些提供。SSR 和首次 hydration 使用有效的 `now` 绘制今日标记。Vue 在 `now` 被撤下或变成无效日期时重新读取客户端时钟。DatePicker 内嵌日历也采用这套规则。
+
+固定在 2026 年 1 月的视图可以用同一个 `now` 来源控制回放和隐藏今日标记。
+
+```diff
++ const outsideGrid = new Date(2026, 6, 1)
+
+- <Calendar model-value="2026-01-06" :now="replayDate" />
++ <Calendar model-value="2026-01-06" :now="replayDate && Number.isFinite(replayDate.getTime()) ? replayDate : outsideGrid" />
+```
+
+日期回放和截图请始终传入稳定有效的 `now`。需要隐藏标记时，传入面板全部 42 格之外的有效日期，判断范围包括相邻月份的补位格。允许翻页的应用应为可访问的月份选择合适的日期。DatePicker 的「今天」操作也会取同一个 `now` 对应的日期。依赖 React 空面板的测试请改为断言选中月份已显示，再断言今日标记随时钟出现。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

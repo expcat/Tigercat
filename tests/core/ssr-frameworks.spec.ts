@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, createElement, type ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString as renderReactToString } from 'react-dom/server'
-import { createSSRApp, h, type App } from 'vue'
+import { createSSRApp, h, nextTick, type App } from 'vue'
 import { renderToString as renderVueToString } from '@vue/server-renderer'
 import { waitFor } from '@testing-library/dom'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -10,10 +10,12 @@ import { resetDrawerLayers, resetOverlayZ } from '@expcat/tigercat-core'
 import { resolveAnchoredOverlayTarget } from '@expcat/tigercat-core'
 import { BarChart as ReactBarChart } from '@expcat/tigercat-react/BarChart'
 import { Button as ReactButton } from '@expcat/tigercat-react/Button'
+import { Calendar as ReactCalendar } from '@expcat/tigercat-react/Calendar'
 import { ConfigProvider as ReactConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { DatePicker as ReactDatePicker } from '@expcat/tigercat-react/DatePicker'
 import { BarChart as VueBarChart } from '@expcat/tigercat-vue/BarChart'
 import { Button as VueButton } from '@expcat/tigercat-vue/Button'
+import { Calendar as VueCalendar } from '@expcat/tigercat-vue/Calendar'
 import { ConfigProvider as VueConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { DatePicker as VueDatePicker } from '@expcat/tigercat-vue/DatePicker'
 import { Modal as VueModal } from '@expcat/tigercat-vue/Modal'
@@ -181,6 +183,67 @@ describe('SSR framework smoke coverage', () => {
     expectSmokeHtml(container.innerHTML, 'Nuxt SSR chart')
     app.unmount()
     container.remove()
+  })
+
+  it('hydrates the selected Calendar month before marking today on the client', async () => {
+    const reactContainer = document.createElement('div')
+    const vueContainer = document.createElement('div')
+    document.body.append(reactContainer, vueContainer)
+
+    const reactTree = createElement(ReactCalendar, { value: selectedDate })
+    const createVueCalendar = () =>
+      createSSRApp({ render: () => h(VueCalendar, { modelValue: selectedDate }) })
+    const vueApp = createVueCalendar()
+    const hydrationErrors: unknown[] = []
+    vueApp.config.warnHandler = (message) => hydrationErrors.push(message)
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      hydrationErrors.push(...args)
+    })
+
+    let reactRoot: ReturnType<typeof hydrateRoot> | undefined
+    let vueMounted = false
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2023, 11, 31))
+      reactContainer.innerHTML = renderReactToString(reactTree)
+      vueContainer.innerHTML = await renderVueToString(createVueCalendar())
+      const containers = [reactContainer, vueContainer]
+      const serverGrids = containers.map((container) => container.querySelector('[role="grid"]'))
+      for (const grid of serverGrids) {
+        expect(grid?.querySelectorAll('button[data-date]')).toHaveLength(42)
+        expect(grid?.querySelector('[aria-selected="true"]')).toHaveAttribute(
+          'data-date',
+          selectedDate
+        )
+        expect(grid?.querySelector('[aria-current="date"]')).toBeNull()
+      }
+
+      vi.setSystemTime(new Date(2024, 0, 17))
+      await act(async () => {
+        reactRoot = hydrateRoot(reactContainer, reactTree, {
+          onRecoverableError: (error) => hydrationErrors.push(error)
+        })
+      })
+      vueApp.mount(vueContainer)
+      vueMounted = true
+      await nextTick()
+
+      for (const [index, container] of containers.entries()) {
+        expect(container.querySelector('[role="grid"]')).toBe(serverGrids[index])
+        expect(container.querySelector('[aria-current="date"]')).toHaveAttribute(
+          'data-date',
+          '2024-01-17'
+        )
+      }
+      expect(hydrationErrors).toEqual([])
+    } finally {
+      if (reactRoot) await act(async () => reactRoot?.unmount())
+      if (vueMounted) vueApp.unmount()
+      vi.useRealTimers()
+      spy.mockRestore()
+      reactContainer.remove()
+      vueContainer.remove()
+    }
   })
 
   it('hydrates open Modal, Drawer and Tour without mismatch', async () => {

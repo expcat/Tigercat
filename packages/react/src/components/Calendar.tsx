@@ -144,7 +144,7 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
 
   const [view, setView] = useState(() => getInitialCalendarView(selected, today))
   useEffect(() => {
-    if (view || !today) return
+    if (view) return
     const next = getInitialCalendarView(selected, today)
     if (next) setView(next)
   }, [selected, today, view])

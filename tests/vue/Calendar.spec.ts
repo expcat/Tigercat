@@ -27,10 +27,33 @@ function renderCalendar(props: Record<string, unknown> = {}) {
 }
 
 describe('Calendar', () => {
-  it('paints the current month when value and now are omitted', async () => {
-    render(Calendar)
-    expect(await screen.findByRole('grid')).toBeInTheDocument()
-    expect(document.querySelectorAll('[data-date]').length).toBeGreaterThan(20)
+  it('takes a client clock snapshot on mount and when the controlled clock is withdrawn', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2024, 5, 15))
+      const { container, rerender } = render(Calendar)
+      expect(await screen.findAllByRole('gridcell')).toHaveLength(42)
+      const today = () => container.querySelector('[aria-current="date"]')
+      expect(today()).toBe(dayButton('2024-06-15'))
+
+      const controlled = new Date(2024, 5, 16)
+      await rerender({ now: controlled })
+      expect(today()).toBe(dayButton('2024-06-16'))
+
+      vi.setSystemTime(new Date(2024, 5, 17))
+      await rerender({ now: undefined })
+      expect(today()).toBe(dayButton('2024-06-17'))
+
+      await rerender({ now: controlled })
+      vi.setSystemTime(new Date(2024, 5, 18))
+      await rerender({ now: new Date(NaN) })
+      expect(today()).toBe(dayButton('2024-06-18'))
+
+      await rerender({ now: controlled })
+      expect(today()).toBe(dayButton('2024-06-16'))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders the month title and weekday headers', () => {
