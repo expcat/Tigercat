@@ -218,6 +218,22 @@ Vue 单值 Slider 用 `modelValue` 的解析规则读取 `defaultValue` 中的�
 
 需要以字符串指定初值的调用方可沿用原写法。依赖旧版从 0 开始的调用方可显式传入 `:default-value="0"`。
 
+### D013 InputNumber 从尚未提交的有效输入步进
+
+Vue 和 React 的 InputNumber 用当前可解析的输入作为步进基值。默认值为 5、步长为 1 时，输入 42 后按上箭头或点击加号会提交 43，以前会提交 6。下箭头和减号提交 41。PageUp 和 PageDown 按十倍步长计算。长按按钮的第一步也从输入值开始，之后从上一步的结果继续。
+
+```diff
+ // InputNumber 的 defaultValue 为 5，step 为 1
+ await input.fill('42')
+ await input.press('ArrowUp')
+-await expect(input).toHaveValue('6')
++await expect(input).toHaveValue('43')
+```
+
+更新依赖旧步进结果的 Vue `update:modelValue`、`change` 或 React `onChange` 回调及测试。需要从指定值步进时，先提交该值或通过应用的重置操作清除草稿并设置基值。草稿为空、只有负号或解析无效时，从已提交值步进。Home 和 End 直接选取对应的有限边界。
+
+自定义 `parser` 只在步进、Enter 和真正失焦时调用。聚焦、只输入、逐字输入、父级同值重渲染以及派生按钮边界都不调用。步进按钮会在实际操作时解析自定义草稿并检查该方向的边界。默认解析可以在编辑时更新按钮的禁用状态。
+
 ### D014 Vue NumberKeyboard 先调用外部 keydown 监听器
 
 内联与弹层 NumberKeyboard 都先调用原生 `@keydown` 监听器，再处理物理按键。此前按 `5` 即使有 `@keydown.prevent` 也会输入 `5`。现在 `.prevent` 或监听器内的 `event.preventDefault()` 会取消本次输入，也可取消删除、确认和方向键移焦。弹层的 Escape 由文档层栈处理。在键盘监听器内取消该键可让弹层继续打开。

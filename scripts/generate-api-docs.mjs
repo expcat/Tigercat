@@ -175,7 +175,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   InputNumber: {
     notes:
-      'React `onChange` 收到 `number | string | null`。值可以是有限数字或数字字符串，`null` 和 `\'\'` 是空。`controlsPosition="both"` 是两侧按钮；`snapToStep` 默认关闭，步长只约束按钮和方向键。`controlsPosition="right"` 是阅读方向的尾侧。聚焦时显示裸数字，失焦再套 formatter。可访问名来自标签或 `aria-label`。'
+      'React `onChange` 收到 `number | string | null`。值可以是有限数字或数字字符串，`null` 和 `\'\'` 是空。`controlsPosition="both"` 是两侧按钮，`controlsPosition="right"` 是阅读方向的尾侧。`snapToStep` 默认关闭。上、下箭头、PageUp、PageDown 和步进按钮从可解析的草稿开始，无效草稿从已提交值开始。长按从第一步的结果继续。自定义 `parser` 只在步进、Enter 和失焦时调用，按钮在实际操作时检查自定义草稿的边界。聚焦时显示裸数字，失焦再套 formatter。可访问名来自标签或 `aria-label`。'
   },
   Slider: {
     vuePropVariants: ['defaultValue?'],

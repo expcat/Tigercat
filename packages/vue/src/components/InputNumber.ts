@@ -187,7 +187,7 @@ export const InputNumber = defineComponent({
     const wrapperRef = ref<HTMLDivElement | null>(null)
     const focused = ref(false)
     const displayValue = ref('')
-    let displayDirty = false
+    const displayDirty = ref(false)
     const repeatController = createRafRepeatActionController()
     let repeatValue: number | string | null = null
     let suppressNextClick = false
@@ -232,11 +232,31 @@ export const InputNumber = defineComponent({
       if (formItemControl?.name.value) return readStored(formValue.value)
       return internalValue.value
     })
+    // Empty text and a lone minus sign are skipped by the custom parser.
+    const hasCustomDraft = computed(
+      () =>
+        props.parser &&
+        displayDirty.value &&
+        displayValue.value !== '' &&
+        displayValue.value !== '-'
+    )
+    const defaultDraft = computed(() =>
+      displayDirty.value && !props.parser ? parseInputNumberModel(displayValue.value) : null
+    )
+    const stepBaseValue = computed(() => defaultDraft.value ?? currentValue.value)
+
+    function readStepBase(): number | string | null {
+      if (hasCustomDraft.value) {
+        const parsed = parseValue(displayValue.value)
+        if (Number.isFinite(parsed)) return parsed
+      }
+      return stepBaseValue.value
+    }
 
     watch(
       () => [currentValue.value, focused.value, props.formatter, props.precision] as const,
       () => {
-        if (displayDirty && focused.value) return
+        if (displayDirty.value && focused.value) return
         displayValue.value = toDisplayValue(currentValue.value, focused.value)
       },
       { immediate: true }
@@ -262,7 +282,7 @@ export const InputNumber = defineComponent({
         step: props.step,
         snapToStep: props.snapToStep
       })
-      displayDirty = false
+      displayDirty.value = false
       if (changed) {
         if (!isControlled.value) internalValue.value = next
         emit('update:modelValue', next)
@@ -275,12 +295,12 @@ export const InputNumber = defineComponent({
 
     function handleStep(
       direction: 'up' | 'down',
-      baseValue: number | string | null | undefined = currentValue.value
+      baseValue: number | string | null
     ): number | string | null {
-      if (effectiveDisabled.value || props.readOnly) return baseValue ?? null
+      if (stepDisabled.value) return baseValue
       return commit(
         stepInputNumberModel(
-          baseValue ?? null,
+          baseValue,
           props.step,
           direction,
           props.min,
@@ -290,24 +310,32 @@ export const InputNumber = defineComponent({
       )
     }
 
+    function readButtonStepBase(direction: 'up' | 'down'): number | string | null | undefined {
+      if (stepDisabled.value) return undefined
+      const baseValue = readStepBase()
+      const baseNumber = numericInputNumber(baseValue)
+      if (direction === 'down' ? isAtMin(baseNumber, props.min) : isAtMax(baseNumber, props.max))
+        return undefined
+      return baseValue
+    }
+
     function handleStepClick(direction: 'up' | 'down') {
       if (suppressNextClick) {
         suppressNextClick = false
         return
       }
-      handleStep(direction)
+      const baseValue = readButtonStepBase(direction)
+      if (baseValue !== undefined) handleStep(direction, baseValue)
     }
 
     function startStepRepeat(direction: 'up' | 'down') {
       return (event: PointerEvent) => {
         event.preventDefault()
-        if (effectiveDisabled.value || props.readOnly) return
-        if (direction === 'down' && isAtMin(numericInputNumber(currentValue.value), props.min))
-          return
-        if (direction === 'up' && isAtMax(numericInputNumber(currentValue.value), props.max)) return
-
         suppressNextClick = true
-        repeatValue = currentValue.value
+        const initialValue = readButtonStepBase(direction)
+        if (initialValue === undefined) return
+
+        repeatValue = initialValue
         repeatController.start(() => {
           const baseValue = repeatValue
           const nextValue = handleStep(direction, baseValue)
@@ -323,7 +351,7 @@ export const InputNumber = defineComponent({
     }
 
     function handleInput(e: Event) {
-      displayDirty = true
+      displayDirty.value = true
       displayValue.value = (e.target as HTMLInputElement).value
     }
 
@@ -336,22 +364,28 @@ export const InputNumber = defineComponent({
 
     function handleFocus(e: FocusEvent) {
       focused.value = true
-      displayDirty = false
+      displayDirty.value = false
       displayValue.value = toDisplayValue(currentValue.value, true)
       emit('focus', e)
     }
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Enter') {
+      const { key } = e
+      if (key === 'Enter') {
         commit(parseValue(displayValue.value))
-      } else {
-        const next = getInputNumberKeyboardNextValue(e.key, currentValue.value, {
-          min: props.min,
-          max: props.max,
-          step: props.step,
-          precision: props.precision,
-          keyboard: props.keyboard && !effectiveDisabled.value && !props.readOnly
-        })
+      } else if (props.keyboard && !stepDisabled.value) {
+        const isStep =
+          key === 'ArrowUp' || key === 'ArrowDown' || key === 'PageUp' || key === 'PageDown'
+        const next = getInputNumberKeyboardNextValue(
+          key,
+          isStep ? readStepBase() : currentValue.value,
+          {
+            min: props.min,
+            max: props.max,
+            step: props.step,
+            precision: props.precision
+          }
+        )
         if (next !== undefined) {
           e.preventDefault()
           commit(next)
@@ -360,8 +394,11 @@ export const InputNumber = defineComponent({
       emit('keydown', e)
     }
 
-    const atMin = computed(() => isAtMin(numericInputNumber(currentValue.value), props.min))
-    const atMax = computed(() => isAtMax(numericInputNumber(currentValue.value), props.max))
+    const stepBaseNumber = computed(() =>
+      hasCustomDraft.value ? null : numericInputNumber(stepBaseValue.value)
+    )
+    const atMin = computed(() => isAtMin(stepBaseNumber.value, props.min))
+    const atMax = computed(() => isAtMax(stepBaseNumber.value, props.max))
     const layout = computed(() =>
       resolveInputNumberControlsLayout(props.controls, props.controlsPosition)
     )
