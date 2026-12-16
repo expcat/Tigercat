@@ -469,6 +469,22 @@ Vue 的 `defaultOpen` 和初始 `open=true` 现在会展开由组件管理的已
 
 若页面要同时保留初始打开和浮层外的焦点，在父组件的 `onMounted` 中等待 `nextTick()`，再对目标元素调用 `focus()`。在 Drawer 或 Modal 中也可用容器的 `initialFocus` 指定它的初始焦点。
 
+### D028 Calendar 日视图只检查日网格中日期的禁用状态
+
+React 和 Vue 的 Calendar 渲染日视图时，`disabledDate` 只判断日网格中的日期，包含相邻月份的补位日期。进入年视图时，再判断各月是否有可用日期。DatePicker 的内嵌 Calendar 渲染日视图时也采用这个范围。
+
+```diff
+ function isDisabled(date: Date) {
+-  recordCandidate(date)
+   return !availableDates.has(formatDate(date, 'yyyy-MM-dd'))
+ }
+
+-<Calendar disabledDate={isDisabled} />
++<Calendar disabledDate={isDisabled} onPanelChange={recordPanelChange} />
+```
+
+让 `disabledDate` 只读取已有数据并返回禁用结果。请求、计数和状态更新移到应用的数据层，或者由面板切换事件触发。React 用 `onPanelChange`，Vue 用 `@panel-change`，两端的回调都接收面板日期和目标模式。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

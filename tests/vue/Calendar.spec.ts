@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import { Calendar } from '@expcat/tigercat-vue/Calendar'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
+import { toIsoDate } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
@@ -45,12 +46,19 @@ describe('Calendar', () => {
     expect(dayButton('2024-06-20')).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('follows a controlled value into another month', async () => {
-    const { rerender } = renderCalendar({ modelValue: testDate })
+  it('follows a controlled value and checks only dates in the drawn panels', async () => {
+    const disabledDate = vi.fn((date: Date) => date.getDate() === 1)
+    const visibleDates = () => screen.getAllByRole('gridcell').map((cell) => cell.dataset.date)
+    const { rerender } = renderCalendar({ modelValue: testDate, disabledDate })
     expect(screen.getByText('June 2024')).toBeInTheDocument()
-    await rerender({ modelValue: new Date(2024, 7, 20), now })
+    const juneDates = visibleDates()
+    await rerender({ modelValue: new Date(2024, 7, 20), now, disabledDate })
     expect(screen.getByRole('button', { name: /August 2024/ })).toBeInTheDocument()
     expect(dayButton('2024-08-20')).toHaveAttribute('aria-selected', 'true')
+    expect(dayButton('2024-08-01')).toBeDisabled()
+    expect(new Set(disabledDate.mock.calls.map(([date]) => toIsoDate(date)))).toEqual(
+      new Set([...juneDates, ...visibleDates()])
+    )
   })
 
   it('navigates months and wraps the year', async () => {

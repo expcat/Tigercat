@@ -58,7 +58,10 @@ export interface CalendarProps {
    * @default false
    */
   fullscreen?: boolean
-  /** Function that determines if a date is disabled */
+  /**
+   * Returns true for disabled dates. Day-view rendering checks only dates in the grid.
+   * @remarks Treat this callback as a pure predicate.
+   */
   disabledDate?: (date: Date) => boolean
   /**
    * First column of the week. Defaults to the locale week start

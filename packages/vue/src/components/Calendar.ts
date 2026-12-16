@@ -334,12 +334,6 @@ export const Calendar = defineComponent({
         disabledDate: props.disabledDate,
         activeIso: activeIso.value
       })
-      const rovingMonthIdx = resolveCalendarRovingMonth({
-        viewMonth: panel.viewMonth,
-        viewYear: panel.viewYear,
-        disabledDate: props.disabledDate,
-        activeMonthIdx: activeMonthIdx.value
-      })
       const rangeStart = props.rangeValue?.[0] ?? null
       const rangeEnd = props.rangeValue?.[1] ?? null
 
@@ -390,6 +384,12 @@ export const Calendar = defineComponent({
 
       let body: ReturnType<typeof h>
       if (mode.value === 'year') {
+        const rovingMonthIdx = resolveCalendarRovingMonth({
+          viewMonth: panel.viewMonth,
+          viewYear: panel.viewYear,
+          disabledDate: props.disabledDate,
+          activeMonthIdx: activeMonthIdx.value
+        })
         body = h(
           'div',
           {

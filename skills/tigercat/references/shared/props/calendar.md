@@ -24,7 +24,7 @@ description: Compact generated Tigercat Data props reference
 
 - `locale?`: `Partial<TigerLocale>`; default `-`. Locale override merged on top of ConfigProvider locale
 - `defaultMode?`: `CalendarMode`; default `'month'`. Initial mode when `mode` is omitted.
-- `disabledDate?`: `(date: Date) => boolean`; default `-`. Function that determines if a date is disabled
+- `disabledDate?`: `(date: Date) => boolean`; default `-`. Returns true for disabled dates. Day-view rendering checks only dates in the grid.
 - `weekStartsOn?`: `WeekStartsOn`; default `-`. First column of the week. Defaults to the locale week start (en-US Sunday, zh/de Monday...
 - `now?`: `Date`; default `-`. Clock snapshot for “today” and the default panel month. Omit on the client to use the w...
 - `rangeValue?`: `[Date | null, Date | null]`; default `-`. Range highlight used by DatePicker. Calendar still emits one clicked date.

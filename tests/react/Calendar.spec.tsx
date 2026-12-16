@@ -7,6 +7,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Calendar } from '@expcat/tigercat-react/Calendar'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
+import { toIsoDate } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
@@ -42,12 +43,19 @@ describe('Calendar', () => {
     expect(dayButton('2024-06-20')).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('follows a controlled value into another month', () => {
-    const { rerender } = render(<Calendar value={testDate} now={now} />)
+  it('follows a controlled value and checks only dates in the drawn panels', () => {
+    const disabledDate = vi.fn((date: Date) => date.getDate() === 1)
+    const visibleDates = () => screen.getAllByRole('gridcell').map((cell) => cell.dataset.date)
+    const { rerender } = render(<Calendar value={testDate} now={now} disabledDate={disabledDate} />)
     expect(screen.getByText('June 2024')).toBeInTheDocument()
-    rerender(<Calendar value={new Date(2024, 7, 20)} now={now} />)
+    const juneDates = visibleDates()
+    rerender(<Calendar value={new Date(2024, 7, 20)} now={now} disabledDate={disabledDate} />)
     expect(screen.getByRole('button', { name: /August 2024/ })).toBeInTheDocument()
     expect(dayButton('2024-08-20')).toHaveAttribute('aria-selected', 'true')
+    expect(dayButton('2024-08-01')).toBeDisabled()
+    expect(new Set(disabledDate.mock.calls.map(([date]) => toIsoDate(date)))).toEqual(
+      new Set([...juneDates, ...visibleDates()])
+    )
   })
 
   it('does not reset the panel when the same day is passed as a new Date', () => {

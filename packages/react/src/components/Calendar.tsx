@@ -233,14 +233,15 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
         activeIso
       })
     : null
-  const rovingMonthIdx = view
-    ? resolveCalendarRovingMonth({
-        viewMonth: view.viewMonth,
-        viewYear: view.viewYear,
-        disabledDate,
-        activeMonthIdx
-      })
-    : 0
+  const rovingMonthIdx =
+    view && mode === 'year'
+      ? resolveCalendarRovingMonth({
+          viewMonth: view.viewMonth,
+          viewYear: view.viewYear,
+          disabledDate,
+          activeMonthIdx
+        })
+      : 0
 
   useEffect(() => {
     const iso = pendingFocusIsoRef.current
