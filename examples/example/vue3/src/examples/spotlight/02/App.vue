@@ -29,6 +29,7 @@ const items: SpotlightItem[] = [
     keywords: ['payment', 'invoice']
   }
 ]
+const recentIds = ['invite']
 
 const selected = ref('尚未选择命令')
 </script>
@@ -36,8 +37,12 @@ const selected = ref('尚未选择命令')
 <template>
   <div class="space-y-3">
     <p class="text-sm text-gray-500" aria-live="polite">
-      {{ selected }}。别名走 keywords；面板打开时 ⌘ , 会选中偏好设置。
+      {{ selected }}。查询为空时优先显示最近命令。别名走 keywords，⌘ , 会选中偏好设置。
     </p>
-    <Spotlight :items="items" default-open @select="selected = `已选择：${$event.label}`" />
+    <Spotlight
+      :items="items"
+      :recent-ids="recentIds"
+      default-open
+      @select="selected = `已选择：${$event.label}`" />
   </div>
 </template>

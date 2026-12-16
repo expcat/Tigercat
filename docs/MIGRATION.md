@@ -429,6 +429,26 @@ AutoComplete 和 Mentions 现在复用过滤结果来显示列表和设置首个
 
 Mentions 的搜索事件提供查询和触发前缀两个参数。应用主动写入受控值时，在写入路径记录埋点。检查候选列表或提交结果来验证交互，依赖谓词次数的测试需更新。Chromium 的 1,000 项样本中，双端两组件每次直接接受非空查询的谓词调用从 2,000 次减到 1,000 次，Vue Mentions 单独切换 `loading` 时从 1,000 次减到 0 次。
 
+### D025 Spotlight 的最近命令只为归一化后的空查询排序
+
+React 和 Vue 的 Spotlight 只在查询归一化后为空时按 `recentIds` 排序，纯空白查询也适用。非空查询先按相关度排名，同分时按传入的 `items` 顺序排列，因此 `limit` 内的命令可能变化。搜索仍把原始查询传给 `filterItem`，非空查询时按 `items` 顺序逐项调用。
+
+如果需要让非空查询的同分命令继续遵循应用定义的优先级，在传入 Spotlight 前排列 `items`。下例用 `recentIds` 恢复旧版的非空同分优先级。
+
+```diff
++ import { useMemo } from 'react'
++ import { normalizeSpotlightText, orderSpotlightWithRecent } from '@expcat/tigercat-core'
++
++ const searchItems = useMemo(
++   () => normalizeSpotlightText(query) ? orderSpotlightWithRecent(items, recentIds) : items,
++   [items, query, recentIds]
++ )
+- <Spotlight items={items} query={query} recentIds={recentIds} onQueryChange={setQuery} />
++ <Spotlight items={searchItems} query={query} recentIds={recentIds} onQueryChange={setQuery} />
+```
+
+Vue 可用 `computed` 派生同样的 `searchItems`，再传给 `:items`。依赖截断结果的调用方应按 `item.key` 检查预期命令，并用传入顺序明确需要的同分优先级。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

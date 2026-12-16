@@ -59,8 +59,9 @@ export interface SpotlightProps {
    */
   hotkey?: boolean | string
   /**
-   * Ids shown ahead of other results only when the query is empty.
-   * Non-empty queries use relevance order. The caller owns the list.
+   * Recent IDs lead only for normalized empty queries. Non-empty ties follow `items` order.
+   *
+   * @remarks The caller owns the list.
    */
   recentIds?: SpotlightItemKey[]
 }

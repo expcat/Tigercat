@@ -159,6 +159,46 @@ describe('Spotlight (React)', () => {
     expect(onSelect).toHaveBeenLastCalledWith(groupedItems[1])
   })
 
+  it('applies recent IDs only to empty searches and preserves the active search match', () => {
+    const commands: SpotlightItem[] = [
+      { key: 'a1', label: 'Find one', group: 'A' },
+      { key: 'b1', label: 'Find two', group: 'B', data: { command: 2 } },
+      { key: 'a2', label: 'Find three', group: 'A' },
+      { key: 'exact', label: 'Find' },
+      { key: 'miss', label: 'Settings' }
+    ]
+    const defaultQuery = '  FÍND  '
+    const filterItem = vi.fn(() => true)
+    const onSelect = vi.fn()
+    const props = { open: true, defaultQuery, items: commands, limit: 3, closeOnSelect: false }
+    const { rerender } = render(
+      <Spotlight {...props} recentIds={['a2']} filterItem={filterItem} onSelect={onSelect} />
+    )
+    const input = screen.getByRole('combobox')
+    const optionLabels = () => screen.getAllByRole('option').map((option) => option.textContent)
+
+    expect(optionLabels()).toEqual(['Find', 'Find one', 'Find two'])
+    expect(filterItem.mock.calls).toEqual(commands.map((item) => [defaultQuery, item]))
+    fireEvent.keyDown(input, { key: 'End' })
+    const activeId = screen.getByRole('option', { name: 'Find two', selected: true }).id
+    expect(input).toHaveAttribute('aria-activedescendant', activeId)
+
+    filterItem.mockClear()
+    rerender(
+      <Spotlight {...props} recentIds={['a2', 'a1']} filterItem={filterItem} onSelect={onSelect} />
+    )
+    expect(optionLabels()).toEqual(['Find', 'Find one', 'Find two'])
+    expect(input).toHaveAttribute('aria-activedescendant', activeId)
+    expect(filterItem).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(commands[1])
+
+    fireEvent.change(input, { target: { value: '  ' } })
+    expect(optionLabels()).toEqual(['Find three', 'Find one', 'Find two'])
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Find three')
+    expect(filterItem.mock.calls).toEqual([2, 0, 1, 3, 4].map((index) => ['  ', commands[index]]))
+  })
+
   it('scrolls a replacement at the same id and skips refreshes of the active option', async () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     const commands: SpotlightItem[] = [

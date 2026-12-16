@@ -22,6 +22,7 @@ import {
   getSpotlightLabels,
   getSpotlightOptionClasses,
   getSpotlightSearchState,
+  normalizeSpotlightText,
   orderSpotlightWithRecent,
   getSpotlightShortcutLabel,
   getIconDefinition,
@@ -139,14 +140,12 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
 
-  const searchState = useMemo(
-    () =>
-      getSpotlightSearchState(orderSpotlightWithRecent(items, recentIds), resolvedQuery, {
-        filterItem,
-        limit
-      }),
-    [items, recentIds, resolvedQuery, filterItem, limit]
-  )
+  const isEmptyQuery = !normalizeSpotlightText(resolvedQuery)
+  const searchRecentIds = isEmptyQuery ? recentIds : undefined
+  const searchState = useMemo(() => {
+    const searchItems = isEmptyQuery ? orderSpotlightWithRecent(items, searchRecentIds) : items
+    return getSpotlightSearchState(searchItems, resolvedQuery, { filterItem, limit })
+  }, [items, isEmptyQuery, searchRecentIds, resolvedQuery, filterItem, limit])
   const navigationResults = useMemo(
     () => searchState.groups.flatMap((group) => group.items),
     [searchState]

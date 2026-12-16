@@ -26,6 +26,7 @@ import {
   getSpotlightLabels,
   getSpotlightOptionClasses,
   getSpotlightSearchState,
+  normalizeSpotlightText,
   orderSpotlightWithRecent,
   getSpotlightShortcutLabel,
   isSpotlightHotkeyEnabled,
@@ -177,16 +178,17 @@ export const Spotlight = defineComponent({
 
     const resolvedOpen = computed(() => props.open ?? uncontrolledOpen.value)
     const resolvedQuery = computed(() => props.query ?? uncontrolledQuery.value)
-    const searchState = computed(() =>
-      getSpotlightSearchState(
-        orderSpotlightWithRecent(props.items ?? [], props.recentIds),
-        resolvedQuery.value,
-        {
-          filterItem: props.filterItem,
-          limit: props.limit
-        }
-      )
-    )
+    const isEmptyQuery = computed(() => !normalizeSpotlightText(resolvedQuery.value))
+    const searchState = computed(() => {
+      const items = props.items ?? []
+      const searchItems = isEmptyQuery.value
+        ? orderSpotlightWithRecent(items, props.recentIds)
+        : items
+      return getSpotlightSearchState(searchItems, resolvedQuery.value, {
+        filterItem: props.filterItem,
+        limit: props.limit
+      })
+    })
     const navigationResults = computed(() =>
       searchState.value.groups.flatMap((group) => group.items)
     )
@@ -358,7 +360,8 @@ export const Spotlight = defineComponent({
           props.limit,
           props.defaultActiveFirstItem
         ],
-        recentIds: resolvedOpen.value ? (props.recentIds?.map(String) ?? []) : []
+        recentIds:
+          resolvedOpen.value && isEmptyQuery.value ? (props.recentIds?.map(String) ?? []) : []
       }),
       ({ resetInputs, recentIds }, previous) => {
         if (

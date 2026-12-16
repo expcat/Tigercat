@@ -28,6 +28,7 @@ const items: SpotlightItem[] = [
     keywords: ['payment', 'invoice']
   }
 ]
+const recentIds = ['invite']
 
 export default function App() {
   const [selected, setSelected] = useState('尚未选择命令')
@@ -35,11 +36,12 @@ export default function App() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-500" aria-live="polite">
-        {selected}。别名走 keywords；面板打开时 ⌘ , 会选中偏好设置。
+        {selected}。查询为空时优先显示最近命令。别名走 keywords，⌘ , 会选中偏好设置。
       </p>
       <Spotlight
         defaultOpen
         items={items}
+        recentIds={recentIds}
         onSelect={(item) => setSelected(`已选择：${item.label}`)}
       />
     </div>

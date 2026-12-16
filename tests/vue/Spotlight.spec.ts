@@ -235,6 +235,53 @@ describe('Spotlight (Vue)', () => {
     expect(emitted().select).toEqual([[commands[1]]])
   })
 
+  it('applies recent IDs only to empty searches and preserves the active search match', async () => {
+    const commands: SpotlightItem[] = [
+      { key: 'a1', label: 'Find one', group: 'A' },
+      { key: 'b1', label: 'Find two', group: 'B', data: { command: 2 } },
+      { key: 'a2', label: 'Find three', group: 'A' },
+      { key: 'exact', label: 'Find' },
+      { key: 'miss', label: 'Settings' }
+    ]
+    const query = '  FÍND  '
+    const filterItem = vi.fn(() => true)
+    const { emitted, getByRole, getAllByRole, rerender } = render(Spotlight, {
+      props: {
+        open: true,
+        query,
+        items: commands,
+        recentIds: ['a2'],
+        limit: 3,
+        closeOnSelect: false,
+        filterItem
+      }
+    })
+    const input = getByRole('combobox')
+    const optionLabels = () => getAllByRole('option').map((option) => option.textContent)
+
+    expect(optionLabels()).toEqual(['Find', 'Find one', 'Find two'])
+    expect(filterItem.mock.calls).toEqual(commands.map((item) => [query, item]))
+    await fireEvent.keyDown(input, { key: 'End' })
+    const activeId = getByRole('option', { name: 'Find two', selected: true }).id
+    expect(input).toHaveAttribute('aria-activedescendant', activeId)
+
+    filterItem.mockClear()
+    await rerender({ recentIds: ['a2', 'a1'] })
+    expect(optionLabels()).toEqual(['Find', 'Find one', 'Find two'])
+    expect(input).toHaveAttribute('aria-activedescendant', activeId)
+    expect(filterItem).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(emitted().select).toEqual([[commands[1]]])
+
+    const emptyQuery = ' \u0301 '
+    await rerender({ query: emptyQuery })
+    expect(optionLabels()).toEqual(['Find three', 'Find one', 'Find two'])
+    expect(getByRole('option', { selected: true })).toHaveTextContent('Find three')
+    expect(filterItem.mock.calls).toEqual(
+      [2, 0, 1, 3, 4].map((index) => [emptyQuery, commands[index]])
+    )
+  })
+
   it('clears optional activation only when recent IDs change the displayed group order', async () => {
     const commands: SpotlightItem[] = [
       { key: 'a1', label: 'Alpha', group: 'A' },
