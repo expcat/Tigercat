@@ -294,6 +294,20 @@ Vue 和 React Spotlight 都按屏幕上的结果次序确定初始活动项并�
 
 按排名位置模拟键盘的测试应按实际显示顺序更新，并用 `item.key` 核对选择结果。要让导航沿用全局排名，可将命令放在同一组或省略 `group`。Core 的 `flatResults` 和 `flatIndex` 仍表示搜索排名，重复快捷键继续选取排名最靠前的可用命令。
 
+### D018 Vue Spotlight 在最近命令重排时重算活动项
+
+Vue Spotlight 打开时，`recentIds` 改变可见命令的顺序，活动项会回到屏幕上第一个可用命令。`defaultActiveFirstItem` 为 `false` 时清除活动项。以 Alpha、Beta、禁用的 Charlie 为例，按向下键激活 Beta，再把 `recentIds` 设为 `['b', 'c']`，旧版保持数值索引并指向 Charlie，按 Enter 不发出选择。更新后活动项是排到首位的 Beta，Enter 发出一次选择。
+
+```diff
+  recentIds.value = ['b', 'c']
+  await nextTick()
+  await fireEvent.keyDown(search, { key: 'Enter' })
+- expect(onSelect).not.toHaveBeenCalled()
++ expect(onSelect.mock.calls.map(([item]) => item.key)).toEqual(['b'])
+```
+
+集成测试从 `select` 的 payload 读取 `item.key`。录制键盘操作时，等更新后的选项显示，再用方向键或 Home/End 定位目标。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

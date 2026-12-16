@@ -34,10 +34,13 @@ const items: SpotlightItem[] = [
 ]
 
 describe('Spotlight (Vue)', () => {
-  it('does not render when closed', () => {
-    render(Spotlight, { props: { items } })
+  it('does not render or filter results when closed', async () => {
+    const filterItem = vi.fn(() => true)
+    const { rerender } = render(Spotlight, { props: { items, filterItem } })
 
+    await rerender({ recentIds: ['docs'] })
     expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument()
+    expect(filterItem).not.toHaveBeenCalled()
   })
 
   it('renders dialog, title and search input when open', () => {
@@ -198,6 +201,80 @@ describe('Spotlight (Vue)', () => {
     } finally {
       scroll.mockRestore()
     }
+  })
+
+  it('resets the active command when recent IDs reorder the open results', async () => {
+    const commands: SpotlightItem[] = [
+      { key: 'a', label: 'Alpha' },
+      { key: 'b', label: 'Beta', data: { command: 'search' } },
+      { key: 'c', label: 'Charlie', disabled: true }
+    ]
+    const { emitted, getByRole, getAllByRole, rerender } = render(Spotlight, {
+      props: { open: true, query: '', items: commands, closeOnSelect: false }
+    })
+    const input = getByRole('combobox')
+    const beta = getByRole('option', { name: 'Beta' })
+    await fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+    const previousId = beta.id
+
+    await rerender({ recentIds: ['b', 'c'] })
+
+    const charlie = getByRole('option', { name: 'Charlie' })
+    expect(getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Beta',
+      'Charlie',
+      'Alpha'
+    ])
+    expect(charlie).toHaveAttribute('id', previousId)
+    expect(charlie).toHaveAttribute('aria-disabled', 'true')
+    expect(getAllByRole('option', { selected: true })).toEqual([beta])
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+    expect(emitted().select).toBeUndefined()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(emitted().select).toEqual([[commands[1]]])
+  })
+
+  it('clears optional activation only when recent IDs change the displayed group order', async () => {
+    const commands: SpotlightItem[] = [
+      { key: 'a1', label: 'Alpha', group: 'A' },
+      { key: 'b1', label: 'Beta', group: 'B' },
+      { key: 'a2', label: 'Gamma', group: 'A' }
+    ]
+    const recentIds = ref<string[]>(['a1', 'a2'])
+    const onSelect = vi.fn()
+    const Menu = defineComponent({
+      setup: () => () =>
+        h(Spotlight, {
+          open: true,
+          items: commands,
+          recentIds: recentIds.value,
+          defaultActiveFirstItem: false,
+          onSelect
+        })
+    })
+    const { getByRole, queryAllByRole } = render(Menu)
+    const input = getByRole('combobox')
+    await fireEvent.keyDown(input, { key: 'End' })
+    const beta = getByRole('option', { name: 'Beta' })
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+
+    recentIds.value = ['a1', 'a2']
+    await nextTick()
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+    recentIds.value.push('missing')
+    await nextTick()
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+    recentIds.value.splice(1, 1, 'b1')
+    await nextTick()
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+
+    recentIds.value.splice(0, 2, 'b1', 'a2')
+    await nextTick()
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+    expect(queryAllByRole('option', { selected: true })).toEqual([])
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('supports controlled query updates', async () => {

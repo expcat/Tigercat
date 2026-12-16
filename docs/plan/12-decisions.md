@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-93 条来源归入 52 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+92 条来源归入 51 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -782,18 +782,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。影响两个框架的交错分组、键盘选择和可访问性焦点。 核对跳过 disabled、键盘循环、重复 shortcut 仍取原有命令、指针、aria-activedescendant 和选项 ID。消费方为两端根和 /Spotlight、spotlight Demo 以及 Spotlight 单测和 React SSR spec。若文档补充导航顺序，同步 spotlight 手写参考和发布检查。
 
 - **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，独立自动门禁通过。干净基点、正式候选和隔离安装包的双端根及 `/Spotlight` 入口均在 Chromium 完成重放，同分 A/B/A 的 Home、两次 ArrowDown 从 A、B、A 改为 A、A、B，Enter 从 `a2` 改为 `b1`；Core `flatResults`、`flatIndex`、limit、重复 shortcut、禁用跳过、环回、受控查询、无组、单组、指针、活动 ID、滚动和焦点归还均通过。等内容刷新不再回跳，真实命令替换与重新打开仍滚入视口。等待人工验收：VoiceOver 或 NVDA 在双端实际播报的命令顺序、组名及组名重复次数。夹具和记录表见 `.local/review/2026-12-11/scratch/D017/README.md`，本轮证据在 `scratch/D017/verify-r2/`。本决策保留在决策篇，待真实读屏验收后归档。
-
-### D018 Vue Spotlight 更新 recentIds 后可把禁用结果显示为活动项
-
-**来源**　C09-F02
-
-**公开面与调用方迁移**　破坏性变更候选。Vue 在可见结果因 recentIds 更改而重排时重算活动项。旧集成若按重排后的索引断言 Enter，应按 item.key 校验选中命令，或在更新完成后明确导航。
-
-**现状**　Vue 搜索 computed 读取 recentIds，重置活动项的 watch 列出 query、items、filterItem、limit 和默认活动设置，漏了 recentIds。React 以同一 searchState 为状态变更依据，`packages/vue/src/components/Spotlight.ts:176–187,217–225,322–335` 和 `packages/react/src/components/Spotlight.tsx:142–175`。
-
-**待选方案**　让 Vue 活动项 watch 读取派生搜索状态与 open、defaultActiveFirstItem，复用现有重置函数和现有禁用跳过。此输入由禁用活动项及零次选择变为一项合法焦点及一次选择。复核活动索引数值相同而目标变更时的滚动。
-
-**收益与风险**　中，实测。只更新一个产品已支持的 prop 即能让 Vue Enter 无动作。 recentIds 文档见 `packages/core/src/types/spotlight.ts:61–65`。两端初始 recentIds 用例位于 `tests/react/w9-t07.spec.tsx:297`、`tests/vue/w9-t07.spec.ts:140`。应保留 open/close、默认活动关闭、受控 query 和滚动。受影响的消费者从 Vue 根与 /Spotlight、spotlight Demo 接入。
 
 ### D019 AutoComplete 悬停后替换候选会令 Enter 提交另一选项
 

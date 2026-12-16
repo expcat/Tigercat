@@ -346,23 +346,54 @@ export const Spotlight = defineComponent({
 
     watch(() => props.hotkey, syncHotkeyClaim)
 
+    // Compare against the displayed order without evaluating search on unrelated updates.
+    let renderedResults: typeof navigationResults.value = []
     watch(
-      [
-        resolvedOpen,
-        resolvedQuery,
-        () => props.items,
-        () => props.filterItem,
-        () => props.limit,
-        () => props.defaultActiveFirstItem
-      ],
-      updateActiveIndex,
+      () => ({
+        resetInputs: [
+          resolvedOpen.value,
+          resolvedQuery.value,
+          props.items,
+          props.filterItem,
+          props.limit,
+          props.defaultActiveFirstItem
+        ],
+        recentIds: resolvedOpen.value ? (props.recentIds?.map(String) ?? []) : []
+      }),
+      ({ resetInputs, recentIds }, previous) => {
+        if (
+          !previous ||
+          resetInputs.some((value, index) => !Object.is(value, previous.resetInputs[index]))
+        ) {
+          updateActiveIndex()
+          return
+        }
+        if (
+          recentIds.length === previous.recentIds.length &&
+          recentIds.every((id, index) => id === previous.recentIds[index])
+        ) {
+          return
+        }
+
+        const results = navigationResults.value
+        if (
+          results.length !== renderedResults.length ||
+          results.some(({ item }, index) => !Object.is(item.key, renderedResults[index]?.item.key))
+        ) {
+          updateActiveIndex()
+        }
+      },
       { immediate: true }
     )
 
     return () => {
-      if (!resolvedOpen.value) return null
+      if (!resolvedOpen.value) {
+        renderedResults = []
+        return null
+      }
 
       const state = searchState.value
+      renderedResults = navigationResults.value
       const currentResult = activeResult.value
       const showTitle = Boolean(resolvedTitle.value)
 
