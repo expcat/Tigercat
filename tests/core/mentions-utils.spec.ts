@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   defaultMentionFilter,
   extractMentionQuery,
@@ -60,7 +60,12 @@ describe('mentions-utils', () => {
           (item) => item.value
         )
       ).toEqual(['alice'])
-      expect(filterMentionOptions(options, 'zzzz', false)).toHaveLength(3)
+      const unfiltered = filterMentionOptions(options, 'zzzz', false)
+      expect(unfiltered).toEqual(options)
+      expect(unfiltered).not.toBe(options)
+      const predicate = vi.fn(() => false)
+      expect(filterMentionOptions(options, '', predicate)).toEqual([])
+      expect(predicate.mock.calls).toEqual(options.map((option) => ['', option]))
       expect(defaultMentionFilter('', options[0])).toBe(true)
     })
   })
@@ -103,7 +108,7 @@ describe('mentions-utils', () => {
   })
 
   describe('open and keyboard', () => {
-    it('opens only when a query exists and there are matches or loading', () => {
+    it('opens for a query regardless of the legacy filteredCount and loading options', () => {
       const query = { query: 'z', startPos: 0, prefix: '@' }
       expect(shouldOpenMentions({ query, filteredCount: 0 })).toBe(true)
       expect(shouldOpenMentions({ query, filteredCount: 0, loading: true })).toBe(true)

@@ -11,7 +11,6 @@ import React, {
 import type {
   MentionOption,
   MentionQuery,
-  MentionsFilterOption,
   MentionsProps as CoreMentionsProps
 } from '@expcat/tigercat-core'
 import {
@@ -160,35 +159,48 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
     const mountedRef = useRef(false)
     const textareaRef = useRef<HTMLTextAreaElement | null>(null)
     const dropdownRef = useRef<HTMLDivElement | null>(null)
-    const mentionStartRef = useRef(-1)
-    const mentionPrefixRef = useRef('@')
     const snapshotRef = useRef<ReturnType<typeof readMentionSnapshot>>(null)
+    const pendingInputRef = useRef<{ text: string; cursor: number } | null>(null)
     const composingRef = useRef(false)
     const pendingCaret = useRef<number | null>(null)
     const dismissedRef = useRef(false)
     const liveTextRef = useRef(resolvedValue ?? defaultValue)
     const previousResultsRef = useRef<{
       options: MentionOption[]
-      session: MentionQuery
+      session: MentionQuery | null
       expanded: boolean
       live: boolean
     } | null>(null)
     const pointerActivity = useMemo(createMentionPointerActivity, [])
 
+    const notifyValueChange = useCallback(
+      (next: string) => {
+        onChange?.(next)
+        formItemControl?.onChange?.(next)
+      },
+      [formItemControl, onChange]
+    )
     const [currentValue, setCurrentValue] = useControlledState({
       value: resolvedValue,
       defaultValue,
-      onChange: (next) => {
-        onChange?.(next)
-        formItemControl?.onChange?.(next)
-      }
+      onChange: notifyValueChange
     })
-    const [isOpen, setOpen] = useControlledState({
+    const requestValue = useCallback(
+      (next: string) => {
+        if (resolvedValue === undefined) setCurrentValue(next)
+        else if (next !== resolvedValue) notifyValueChange(next)
+      },
+      [notifyValueChange, resolvedValue, setCurrentValue]
+    )
+    const previousValueRef = useRef(currentValue)
+    const [isOpen, setOpen] = useControlledState<boolean, [notify?: boolean]>({
       value: open,
       defaultValue: defaultOpen,
-      onChange: onOpenChange
+      onChange: (next, notify = true) => {
+        if (notify) onOpenChange?.(next)
+      }
     })
-    const [query, setQuery] = useState('')
+    const [mention, setMention] = useState<MentionQuery | null>(null)
     const [activeIndex, setRenderedActiveIndex] = useState(-1)
     // Multiple key events can run before React commits the next highlight.
     const activeIndexRef = useRef(activeIndex)
@@ -203,13 +215,12 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       else if (ref) (ref as React.MutableRefObject<HTMLTextAreaElement | null>).current = node
     }
 
+    const query = mention?.query ?? ''
     const filteredOptions = useMemo(
-      () => filterMentionOptions(options, query, filterOption as MentionsFilterOption),
+      () => filterMentionOptions(options, query, filterOption),
       [options, query, filterOption]
     )
-    const mentionStart = mentionStartRef.current
-    const mentionPrefix = mentionPrefixRef.current
-    const expanded = isOpen && mentionStart >= 0
+    const expanded = isOpen && shouldOpenMentions({ query: mention })
     const listMounted = expanded && filteredOptions.length > 0
     const mentionItemHeight = getAutoCompleteVirtualItemHeight(effectiveSize)
     const virtualizeMentions = shouldVirtualizeAutoCompleteList(
@@ -226,16 +237,21 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
     })
 
     useLayoutEffect(() => {
-      const session = { startPos: mentionStart, prefix: mentionPrefix, query }
       const field = textareaRef.current
       const live =
         expanded &&
         !!field &&
-        isSameMentionQuery(extractMentionQuery(field.value, field.selectionStart, prefix), session)
+        !!mention &&
+        isSameMentionQuery(extractMentionQuery(field.value, field.selectionStart, prefix), mention)
       const previous = previousResultsRef.current
-      previousResultsRef.current = { options: filteredOptions, session, expanded, live }
-      const sameSession = live && previous?.live && isSameMentionQuery(session, previous.session)
+      previousResultsRef.current = { options: filteredOptions, session: mention, expanded, live }
+      const sameQuery = !!previous?.session && isSameMentionQuery(mention, previous.session)
+      const sameSession = live && previous?.live && sameQuery
       if (!sameSession) pointerActivity.reset()
+      if (!sameQuery) {
+        setActiveIndex(mention ? getInitialMentionsActiveIndex(filteredOptions) : -1)
+        return
+      }
       if (!expanded || (previous?.expanded && previous.options === filteredOptions)) return
       if (sameSession) {
         pointerActivity.preserveOnRefresh(
@@ -251,100 +267,50 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
           sameSession ? previous.options : undefined
         )
       )
-    }, [
-      currentValue,
-      expanded,
-      filteredOptions,
-      mentionPrefix,
-      mentionStart,
-      pointerActivity,
-      prefix,
-      query,
-      setActiveIndex
-    ])
+    }, [currentValue, expanded, filteredOptions, mention, pointerActivity, prefix, setActiveIndex])
 
     useLayoutEffect(() => pointerActivity.reset, [pointerActivity])
 
     const applyQuery = useCallback(
-      (text: string, cursor: number) => {
-        const result = extractMentionQuery(text, cursor, prefix)
-        if (result) {
-          snapshotRef.current = { ...result, text, cursor }
-          if (
-            mentionStartRef.current === result.startPos &&
-            mentionPrefixRef.current === result.prefix &&
-            query === result.query
-          ) {
-            return
-          }
-          mentionStartRef.current = result.startPos
-          mentionPrefixRef.current = result.prefix
-          setQuery(result.query)
-          onSearch?.(result.query, result.prefix)
-          const nextFiltered = filterMentionOptions(
-            options,
-            result.query,
-            filterOption as MentionsFilterOption
-          )
-          setOpen(
-            shouldOpenMentions({
-              query: result,
-              filteredCount: nextFiltered.length,
-              loading
-            })
-          )
-          setActiveIndex(getInitialMentionsActiveIndex(nextFiltered))
-          return
-        }
-        mentionStartRef.current = -1
-        snapshotRef.current = null
-        setQuery('')
-        setOpen(false)
-        setActiveIndex(-1)
+      (snapshot: ReturnType<typeof readMentionSnapshot>, notify = true) => {
+        const sameQuery = snapshot && isSameMentionQuery(snapshotRef.current, snapshot)
+        snapshotRef.current = snapshot
+        if (sameQuery) return
+        setMention(snapshot)
+        if (snapshot && notify) onSearch?.(snapshot.query, snapshot.prefix)
+        setOpen(shouldOpenMentions({ query: snapshot }), notify)
       },
-      [filterOption, loading, onSearch, options, prefix, query, setActiveIndex, setOpen]
+      [onSearch, setOpen]
     )
 
     useEffect(() => {
+      const valueChanged = previousValueRef.current !== currentValue
+      previousValueRef.current = currentValue
       if (dismissedRef.current || isReadOnly) return
-      if (liveTextRef.current && liveTextRef.current !== currentValue) return
+      const pending = pendingInputRef.current
+      if (pending?.text === currentValue) {
+        pendingInputRef.current = null
+        liveTextRef.current = currentValue
+        applyQuery(readMentionSnapshot(currentValue, pending.cursor, prefix), false)
+        return
+      }
       const textarea = textareaRef.current
       const text = textarea?.value ?? currentValue
       const cursor = textarea?.selectionStart ?? text.length
-      const result = extractMentionQuery(text, cursor, prefix)
-      if (!result) {
-        if (mentionStartRef.current !== -1) mentionStartRef.current = -1
+      if (valueChanged && (pending || (snapshotRef.current && snapshotRef.current.text !== text))) {
+        pendingInputRef.current = null
+        liveTextRef.current = currentValue
+        applyQuery(readMentionSnapshot(text, cursor, prefix), false)
         return
       }
-      if (
-        mentionStartRef.current === result.startPos &&
-        mentionPrefixRef.current === result.prefix &&
-        query === result.query
-      ) {
-        return
+      if (liveTextRef.current && liveTextRef.current !== currentValue) return
+      const snapshot = readMentionSnapshot(text, cursor, prefix)
+      if (snapshot) applyQuery(snapshot)
+      else if (snapshotRef.current) {
+        snapshotRef.current = null
+        setMention(null)
       }
-      mentionStartRef.current = result.startPos
-      mentionPrefixRef.current = result.prefix
-      setQuery(result.query)
-      onSearch?.(result.query, result.prefix)
-      setOpen(shouldOpenMentions({ query: result, loading }))
-      setActiveIndex(
-        getInitialMentionsActiveIndex(
-          filterMentionOptions(options, result.query, filterOption as MentionsFilterOption)
-        )
-      )
-    }, [
-      currentValue,
-      filterOption,
-      isReadOnly,
-      loading,
-      onSearch,
-      options,
-      prefix,
-      query,
-      setActiveIndex,
-      setOpen
-    ])
+    }, [applyQuery, currentValue, isReadOnly, prefix])
 
     useLayoutEffect(() => {
       if (pendingCaret.current === null || !textareaRef.current) return
@@ -363,6 +329,7 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
 
     const closeDropdown = useCallback(() => {
       dismissedRef.current = true
+      pendingInputRef.current = null
       pointerActivity.reset()
       setOpen(false)
       setActiveIndex(-1)
@@ -397,9 +364,9 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
             textareaRef.current.value = currentValue
           }
         }
-        setCurrentValue(next)
+        requestValue(next)
       },
-      [currentValue, resolvedValue, setCurrentValue]
+      [currentValue, requestValue, resolvedValue]
     )
 
     const selectOption = useCallback(
@@ -421,8 +388,8 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
         if (maxLength !== undefined && result.value.length > maxLength) return
         commitValue(result.value, result.caret)
         onSelect?.(option)
-        mentionStartRef.current = -1
-        setQuery('')
+        snapshotRef.current = null
+        setMention(null)
         closeDropdown()
         textarea?.focus()
       },
@@ -434,26 +401,37 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
         isReadOnly,
         maxLength,
         onSelect,
-        prefix,
-        setQuery
+        prefix
       ]
     )
 
     const syncFromField = (field?: HTMLTextAreaElement | null) => {
       const textarea = field ?? textareaRef.current
       const text = textarea?.value ?? currentValue
+      if (pendingInputRef.current && text !== currentValue) return
       const cursor = textarea?.selectionStart ?? text.length
       liveTextRef.current = text
-      applyQuery(text, cursor)
+      applyQuery(readMentionSnapshot(text, cursor, prefix))
     }
 
     const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
       if (effectiveDisabled || isReadOnly) return
       dismissedRef.current = false
       const next = event.currentTarget.value
+      const cursor = event.currentTarget.selectionStart
+      const snapshot = readMentionSnapshot(next, cursor, prefix)
+      const pending = resolvedValue !== undefined && next !== currentValue
+      pendingInputRef.current = pending ? { text: next, cursor } : null
       liveTextRef.current = next
-      setCurrentValue(next)
-      applyQuery(next, event.currentTarget.selectionStart ?? next.length)
+      requestValue(next)
+      if (!pending) {
+        applyQuery(snapshot)
+      } else if (!snapshot || !isSameMentionQuery(snapshotRef.current, snapshot)) {
+        // Report the input immediately. The list follows the value supplied by the parent.
+        if (snapshot) onSearch?.(snapshot.query, snapshot.prefix)
+        const nextOpen = shouldOpenMentions({ query: snapshot })
+        if (nextOpen !== isOpen) onOpenChange?.(nextOpen)
+      }
     }
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {

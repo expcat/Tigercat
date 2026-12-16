@@ -496,6 +496,47 @@ describe('AutoComplete', () => {
     await user.keyboard('x')
     expect(input).toHaveValue('Ban')
     expect(onSearchChange.mock.calls).toEqual([['Banx'], ['Banx']])
+
+    await user.keyboard('{Escape}')
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    await user.keyboard('x')
+    expect(input).toHaveValue('Ban')
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Banana' }).id
+    )
+  })
+
+  it('keeps the current highlight until a controlled edit is accepted', async () => {
+    const user = userEvent.setup()
+    const candidates = [
+      { label: 'Pear Alpha', value: 'first' },
+      { label: 'Pear Beta', value: 'second' }
+    ]
+    const predicate = vi.fn((query: string, option: { label: string }) =>
+      option.label.toLowerCase().startsWith(query)
+    )
+    const props = { options: candidates, filterOption: predicate, 'aria-label': 'Fruit' }
+    const { getByRole, rerender } = render(<AutoComplete {...props} searchValue="pea" />)
+    const input = getByRole('combobox')
+    await user.click(input)
+    await user.keyboard('{End}')
+    predicate.mockClear()
+
+    fireEvent.change(input, { target: { value: 'pear' } })
+    expect(input).toHaveValue('pea')
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Pear Beta' }).id
+    )
+    expect(predicate).not.toHaveBeenCalled()
+
+    rerender(<AutoComplete {...props} searchValue="pear" />)
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Pear Alpha' }).id
+    )
+    expect(predicate.mock.calls).toEqual(candidates.map((candidate) => ['pear', candidate]))
   })
 
   it('shows loading instead of empty when filterOption is false', async () => {
@@ -609,14 +650,18 @@ describe('AutoComplete', () => {
 
   it('uses a custom filter and keeps all options when filterOption is false', async () => {
     const user = userEvent.setup()
-    const customFilter = (input: string, option: { label: string }) =>
+    const customFilter = vi.fn((input: string, option: { label: string }) =>
       option.label.startsWith(input)
+    )
     const { getByRole, getByText, queryByText, rerender } = render(
       <AutoComplete options={options} filterOption={customFilter} aria-label="Fruit" />
     )
     const input = getByRole('combobox')
     await user.click(input)
     await user.type(input, 'Ch')
+    expect(customFilter.mock.calls).toEqual(
+      ['C', 'Ch'].flatMap((query) => options.map((option) => [query, option]))
+    )
     expect(getByText('Cherry')).toBeInTheDocument()
     expect(queryByText('Apple')).not.toBeInTheDocument()
     rerender(<AutoComplete options={options} filterOption={false} aria-label="Fruit" />)

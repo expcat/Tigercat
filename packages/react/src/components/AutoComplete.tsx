@@ -232,6 +232,7 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
       setRenderedActiveIndex(index)
     }, [])
     const isEditingRef = useRef(false)
+    const requestedQueryRef = useRef<string | undefined>(undefined)
     const composingRef = useRef(false)
     const rootRef = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLInputElement>(null)
@@ -285,7 +286,11 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [filteredOptions, props, query]
     )
-    const previousResultsRef = useRef({ options: filteredOptions, identity: filteredIdentity })
+    const previousResultsRef = useRef({
+      options: filteredOptions,
+      identity: filteredIdentity,
+      query
+    })
 
     const resetHover = useCallback(() => {
       hoverKeyRef.current = undefined
@@ -385,9 +390,14 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
       const previous = previousResultsRef.current
       const refreshed =
         previous.options !== filteredOptions || previous.identity !== filteredIdentity
-      previousResultsRef.current = { options: filteredOptions, identity: filteredIdentity }
+      previousResultsRef.current = { options: filteredOptions, identity: filteredIdentity, query }
       if (!refreshed) resetHover()
 
+      // Reset to the first candidate when the requested edit becomes the displayed query.
+      if (query !== previous.query) {
+        if (query === requestedQueryRef.current) keyboardKeyRef.current = undefined
+        requestedQueryRef.current = undefined
+      }
       // Keep the keyboard path's fallback up to date for an external query change.
       const keyboard = syncAutoCompleteHighlight(
         filteredOptions,
@@ -427,7 +437,14 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
           scrollTop: list.scrollTop
         }
       })
-    }, [defaultActiveFirstOption, filteredIdentity, filteredOptions, resetHover, setActiveIndex])
+    }, [
+      defaultActiveFirstOption,
+      filteredIdentity,
+      filteredOptions,
+      query,
+      resetHover,
+      setActiveIndex
+    ])
 
     useEffect(() => {
       writeNative(committedValue)
@@ -456,9 +473,10 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
 
     const applyQuery = useCallback(
       (next: string) => {
-        setQuery(next)
+        if (searchValue === undefined) setQuery(next)
+        else if (next !== searchValue) onSearchChange?.(next)
       },
-      [setQuery]
+      [onSearchChange, searchValue, setQuery]
     )
 
     const commitValue = useCallback(
@@ -563,12 +581,9 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
       if (!canEdit) return
       const next = event.target.value
       isEditingRef.current = true
+      if (next !== query) requestedQueryRef.current = next
       applyQuery(next)
-      if (!isOpen) setOpen(true)
-      const nextItems = filterAutoCompleteOptions(options, next, filterOption)
-      const index = getInitialPickerActiveIndex(nextItems, defaultActiveFirstOption)
-      setKeyboardOption(nextItems[index])
-      setActiveIndex(index)
+      if (!isOpen) openDropdown()
     }
 
     const handleClear = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -576,13 +591,16 @@ const AutoCompleteView = forwardRef<HTMLInputElement, { props: AutoCompleteProps
       event.stopPropagation()
       if (!canEdit) return
       isEditingRef.current = true
+      if (query !== '') requestedQueryRef.current = ''
       applyQuery('')
       commitValue(undefined)
       inputRef.current?.focus()
-      if (!isOpen) setOpen(true)
-      const index = getInitialPickerActiveIndex(options, defaultActiveFirstOption)
-      setKeyboardOption(options[index])
-      setActiveIndex(index)
+      if (!isOpen) openDropdown()
+      else if (query === '') {
+        const index = getInitialPickerActiveIndex(filteredOptions, defaultActiveFirstOption)
+        setKeyboardOption(filteredOptions[index])
+        setActiveIndex(index)
+      }
     }
 
     const handleFocus = (event: React.FocusEvent<HTMLInputElement>) => {

@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { render, fireEvent, screen, waitFor } from '@testing-library/vue'
 import { Mentions } from '@expcat/tigercat-vue/Mentions'
@@ -107,6 +107,9 @@ describe('Mentions', () => {
 
   it('restores suggestions after the parent rejects a paste', async () => {
     const updates: string[] = []
+    const filterOption = vi.fn((query: string, option: { value: string }) =>
+      option.value.startsWith(query)
+    )
     const Wrapper = defineComponent({
       setup() {
         const modelValue = ref('keep')
@@ -114,6 +117,7 @@ describe('Mentions', () => {
           h(Mentions, {
             modelValue: modelValue.value,
             options: defaultOptions,
+            filterOption,
             'onUpdate:modelValue': (value: string) => {
               updates.push(value)
               if (value !== 'keep @al') modelValue.value = value
@@ -125,7 +129,9 @@ describe('Mentions', () => {
     const textarea = getByRole('textbox') as HTMLTextAreaElement
     await openMention(textarea, 'keep @b')
     expect(textarea).toHaveValue('keep @b')
-    expect(getByRole('option', { name: 'Bob' })).toBeInTheDocument()
+    const bob = getByRole('option', { name: 'Bob' })
+    expect(textarea).toHaveAttribute('aria-activedescendant', bob.id)
+    filterOption.mockClear()
 
     textarea.setRangeText('al', 'keep @'.length, textarea.value.length, 'end')
     await fireEvent(
@@ -134,8 +140,9 @@ describe('Mentions', () => {
     )
     expect(textarea).toHaveValue('keep @b')
     expect(queryByRole('option', { name: 'Alice' })).not.toBeInTheDocument()
+    expect(textarea).toHaveAttribute('aria-activedescendant', bob.id)
+    expect(filterOption).not.toHaveBeenCalled()
 
-    const bob = getByRole('option', { name: 'Bob' })
     await fireEvent.mouseDown(bob)
     await fireEvent.click(bob)
     expect(updates).toEqual(['keep @b', 'keep @al', 'keep @bob '])
@@ -166,15 +173,24 @@ describe('Mentions', () => {
   })
 
   it('recovers after a query with no matches', async () => {
-    const { getByRole, getByText } = render(Mentions, {
-      props: { options: defaultOptions, 'aria-label': 'Members' }
+    const filterOption = vi.fn((query: string, option: { value: string }) =>
+      option.value.startsWith(query)
+    )
+    const { getByRole, getByText, rerender } = render(Mentions, {
+      props: { options: defaultOptions, filterOption, 'aria-label': 'Members' }
     })
     const textarea = getByRole('textbox') as HTMLTextAreaElement
     await openMention(textarea, '@z')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await rerender({ loading: true })
+    expect(getByText('Loading...')).toBeInTheDocument()
+    await rerender({ loading: false })
     await openMention(textarea, '@al')
     await screen.findByRole('listbox')
     expect(getByText('Alice')).toBeInTheDocument()
+    expect(filterOption.mock.calls).toEqual(
+      ['', 'z', 'al'].flatMap((query) => defaultOptions.map((option) => [query, option]))
+    )
   })
 
   it('inserts prefix + value from the live textarea, not a stale modelValue', async () => {

@@ -407,6 +407,28 @@ React AutoComplete 滚动虚拟列表时只读取当前渲染行的候选身份�
 
 异步替换候选时为同一候选保留稳定的 `id`。
 
+### D024 AutoComplete 与 Mentions 复用查询候选
+
+AutoComplete 和 Mentions 现在复用过滤结果来显示列表和设置首个活动项。受控输入的候选与高亮随父级接受的 `searchValue`（AutoComplete）或 `value` / `modelValue`（Mentions）更新。Mentions 根据已接受的文本和光标决定是否显示建议。
+
+把埋点、远端请求等副作用从 `filterOption` 移到查询事件，并让谓词只判断当前候选是否匹配。
+
+```diff
+- <AutoComplete filterOption={(query, option) => { trackQuery(query); return matches(query, option) }} />
++ <AutoComplete filterOption={matches} onSearchChange={trackQuery} />
+- <Mentions filterOption={(query, option) => { trackQuery(query); return matches(query, option) }} />
++ <Mentions filterOption={matches} onSearch={(query, prefix) => trackMention(query, prefix)} />
+```
+
+```diff
+- <AutoComplete :filter-option="trackAndMatch" />
++ <AutoComplete :filter-option="matches" @update:search-value="trackQuery" />
+- <Mentions :filter-option="trackAndMatch" />
++ <Mentions :filter-option="matches" @search="trackMention" />
+```
+
+Mentions 的搜索事件提供查询和触发前缀两个参数。应用主动写入受控值时，在写入路径记录埋点。检查候选列表或提交结果来验证交互，依赖谓词次数的测试需更新。Chromium 的 1,000 项样本中，双端两组件每次直接接受非空查询的谓词调用从 2,000 次减到 1,000 次，Vue Mentions 单独切换 `loading` 时从 1,000 次减到 0 次。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

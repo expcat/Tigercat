@@ -127,8 +127,11 @@ describe('Mentions', () => {
   })
 
   it('recovers after a query with no matches', async () => {
+    const filterOption = vi.fn((query: string, option: { value: string }) =>
+      option.value.startsWith(query)
+    )
     const { getByRole, getByText } = render(
-      <Mentions options={defaultOptions} aria-label="Members" />
+      <Mentions options={defaultOptions} filterOption={filterOption} aria-label="Members" />
     )
     const textarea = getByRole('textbox') as HTMLTextAreaElement
     await openMention(textarea, '@z')
@@ -136,6 +139,9 @@ describe('Mentions', () => {
     await openMention(textarea, '@al')
     await screen.findByRole('listbox')
     expect(getByText('Alice')).toBeInTheDocument()
+    expect(filterOption.mock.calls).toEqual(
+      ['', 'z', 'al'].flatMap((query) => defaultOptions.map((option) => [query, option]))
+    )
   })
 
   it('inserts prefix + value from the live textarea, not a stale value prop', async () => {
@@ -144,20 +150,55 @@ describe('Mentions', () => {
     const { getByRole, getByText } = render(
       <Mentions
         options={defaultOptions}
-        value="hello "
+        value="hello @al there"
         onChange={onChange}
         onSelect={onSelect}
         aria-label="Members"
       />
     )
     const textarea = getByRole('textbox') as HTMLTextAreaElement
-    await openMention(textarea, 'hello @al', 9)
+    textarea.setSelectionRange(9, 9)
+    fireEvent.keyUp(textarea, { key: 'ArrowLeft' })
     await screen.findByRole('listbox')
+    textarea.value = 'hello @al'
+    textarea.setSelectionRange(9, 9)
     fireEvent.mouseDown(getByText('Alice'))
     fireEvent.click(getByText('Alice'))
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ value: 'alice' }))
     expect(onChange).toHaveBeenCalledWith('hello @alice ')
     expect(document.activeElement).toBe(textarea)
+  })
+
+  it('filters a controlled input only after the parent accepts it', async () => {
+    const filterOption = vi.fn((query: string, option: { value: string }) =>
+      option.value.startsWith(query)
+    )
+    const events: unknown[][] = []
+    const props = {
+      options: defaultOptions,
+      filterOption,
+      onChange: (text: string) => events.push(['change', text]),
+      onSearch: (query: string, prefix: string) => events.push(['search', query, prefix]),
+      onOpenChange: (open: boolean) => events.push(['open', open])
+    }
+    const { getByRole, rerender } = render(<Mentions {...props} value="" />)
+    const textarea = getByRole('textbox') as HTMLTextAreaElement
+    filterOption.mockClear()
+    await openMention(textarea, '@b')
+    expect(textarea).toHaveValue('')
+    expect(textarea).not.toHaveAttribute('aria-controls')
+    expect(filterOption).not.toHaveBeenCalled()
+    expect(events).toEqual([
+      ['change', '@b'],
+      ['search', 'b', '@'],
+      ['open', true]
+    ])
+
+    rerender(<Mentions {...props} value="@b" />)
+    const bob = await screen.findByRole('option', { name: 'Bob' })
+    expect(textarea).toHaveAttribute('aria-activedescendant', bob.id)
+    expect(filterOption.mock.calls).toEqual(defaultOptions.map((option) => ['b', option]))
+    expect(events).toHaveLength(3)
   })
 
   it('does not eat Enter when the list is closed', async () => {

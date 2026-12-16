@@ -6,6 +6,7 @@ import {
   nextTick,
   onBeforeUnmount,
   ref,
+  shallowRef,
   useId,
   watch,
   type CSSProperties,
@@ -17,6 +18,7 @@ import type {
   FloatingPlacement,
   InputStatus,
   MentionOption,
+  MentionQuery,
   MentionsFilterOption,
   TigerLocale
 } from '@expcat/tigercat-core'
@@ -171,12 +173,10 @@ export const Mentions = defineComponent({
       props.defaultValue
     const localValue = ref(initialValue ?? '')
     const localOpen = ref(props.defaultOpen)
-    const query = ref('')
+    const mention = shallowRef<MentionQuery | null>(null)
     const activeIndex = ref(-1)
-    const mentionStartPos = ref(-1)
-    const mentionSnapshot = ref<ReturnType<typeof readMentionSnapshot>>(null)
-    const mentionEndPos = ref(-1)
-    const mentionPrefix = ref('@')
+    let mentionSnapshot: ReturnType<typeof readMentionSnapshot> = null
+    let pendingInput: { text: string; cursor: number } | null = null
     const dismissed = ref(false)
     const liveText = ref(initialValue ?? '')
     const textareaRef = ref<HTMLTextAreaElement | null>(null)
@@ -192,6 +192,9 @@ export const Mentions = defineComponent({
           ? formValue.value
           : localValue.value
     )
+    const isValueControlled = computed(
+      () => props.modelValue !== undefined || typeof formValue.value === 'string'
+    )
     const isOpen = computed(() => (props.open !== undefined ? props.open : localOpen.value))
     const inGroup = computed(() => inputGroup != null)
     const effectiveSize = computed(() => props.size ?? inputGroup?.size ?? 'md')
@@ -201,6 +204,7 @@ export const Mentions = defineComponent({
     const effectiveDisabled = computed(
       () => props.disabled || (formItemControl?.disabled.value ?? false)
     )
+    const query = computed(() => mention.value?.query ?? '')
     const filteredOptions = computed(() =>
       filterMentionOptions(props.options, query.value, props.filterOption)
     )
@@ -218,22 +222,7 @@ export const Mentions = defineComponent({
       viewport: () => props.listHeight,
       count: () => filteredOptions.value.length
     })
-    const expanded = computed(
-      () =>
-        isOpen.value &&
-        shouldOpenMentions({
-          query:
-            mentionStartPos.value >= 0
-              ? {
-                  query: query.value,
-                  startPos: mentionStartPos.value,
-                  prefix: mentionPrefix.value
-                }
-              : null,
-          filteredCount: filteredOptions.value.length,
-          loading: props.loading
-        })
-    )
+    const expanded = computed(() => isOpen.value && shouldOpenMentions({ query: mention.value }))
     const activeError = computed(() => status.value === 'error' && !!props.errorMessage)
     const isReadOnly = computed(() => Boolean(props.readOnly))
     const composing = ref(false)
@@ -282,14 +271,14 @@ export const Mentions = defineComponent({
       { flush: 'post' }
     )
 
-    function setOpen(next: boolean) {
+    function setOpen(next: boolean, notify = true) {
       if (next === isOpen.value) return
       if (props.open === undefined) localOpen.value = next
-      emit('update:open', next)
+      if (notify) emit('update:open', next)
     }
 
     function commitValue(next: string, caret?: number) {
-      const controlled = props.modelValue !== undefined || typeof formValue.value === 'string'
+      const controlled = isValueControlled.value
       const changed = next !== currentValue.value
       if (!controlled) {
         liveText.value = next
@@ -308,7 +297,6 @@ export const Mentions = defineComponent({
           if (textarea && textarea.value !== shown) {
             textarea.value = shown
           }
-          if (shown !== next && !dismissed.value) syncFromField(textarea)
         })
       }
       if (caret !== undefined) {
@@ -320,93 +308,62 @@ export const Mentions = defineComponent({
       }
     }
 
-    function applyQuery(text: string, cursor: number) {
-      const result = extractMentionQuery(text, cursor, props.prefix)
-      if (result) {
-        mentionEndPos.value = cursor
-        mentionSnapshot.value = { ...result, text, cursor }
-        if (
-          mentionStartPos.value === result.startPos &&
-          mentionPrefix.value === result.prefix &&
-          query.value === result.query
-        ) {
-          return
-        }
-        mentionStartPos.value = result.startPos
-        mentionPrefix.value = result.prefix
-        query.value = result.query
-        emit('search', result.query, result.prefix)
-        const nextFiltered = filterMentionOptions(props.options, result.query, props.filterOption)
-        setOpen(
-          shouldOpenMentions({
-            query: result,
-            filteredCount: nextFiltered.length,
-            loading: props.loading
-          })
-        )
-        activeIndex.value = getInitialMentionsActiveIndex(nextFiltered)
-        return
-      }
-      mentionStartPos.value = -1
-      mentionEndPos.value = -1
-      mentionSnapshot.value = null
-      query.value = ''
-      setOpen(false)
-      activeIndex.value = -1
+    function applyQuery(snapshot: ReturnType<typeof readMentionSnapshot>, notify = true) {
+      const sameQuery = snapshot && isSameMentionQuery(mentionSnapshot, snapshot)
+      mentionSnapshot = snapshot
+      if (sameQuery) return
+      mention.value = snapshot
+      if (snapshot && notify) emit('search', snapshot.query, snapshot.prefix)
+      setOpen(shouldOpenMentions({ query: snapshot }), notify)
     }
+
+    watch(
+      currentValue,
+      (text) => {
+        if (dismissed.value || isReadOnly.value) return
+        const pending = pendingInput
+        if (!pending && (!mentionSnapshot || mentionSnapshot.text === text)) return
+        pendingInput = null
+        const cursor = pending?.text === text ? pending.cursor : textareaRef.value?.selectionStart
+        applyQuery(readMentionSnapshot(text, cursor ?? text.length, props.prefix), false)
+      },
+      { flush: 'post' }
+    )
 
     watch(
       () => [props.options, props.loading] as const,
       () => {
         if (dismissed.value) return
         const textarea = textareaRef.value
-        const text = textarea?.value ?? currentValue.value
-        const result = extractMentionQuery(
-          text,
-          textarea?.selectionStart ?? text.length,
-          props.prefix
-        )
-        if (!result) return
-        const nextFiltered = filterMentionOptions(props.options, result.query, props.filterOption)
-        setOpen(
-          shouldOpenMentions({
-            query: result,
-            filteredCount: nextFiltered.length,
-            loading: props.loading
-          })
-        )
+        const text = currentValue.value
+        const result =
+          textarea && textarea.value !== text
+            ? mention.value
+            : extractMentionQuery(text, textarea?.selectionStart ?? text.length, props.prefix)
+        if (result) setOpen(shouldOpenMentions({ query: result }))
       }
     )
 
     watch(
-      [
-        filteredOptions,
-        isOpen,
-        mentionStartPos,
-        mentionPrefix,
-        query,
-        currentValue,
-        () => props.prefix
-      ],
-      (
-        [options, open, startPos, prefix, query],
-        [previousOptions, wasOpen, oldStart, oldPrefix, oldQuery]
-      ) => {
+      [filteredOptions, expanded, mention, currentValue, () => props.prefix],
+      ([options, open, session], [previousOptions, wasOpen, previousSession]) => {
         const field = textareaRef.value
-        const session = { startPos, prefix, query }
         const live =
           open &&
           !!field &&
+          !!session &&
           isSameMentionQuery(
             extractMentionQuery(field.value, field.selectionStart, props.prefix),
             session
           )
-        const sameSession =
-          live &&
-          previousQueryWasLive &&
-          isSameMentionQuery(session, { startPos: oldStart, prefix: oldPrefix, query: oldQuery })
+        const sameQuery = !!previousSession && isSameMentionQuery(session, previousSession)
+        const sameSession = live && previousQueryWasLive && sameQuery
         previousQueryWasLive = live
         if (!sameSession) pointerActivity.reset()
+        if (!sameQuery) {
+          activeIndex.value = session ? getInitialMentionsActiveIndex(options) : -1
+          return
+        }
         if (!open || (wasOpen && previousOptions === options)) return
         if (sameSession) {
           pointerActivity.preserveOnRefresh(() => dropdownRef.value, previousOptions, options)
@@ -422,6 +379,7 @@ export const Mentions = defineComponent({
 
     function closeDropdown() {
       dismissed.value = true
+      pendingInput = null
       pointerActivity.reset()
       setOpen(false)
       activeIndex.value = -1
@@ -448,7 +406,7 @@ export const Mentions = defineComponent({
       const textarea = textareaRef.value
       const text = textarea?.value ?? liveText.value ?? currentValue.value
       const cursor = textarea?.selectionStart ?? text.length
-      const snapshot = readMentionSnapshot(text, cursor, props.prefix) ?? mentionSnapshot.value
+      const snapshot = readMentionSnapshot(text, cursor, props.prefix) ?? mentionSnapshot
       if (!snapshot) return
       const result = insertMention({
         text: snapshot.text,
@@ -460,9 +418,8 @@ export const Mentions = defineComponent({
       if (props.maxLength !== undefined && result.value.length > props.maxLength) return
       commitValue(result.value, result.caret)
       emit('select', option)
-      mentionStartPos.value = -1
-      mentionEndPos.value = -1
-      query.value = ''
+      mentionSnapshot = null
+      mention.value = null
       closeDropdown()
       textarea?.focus()
     }
@@ -470,18 +427,49 @@ export const Mentions = defineComponent({
     function syncFromField(field?: HTMLTextAreaElement | null) {
       const textarea = field ?? textareaRef.value
       const text = textarea?.value ?? currentValue.value
+      if (pendingInput && text !== currentValue.value) return
       const cursor = textarea?.selectionStart ?? text.length
       liveText.value = text
-      applyQuery(text, cursor)
+      applyQuery(readMentionSnapshot(text, cursor, props.prefix))
+    }
+
+    function reportRejectedQuery(
+      input: { text: string; cursor: number },
+      requested: ReturnType<typeof readMentionSnapshot>,
+      requestedOpen: boolean
+    ) {
+      if (input !== pendingInput || currentValue.value === input.text || dismissed.value) return
+      const text = currentValue.value
+      const cursor = textareaRef.value?.selectionStart ?? text.length
+      const restored = readMentionSnapshot(text, cursor, props.prefix)
+      if (restored && isSameMentionQuery(requested, restored)) return
+      if (restored) emit('search', restored.query, restored.prefix)
+      const restoredOpen = shouldOpenMentions({ query: restored })
+      if (restoredOpen !== (props.open ?? requestedOpen)) emit('update:open', restoredOpen)
     }
 
     function handleInput(event: Event) {
       if (effectiveDisabled.value || isReadOnly.value) return
       dismissed.value = false
       const target = event.target as HTMLTextAreaElement
-      liveText.value = target.value
-      commitValue(target.value)
-      applyQuery(target.value, target.selectionStart ?? target.value.length)
+      const text = target.value
+      const cursor = target.selectionStart
+      const snapshot = readMentionSnapshot(text, cursor, props.prefix)
+      const pending =
+        isValueControlled.value && text !== currentValue.value ? { text, cursor } : null
+      pendingInput = pending
+      liveText.value = text
+      commitValue(text)
+      if (!pending) {
+        applyQuery(snapshot)
+      } else if (!snapshot || !isSameMentionQuery(mentionSnapshot, snapshot)) {
+        // Report the input immediately. The list follows the value supplied by the parent.
+        if (snapshot) emit('search', snapshot.query, snapshot.prefix)
+        const nextOpen = shouldOpenMentions({ query: snapshot })
+        if (nextOpen !== isOpen.value) emit('update:open', nextOpen)
+        // Vue reports the rollback after restoring the controlled DOM value.
+        void nextTick(() => reportRejectedQuery(pending, snapshot, nextOpen))
+      }
     }
 
     function handleKeydown(event: KeyboardEvent) {

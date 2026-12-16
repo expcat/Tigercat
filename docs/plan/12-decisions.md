@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-89 条来源归入 48 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+88 条来源归入 47 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -812,18 +812,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。两类 React 弹层在特定受控重开时可显示一个无可见候选的列表。 检查关闭时渲染卸下、切换无结果或 loading、行数减少导致截断、首开和非虚拟列表。React 两个根与子路径、相应 Demo 消费固定窗口。保留浮层焦点和 SSR 守卫，沿用 Vue 写入滚动位置的行为作为对照。
 
 - **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，第二轮独立自动门禁通过。React AutoComplete 和 Mentions 只在真实关闭后的新列表节点恢复保存位置，并回读浏览器夹取结果；同一可见节点跨虚拟化阈值、隐藏后显示、ResizeObserver 或 StrictMode 重绑不写回过期位置。独立安装包的 144 个三引擎情形通过，其中真实重开均恢复 39,000 px 和 7 个可见候选，缩至 30 项时为 944 px；36 个 StrictMode 情形、8 个同节点隐藏/显示情形、226 项 D021 回归及 48 条三浏览器 E2E 通过。首轮同节点回归的基点、首轮和第二轮每版 9 个对照样本已重放，第二轮均保持 33 px。10,601 项单测、四项覆盖率、special、a11y、MCP、生成物、48 项体积及离线发布检查通过。等待人工验收：真实 VoiceOver 或 NVDA 对离屏活动项及滚回后的实际播报。物理 IME 与触屏硬件本轮未测。本决策保留在决策篇，待验收后归档。
-
-### D024 AutoComplete 与 Mentions 在单次输入重复执行过滤回调
-
-**来源**　C09-F08
-
-**公开面与调用方迁移**　破坏性变更候选。两组件 filterOption 函数的调用次数会减少。依赖谓词副作用的调用方应迁移到查询事件。AutoComplete 使用 React onSearchChange 或 Vue update:searchValue，Mentions 使用 React onSearch 或 Vue search。Core filterAutoCompleteOptions、filterMentionOptions、shouldOpenMentions 的公开返回与参数保留。
-
-**现状**　AutoComplete 在输入 handler 和渲染派生列表过滤，`packages/react/src/components/AutoComplete.tsx:227–229,466–475`、`packages/vue/src/components/AutoComplete.ts:234–236,472–481`。Mentions 的 query handler 与派生列表也重复，`packages/react/src/components/Mentions.tsx:186–189,216–244,255–284`、`packages/vue/src/components/Mentions.ts:193–195,310–334`。
-
-**待选方案**　一次候选派生同时供列表与新查询的首活动项使用。Mentions 的开闭判断仅传已有 query，移除只用于 filteredCount 的 watch 内过滤，保留所需的打开事件接线。样本每次非空输入可省 1,000 次谓词，Vue 仅切 loading 可省 1,000 次。AutoComplete 空查询及 filterOption=false 返回原数组，Mentions 在 filterOption=false 复制数组且空查询会执行自定义谓词。保留这两组 Core 契约，`packages/core/src/utils/auto-complete-utils.ts:191–202`、`packages/core/src/utils/mentions-utils.ts:115–132`。
-
-**收益与风险**　中，估算。现状谓词次数实测，节省量由去重次数推算。 保留外置过滤、前缀空查询、loading 和 empty UI、受控搜索更新被拒绝或延迟、异步候选和 IME。React/Vue 根与 /AutoComplete、/Mentions、专用 spec、Core 用例和 Demo 都消费相关接口。shouldOpenMentions 现有兼容参数有 Core 用例，`tests/core/mentions-utils.spec.ts:104–111`。
 
 ### D025 Spotlight 非空查询仍按 recentIds 打破同分并改变限量结果
 

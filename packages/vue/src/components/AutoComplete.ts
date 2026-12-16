@@ -218,6 +218,7 @@ export const AutoComplete = defineComponent({
     let keyboardKey: string | undefined
     let hoverKey: string | undefined
     let mousePosition: AutoCompleteMousePosition | undefined
+    let requestedQuery: string | undefined
     const isEditing = ref(false)
     const composing = ref(false)
     const hadCommitted = ref(!isAutoCompleteEmptyValue(initialCommitted))
@@ -360,13 +361,16 @@ export const AutoComplete = defineComponent({
     watch(
       [filteredOptions, searchQuery, isOpen],
       ([items, query, open], [previousItems, previousQuery]) => {
-        if (query !== previousQuery || !open) resetHover()
-        if (items === previousItems) return
+        const queryChanged = query !== previousQuery
+        const acceptedEdit = queryChanged && query === requestedQuery
+        if (queryChanged) requestedQuery = undefined
+        if (queryChanged || !open) resetHover()
+        if (!acceptedEdit && items === previousItems) return
 
         // Keep the keyboard path's fallback up to date for an external query change.
         const keyboard = syncAutoCompleteHighlight(
           items,
-          keyboardKey,
+          acceptedEdit ? undefined : keyboardKey,
           props.defaultActiveFirstOption
         )
         keyboardKey = keyboard.key
@@ -537,13 +541,17 @@ export const AutoComplete = defineComponent({
 
     function handleInput(event: Event) {
       if (!canEdit.value) return
-      const next = (event.target as HTMLInputElement).value
+      const input = event.target as HTMLInputElement
+      const next = input.value
       isEditing.value = true
+      if (next !== searchQuery.value) requestedQuery = next
       setSearch(next)
-      if (!isOpen.value) setOpen(true)
-      const nextItems = filterAutoCompleteOptions(props.options, next, props.filterOption)
-      const index = getInitialPickerActiveIndex(nextItems, props.defaultActiveFirstOption)
-      setKeyboardOption(index, nextItems[index])
+      if (!isOpen.value) openDropdown()
+      if (props.searchValue !== undefined) {
+        void nextTick(() => {
+          if (input.value !== searchQuery.value) input.value = searchQuery.value
+        })
+      }
     }
 
     function handleClear(event: Event) {
@@ -551,12 +559,17 @@ export const AutoComplete = defineComponent({
       event.stopPropagation()
       if (!canEdit.value) return
       isEditing.value = true
+      const hadQuery = searchQuery.value !== ''
+      if (hadQuery) requestedQuery = ''
       setSearch('')
       setSelected(undefined)
       nextTick(() => inputRef.value?.focus())
-      if (!isOpen.value) setOpen(true)
-      const index = getInitialPickerActiveIndex(props.options, props.defaultActiveFirstOption)
-      setKeyboardOption(index, props.options[index])
+      if (!isOpen.value) openDropdown()
+      else if (!hadQuery) {
+        const items = filteredOptions.value
+        const index = getInitialPickerActiveIndex(items, props.defaultActiveFirstOption)
+        setKeyboardOption(index, items[index])
+      }
     }
 
     function handleFocus(event: FocusEvent) {
