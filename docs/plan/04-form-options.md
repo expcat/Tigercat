@@ -42,6 +42,8 @@
 | O272 | W5   | 测试  | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。              |
 | O298 | W2   | React | React Rate 的受控值去重使用了父组件未接受的提案                | I01-F27 | 父级持续传 0 并拒绝更新时，半星模式连续按右、右、左只发出两次 0.5，显示仍为 0；指针、外部更新、FormItem 与非受控模式回归通过。 |
 | O300 | W2   | 双端  | 具名 FormItem 中的 Select 把 null 字段值当作空串选项           | I01-F29 | 具名 FormItem 的 null 显示 Select 占位符，空字符串仍选中同值选项；原来的字段提交、其他表单控件与独立 Select 通过对照。         |
+| O301 | W2   | React | React 受控 MaskInput 同步接受后光标跳到末尾                    | I01-F30 | 受控父组件同步接受时，选区替换和粘贴后的光标与 Vue 的已接受值一致；拒绝、延迟接受、非受控、事件与表单值保持。                  |
+| O302 | W2   | React | React 受控 Mentions 同步接受后光标跳到正文末尾                 | I01-F31 | 同步接受中间插入的提及后，React 光标与 Vue 一样位于提及之后；拒绝或延迟接受不错位，D020 的选择身份、事件和表单值保持。         |
 
 ## 实施与验证
 
@@ -277,6 +279,22 @@
 - **收益（以实测为准）**　双端具名 Select 在有空串选项的同一组输入下区分 `null`、空串、数字 0 与字符串 'null'。记录真实显示、aria-selected、隐藏输入与 FormData、提交及 reset 后取值。
 - **消费方与回归**　对照直接受控与无 FormItem、无 name、未设置字段、分组选项、表单 reset/clear、内部初值和显式 prop 优先级。多选沿用现有空值约定；样本包含同表单的文本／原生控件及其他组合控件，防止值归一化迁移扩散。保留 D015 的行身份及 D016 的单选空状态和原生序列化。
 - **本地验证**　`pnpm exec vitest run tests/react/Select.spec.tsx tests/vue/Select.spec.ts tests/react/Form.spec.tsx tests/vue/Form.spec.ts tests/core/select-utils.spec.ts tests/core/form-item-value.spec.ts`；重放 D016 的真实出货包 Chromium、SSR/hydrate 矩阵及双端 Select/Form 示例；`pnpm test:a11y`、`pnpm test:coverage:report`。
+
+### O301 React 受控 MaskInput 同步接受后光标跳到末尾
+
+- **现状**　V-C07-01 的 Chromium 对照中，`12/34` 的第 1–3 位选区粘贴 `9`，同步接受后双端显示 `19/34`，Vue 光标为 3、React 为 5。拒绝时两端都保留原值与原选区。React 仅在非受控分支保存 `pendingCaret`，Vue 在 nextTick 且 DOM 值等于新值时恢复。用户 2026-12-16 批准此任务进入破坏性版本。
+- **实施**　在 React MaskInput 的受控同步接纳边界恢复格式化后光标，保持拒绝、延迟接受、外部同值更新与非受控语义。沿用现有 mask 计算与 Vue 的对照结果，不把光标写入其他组件的共享状态。
+- **收益（以实测为准）**　真实选区替换、粘贴和掩码长度变化后，同步接受的 React 光标不再跳至末尾。记录 DOM 文本、selectionStart/End、回调和原生表单值。
+- **消费方与回归**　覆盖 React 根与 /MaskInput、具名 FormItem、只读/禁用、受控切换和默认值，Vue 与 D013 InputNumber 作对照。真实输入法依用户要求跳过，保留已有合成和键盘/剪贴板自动验证，不把 AX 树当成读屏实测。
+- **本地验证**　`pnpm exec vitest run tests/react/MaskInput.spec.tsx tests/vue/MaskInput.spec.ts`；正式包 Chromium 受控接受、拒绝和延迟接受，以及 SSR/hydrate、a11y 与覆盖率。
+
+### O302 React 受控 Mentions 同步接受后光标跳到正文末尾
+
+- **现状**　D020 的对照中，在 `hello @a tail` 内选择 Beta，父级同步接受后双端正文为 `hello @beta  tail`，Vue 光标为 12、React 为 17。React 的 `pendingCaret` 只在非受控分支保存。用户 2026-12-16 批准此任务进入破坏性版本。
+- **实施**　在 React Mentions 的受控同步接纳路径恢复 `insertMention` 返回的光标，确认父组件延迟接纳或拒绝时的既有正文和选区。保留 D020 的活动身份、查询/触发会话、选择 payload 和事件次序，Vue 与非受控分支作对照。
+- **收益（以实测为准）**　受控同步接纳且在正文中间提及时，React 光标由正文末尾回到刚插入的提及后。记录每一步的文本、选区、焦点、回调和 FormData。
+- **消费方与回归**　覆盖双端根与 /Mentions、真实 Mentions 示例、具名 FormItem、多个前缀、键盘与指针选择、受控开关、拒绝/延迟接受。D019/D020 和 D021 的窗口行为均回归；真实读屏和输入法按用户要求跳过。
+- **本地验证**　`pnpm exec vitest run tests/react/Mentions.spec.tsx tests/vue/Mentions.spec.ts tests/core/mentions-utils.spec.ts`；正式与隔离包的 Chromium 接受/拒绝/延迟接受和 SSR/hydrate、E2E、a11y 与覆盖率。
 
 ## 测试空档与折并
 
