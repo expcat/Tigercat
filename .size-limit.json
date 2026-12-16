@@ -9,14 +9,14 @@
   {
     "name": "Vue (full)",
     "path": "packages/vue/dist/index.mjs",
-    "limit": "266 kB",
+    "limit": "267 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
   {
     "name": "React (full)",
     "path": "packages/react/dist/index.mjs",
-    "limit": "261 kB",
+    "limit": "262 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",

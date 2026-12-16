@@ -339,6 +339,21 @@ Vue 和 React AutoComplete 在同一查询替换候选后，优先保留由悬�
 + expect(option.id).toBe(hoveredId)
 ```
 
+### D020 Mentions 保留同次搜索的高亮候选
+
+Vue 和 React Mentions 在前缀、触发位置和查询都相同时，用候选 `id` 恢复高亮，未提供 `id` 时按 `value` 匹配。结果重排后，Enter 插入原先高亮的有效候选，`select` 携带新列表里的候选对象。原项已删除或禁用时，高亮结果中的首个可用项。鼠标停在原位会保留高亮，实际移动后可以激活指针下的候选。
+
+```diff
+- const options = results.map(({ handle, name }) => ({ value: handle, label: name }))
++ const options = results.map(({ id, handle, name }) => ({ id, value: handle, label: name }))
+
+  // React onSelect 或 Vue @select 的单个 option 参数
+- expect(option.value).toBe(options[previousActiveIndex].value)
++ expect(option.id).toBe(highlightedId)
+```
+
+为异步候选提供稳定且唯一的 `id`，尤其是多个候选共用 `value` 时。仅使用 `value` 的调用方应为不同候选提供可区分的值。验证写入正文和表单的 `prefix + option.value + ' '` 与预期一致。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

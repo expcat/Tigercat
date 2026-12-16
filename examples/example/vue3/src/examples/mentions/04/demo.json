@@ -1,0 +1,12 @@
+{
+  "id": "mentions-04",
+  "title": "异步结果重排",
+  "description": "在同次搜索里用稳定的候选 ID 保留高亮。",
+  "entry": "App.vue",
+  "order": 4,
+  "viewport": {
+    "mode": "auto",
+    "minHeight": 350,
+    "maxHeight": 720
+  }
+}

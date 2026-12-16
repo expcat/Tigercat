@@ -64,6 +64,42 @@ for (const { framework, baseUrl } of exampleApps) {
     })
   }
 
+  test(`${framework} Mentions retains the highlighted member through an async reorder`, async ({
+    page
+  }) => {
+    const { preview } = await openDemo(page, baseUrl, 'mentions', 'mentions-04')
+    const input = preview.getByRole('textbox', { name: '异步提及' })
+    const options = preview.getByRole('option')
+    const beta = preview.getByRole('option', { name: 'Beta', exact: true })
+    await input.focus()
+    await page.keyboard.type('hi @')
+    await expect(options).toHaveText(['Alpha', 'Beta', 'Charlie'])
+    await expect(preview.locator('[data-positioned="true"]').filter({ has: beta })).toBeVisible()
+
+    await page.keyboard.type('a')
+    await beta.hover()
+    const previousId = await beta.evaluate((el) => el.id)
+    await expect(input).toHaveAttribute('aria-activedescendant', previousId)
+
+    await expect(options).toHaveText(['Charlie', 'Alpha', 'Beta'])
+    await input.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        )
+    )
+
+    const refreshedId = await beta.evaluate((el) => el.id)
+    expect(refreshedId).not.toBe(previousId)
+    await expect(input).toHaveAttribute('aria-activedescendant', refreshedId)
+    await expect(input).toHaveValue('hi @a')
+    await page.keyboard.press('Enter')
+    await expect(input).toHaveValue('hi @beta ')
+    await expect(input).toBeFocused()
+    await expect(input).not.toHaveAttribute('aria-activedescendant')
+    await expect(preview.getByText('已选成员 ID member-2')).toBeVisible()
+  })
+
   test(`${framework} SplitButton opens at the menu edge and tabs to the trigger successor`, async ({
     page,
     browserName

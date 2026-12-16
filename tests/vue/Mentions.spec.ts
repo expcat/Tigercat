@@ -37,7 +37,7 @@ async function expectMentionsA11y(container: HTMLElement): Promise<void> {
 }
 
 describe('Mentions', () => {
-  it('keeps an active suggestion when options shrink', async () => {
+  it('falls back to the first enabled suggestion when the active item is removed', async () => {
     const { getByRole, rerender, emitted } = render(Mentions, {
       props: { options: defaultOptions }
     })
@@ -48,13 +48,42 @@ describe('Mentions', () => {
       'aria-activedescendant',
       getByRole('option', { name: 'Charlie' }).id
     )
-    await rerender({ options: defaultOptions.slice(0, 1) })
+    await rerender({ options: [{ ...defaultOptions[1], disabled: true }, defaultOptions[0]] })
     expect
       .soft(textarea)
       .toHaveAttribute('aria-activedescendant', getByRole('option', { name: 'Alice' }).id)
     await fireEvent.keyDown(textarea, { key: 'Enter' })
     expect(emitted().select?.[0]?.[0]).toEqual(defaultOptions[0])
     expect(textarea).toHaveValue('@alice ')
+  })
+
+  it('keeps the active id through a reorder and replaces only the text before the caret', async () => {
+    const options = [
+      { id: 'first', value: 'shared', label: 'First' },
+      { id: 'second', value: 'shared', label: 'Second' },
+      { id: 'third', value: 'other', label: 'Third' }
+    ]
+    const updated = { ...options[1], label: 'Second updated' }
+    const { getByRole, rerender, emitted } = render(Mentions, {
+      props: { filterOption: false, options }
+    })
+    const textarea = getByRole('textbox') as HTMLTextAreaElement
+    await openMention(textarea, 'hi @a tail', 5)
+    await fireEvent.keyDown(textarea, { key: 'ArrowDown' })
+    const activeId = getByRole('option', { name: 'Second' }).id
+    expect(textarea).toHaveAttribute('aria-activedescendant', activeId)
+
+    await rerender({ options: [options[2], options[0], updated] })
+    const active = getByRole('option', { name: updated.label })
+    expect(active.id).not.toBe(activeId)
+    expect(active).toHaveAttribute('data-active', 'true')
+    expect(textarea).toHaveAttribute('aria-activedescendant', active.id)
+    expect(emitted().select).toBeUndefined()
+
+    await fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(emitted().select).toEqual([[updated]])
+    expect(textarea).toHaveValue('hi @shared  tail')
+    expect(textarea.selectionStart).toBe(11)
   })
 
   it('keeps typed text when modelValue is omitted', async () => {

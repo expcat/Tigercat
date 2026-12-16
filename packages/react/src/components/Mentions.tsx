@@ -10,6 +10,7 @@ import React, {
 } from 'react'
 import type {
   MentionOption,
+  MentionQuery,
   MentionsFilterOption,
   MentionsProps as CoreMentionsProps
 } from '@expcat/tigercat-core'
@@ -53,6 +54,11 @@ import {
   runShakeAnimation,
   shouldOpenMentions
 } from '@expcat/tigercat-core'
+import {
+  createMentionPointerActivity,
+  getRefreshedMentionIndex,
+  isSameMentionQuery
+} from '../../../core/src/internal/mentions-activity'
 import { useControlledState } from '../hooks/useControlledState'
 import { renderOverlayPortal, useAnchoredOverlay } from '../utils/overlay'
 import { useTigerConfig } from './tiger-config'
@@ -160,6 +166,13 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
     const pendingCaret = useRef<number | null>(null)
     const dismissedRef = useRef(false)
     const liveTextRef = useRef(resolvedValue ?? defaultValue)
+    const previousResultsRef = useRef<{
+      options: MentionOption[]
+      session: MentionQuery
+      expanded: boolean
+      live: boolean
+    } | null>(null)
+    const pointerActivity = useMemo(createMentionPointerActivity, [])
 
     const [currentValue, setCurrentValue] = useControlledState({
       value: resolvedValue,
@@ -187,8 +200,9 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       () => filterMentionOptions(options, query, filterOption as MentionsFilterOption),
       [options, query, filterOption]
     )
-    const mentionActive = mentionStartRef.current >= 0
-    const expanded = isOpen && mentionActive
+    const mentionStart = mentionStartRef.current
+    const mentionPrefix = mentionPrefixRef.current
+    const expanded = isOpen && mentionStart >= 0
     const listMounted = expanded && filteredOptions.length > 0
     const mentionItemHeight = getAutoCompleteVirtualItemHeight(effectiveSize)
     const virtualizeMentions = shouldVirtualizeAutoCompleteList(
@@ -204,14 +218,44 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
       count: filteredOptions.length
     })
 
-    useEffect(() => {
-      if (!expanded) return
+    useLayoutEffect(() => {
+      const session = { startPos: mentionStart, prefix: mentionPrefix, query }
+      const field = textareaRef.current
+      const live =
+        expanded &&
+        !!field &&
+        isSameMentionQuery(extractMentionQuery(field.value, field.selectionStart, prefix), session)
+      const previous = previousResultsRef.current
+      previousResultsRef.current = { options: filteredOptions, session, expanded, live }
+      const sameSession = live && previous?.live && isSameMentionQuery(session, previous.session)
+      if (!sameSession) pointerActivity.reset()
+      if (!expanded || (previous?.expanded && previous.options === filteredOptions)) return
+      if (sameSession) {
+        pointerActivity.preserveOnRefresh(
+          () => dropdownRef.current,
+          previous.options,
+          filteredOptions
+        )
+      }
       setActiveIndex((current) =>
-        filteredOptions[current] && !filteredOptions[current].disabled
-          ? current
-          : getInitialMentionsActiveIndex(filteredOptions)
+        getRefreshedMentionIndex(
+          filteredOptions,
+          current,
+          sameSession ? previous.options : undefined
+        )
       )
-    }, [expanded, filteredOptions])
+    }, [
+      currentValue,
+      expanded,
+      filteredOptions,
+      mentionPrefix,
+      mentionStart,
+      pointerActivity,
+      prefix,
+      query
+    ])
+
+    useLayoutEffect(() => pointerActivity.reset, [pointerActivity])
 
     const applyQuery = useCallback(
       (text: string, cursor: number) => {
@@ -300,9 +344,10 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
 
     const closeDropdown = useCallback(() => {
       dismissedRef.current = true
+      pointerActivity.reset()
       setOpen(false)
       setActiveIndex(-1)
-    }, [setOpen])
+    }, [pointerActivity, setOpen])
 
     const overlay = useAnchoredOverlay({
       enabled: expanded,
@@ -540,8 +585,13 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
           style={virtualizeMentions ? { height: mentionItemHeight } : undefined}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => selectOption(option)}
-          onMouseEnter={() => {
-            if (!option.disabled) setActiveIndex(index)
+          onMouseEnter={(event) => {
+            if (pointerActivity.enter(event.nativeEvent, event.currentTarget) && !option.disabled) {
+              setActiveIndex(index)
+            }
+          }}
+          onMouseMove={(event) => {
+            if (pointerActivity.move(event.nativeEvent) && !option.disabled) setActiveIndex(index)
           }}>
           {option.label}
         </div>
@@ -579,6 +629,8 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
               }
               ref={virtualizeMentions ? mentionWindow.scrollerRef : undefined}
               onScroll={virtualizeMentions ? mentionWindow.onScroll : undefined}
+              onMouseMove={(event) => pointerActivity.move(event.nativeEvent)}
+              onMouseLeave={(event) => pointerActivity.leave(event.nativeEvent)}
               data-tiger-mentions-virtual={virtualizeMentions ? '' : undefined}
               {...getPickerListboxAria({ id: listboxId })}>
               {virtualizeMentions && mentionWindow.range ? (

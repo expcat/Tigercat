@@ -36,7 +36,7 @@ async function expectMentionsA11y(container: HTMLElement): Promise<void> {
 }
 
 describe('Mentions', () => {
-  it('keeps an active suggestion when options shrink', async () => {
+  it('falls back to the first enabled suggestion when the active item is removed', async () => {
     const onSelect = vi.fn()
     const { getByRole, rerender } = render(
       <Mentions options={defaultOptions} onSelect={onSelect} />
@@ -48,13 +48,50 @@ describe('Mentions', () => {
       'aria-activedescendant',
       getByRole('option', { name: 'Charlie' }).id
     )
-    rerender(<Mentions options={defaultOptions.slice(0, 1)} onSelect={onSelect} />)
+    const remaining = [{ ...defaultOptions[1], disabled: true }, defaultOptions[0]]
+    rerender(<Mentions options={remaining} onSelect={onSelect} />)
     expect
       .soft(textarea)
       .toHaveAttribute('aria-activedescendant', getByRole('option', { name: 'Alice' }).id)
     fireEvent.keyDown(textarea, { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith(defaultOptions[0])
     expect(textarea).toHaveValue('@alice ')
+  })
+
+  it('keeps the active id through a reorder and replaces only the text before the caret', async () => {
+    const options = [
+      { id: 'first', value: 'shared', label: 'First' },
+      { id: 'second', value: 'shared', label: 'Second' },
+      { id: 'third', value: 'other', label: 'Third' }
+    ]
+    const updated = { ...options[1], label: 'Second updated' }
+    const onSelect = vi.fn()
+    const { getByRole, rerender } = render(
+      <Mentions filterOption={false} options={options} onSelect={onSelect} />
+    )
+    const textarea = getByRole('textbox') as HTMLTextAreaElement
+    await openMention(textarea, 'hi @a tail', 5)
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' })
+    const activeId = getByRole('option', { name: 'Second' }).id
+    expect(textarea).toHaveAttribute('aria-activedescendant', activeId)
+
+    rerender(
+      <Mentions
+        filterOption={false}
+        options={[options[2], options[0], updated]}
+        onSelect={onSelect}
+      />
+    )
+    const active = getByRole('option', { name: updated.label })
+    expect(active.id).not.toBe(activeId)
+    expect(active).toHaveAttribute('data-active', 'true')
+    expect(textarea).toHaveAttribute('aria-activedescendant', active.id)
+    expect(onSelect).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(updated)
+    expect(textarea).toHaveValue('hi @shared  tail')
+    expect(textarea.selectionStart).toBe(11)
   })
 
   it('keeps typed text when value is omitted', async () => {

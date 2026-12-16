@@ -4,6 +4,7 @@ import {
   h,
   inject,
   nextTick,
+  onBeforeUnmount,
   ref,
   useId,
   watch,
@@ -62,6 +63,11 @@ import {
   runShakeAnimation,
   shouldOpenMentions
 } from '@expcat/tigercat-core'
+import {
+  createMentionPointerActivity,
+  getRefreshedMentionIndex,
+  isSameMentionQuery
+} from '../../../core/src/internal/mentions-activity'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
@@ -174,6 +180,9 @@ export const Mentions = defineComponent({
     const liveText = ref(initialValue ?? '')
     const textareaRef = ref<HTMLTextAreaElement | null>(null)
     const dropdownRef = ref<HTMLDivElement | null>(null)
+    const pointerActivity = createMentionPointerActivity()
+    onBeforeUnmount(pointerActivity.reset)
+    let previousQueryWasLive = false
 
     const currentValue = computed(() =>
       props.modelValue !== undefined
@@ -366,16 +375,51 @@ export const Mentions = defineComponent({
       }
     )
 
-    watch([filteredOptions, isOpen], () => {
-      if (!isOpen.value) return
-      const current = filteredOptions.value[activeIndex.value]
-      if (!current || current.disabled) {
-        activeIndex.value = getInitialMentionsActiveIndex(filteredOptions.value)
-      }
-    })
+    watch(
+      [
+        filteredOptions,
+        isOpen,
+        mentionStartPos,
+        mentionPrefix,
+        query,
+        currentValue,
+        () => props.prefix
+      ],
+      (
+        [options, open, startPos, prefix, query],
+        [previousOptions, wasOpen, oldStart, oldPrefix, oldQuery]
+      ) => {
+        const field = textareaRef.value
+        const session = { startPos, prefix, query }
+        const live =
+          open &&
+          !!field &&
+          isSameMentionQuery(
+            extractMentionQuery(field.value, field.selectionStart, props.prefix),
+            session
+          )
+        const sameSession =
+          live &&
+          previousQueryWasLive &&
+          isSameMentionQuery(session, { startPos: oldStart, prefix: oldPrefix, query: oldQuery })
+        previousQueryWasLive = live
+        if (!sameSession) pointerActivity.reset()
+        if (!open || (wasOpen && previousOptions === options)) return
+        if (sameSession) {
+          pointerActivity.preserveOnRefresh(() => dropdownRef.value, previousOptions, options)
+        }
+        activeIndex.value = getRefreshedMentionIndex(
+          options,
+          activeIndex.value,
+          sameSession ? previousOptions : undefined
+        )
+      },
+      { flush: 'post' }
+    )
 
     function closeDropdown() {
       dismissed.value = true
+      pointerActivity.reset()
       setOpen(false)
       activeIndex.value = -1
     }
@@ -523,8 +567,16 @@ export const Mentions = defineComponent({
               ),
               onMousedown: (event: Event) => event.preventDefault(),
               onClick: () => selectOption(option),
-              onMouseenter: () => {
-                if (!option.disabled) activeIndex.value = index
+              onMouseenter: (event: MouseEvent) => {
+                if (
+                  pointerActivity.enter(event, event.currentTarget as HTMLElement) &&
+                  !option.disabled
+                ) {
+                  activeIndex.value = index
+                }
+              },
+              onMousemove: (event: MouseEvent) => {
+                if (pointerActivity.move(event) && !option.disabled) activeIndex.value = index
               }
             },
             option.label
@@ -691,6 +743,8 @@ export const Mentions = defineComponent({
                           )
                             ? mentionWindow.onScroll
                             : undefined,
+                          onMousemove: pointerActivity.move,
+                          onMouseleave: pointerActivity.leave,
                           ...getPickerListboxAria({ id: listboxId })
                         },
                         renderMentionRows()

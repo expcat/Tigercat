@@ -13,9 +13,9 @@ Vue 优先使用 `v-model`；React 使用 `value`/`checked` 搭配 `onChange`。
 
 ## Mentions
 
-Runnable modules: `examples/example/vue3/src/examples/mentions/01/`, `examples/example/vue3/src/examples/mentions/02/`, `examples/example/vue3/src/examples/mentions/03/`, `examples/example/react/src/examples/mentions/01/`, `examples/example/react/src/examples/mentions/02/`, `examples/example/react/src/examples/mentions/03/`.
+Runnable modules: `examples/example/vue3/src/examples/mentions/01/`, `examples/example/vue3/src/examples/mentions/02/`, `examples/example/vue3/src/examples/mentions/03/`, `examples/example/vue3/src/examples/mentions/04/`, `examples/example/react/src/examples/mentions/01/`, `examples/example/react/src/examples/mentions/02/`, `examples/example/react/src/examples/mentions/03/`, `examples/example/react/src/examples/mentions/04/`.
 
-Note: 插入读文本框当前值和选区。解析和插入共用同一套分隔符。搜索事件带上前缀。组合输入期间不插入。清除文案是 `common.clearText`。只读用 `readOnly`，不能从列表插入。不要把 `prefix` 当成 Input 的前缀槽。
+Note: 插入读文本框当前值和选区。解析和插入共用同一套分隔符。搜索事件带上前缀。前缀、触发位置和查询相同时，候选刷新按稳定的 `id` 保留高亮，缺少 `id` 时按 `value` 查找。原候选被删除或禁用时回退到首个可用候选。异步结果使用唯一的 `id`，尤其是多个候选共用 `value` 时。组合输入期间不插入。清除文案是 `common.clearText`。只读用 `readOnly`，不能从列表插入。不要把 `prefix` 当成 Input 的前缀槽。
 
 Vue: `<Mentions v-model="value" :options="options" />`
 
