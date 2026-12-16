@@ -324,6 +324,21 @@ Vue Spotlight 打开时，`recentIds` 改变可见命令的顺序，活动项会
 
 集成测试从 `select` 的 payload 读取 `item.key`。录制键盘操作时，等更新后的选项显示，再用方向键或 Home/End 定位目标。
 
+### D019 AutoComplete 保留异步重排前悬停的候选
+
+Vue 和 React AutoComplete 在同一查询替换候选后，优先保留由悬停激活的候选身份。键盘先激活 Alpha、鼠标移到 Beta，异步结果将 Beta 排到前面时，Enter 现在提交 Beta。此前 Enter 会提交 Alpha。即使换序把另一项移到静止的指针下，活动项也会保留在 Beta。再次移动鼠标可以激活指针下的候选。
+
+用服务端的稳定标识给候选设置唯一的 `id`，同 `value` 的候选尤其需要。React 从 `onSelect(value, option)`、Vue 从 `@select` 的第二个参数读取新列表中的候选。按位置核对选择的集成测试可改用事件携带的 `option.id`。
+
+```diff
+- const options = results.map(({ label, value }) => ({ label, value }))
++ const options = results.map(({ id, label, value }) => ({ id, label, value }))
+
+  // onSelect(value, option) 或 @select 的回调
+- expect(value).toBe(options[previousActiveIndex].value)
++ expect(option.id).toBe(hoveredId)
+```
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

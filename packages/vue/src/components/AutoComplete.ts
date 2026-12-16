@@ -127,6 +127,13 @@ export interface VueAutoCompleteProps {
 export type AutoCompleteProps = VueAutoCompleteProps
 export type { AutoCompleteOption }
 
+interface AutoCompleteMousePosition {
+  x: number
+  y: number
+  target: EventTarget | null
+  refresh?: { list: Element; bounds: DOMRect; scrollTop: number; row?: Element }
+}
+
 export const AutoComplete = defineComponent({
   name: 'TigerAutoComplete',
   inheritAttrs: false,
@@ -207,7 +214,9 @@ export const AutoComplete = defineComponent({
       })
     )
     const activeIndex = ref(-1)
-    const activeKey = ref<string | undefined>(undefined)
+    let keyboardKey: string | undefined
+    let hoverKey: string | undefined
+    let mousePosition: AutoCompleteMousePosition | undefined
     const isEditing = ref(false)
     const composing = ref(false)
     const hadCommitted = ref(!isAutoCompleteEmptyValue(initialCommitted))
@@ -338,11 +347,70 @@ export const AutoComplete = defineComponent({
       localSearch.value = label
     })
 
-    watch(filteredOptions, (items) => {
-      const next = syncAutoCompleteHighlight(items, activeKey.value, props.defaultActiveFirstOption)
-      activeKey.value = next.key
-      if (activeIndex.value !== next.index) activeIndex.value = next.index
-    })
+    function resetHover() {
+      hoverKey = undefined
+      mousePosition = undefined
+    }
+
+    function setKeyboardOption(index: number, option?: AutoCompleteOption) {
+      resetHover()
+      keyboardKey = option && autoCompleteOptionIdentity(option)
+      activeIndex.value = index
+    }
+
+    watch(
+      [filteredOptions, searchQuery, isOpen],
+      ([items, query, open], [previousItems, previousQuery]) => {
+        if (query !== previousQuery || !open) resetHover()
+        if (items === previousItems) return
+
+        // Keep the keyboard path's fallback up to date for an external query change.
+        const keyboard = syncAutoCompleteHighlight(
+          items,
+          keyboardKey,
+          props.defaultActiveFirstOption
+        )
+        keyboardKey = keyboard.key
+        const hovered = hoverKey
+        const next =
+          hovered === undefined
+            ? keyboard
+            : syncAutoCompleteHighlight(items, hovered, props.defaultActiveFirstOption)
+        hoverKey = hovered === undefined ? undefined : next.key
+        activeIndex.value = next.index
+
+        // A result refresh can move another row under a stationary pointer. Record that hit
+        // after the list (including the virtual window) has finished committing.
+        const mouse = mousePosition
+        if (hovered === undefined || !mouse) return
+        const rowsChanged =
+          items.length !== previousItems.length ||
+          items.some((option, index) => {
+            const previous = previousItems[index]
+            return (
+              option.label !== previous?.label ||
+              autoCompleteOptionIdentity(option) !== autoCompleteOptionIdentity(previous)
+            )
+          })
+        if (!rowsChanged) return
+        nextTick(() => {
+          const dropdown = dropdownRef.value
+          if (mousePosition !== mouse || !dropdown) return
+          const target = dropdown.ownerDocument.elementFromPoint?.(mouse.x, mouse.y)
+          const list = target?.closest('[role="listbox"]')
+          mouse.refresh = undefined
+          if (target === mouse.target || !list || !dropdown.contains(list)) return
+          // Virtual scrolling may put the spacer under the pointer until its new slice mounts.
+          const row = target?.closest('[role="option"]') ?? undefined
+          mouse.refresh = {
+            list,
+            row,
+            bounds: list.getBoundingClientRect(),
+            scrollTop: list.scrollTop
+          }
+        })
+      }
+    )
 
     watch(isOpen, (open, previous) => {
       if (previous && !open && isEditing.value) {
@@ -389,14 +457,11 @@ export const AutoComplete = defineComponent({
         filteredOptions.value,
         props.defaultActiveFirstOption
       )
-      activeIndex.value = index
-      activeKey.value =
-        index >= 0 ? autoCompleteOptionIdentity(filteredOptions.value[index]) : undefined
+      setKeyboardOption(index, filteredOptions.value[index])
     }
 
     function closeDropdown() {
-      activeKey.value = undefined
-      activeIndex.value = -1
+      setKeyboardOption(-1)
       setOpen(false)
     }
 
@@ -479,8 +544,7 @@ export const AutoComplete = defineComponent({
       if (!isOpen.value) setOpen(true)
       const nextItems = filterAutoCompleteOptions(props.options, next, props.filterOption)
       const index = getInitialPickerActiveIndex(nextItems, props.defaultActiveFirstOption)
-      activeIndex.value = index
-      activeKey.value = index >= 0 ? autoCompleteOptionIdentity(nextItems[index]) : undefined
+      setKeyboardOption(index, nextItems[index])
     }
 
     function handleClear(event: Event) {
@@ -493,8 +557,7 @@ export const AutoComplete = defineComponent({
       nextTick(() => inputRef.value?.focus())
       if (!isOpen.value) setOpen(true)
       const index = getInitialPickerActiveIndex(props.options, props.defaultActiveFirstOption)
-      activeIndex.value = index
-      activeKey.value = index >= 0 ? autoCompleteOptionIdentity(props.options[index]) : undefined
+      setKeyboardOption(index, props.options[index])
     }
 
     function handleFocus(event: FocusEvent) {
@@ -531,18 +594,16 @@ export const AutoComplete = defineComponent({
           event.preventDefault()
           openDropdown()
           return
-        case 'navigate':
+        case 'navigate': {
           event.preventDefault()
-          activeIndex.value = getPickerNavigationIndex(
+          const index = getPickerNavigationIndex(
             filteredOptions.value,
             activeIndex.value,
             intent.key
           )
-          activeKey.value =
-            activeIndex.value >= 0
-              ? autoCompleteOptionIdentity(filteredOptions.value[activeIndex.value])
-              : undefined
+          setKeyboardOption(index, filteredOptions.value[index])
           return
+        }
         case 'select-active': {
           event.preventDefault()
           const option = filteredOptions.value[activeIndex.value]
@@ -562,6 +623,32 @@ export const AutoComplete = defineComponent({
         default:
           return
       }
+    }
+
+    function handleMouseOption(event: MouseEvent, option: AutoCompleteOption, index: number) {
+      const { clientX: x, clientY: y, currentTarget } = event
+      const row = currentTarget as HTMLElement
+      const mouse = mousePosition
+      const refresh = mouse?.refresh
+      const rehit = refresh && (refresh.row ? refresh.row === row : refresh.list.contains(row))
+      if (event.type === 'mousemove') {
+        // Movement within the re-hit row need not dispatch another mouseenter.
+        if (!rehit) return
+      } else if (refresh && rehit && mouse?.x === x && mouse.y === y) {
+        const bounds = refresh.list.getBoundingClientRect()
+        if (
+          refresh.list.scrollTop === refresh.scrollTop &&
+          bounds.left === refresh.bounds.left &&
+          bounds.top === refresh.bounds.top
+        ) {
+          refresh.row = row
+          return
+        }
+      }
+      mousePosition = { x, y, target: row }
+      if (option.disabled) return
+      hoverKey = autoCompleteOptionIdentity(option)
+      activeIndex.value = index
     }
 
     expose({
@@ -646,9 +733,8 @@ export const AutoComplete = defineComponent({
               ),
               onMousedown: (event: Event) => event.preventDefault(),
               onClick: () => handleSelect(option),
-              onMouseenter: () => {
-                if (!option.disabled) activeIndex.value = index
-              }
+              onMouseenter: (event: MouseEvent) => handleMouseOption(event, option, index),
+              onMousemove: (event: MouseEvent) => handleMouseOption(event, option, index)
             },
             option.label
           )
@@ -705,6 +791,14 @@ export const AutoComplete = defineComponent({
                         )
                           ? optionWindow.onScroll
                           : undefined,
+                        onMousemove: ({ clientX: x, clientY: y, target }: MouseEvent) => {
+                          if (mousePosition?.x !== x || mousePosition.y !== y) {
+                            mousePosition = { x, y, target }
+                          }
+                        },
+                        onMouseleave: () => {
+                          mousePosition = undefined
+                        },
                         'data-tiger-autocomplete-virtual': shouldVirtualizeAutoCompleteList(
                           options.length,
                           props.listHeight,

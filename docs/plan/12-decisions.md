@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-92 条来源归入 51 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+91 条来源归入 50 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -784,18 +784,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **收益与风险**　中，实测。影响两个框架的交错分组、键盘选择和可访问性焦点。 核对跳过 disabled、键盘循环、重复 shortcut 仍取原有命令、指针、aria-activedescendant 和选项 ID。消费方为两端根和 /Spotlight、spotlight Demo 以及 Spotlight 单测和 React SSR spec。若文档补充导航顺序，同步 spotlight 手写参考和发布检查。
 
 - **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，独立自动门禁通过。干净基点、正式候选和隔离安装包的双端根及 `/Spotlight` 入口均在 Chromium 完成重放，同分 A/B/A 的 Home、两次 ArrowDown 从 A、B、A 改为 A、A、B，Enter 从 `a2` 改为 `b1`；Core `flatResults`、`flatIndex`、limit、重复 shortcut、禁用跳过、环回、受控查询、无组、单组、指针、活动 ID、滚动和焦点归还均通过。等内容刷新不再回跳，真实命令替换与重新打开仍滚入视口。等待人工验收：VoiceOver 或 NVDA 在双端实际播报的命令顺序、组名及组名重复次数。夹具和记录表见 `.local/review/2026-12-11/scratch/D017/README.md`，本轮证据在 `scratch/D017/verify-r2/`。本决策保留在决策篇，待真实读屏验收后归档。
-
-### D019 AutoComplete 悬停后替换候选会令 Enter 提交另一选项
-
-**来源**　C09-F03
-
-**公开面与调用方迁移**　破坏性变更候选。悬停过的候选在同一查询更新后优先保留原身份。调用方给异步结果传稳定且唯一的 id，同值选项尤其需要 id。按旧数组位置判断选择的集成改查 select payload。
-
-**现状**　键盘写 activeIndex 和 activeKey，鼠标只写索引。数据更新时两端把旧 activeKey 传给 Core，`packages/react/src/components/AutoComplete.tsx:332–340,532–536,601–603`、`packages/vue/src/components/AutoComplete.ts:339–343,534–542,645–647`、`packages/core/src/utils/auto-complete-utils.ts:278–300`。
-
-**待选方案**　沿用现有 autoCompleteOptionIdentity 和双端键盘的索引与身份更新，在悬停接受 enabled 项时同步两者。该样本少一次错误提交。保留组件既有空候选、自由输入和原选项消失时的回退。
-
-**收益与风险**　中，实测。一次合法候选刷新会改变用户提交的值，Vue 与 React 一致。 检查 defaultActiveFirstOption=false、重复 value 的不同 id、受控 searchValue、悬停与异步更新、disabled 以及 select 和值更新的相对顺序。消费方是两端根和 /AutoComplete、auto-complete Demo、表单绑定和专用 spec。
 
 ### D020 Mentions 异步重排保留索引并将另一项插入正文
 

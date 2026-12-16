@@ -2,6 +2,68 @@ import { expect, test } from '@playwright/test'
 import { exampleApps, nativeControlTabKey, openDemo } from './example-helpers'
 
 for (const { framework, baseUrl } of exampleApps) {
+  for (const moveAfterRefresh of [false, true]) {
+    const scenario = moveAfterRefresh ? 'with new mouse movement' : 'with a stationary mouse'
+    test(`${framework} AutoComplete selects the hovered option after an async refresh ${scenario}`, async ({
+      page
+    }) => {
+      await page.clock.install()
+      const { preview } = await openDemo(page, baseUrl, 'auto-complete', 'auto-complete-03')
+      const input = preview.getByRole('combobox')
+      const options = preview.getByRole('option')
+      const react = preview.getByRole('option', { name: 'React', exact: true })
+      const vue = preview.getByRole('option', { name: 'Vue', exact: true })
+      await input.focus()
+      await input.press('ArrowDown')
+      await expect(options).toHaveText(['React', 'Vue', 'Svelte'])
+      await page.clock.pauseAt(Date.now() + 1_000)
+
+      await page.keyboard.type('e')
+      await page.keyboard.press('Home')
+      await expect(input).toHaveAttribute(
+        'aria-activedescendant',
+        await react.evaluate((el) => el.id)
+      )
+      await vue.hover({ force: true })
+      const hoveredId = await vue.evaluate((el) => el.id)
+      await expect(input).toHaveAttribute('aria-activedescendant', hoveredId)
+
+      await page.clock.runFor(1_300)
+      await page.clock.resume()
+      await expect(options).toHaveText(['Vue', 'Svelte', 'React'])
+      await input.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done()))
+          )
+      )
+      const refreshedId = await vue.evaluate((el) => el.id)
+      expect(refreshedId).not.toBe(hoveredId)
+      await expect(input).toHaveAttribute('aria-activedescendant', refreshedId)
+      await expect(input).toHaveValue('e')
+      if (moveAfterRefresh) {
+        const svelte = preview.getByRole('option', { name: 'Svelte', exact: true })
+        await svelte.hover({ position: { x: 12, y: 12 } })
+        await expect(input).toHaveAttribute(
+          'aria-activedescendant',
+          await svelte.evaluate((el) => el.id)
+        )
+        await react.hover()
+        await expect(input).toHaveAttribute(
+          'aria-activedescendant',
+          await react.evaluate((el) => el.id)
+        )
+        await svelte.hover()
+      }
+      await page.keyboard.press('Enter')
+      await expect(input).toHaveValue(moveAfterRefresh ? 'Svelte' : 'Vue')
+      await expect(
+        preview.getByText(moveAfterRefresh ? /value: svelte/ : /value: vue/)
+      ).toBeVisible()
+      await expect(input).not.toHaveAttribute('aria-activedescendant')
+    })
+  }
+
   test(`${framework} SplitButton opens at the menu edge and tabs to the trigger successor`, async ({
     page,
     browserName

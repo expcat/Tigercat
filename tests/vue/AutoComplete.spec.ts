@@ -314,6 +314,75 @@ describe('AutoComplete', () => {
     expect(getByRole('option', { name: 'Apple' })).toHaveAttribute('data-active', 'true')
   })
 
+  it('selects the hovered option by id after the results are reordered', async () => {
+    const first = { id: 'first', label: 'Apple', value: 'fruit' }
+    const second = { id: 'second', label: 'Banana', value: 'fruit' }
+    const refreshed = { ...second, label: 'Banana refreshed' }
+    const onChange = vi.fn()
+    const onSelect = vi.fn()
+    const props = {
+      'aria-label': 'Fruit',
+      'onUpdate:modelValue': onChange,
+      onSelect,
+      defaultActiveFirstOption: false
+    }
+    const { getByRole, rerender } = render(AutoComplete, {
+      props: { ...props, options: [first, second] }
+    })
+    const input = getByRole('combobox')
+    await fireEvent.focus(input)
+    await fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Apple' }).id
+    )
+    const banana = getByRole('option', { name: 'Banana' })
+    await fireEvent.mouseEnter(banana)
+    expect(input).toHaveAttribute('aria-activedescendant', banana.id)
+
+    await rerender({ options: [refreshed, first] })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: refreshed.label }).id
+    )
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange.mock.calls).toEqual([['fruit']])
+    expect(onSelect.mock.calls).toEqual([['fruit', refreshed]])
+    expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(onSelect.mock.invocationCallOrder[0])
+  })
+
+  it('uses the keyboard identity when an external query replaces the hovered query', async () => {
+    const first = { id: 'a', label: 'Pear Alpha', value: 'a' }
+    const second = { id: 'b', label: 'Pear Beta', value: 'b' }
+    const onSelect = vi.fn()
+    const { getByRole, rerender } = render(AutoComplete, {
+      props: { 'aria-label': 'Fruit', options: [first, second], onSelect, searchValue: 'pea' }
+    })
+    const input = getByRole('combobox')
+    await fireEvent.focus(input)
+    await fireEvent.keyDown(input, { key: 'Home' })
+    const beta = getByRole('option', { name: second.label })
+    await fireEvent.mouseEnter(beta)
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+    await fireEvent.mouseLeave(getByRole('listbox'))
+
+    await rerender({ searchValue: 'pear' })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: first.label }).id
+    )
+    await rerender({ searchValue: 'pea', options: [second, first] })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: first.label }).id
+    )
+    expect(onSelect).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect.mock.calls).toEqual([['a', first]])
+  })
+
   it('honors a controlled searchValue', async () => {
     const { getByRole, emitted } = render(AutoComplete, {
       props: { options, searchValue: 'Ban', 'aria-label': 'Fruit' }
