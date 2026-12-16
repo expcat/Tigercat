@@ -16,6 +16,8 @@ import {
   getSchemaFormLabels,
   narrowWidgetParams,
   mergeTigerLocale,
+  type FormConditions,
+  type FormFieldCondition,
   type FormHandle,
   type FormLabelPosition,
   type FormRules,
@@ -184,6 +186,7 @@ function SchemaFormFieldCell({
   labelPosition,
   renderField,
   fieldRules,
+  condition,
   values
 }: {
   field: SchemaFormField
@@ -191,6 +194,7 @@ function SchemaFormFieldCell({
   labelPosition?: FormLabelPosition
   renderField?: (field: SchemaFormField) => React.ReactNode
   fieldRules?: FormRules
+  condition?: FormFieldCondition
   values?: FormValues
 }): React.ReactElement {
   const aligned = schemaFormUsesLabelColumns(labelPosition)
@@ -222,7 +226,7 @@ function SchemaFormFieldCell({
         required={field.disabled || field.readOnly ? false : field.required}
         rules={field.disabled || field.readOnly ? undefined : fieldRules?.[field.name]}
         disabled={field.disabled}
-        condition={field.condition}
+        condition={condition}
         extra={field.extra}
         style={aligned ? schemaFormLabelColumnItemStyle : undefined}>
         {control}
@@ -237,6 +241,7 @@ function SchemaFormGroupView({
   labelPosition,
   renderField,
   fieldRules,
+  conditions,
   values
 }: {
   group: SchemaFormLayoutGroup
@@ -244,6 +249,7 @@ function SchemaFormGroupView({
   labelPosition?: FormLabelPosition
   renderField?: (field: SchemaFormField) => React.ReactNode
   fieldRules?: FormRules
+  conditions?: FormConditions
   values?: FormValues
 }): React.ReactElement {
   const titleId = useId()
@@ -260,6 +266,11 @@ function SchemaFormGroupView({
               labelPosition={labelPosition}
               renderField={renderField}
               fieldRules={fieldRules}
+              condition={
+                conditions && Object.hasOwn(conditions, field.name)
+                  ? conditions[field.name]
+                  : undefined
+              }
               values={values}
             />
           ))}
@@ -273,6 +284,7 @@ function SchemaFormGroupView({
           labelPosition={labelPosition}
           renderField={renderField}
           fieldRules={fieldRules}
+          conditions={conditions}
           values={values}
         />
       ))}
@@ -463,6 +475,7 @@ export const SchemaForm = forwardRef<FormHandle, SchemaFormProps>(function Schem
           labelPosition={labelPosition}
           renderField={renderField}
           fieldRules={formRules}
+          conditions={formConditions}
           values={formModel}
         />
       ))}

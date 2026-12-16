@@ -460,6 +460,7 @@ export const SchemaForm = defineComponent({
       const custom = slots.field?.({ field })
       const control: VNodeChild =
         custom && (Array.isArray(custom) ? custom.length > 0 : true) ? custom : renderWidget(field)
+      const conditions = formConditions.value
       return h(
         'div',
         {
@@ -476,7 +477,10 @@ export const SchemaForm = defineComponent({
               required: field.disabled || field.readOnly ? false : field.required,
               rules: field.disabled || field.readOnly ? undefined : formRules.value?.[field.name],
               disabled: field.disabled,
-              condition: field.condition,
+              condition:
+                conditions && Object.hasOwn(conditions, field.name)
+                  ? conditions[field.name]
+                  : undefined,
               extra: field.extra,
               ...styleProp(
                 schemaFormUsesLabelColumns(labelAxis()) ? schemaFormLabelColumnItemStyle : undefined

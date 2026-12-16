@@ -8,7 +8,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { SchemaForm } from '@expcat/tigercat-vue/SchemaForm'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import type { FormHandle, SchemaFormSchema } from '@expcat/tigercat-core'
+import type { FormHandle, SchemaFormSchema, SchemaFormSubmitEvent } from '@expcat/tigercat-core'
 import { resetDevWarnCache } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils'
 
@@ -93,6 +93,45 @@ describe('SchemaForm (Vue)', () => {
     const event = onSubmit.mock.calls.at(-1)?.[0] as { valid: boolean; errors: unknown[] }
     expect(event.valid).toBe(false)
     expect(event.errors.length).toBeGreaterThan(0)
+  })
+
+  it('replaces the entire field condition and restores it when the override is removed', async () => {
+    const onSubmit = vi.fn<(event: SchemaFormSubmitEvent) => void>()
+    const staff = { field: 'role', value: 'staff' }
+    const schema: SchemaFormSchema = {
+      fields: [
+        { name: 'role', defaultValue: 'staff' },
+        { name: 'notes', label: 'Notes' }
+      ],
+      groups: [
+        {
+          fields: [{ name: 'details', label: 'Details', condition: { disabledWhen: staff } }]
+        }
+      ]
+    }
+    const { rerender } = render(SchemaForm, { props: { schema, onSubmit } })
+    const details = () => screen.getByRole('textbox', { name: /Details/ })
+    const notes = () => screen.getByRole('textbox', { name: 'Notes' })
+    expect(details()).toBeDisabled()
+    expect(notes()).toBeEnabled()
+
+    await rerender({
+      conditions: { details: { requiredWhen: staff }, notes: { disabledWhen: staff } }
+    })
+    expect(details()).toBeEnabled()
+    expect(details()).toHaveAttribute('aria-required', 'true')
+    expect(notes()).toBeDisabled()
+    await fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() => expect(onSubmit.mock.lastCall?.[0].valid).toBe(false))
+    expect(onSubmit.mock.lastCall?.[0].errors.map(({ field }) => field)).toEqual(['details'])
+
+    await rerender({ conditions: undefined })
+    expect(details()).toBeDisabled()
+    expect(details()).not.toHaveAttribute('aria-required')
+    expect(notes()).toBeEnabled()
+    await fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() => expect(onSubmit.mock.lastCall?.[0].valid).toBe(true))
+    expect(onSubmit.mock.lastCall?.[0].errors).toEqual([])
   })
 
   it('paints a schema checkbox from defaultValue without a local v-model', () => {

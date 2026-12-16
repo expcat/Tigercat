@@ -100,6 +100,7 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
   const listeners = new Set<() => void>()
   const fieldRules: Record<string, FormRule | FormRule[]> = {}
   const fieldConditions: FormConditions = {}
+  const fieldConditionsFromForm = new Set<string>()
   const fieldDisabled: Record<string, boolean> = {}
   const mountedFields = new Set<string>()
 
@@ -200,6 +201,15 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     fieldName: string,
     conditionOverride?: FormFieldCondition
   ): FormConditionState {
+    // FormItem passes a second argument even when it has removed its condition.
+    // A shared entry is already resolved, while the previous registration can still be live.
+    if (
+      arguments.length > 1 &&
+      fieldConditionsFromForm.has(fieldName) &&
+      conditionOverride === readConditions()?.[fieldName]
+    ) {
+      return resolveFormFieldConditionState(values, conditionOverride)
+    }
     return resolveFormFieldConditionState(
       values,
       getMergedFieldCondition(fieldName, conditionOverride)
@@ -643,6 +653,7 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     if (!condition) {
       if (!(fieldName in fieldConditions)) return
       delete fieldConditions[fieldName]
+      fieldConditionsFromForm.delete(fieldName)
       validateGeneration += 1
       invalidateFieldValidation(fieldName)
       ruleOutcomes.delete(fieldName)
@@ -650,6 +661,11 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     }
     if (fieldConditions[fieldName] === condition) return
     fieldConditions[fieldName] = condition
+    if (condition === readConditions()?.[fieldName]) {
+      fieldConditionsFromForm.add(fieldName)
+    } else {
+      fieldConditionsFromForm.delete(fieldName)
+    }
     validateGeneration += 1
     invalidateFieldValidation(fieldName)
     ruleOutcomes.delete(fieldName)

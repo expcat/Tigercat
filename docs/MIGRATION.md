@@ -575,6 +575,25 @@ React 和 Vue 的 CronEditor 在 SSR 和首次 hydration 时为有效表达式�
 
 用调度器的时钟和时区生成 `serverNextRun`，并随 SSR 页面数据把已格式化的文本传给客户端。依赖组件内置提示的测试应等挂载后再读取它。
 
+### D033 SchemaForm 的同名条件覆盖整条生效
+
+Vue 和 React 的 SchemaForm 都按字段名使用 `conditions[field.name]` 整条替换 `field.condition`。FormItem 的可见性、禁用状态和条件必填与引擎校验使用同一条有效条件。此前，同名冲突时 FormItem 把原条件写回校验引擎。例如下方旧配置实际按 `admin` 显示公司字段，升级后会按 `staff` 显示。
+
+下面的配置适用于 Vue 的 `:conditions="conditions"` 和 React 的 `conditions={conditions}`。若要继续按 `admin` 显示，可将覆盖条目设为 schema 中的原条件。
+
+```diff
+  const company = {
+    name: 'company',
+    condition: { showWhen: { field: 'role', value: 'admin' } }
+  }
+  const conditions = {
+-   company: { showWhen: { field: 'role', value: 'staff' } }
++   company: company.condition
+  }
+```
+
+调用方也可以删除同名覆盖条目来沿用原条件。需要只覆盖一个属性时，在设置覆盖条目时先展开 `company.condition`，再写要替换的属性。省略的属性使用条件的默认行为。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

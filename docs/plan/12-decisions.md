@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-81 条来源归入 40 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+80 条来源归入 39 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -824,18 +824,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　让组件的列表、打开初始化取同一轮派生。先把与展开无关的匹配集合和自动展开按树、查询、谓词共用，再从当轮实际生效的展开集合选择可见项。相同成员的内部展开 Set 可保留其身份，同时保留外部展开通知。让打开边沿继续只初始化一次活动项，避免把整个搜索结果当成打开 effect 的触发项。目标数据下相同查询 3→最多 1 次过滤与自动展开，预填查询已有匹配时点击打开可复用已有结果。次数是验收目标，毫秒以两项改动后的组件实测为准。
 
 **收益与风险**　高，实测。当前一次行为有 1–3 次解析，具体取决于是否同时修改查询及展开所有权。去重后的时延取决于 O097 的单次成本。 双端根及 `/TreeSelect` 的 `open`、`expandedKeys`、`defaultSearchValue`、`filterFn`、键入打开、受控回调、活动项和虚拟滚动。Vue 非受控设置同步生效，React effect 持有渲染快照。受控父级接受或拒绝展开、以及两端的 `onExpand` / `update:expandedKeys` 与 `expand` 都要保留。
-
-### D033 SchemaForm 同名条件覆盖在渲染和校验时被字段原条件反向覆盖
-
-**来源**　C12-F01
-
-**公开面与调用方迁移**　破坏性候选。旧调用在 `field.condition` 与 `conditions[field.name]` 同名冲突时实际按原字段条件显示和校验。若恢复注释所述 overlay 优先，行为会变化。需要保留旧效果的调用方可删除冲突的 overlay 条目，或把该条目设为原 `field.condition`。用户决定后再调整。
-
-**现状**　`packages/core/src/utils/schema-form-utils.ts:306` 明确先收集字段条件再按名称由 overlay 覆盖。`packages/react/src/components/SchemaForm.tsx:219`、`packages/vue/src/components/SchemaForm.ts:470` 却将原始 `field.condition` 传给 FormItem，而 Form 已拿到收集后的条件（React `packages/react/src/components/SchemaForm.tsx:357–358`、`:436`，Vue `packages/vue/src/components/SchemaForm.ts:322–323`、`:542`）。传给 FormItem 的是原始 `field.condition`，见 React `packages/react/src/components/SchemaForm.tsx:225` 与 Vue `packages/vue/src/components/SchemaForm.ts:478`。
-
-**待选方案**　在两端 SchemaForm 到 FormItem 的接线中，对每个名字传递收集后的有效条件，保持整条 overlay 按同名字段获胜，并让显示与注册使用同一份条件。保留无 overlay 时字段原条件的行为。已复现的两种框架、各 1 个冲突输入可恢复一致。实际使用频率与节省时间未知。
-
-**收益与风险**　高，实测。两端在同时存在同名条件且条件结果相反时均表现错误，能改变字段是否出现及提交是否通过。影响限于这类冲突，未测受影响应用数量。收益是恢复两端的条件契约，不主张性能收益。 同名条件的 show/disable/required、字段名变化、条件动态替换、外部 controller、隐藏字段与异步校验均受影响。双端 SchemaForm、FormItem、示例及 `skills/tigercat/references/` 的条件说明需核对。DOM 可见性、焦点、ARIA、SSR 与默认条件均需保持原有契约。实现涉及公开语义，应走发布检查。只读分支另见 D034。
 
 ### D034 SchemaForm 的只读字段无视隐藏条件且可能被条件必填阻止提交
 
