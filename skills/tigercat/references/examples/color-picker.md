@@ -15,7 +15,7 @@ Vue 优先使用 `v-model`；React 使用 `value`/`checked` 搭配 `onChange`。
 
 Runnable modules: `examples/example/vue3/src/examples/color-picker/01/`, `examples/example/vue3/src/examples/color-picker/02/`, `examples/example/vue3/src/examples/color-picker/03/`, `examples/example/react/src/examples/color-picker/01/`, `examples/example/react/src/examples/color-picker/02/`, `examples/example/react/src/examples/color-picker/03/`.
 
-Note: 文本在失焦或 Enter 时才按最终格式提交。解析失败留在草稿里并标成错误，不上屏，隐藏域提交空。饱和度、色相和透明度在拖动中只更新预览，松手再写入。触发按钮带 `aria-expanded`。只读用 `readOnly`。
+Note: 文本在失焦或 Enter 时才按最终格式提交。解析失败留在草稿里并标成错误，不上屏，隐藏域提交空。饱和度、亮度、色相和透明度在拖动中只更新预览，正常松手时提交。按 Escape 或收到 `pointercancel` 时恢复已提交的颜色，并跳过颜色变更通知。触发按钮带 `aria-expanded`。只读用 `readOnly`。
 
 Vue: `<ColorPicker v-model="value" />`
 

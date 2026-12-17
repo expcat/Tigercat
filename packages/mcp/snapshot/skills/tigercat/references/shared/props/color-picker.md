@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/color-picker.ts` · `ColorPickerProps` · 4/25 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 文本在失焦或 Enter 时才按最终格式提交。解析失败留在草稿里并标成错误，不上屏，隐藏域提交空。饱和度、色相和透明度在拖动中只更新预览，松手再写入。触发按钮带 `aria-expanded`。只读用 `readOnly`。
+Note: 文本在失焦或 Enter 时才按最终格式提交。解析失败留在草稿里并标成错误，不上屏，隐藏域提交空。饱和度、亮度、色相和透明度在拖动中只更新预览，正常松手时提交。按 Escape 或收到 `pointercancel` 时恢复已提交的颜色，并跳过颜色变更通知。触发按钮带 `aria-expanded`。只读用 `readOnly`。
 
 | Prop            | Type             | Default | Notes                                                                                      |
 | --------------- | ---------------- | ------- | ------------------------------------------------------------------------------------------ |

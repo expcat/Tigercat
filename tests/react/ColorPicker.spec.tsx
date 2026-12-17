@@ -23,7 +23,7 @@ function open(container: HTMLElement) {
   fireEvent.click(trigger(container))
 }
 
-function clickSv(s = 80, v = 80) {
+function startSv(s = 80, v = 80) {
   const plane = document.body.querySelector('[data-tiger-colorpicker-sv]') as HTMLElement
   plane.getBoundingClientRect = () =>
     ({
@@ -38,6 +38,11 @@ function clickSv(s = 80, v = 80) {
       toJSON: () => undefined
     }) as DOMRect
   fireEvent.pointerDown(plane, { clientX: s, clientY: 100 - v, pointerId: 1 })
+  return plane
+}
+
+function clickSv(s = 80, v = 80) {
+  const plane = startSv(s, v)
   fireEvent.pointerUp(plane, { clientX: s, clientY: 100 - v, pointerId: 1 })
 }
 
@@ -159,6 +164,30 @@ describe('ColorPicker', () => {
     expect(emitted).not.toMatch(/^#/)
   })
 
+  it('restores the committed color when an SV drag is cancelled', () => {
+    const onChange = vi.fn()
+    const { container } = render(
+      <ColorPicker defaultValue="#ff0000" name="color" onChange={onChange} />
+    )
+    open(container)
+    const plane = startSv()
+    expect(screen.getByText('#cc2929')).toBeInTheDocument()
+
+    fireEvent.pointerCancel(plane, { pointerId: 1 })
+    fireEvent.pointerUp(plane, { pointerId: 1 })
+
+    expect(screen.getByText('#ff0000')).toBeInTheDocument()
+    expect(plane).toHaveAttribute('aria-valuenow', '100')
+    expect(container.querySelector('input[name="color"]')).toHaveValue('#ff0000')
+    expect(onChange).not.toHaveBeenCalled()
+
+    startSv()
+    fireEvent.keyDown(plane, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(container.querySelector('input[name="color"]')).toHaveValue('#ff0000')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('keeps hex format when dragging hue of a saturated color', () => {
     const onChange = vi.fn()
     const { container } = render(<ColorPicker value="#ff0000" format="hex" onChange={onChange} />)
@@ -217,9 +246,18 @@ describe('ColorPicker', () => {
     )
     open(container)
     const alpha = screen.getByRole('slider', { name: 'Alpha' })
+    fireEvent.pointerDown(alpha, { pointerId: 1 })
+    fireEvent.change(alpha, { target: { value: '50' } })
+    fireEvent.pointerCancel(alpha, { pointerId: 1 })
+    fireEvent.change(alpha, { target: { value: '60' } })
+    fireEvent.pointerUp(alpha, { pointerId: 1 })
+    expect(alpha).toHaveValue('80')
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.pointerDown(alpha, { pointerId: 1 })
     fireEvent.change(alpha, { target: { value: '50' } })
     expect(onChange).not.toHaveBeenCalled()
-    fireEvent.pointerUp(alpha)
+    fireEvent.pointerUp(alpha, { pointerId: 1 })
     const emitted = String(onChange.mock.calls[0][0])
     expect(emitted).toMatch(/rgba\(/)
     expect(emitted).not.toMatch(/^#[0-9a-fA-F]{6}$/)

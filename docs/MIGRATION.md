@@ -625,6 +625,26 @@ Vue 和 React 的 SchemaForm 按有效条件显示 `readOnly: true` 字段。此
 
 需要始终显示时，删除生效的 `showWhen` 和 `hiddenWhen`，并检查 `conditions` 中是否有同名覆盖。需要拒绝只读值时，在保存前由宿主校验原值或映射值。
 
+### D035 ColorPicker 取消拖动时恢复已提交的颜色
+
+Vue 和 React 的 ColorPicker 在按 Escape 或收到 `pointercancel` 时丢弃颜色平面和色条的预览，恢复最近提交的颜色。此前这些取消路径可能提交预览色。取消现在会跳过 React `onChange`、Vue `update:modelValue` 和 FormItem 的颜色更新。正常松开时仍可提交颜色。
+
+需要单独确认的调用方可先把正常提交的值保存到应用状态，再由应用自己的按钮保存颜色。
+
+```diff
+- <ColorPicker value={color} onChange={saveColor} />
++ <ColorPicker value={draftColor} onChange={setDraftColor} />
++ <button type="button" onClick={() => saveColor(draftColor)}>确认颜色</button>
+```
+
+```diff
+- <ColorPicker :model-value="color" @update:model-value="saveColor" />
++ <ColorPicker v-model="draftColor" />
++ <button type="button" @click="saveColor(draftColor)">确认颜色</button>
+```
+
+用当前颜色初始化 `draftColor`。需要在选色后立即保存的调用方可继续监听原来的颜色变更事件，用户正常松开后即可保存。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

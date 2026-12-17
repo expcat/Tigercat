@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
@@ -53,7 +54,6 @@ import {
   mergeTigerLocale,
   nudgeColorPickerSv,
   parseColorToHsva,
-  resolveColorPickerDrag,
   selectDoneActionClasses,
   selectDoneButtonClasses,
   SHAKE_CLASS,
@@ -86,6 +86,10 @@ export interface ColorPickerProps
 }
 
 export type { ColorPickerRef, ColorFormat }
+
+function isSliderCommitKey(key: string): boolean {
+  return key.startsWith('Arrow') || key === 'Home' || key === 'End'
+}
 
 export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
   function ColorPicker(props, ref) {
@@ -143,17 +147,15 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
         : formItemControl?.labelId
     const externalValue =
       value !== undefined ? value : (formItemControl?.value as string | null | undefined)
-    const valueControlled = value !== undefined || formItemControl?.value !== undefined
 
-    const [uncontrolled, setUncontrolled] = useControlledState<string | null>({
-      value: valueControlled ? (externalValue ?? null) : undefined,
+    const [source, setValue] = useControlledState<string | null>({
+      value: externalValue,
       defaultValue: defaultValue ?? null,
       onChange: (next) => {
         onChange?.(next)
         formItemControl?.onChange?.(next)
       }
     })
-    const source = valueControlled ? (externalValue ?? null) : uncontrolled
     const [isOpen, setOpen] = useControlledState({
       value: open,
       defaultValue: defaultOpen,
@@ -176,9 +178,26 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
     const panelRef = useRef<HTMLDivElement>(null)
     const svRef = useRef<HTMLDivElement>(null)
     const dragSessionRef = useRef<{ dispose: () => void } | null>(null)
+    const sliderDragRef = useRef<{
+      input: HTMLInputElement
+      pointerId: number
+      cancelled: boolean
+    } | null>(null)
     const instanceId = useId()
     const panelId = `${instanceId}-panel`
     const inputErrorId = `${instanceId}-error`
+
+    const setPreview = useCallback((next: HsvaColor | null) => {
+      previewRef.current = next
+      setPreviewHsva(next)
+    }, [])
+
+    const cancelDrag = useCallback(() => {
+      dragSessionRef.current?.dispose()
+      dragSessionRef.current = null
+      if (sliderDragRef.current) sliderDragRef.current.cancelled = true
+      setPreview(null)
+    }, [setPreview])
 
     const overlay = useAnchoredOverlay({
       enabled: isOpen,
@@ -193,6 +212,7 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       restoreFocusOnDismiss: true,
       getContainer: getPopupContainer,
       onDismiss: () => {
+        cancelDrag()
         setOpen(false)
         window.setTimeout(() => triggerRef.current?.focus({ preventScroll: true }), 0)
       }
@@ -201,31 +221,12 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
     useBodyScrollLock({ enabled: isOpen })
     useFocusTrap({ enabled: isOpen, containerRef: panelRef, inert: true, sharedScrollLock: true })
 
-    const setTriggerRef = (node: HTMLButtonElement | null) => {
-      triggerRef.current = node
-    }
-
     useEffect(() => {
-      if (previewRef.current) return
       if (textDirtyRef.current && isColorPickerEmpty(source)) return
-      const next = describeColorPickerValue(source, format, showAlpha)
-      if (next.hsva) {
-        setBaseHsva((prev) => mergeHsvaHue(prev, next.hsva!))
-        setInputValue(next.text)
-        setInputInvalid(false)
-        textDirtyRef.current = false
-        return
-      }
-      setBaseHsva(null)
-      if (source == null || String(source).trim() === '') {
-        if (!textDirtyRef.current) {
-          setInputValue('')
-          setInputInvalid(false)
-        }
-        return
-      }
-      setInputValue(next.text)
-      setInputInvalid(true)
+      const { hsva, text, invalid } = describeColorPickerValue(source, format, showAlpha)
+      setBaseHsva((previous) => (hsva ? mergeHsvaHue(previous, hsva) : null))
+      setInputValue(text)
+      setInputInvalid(invalid)
       textDirtyRef.current = false
     }, [source, format, showAlpha])
 
@@ -242,6 +243,10 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
     useEffect(() => {
       return () => dragSessionRef.current?.dispose()
     }, [])
+
+    useLayoutEffect(() => {
+      if (!isOpen || effectiveDisabled || readOnly) cancelDrag()
+    }, [cancelDrag, effectiveDisabled, isOpen, readOnly])
 
     const setOpenSafe = useCallback(
       (next: boolean) => {
@@ -261,70 +266,51 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       [setOpenSafe]
     )
 
-    const writeCommitted = useCallback(
-      (next: string | null) => {
-        if (effectiveDisabled || readOnly) return
-        const current = source ?? null
-        if (current === next) return
-        if (isColorPickerEmpty(current) && (next == null || next === '')) return
-        setUncontrolled(next)
-      },
-      [effectiveDisabled, readOnly, setUncontrolled, source]
-    )
-
-    const previewHsvaValue = useCallback(
-      (next: HsvaColor) => {
-        if (effectiveDisabled || readOnly) return
-        const resolved = resolveColorPickerDrag('preview', next, format, showAlpha)
-        previewRef.current = resolved.hsva
-        setPreviewHsva(resolved.hsva)
-      },
-      [effectiveDisabled, format, readOnly, showAlpha]
-    )
-
-    const commitHsva = useCallback(
-      (next: HsvaColor) => {
-        if (effectiveDisabled || readOnly) return
-        const resolved = resolveColorPickerDrag('commit', next, format, showAlpha)
-        previewRef.current = null
-        setPreviewHsva(null)
-        textDirtyRef.current = false
-        setInputInvalid(false)
-        if (!valueControlled) {
-          setBaseHsva(resolved.hsva)
-          setInputValue(resolved.value ?? '')
-        }
-        writeCommitted(resolved.value)
-      },
-      [effectiveDisabled, format, readOnly, showAlpha, valueControlled, writeCommitted]
-    )
-
-    const commitTextDraft = useCallback(() => {
+    function writeCommitted(next: string | null) {
       if (effectiveDisabled || readOnly) return
-      const raw = inputValue
-      if (raw.trim() === '') {
-        textDirtyRef.current = false
-        setInputInvalid(false)
-        setBaseHsva(null)
-        previewRef.current = null
-        setPreviewHsva(null)
-        writeCommitted(null)
-        return
-      }
-      const parsed = parseColorToHsva(raw)
-      if (!parsed) {
-        textDirtyRef.current = true
-        setInputInvalid(true)
-        previewRef.current = null
-        setPreviewHsva(null)
-        setBaseHsva(null)
-        writeCommitted(null)
-        return
-      }
-      commitHsva(mergeHsvaHue(baseHsva, parsed))
-    }, [baseHsva, commitHsva, effectiveDisabled, inputValue, readOnly, writeCommitted])
+      const current = source ?? null
+      if (current === next) return
+      if (isColorPickerEmpty(current) && (next == null || next === '')) return
+      setValue(next)
+    }
 
-    const paintableHsva = isColorPickerEmpty(source) ? null : baseHsva
+    function previewHsvaValue(next: HsvaColor) {
+      if (!effectiveDisabled && !readOnly) setPreview(next)
+    }
+
+    function commitHsva(next: HsvaColor) {
+      if (effectiveDisabled || readOnly) return
+      const color = formatHsva(next, format, showAlpha)
+      setPreview(null)
+      textDirtyRef.current = false
+      setInputInvalid(false)
+      if (externalValue === undefined) {
+        setBaseHsva(next)
+        setInputValue(color)
+      }
+      writeCommitted(color)
+    }
+    const commitHsvaRef = useRef(commitHsva)
+    commitHsvaRef.current = commitHsva
+
+    function commitTextDraft() {
+      if (effectiveDisabled || readOnly) return
+      const parsed = parseColorToHsva(inputValue)
+      if (parsed) {
+        commitHsva(mergeHsvaHue(baseHsva, parsed))
+        return
+      }
+      const invalid = inputValue.trim() !== ''
+      textDirtyRef.current = invalid
+      setInputInvalid(invalid)
+      setPreview(null)
+      setBaseHsva(null)
+      writeCommitted(null)
+    }
+
+    const submittedValue = submittedColorPickerValue(source)
+    const paintableHsva = submittedValue ? baseHsva : null
+    const displayedHsva = previewHsva ?? paintableHsva
     const displayColor = paintableHsva ? cssColorFromHsva(paintableHsva, showAlpha) : ''
     const previewColor = previewHsva ? cssColorFromHsva(previewHsva, showAlpha) : displayColor
     const hasValue = paintableHsva != null
@@ -340,13 +326,7 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
         setOpenSafe(false)
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && showClear) {
         event.preventDefault()
-        textDirtyRef.current = false
-        setInputInvalid(false)
-        setInputValue('')
-        setBaseHsva(null)
-        previewRef.current = null
-        setPreviewHsva(null)
-        writeCommitted(null)
+        handleClear()
       }
     }
 
@@ -365,8 +345,7 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
     function startSvDrag(event: React.PointerEvent<HTMLDivElement>) {
       if (effectiveDisabled || readOnly) return
       event.preventDefault()
-      const plane = svRef.current
-      if (!plane) return
+      const { currentTarget: plane, clientX, clientY, pointerId } = event
       const apply = (clientX: number, clientY: number) => {
         previewHsvaValue(
           hsvaFromSvPointer(
@@ -378,19 +357,19 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
           )
         )
       }
-      apply(event.clientX, event.clientY)
+      apply(clientX, clientY)
       dragSessionRef.current?.dispose()
       dragSessionRef.current = createDocumentDragSession({
-        startX: event.clientX,
-        startY: event.clientY,
-        pointerId: event.pointerId,
+        startX: clientX,
+        startY: clientY,
+        pointerId,
         pointerTarget: plane,
         dragThreshold: 0,
         onMove: (payload) => apply(payload.currentX, payload.currentY),
-        onEnd: () => {
-          const pending = previewRef.current
+        onEnd: ({ cancelled }) => {
           dragSessionRef.current = null
-          if (pending) commitHsva(pending)
+          if (cancelled) setPreview(null)
+          else if (previewRef.current) commitHsvaRef.current(previewRef.current)
         }
       })
     }
@@ -407,23 +386,6 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       if (!next) return
       event.preventDefault()
       commitHsva(next)
-    }
-
-    function handleHuePreview(event: React.ChangeEvent<HTMLInputElement>) {
-      previewHsvaValue(applyColorPickerHue(editingRef.current, Number(event.target.value)))
-    }
-
-    function handleAlphaPreview(event: React.ChangeEvent<HTMLInputElement>) {
-      previewHsvaValue(applyColorPickerAlpha(editingRef.current, Number(event.target.value) / 100))
-    }
-
-    function commitSlider(kind: 'hue' | 'alpha', raw: string) {
-      const current = previewRef.current ?? editingRef.current
-      commitHsva(
-        kind === 'hue'
-          ? applyColorPickerHue(current, Number(raw))
-          : applyColorPickerAlpha(current, Number(raw) / 100)
-      )
     }
 
     function handleInputChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -455,9 +417,67 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       setInputInvalid(false)
       setInputValue('')
       setBaseHsva(null)
-      previewRef.current = null
-      setPreviewHsva(null)
+      setPreview(null)
       writeCommitted(null)
+    }
+
+    function renderSlider(kind: 'hue' | 'alpha') {
+      const hue = kind === 'hue'
+      const label = labels[kind]
+      const position = (color: HsvaColor) => Math.round(hue ? color.h : color.a * 100)
+
+      function edit(input: HTMLInputElement, commit: boolean) {
+        const drag = sliderDragRef.current
+        // A native range can still send input or a release after cancellation.
+        if (drag?.input === input && drag.cancelled) {
+          input.value = String(position(baseHsva ?? DEFAULT_COLOR_PICKER_HSVA))
+          return
+        }
+        const current = previewRef.current ?? editingRef.current
+        const raw = Number(input.value)
+        const next = hue
+          ? applyColorPickerHue(current, raw)
+          : applyColorPickerAlpha(current, raw / 100)
+        if (commit) {
+          sliderDragRef.current = null
+          commitHsva(next)
+        } else {
+          previewHsvaValue(next)
+        }
+      }
+
+      return (
+        <div className={colorPickerFieldClasses}>
+          <label className={colorPickerChromeLabelClasses}>{label}</label>
+          <input
+            type="range"
+            min={0}
+            max={hue ? 360 : 100}
+            value={position(editingHsva)}
+            className={colorPickerSliderTrackClasses}
+            style={hue ? colorPickerHueTrackStyle : getColorPickerAlphaTrackStyle(editingHsva)}
+            aria-label={label}
+            aria-readonly={readOnly || undefined}
+            disabled={effectiveDisabled}
+            onPointerDown={({ currentTarget, pointerId }) => {
+              if (effectiveDisabled || readOnly) return
+              sliderDragRef.current = { input: currentTarget, pointerId, cancelled: false }
+            }}
+            onPointerCancel={({ pointerId }) => {
+              if (sliderDragRef.current?.pointerId === pointerId) cancelDrag()
+            }}
+            onChange={(event) => edit(event.currentTarget, false)}
+            onPointerUp={(event) => edit(event.currentTarget, true)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') cancelDrag()
+              else if (isSliderCommitKey(event.key)) sliderDragRef.current = null
+            }}
+            onKeyUp={(event) => {
+              if (isSliderCommitKey(event.key)) edit(event.currentTarget, true)
+            }}
+          />
+        </div>
+      )
     }
 
     const triggerSwatchStyle: React.CSSProperties = {
@@ -465,15 +485,12 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
       backgroundColor: hasValue ? displayColor : undefined
     }
     if (hasValue) {
-      triggerSwatchStyle.backgroundImage = `${colorPickerCheckerboardStyle.backgroundImage}`
       triggerSwatchStyle.boxShadow = `inset 0 0 0 999px ${displayColor}`
     }
 
     const svStyle = {
       ...getColorPickerSvPlaneStyle(editingHsva.h)
     }
-    const alphaStyle = getColorPickerAlphaTrackStyle(editingHsva)
-
     const panel = isOpen ? (
       <div
         ref={panelRef}
@@ -521,53 +538,8 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
           />
         </div>
 
-        <div className={colorPickerFieldClasses}>
-          <label className={colorPickerChromeLabelClasses}>{labels.hue}</label>
-          <input
-            type="range"
-            min={0}
-            max={360}
-            value={Math.round(editingHsva.h)}
-            className={colorPickerSliderTrackClasses}
-            style={colorPickerHueTrackStyle}
-            aria-label={labels.hue}
-            aria-readonly={readOnly || undefined}
-            disabled={effectiveDisabled}
-            onChange={handleHuePreview}
-            onPointerUp={(event) => commitSlider('hue', event.currentTarget.value)}
-            onKeyUp={(event) => {
-              if (!event.key.startsWith('Arrow') && event.key !== 'Home' && event.key !== 'End') {
-                return
-              }
-              commitSlider('hue', event.currentTarget.value)
-            }}
-          />
-        </div>
-
-        {showAlpha ? (
-          <div className={colorPickerFieldClasses}>
-            <label className={colorPickerChromeLabelClasses}>{labels.alpha}</label>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(editingHsva.a * 100)}
-              className={colorPickerSliderTrackClasses}
-              style={alphaStyle}
-              aria-label={labels.alpha}
-              aria-readonly={readOnly || undefined}
-              disabled={effectiveDisabled}
-              onChange={handleAlphaPreview}
-              onPointerUp={(event) => commitSlider('alpha', event.currentTarget.value)}
-              onKeyUp={(event) => {
-                if (!event.key.startsWith('Arrow') && event.key !== 'Home' && event.key !== 'End') {
-                  return
-                }
-                commitSlider('alpha', event.currentTarget.value)
-              }}
-            />
-          </div>
-        ) : null}
+        {renderSlider('hue')}
+        {showAlpha ? renderSlider('alpha') : null}
 
         <div className={colorPickerFieldClasses}>
           <label className={classNames(colorPickerChromeLabelClasses, 'uppercase')}>
@@ -601,17 +573,13 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
             className={colorPickerPreviewClasses}
             style={{
               ...colorPickerCheckerboardStyle,
-              ...(previewColor ? { boxShadow: `inset 0 0 0 999px ${previewColor}` } : null)
+              boxShadow: previewColor ? `inset 0 0 0 999px ${previewColor}` : undefined
             }}
             role="img"
             aria-hidden="true"
           />
           <span className={colorPickerValueClasses}>
-            {previewHsva
-              ? formatHsva(previewHsva, format, showAlpha)
-              : hasValue
-                ? formatHsva(paintableHsva!, format, showAlpha)
-                : ''}
+            {displayedHsva ? formatHsva(displayedHsva, format, showAlpha) : ''}
           </span>
         </div>
 
@@ -651,12 +619,12 @@ export const ColorPicker = forwardRef<ColorPickerRef, ColorPickerProps>(
           <input
             type="hidden"
             name={effectiveName}
-            value={submittedColorPickerValue(source)}
+            value={submittedValue}
             disabled={effectiveDisabled || undefined}
           />
         ) : null}
         <button
-          ref={setTriggerRef}
+          ref={triggerRef}
           type="button"
           id={effectiveId}
           className={getColorPickerTriggerClasses(size, effectiveDisabled, status)}

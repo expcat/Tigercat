@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-79 条来源归入 38 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+78 条来源归入 37 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -824,18 +824,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　让组件的列表、打开初始化取同一轮派生。先把与展开无关的匹配集合和自动展开按树、查询、谓词共用，再从当轮实际生效的展开集合选择可见项。相同成员的内部展开 Set 可保留其身份，同时保留外部展开通知。让打开边沿继续只初始化一次活动项，避免把整个搜索结果当成打开 effect 的触发项。目标数据下相同查询 3→最多 1 次过滤与自动展开，预填查询已有匹配时点击打开可复用已有结果。次数是验收目标，毫秒以两项改动后的组件实测为准。
 
 **收益与风险**　高，实测。当前一次行为有 1–3 次解析，具体取决于是否同时修改查询及展开所有权。去重后的时延取决于 O097 的单次成本。 双端根及 `/TreeSelect` 的 `open`、`expandedKeys`、`defaultSearchValue`、`filterFn`、键入打开、受控回调、活动项和虚拟滚动。Vue 非受控设置同步生效，React effect 持有渲染快照。受控父级接受或拒绝展开、以及两端的 `onExpand` / `update:expandedKeys` 与 `expand` 都要保留。
-
-### D035 ColorPicker 取消拖动时仍提交预览色
-
-**来源**　C13-F01
-
-**公开面与调用方迁移**　破坏性。旧调用在 Escape 或 `pointercancel` 后仍收到 React `onChange` / Vue `update:modelValue`，非受控值也被更新。改为取消后不提交会改变事件与表单值。依赖这一结果的调用方应在普通松开时处理颜色，或增加自己的显式确认。是否改变此行为由用户决定。
-
-**现状**　`packages/react/src/components/ColorPicker.tsx:365–395`、`packages/vue/src/components/ColorPicker.ts:340–371` 的 `onEnd` 无条件提交 pending，`packages/core/src/utils/drag.ts:499–503,525–534` 在 Escape 和 pointercancel 传 `cancelled=true`。真实浏览器 plane 从 `#ff0000` 拖至预览 `#cc2929`，两端 Escape、合成 pointercancel 和正常松开均回调一次 `#cc2929`。
-
-**待选方案**　两端 Picker 的结束回调读取 `payload.cancelled`。取消时清预览并恢复已提交值，普通 pointerup 仍提交。每次被取消会话减少一次颜色提交，改善次数取决于实际取消次数。
-
-**收益与风险**　中，实测。现状两端各一次取消拖动均提交一次并使非受控值变化。取消后不提交的结果尚未实现，没有用户发生频率统计。 React/Vue 的受控与非受控、FormItem 的 `onChange`、空值和原色、拖动中禁用/只读、打开浮层的 Escape 与焦点/关闭顺序均须保留各自契约。检查 `examples/example/{react,vue3}/src/examples/color-picker/` 和公开 props 文档。无导出形状变化。
 
 ### D036 ImageAnnotation 在结束前丢弃尚未绘制的自由笔画转角
 
