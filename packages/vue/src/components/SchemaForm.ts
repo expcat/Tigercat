@@ -2,6 +2,7 @@ import {
   computed,
   defineComponent,
   h,
+  onMounted,
   reactive,
   ref,
   useId,
@@ -24,6 +25,7 @@ import {
   type ComponentSize,
   type FormConditions,
   type FormController,
+  type FormFieldCondition,
   type FormFieldDependencies,
   type FormHandle,
   type FormLabelAlign,
@@ -40,7 +42,6 @@ import {
   type TigerLocaleSchemaForm
 } from '@expcat/tigercat-core'
 import {
-  clampSchemaFormSpan,
   collectSchemaFormConditions,
   collectSchemaFormRules,
   collectChangedSchemaFormPaths,
@@ -63,7 +64,7 @@ import {
 } from '@expcat/tigercat-core/schema-form'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
-import { Form } from './Form'
+import { Form, useFormContext } from './Form'
 import { FormItem } from './FormItem'
 import { Input } from './Input'
 import { InputNumber } from './InputNumber'
@@ -179,6 +180,33 @@ function renderWidget(field: SchemaFormField): VNode | null {
     prefix: typeof params.prefix === 'string' ? params.prefix : undefined
   })
 }
+
+const SchemaFormReadOnlyField = defineComponent({
+  props: {
+    name: { type: String, required: true },
+    condition: { type: Object as PropType<FormFieldCondition>, default: undefined }
+  },
+  setup(props, { slots }) {
+    const form = useFormContext()
+    onMounted(() => {
+      watch(
+        [() => props.name, () => form?.value.registerFieldDisabled] as const,
+        ([name, registerDisabled], _, onCleanup) => {
+          if (!registerDisabled) return
+          registerDisabled(name, true)
+          form?.value.clearValidate(name)
+          onCleanup(() => registerDisabled(name, null))
+        },
+        { immediate: true }
+      )
+    })
+
+    return () =>
+      form?.value.getFieldConditionState(props.name, props.condition).shown === false
+        ? null
+        : slots.default?.()
+  }
+})
 
 export const SchemaForm = defineComponent({
   name: 'TigerSchemaForm',
@@ -427,40 +455,47 @@ export const SchemaForm = defineComponent({
 
     const groupTitleBaseId = `tiger-schema-group-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`
     const labelAxis = () => props.labelPosition
-    const fieldLayout = (span: number | undefined, columns: 1 | 2 | 3) => {
+    const fieldLayout = (span: SchemaFormField['span'], columns: 1 | 2 | 3) => {
       const aligned = schemaFormUsesLabelColumns(labelAxis())
       return {
-        class: getSchemaFormFieldSpanClasses(
-          clampSchemaFormSpan(span, columns),
-          columns,
-          labelAxis()
-        ),
+        class: getSchemaFormFieldSpanClasses(span ?? 1, columns, labelAxis()),
         ...styleProp(aligned ? schemaFormLabelColumnFieldStyle : undefined)
       }
     }
 
     const renderField = (field: SchemaFormField, columns: 1 | 2 | 3): VNode => {
       const layout = fieldLayout(field.span, columns)
+      const conditions = formConditions.value
+      const condition =
+        conditions && Object.hasOwn(conditions, field.name) ? conditions[field.name] : undefined
       if (field.readOnly) {
-        const raw = getValueByPath(formModel.value, field.name)
         return h(
-          'div',
+          SchemaFormReadOnlyField,
+          { name: field.name, condition },
           {
-            class: layout.class,
-            ...styleProp(layout.style),
-            'data-schema-field': field.name,
-            'data-schema-readonly': ''
-          },
-          [
-            field.label ? h('span', field.label) : null,
-            h('span', formatExportCell(raw, formModel.value ?? {}))
-          ]
+            default: () =>
+              h(
+                'div',
+                {
+                  class: layout.class,
+                  ...styleProp(layout.style),
+                  'data-schema-field': field.name,
+                  'data-schema-readonly': ''
+                },
+                [
+                  field.label ? h('span', field.label) : null,
+                  h(
+                    'span',
+                    formatExportCell(getValueByPath(formModel.value, field.name), formModel.value)
+                  )
+                ]
+              )
+          }
         )
       }
       const custom = slots.field?.({ field })
       const control: VNodeChild =
         custom && (Array.isArray(custom) ? custom.length > 0 : true) ? custom : renderWidget(field)
-      const conditions = formConditions.value
       return h(
         'div',
         {
@@ -474,13 +509,10 @@ export const SchemaForm = defineComponent({
             {
               name: field.name,
               label: field.label,
-              required: field.disabled || field.readOnly ? false : field.required,
-              rules: field.disabled || field.readOnly ? undefined : formRules.value?.[field.name],
+              required: field.disabled ? false : field.required,
+              rules: field.disabled ? undefined : formRules.value?.[field.name],
               disabled: field.disabled,
-              condition:
-                conditions && Object.hasOwn(conditions, field.name)
-                  ? conditions[field.name]
-                  : undefined,
+              condition,
               extra: field.extra,
               ...styleProp(
                 schemaFormUsesLabelColumns(labelAxis()) ? schemaFormLabelColumnItemStyle : undefined

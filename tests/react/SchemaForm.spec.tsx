@@ -11,7 +11,7 @@ import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import type { FormHandle } from '@expcat/tigercat-react/Form'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import type { SchemaFormSchema, SchemaFormSubmitEvent } from '@expcat/tigercat-core'
-import { resetDevWarnCache } from '@expcat/tigercat-core'
+import { createFormEngine, resetDevWarnCache } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils/react'
 
 const basicSchema: SchemaFormSchema = {
@@ -136,6 +136,126 @@ describe('SchemaForm (React)', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }))
     await waitFor(() => expect(onSubmit.mock.lastCall?.[0].valid).toBe(true))
     expect(onSubmit.mock.lastCall?.[0].errors).toEqual([])
+  })
+
+  it('uses effective visibility for read-only fields and submits their mapped values', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn<(event: SchemaFormSubmitEvent) => void>()
+    const staff = { field: 'role', value: 'staff' }
+    const value = { role: 'staff', profile: { marker: 0, blank: '' }, reason: '' }
+    const schema: SchemaFormSchema = {
+      fields: [
+        {
+          name: 'reason',
+          label: 'Reason',
+          condition: { showWhen: { field: 'profile.marker', value: 0 }, requiredWhen: staff }
+        }
+      ],
+      groups: [
+        {
+          fields: [
+            {
+              name: 'profile.marker',
+              label: 'Marker',
+              readOnly: true,
+              condition: { showWhen: staff }
+            },
+            {
+              name: 'profile.blank',
+              label: 'Archived value',
+              readOnly: true,
+              condition: { requiredWhen: staff },
+              valuePath: 'output.blank',
+              mapOut: (input) => `[${input}]`
+            }
+          ]
+        }
+      ]
+    }
+    const { rerender } = render(
+      <SchemaForm
+        schema={schema}
+        value={value}
+        conditions={{ 'profile.marker': { hiddenWhen: staff } }}
+        onSubmit={onSubmit}
+      />
+    )
+    expect(screen.queryByText('Marker')).not.toBeInTheDocument()
+    expect(screen.getByText('Archived value')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /Reason/ })).toHaveAttribute('aria-required', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.lastCall?.[0]).toMatchObject({
+      valid: false,
+      errors: [expect.objectContaining({ field: 'reason' })],
+      values: value,
+      mapped: { profile: { marker: 0 }, output: { blank: '[]' } }
+    })
+
+    rerender(
+      <SchemaForm schema={schema} value={{ ...value, reason: 'Accepted' }} onSubmit={onSubmit} />
+    )
+    expect(screen.getByText('Marker').parentElement).toHaveTextContent('Marker0')
+    await user.click(screen.getByRole('button', { name: 'Submit' }))
+    await waitFor(() => expect(onSubmit.mock.lastCall?.[0].valid).toBe(true))
+    expect(onSubmit.mock.lastCall?.[0].errors).toEqual([])
+  })
+
+  it('clears old and pending field validation on a read-only transition with a controller', async () => {
+    const name = 'profile.code'
+    const value = { profile: { code: 'bad' } }
+    const controller = createFormEngine({
+      initialValues: value,
+      rules: { [name]: { pattern: /^ok$/, message: 'Invalid code' } }
+    })
+    const schema = (readOnly: boolean): SchemaFormSchema => ({
+      fields: [{ name, label: 'Code', readOnly }]
+    })
+    const renderField = vi.fn(() => undefined)
+    const { rerender } = render(
+      <SchemaForm
+        schema={schema(false)}
+        value={value}
+        controller={controller}
+        renderField={renderField}
+      />
+    )
+    const initialRenders = renderField.mock.calls.length
+    await act(async () => expect(await controller.validateFields([name])).toBe(false))
+    expect(screen.getByRole('textbox', { name: 'Code' })).toHaveAttribute('aria-invalid', 'true')
+    expect(renderField).toHaveBeenCalledTimes(initialRenders)
+
+    let resolveValidation: (message: string) => void = () => {}
+    const validator = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveValidation = resolve
+        })
+    )
+    const pending = controller.validateField(name, { validator })
+    await waitFor(() => expect(validator).toHaveBeenCalledTimes(1))
+
+    rerender(<SchemaForm schema={schema(true)} value={value} controller={controller} />)
+    expect(controller.getErrors()).toEqual([])
+    expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument()
+    const readonlyValidator = vi.fn(() => 'Unexpected error')
+    await act(async () => {
+      resolveValidation('Stale error')
+      expect(await pending).toBeNull()
+      expect(await controller.validate()).toBe(true)
+      expect(await controller.validateField(name, { validator: readonlyValidator })).toBeNull()
+    })
+    expect(readonlyValidator).not.toHaveBeenCalled()
+    expect(controller.getValues()).toEqual(value)
+
+    rerender(<SchemaForm schema={schema(false)} value={value} controller={controller} />)
+    expect(screen.getByRole('textbox', { name: 'Code' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true'
+    )
+    await act(async () => expect(await controller.validateFields([name])).toBe(false))
+    expect(controller.getErrors()).toEqual([{ field: name, message: 'Invalid code' }])
   })
 
   it('paints a schema checkbox from defaultValue without a local value', () => {

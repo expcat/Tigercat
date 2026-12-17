@@ -594,6 +594,37 @@ Vue 和 React 的 SchemaForm 都按字段名使用 `conditions[field.name]` 整�
 
 调用方也可以删除同名覆盖条目来沿用原条件。需要只覆盖一个属性时，在设置覆盖条目时先展开 `company.condition`，再写要替换的属性。省略的属性使用条件的默认行为。
 
+### D034 SchemaForm 只读字段跟随显示条件并跳过校验
+
+Vue 和 React 的 SchemaForm 按有效条件显示 `readOnly: true` 字段。此前只读文本始终显示，条件必填还可能让空值阻止提交。现在只读字段跳过字段校验，值仍可供其他字段的条件使用，并照常进入提交的 `values` 和经映射后的 `mapped`。
+
+原本依赖只读字段始终显示、且依赖空值使提交失败的调用方，可将配置和提交处理改为下面的写法。
+
+```diff
+  const archive = {
+    name: 'record.archiveId',
+    valuePath: 'archiveId',
+-   readOnly: true,
+-   condition: {
+-     showWhen: { field: 'role', value: 'admin' },
+-     requiredWhen: { field: 'role', value: 'admin' }
+-   }
++   readOnly: true
+  }
+
+  function submit(event: SchemaFormSubmitEvent) {
+    if (!event.valid) return
++   const id = event.mapped.archiveId
++   if (event.values.role === 'admin' && (id == null || id === '')) {
++     showArchiveIdError()
++     return
++   }
+    save(event.mapped)
+  }
+```
+
+需要始终显示时，删除生效的 `showWhen` 和 `hiddenWhen`，并检查 `conditions` 中是否有同名覆盖。需要拒绝只读值时，在保存前由宿主校验原值或映射值。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

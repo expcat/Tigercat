@@ -81,7 +81,7 @@ export interface SchemaFormField {
    */
   disabled?: boolean
   /**
-   * Read-only fields render as text and are not validated.
+   * Read-only fields follow visibility conditions, render as text, and skip field validation.
    */
   readOnly?: boolean
   /**
