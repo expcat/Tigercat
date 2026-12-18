@@ -382,6 +382,11 @@ export const Signature = defineComponent({
             dropActiveStroke(pointerId)
             return
           }
+          const point = getPoint(payload.currentX, payload.currentY)
+          const last = session.value.activeStroke?.points.at(-1)
+          if (last && (last.x !== point.x || last.y !== point.y)) {
+            session.value = appendSignaturePoint(session.value, point, pointerId)
+          }
           endDrawing(pointerId)
         }
       })

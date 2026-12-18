@@ -36,6 +36,7 @@ import {
   OVERLAY_Z_INDEX,
   createDocumentDragSession,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type GesturePoint,
   type ConfirmModalInput,
   type ConfirmModalKind,
@@ -213,23 +214,30 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       }
       cleanupDragSession()
       setDragging(true)
+      let lastX = 0
+      let lastY = 0
+      const updateOffset = ({ deltaX, deltaY }: DocumentDragSessionEvent) => {
+        if (deltaX === lastX && deltaY === lastY) return
+        lastX = deltaX
+        lastY = deltaY
+        setDragOffset(
+          clampOverlayDragOffset(
+            { x: originX, y: originY },
+            { x: deltaX, y: deltaY },
+            startRect,
+            viewport
+          )
+        )
+      }
       dragSessionRef.current = createDocumentDragSession({
         startX: e.clientX,
         startY: e.clientY,
         ownerDocument: e.currentTarget.ownerDocument,
         pointerId: e.pointerId,
         pointerTarget: e.currentTarget,
-        onMove: ({ deltaX, deltaY }) => {
-          setDragOffset(
-            clampOverlayDragOffset(
-              { x: originX, y: originY },
-              { x: deltaX, y: deltaY },
-              startRect,
-              viewport
-            )
-          )
-        },
-        onEnd: () => {
+        onMove: updateOffset,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateOffset(payload)
           dragSessionRef.current = null
           setDragging(false)
         }

@@ -46,6 +46,7 @@ import {
   OVERLAY_SWIPE_HANDLE_ATTR,
   createDocumentDragSession,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type GesturePoint,
   type TigerLocale,
   type TigerLocaleModal,
@@ -361,21 +362,28 @@ export const Modal = defineComponent({
       }
       cleanupDragSession()
       dragging.value = true
+      let lastX = 0
+      let lastY = 0
+      const updateOffset = ({ deltaX, deltaY }: DocumentDragSessionEvent) => {
+        if (deltaX === lastX && deltaY === lastY) return
+        lastX = deltaX
+        lastY = deltaY
+        dragOffset.value = clampOverlayDragOffset(
+          { x: originX, y: originY },
+          { x: deltaX, y: deltaY },
+          startRect,
+          viewport
+        )
+      }
       dragSession = createDocumentDragSession({
         startX: e.clientX,
         startY: e.clientY,
         ownerDocument: (e.currentTarget as HTMLElement | null)?.ownerDocument,
         pointerId: e.pointerId,
         pointerTarget: e.currentTarget instanceof Element ? e.currentTarget : null,
-        onMove: ({ deltaX, deltaY }) => {
-          dragOffset.value = clampOverlayDragOffset(
-            { x: originX, y: originY },
-            { x: deltaX, y: deltaY },
-            startRect,
-            viewport
-          )
-        },
-        onEnd: () => {
+        onMove: updateOffset,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateOffset(payload)
           dragSession = null
           dragging.value = false
         }

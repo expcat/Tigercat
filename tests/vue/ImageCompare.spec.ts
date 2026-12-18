@@ -226,9 +226,41 @@ describe('ImageCompare', () => {
       expect(root).toHaveAttribute('data-image-compare-position', '40')
       await fireEvent.pointerMove(document, { pointerId: 1, clientX: 160, clientY: 10 })
       expect(onChange).toHaveBeenCalledWith(80)
-      await fireEvent.pointerUp(document, { pointerId: 1 })
+      await fireEvent.pointerUp(document, { pointerId: 1, clientX: 170, clientY: 10 })
+      expect(onChange.mock.calls).toEqual([[40], [80], [85]])
+      expect(getHandle(container)).toHaveAttribute('aria-valuenow', '85')
       expect(root).toHaveAttribute('data-image-compare-dragging', 'false')
     })
+
+    it.each([false, true])(
+      'reports a release back at the controlled position before write-back (rerender: %s)',
+      async (redraw) => {
+        const events: [string, number][] = []
+        const props = {
+          position: 50,
+          'onUpdate:position': (value: number) => events.push(['update', value]),
+          onChange: (value: number) => events.push(['change', value])
+        }
+        const { container, rerender } = render(ImageCompare, { props })
+        stubRootRect(getRoot(container))
+        const handle = getHandle(container)
+        const start = { pointerId: 1, clientX: 100, clientY: 10, button: 0 }
+        await fireEvent.pointerDown(handle, start)
+        await fireEvent.pointerMove(document, { ...start, clientX: 120 })
+        if (redraw) await rerender({ ...props, title: 'pending' })
+        expect(handle).toHaveAttribute('aria-valuenow', '50')
+        await fireEvent.pointerUp(document, start)
+        expect(events).toEqual([
+          ['update', 60],
+          ['change', 60],
+          ['update', 50],
+          ['change', 50]
+        ])
+        expect(handle).toHaveAttribute('aria-valuenow', '50')
+        await rerender({ ...props, position: events.at(-1)?.[1] })
+        expect(handle).toHaveAttribute('aria-valuenow', '50')
+      }
+    )
 
     it('stops an in-progress drag when disabled becomes true', async () => {
       const onChange = vi.fn()
@@ -321,7 +353,8 @@ describe('ImageCompare', () => {
         button: 0
       })
       expect(root).toHaveAttribute('data-image-compare-dragging', 'true')
-      await fireEvent.pointerUp(document, { pointerId: 1 })
+      await fireEvent.pointerUp(document, { pointerId: 1, clientX: 80, clientY: 10 })
+      expect(onChange).toHaveBeenCalledOnce()
       expect(root).toHaveAttribute('data-image-compare-dragging', 'false')
       onChange.mockClear()
       preventDrag = true

@@ -209,6 +209,65 @@ describe('createListReorderController', () => {
     controller.dispose()
   })
 
+  it.each(['final row', 'outside', 'cancel'])(
+    'uses the release hit for pointer reorder (%s)',
+    (ending) => {
+      const onDrop = vi.fn()
+      const onDragEnd = vi.fn()
+      const onDragOver = vi.fn()
+      const controller = createListReorderController({
+        getContainerId: () => 'left',
+        getConfig: () => ({ dragThreshold: 0 }),
+        getCallbacks: () => ({ onDrop, onDragEnd, onDragOver })
+      })
+      const [source, middle, last] = items().map(({ id, index }) => {
+        const node = document.createElement('li')
+        node.dataset.dragId = String(id)
+        node.dataset.dragIndex = String(index)
+        return node
+      })
+      const hit = vi
+        .spyOn(document, 'elementFromPoint')
+        .mockReturnValueOnce(middle)
+        .mockReturnValue(ending === 'outside' ? null : last)
+      try {
+        controller.getItemBindings(items()[0]).onPointerDown({
+          pointerType: 'touch',
+          button: 0,
+          pointerId: 1,
+          clientX: 0,
+          clientY: 0,
+          currentTarget: source,
+          target: source,
+          preventDefault: vi.fn()
+        })
+        document.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 20 }))
+        document.dispatchEvent(
+          new PointerEvent(ending === 'cancel' ? 'pointercancel' : 'pointerup', {
+            pointerId: 1,
+            clientY: 40
+          })
+        )
+        if (ending === 'final row') {
+          expect(onDrop).toHaveBeenCalledOnce()
+          expect(onDrop).toHaveBeenCalledWith(
+            expect.objectContaining({ fromIndex: 0, toIndex: 2, overItem: items()[2] })
+          )
+        } else {
+          expect(onDrop).not.toHaveBeenCalled()
+        }
+        expect(onDragOver).toHaveBeenCalledTimes(ending === 'final row' ? 2 : 1)
+        expect(onDragEnd.mock.calls).toEqual([
+          [{ item: items()[0], cancelled: ending !== 'final row' }]
+        ])
+        expect(controller.getState().isDragging).toBe(false)
+      } finally {
+        hit.mockRestore()
+        controller.dispose()
+      }
+    }
+  )
+
   it('does not start a reorder before the pointer passes the threshold', () => {
     const onDragStart = vi.fn()
     const onDrop = vi.fn()

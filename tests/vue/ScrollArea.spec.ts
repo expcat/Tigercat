@@ -172,7 +172,8 @@ describe('ScrollArea', () => {
       await fireEvent.pointerMove(document, { clientY: 50 })
       // 50px of thumb travel over a 100px track maps onto half of the 200px scroll range
       expect(viewport.scrollTop).toBe(100)
-      await fireEvent.pointerUp(document, { clientY: 50 })
+      await fireEvent.pointerUp(document, { clientY: 75 })
+      expect(viewport.scrollTop).toBe(150)
     })
 
     it('stops scrolling after the drag ends', async () => {
@@ -181,7 +182,7 @@ describe('ScrollArea', () => {
       await fireEvent.pointerDown(thumb, { clientY: 0, button: 0 })
       await fireEvent.pointerUp(document, { clientY: 50 })
       await fireEvent.pointerMove(document, { clientY: 100 })
-      expect(viewport.scrollTop).toBe(0)
+      expect(viewport.scrollTop).toBe(100)
     })
   })
 

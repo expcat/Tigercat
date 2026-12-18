@@ -55,6 +55,7 @@ import {
   type CropRect,
   type CropResult,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type ImageCropperProps as CoreImageCropperProps
 } from '@expcat/tigercat-core'
 import { useControlledState } from '../hooks/useControlledState'
@@ -334,32 +335,49 @@ export const ImageCropper = forwardRef<ImageCropperRef, ImageCropperProps>(
         event.stopPropagation()
         const startRect = { ...cropRect }
         dragSessionRef.current?.dispose()
+        let last = startRect
+        const updateRect = (
+          { event, deltaX, deltaY }: DocumentDragSessionEvent,
+          ending = false
+        ) => {
+          if (!ending && event.cancelable) event.preventDefault()
+          const { w, h } = displayDimsRef.current
+          const next =
+            mode === 'resize' && handle
+              ? resizeCropRect(
+                  startRect,
+                  handle,
+                  deltaX,
+                  deltaY,
+                  w,
+                  h,
+                  aspectRatio,
+                  minWidth,
+                  minHeight
+                )
+              : moveCropRect(startRect, deltaX, deltaY, w, h)
+          // A controlled parent may still be displaying the initial rect.
+          if (
+            ending &&
+            next.x === last.x &&
+            next.y === last.y &&
+            next.width === last.width &&
+            next.height === last.height
+          ) {
+            return
+          }
+          last = next
+          setCropRect(next)
+        }
         dragSessionRef.current = createDocumentDragSession({
           startX: event.clientX,
           startY: event.clientY,
           ownerDocument: event.currentTarget.ownerDocument,
           pointerId: event.pointerId,
           pointerTarget: event.currentTarget,
-          onMove: ({ event: moveEvent, deltaX, deltaY }) => {
-            if (moveEvent.cancelable) moveEvent.preventDefault()
-            const dims = displayDimsRef.current
-            const next =
-              mode === 'move'
-                ? moveCropRect(startRect, deltaX, deltaY, dims.w, dims.h)
-                : resizeCropRect(
-                    startRect,
-                    handle!,
-                    deltaX,
-                    deltaY,
-                    dims.w,
-                    dims.h,
-                    aspectRatio,
-                    minWidth,
-                    minHeight
-                  )
-            setCropRect(next)
-          },
-          onEnd: () => {
+          onMove: updateRect,
+          onEnd: (payload) => {
+            if (!payload.cancelled) updateRect(payload, true)
             dragSessionRef.current = null
           }
         })

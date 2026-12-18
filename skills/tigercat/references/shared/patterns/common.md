@@ -24,6 +24,12 @@ Anchor click handlers can call `event.preventDefault()` to own navigation withou
 
 Point/band chart axes honor `xTicks` / `ticks` by sampling categories (multiple ticks retain both ends). Explicit `xTickValues` / `tickValues` take priority; pass the full domain to show every category.
 
+## Pointer Release
+
+Signature appends a distinct release point before emitting the value and end events. ImageCompare and ImageCropper can emit one final position or crop rectangle on release. Keep the latest controlled value for export and CropUpload confirmation. Modal header dragging, Drawer resizing, and ScrollArea thumb dragging also use the release position.
+
+For pointer reordering in Drag, List, and FileManager, use the target and order reported on drop. Releasing outside a valid row cancels the reorder. In synthetic tests, include `clientX` and `clientY` on `pointerup`.
+
 ## Content And Styling
 
 | Need            | Vue                      | React                   |

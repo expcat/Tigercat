@@ -29,6 +29,7 @@ import {
   resolveImageCompareRtl,
   resolveImageCompareStep,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type ImageCompareOrientation,
   type ImageFit
 } from '@expcat/tigercat-core'
@@ -223,9 +224,12 @@ export const ImageCompare = defineComponent({
         props.step
       )
 
-    const commit = (next: number): void => {
+    // A controlled parent may still display the release position while holding a newer proposal.
+    let lastProposal = internalPosition.value
+    const commit = (next: number, previous = currentPosition()): void => {
       const resolved = resolveImageComparePosition(next, props.step)
-      if (Object.is(resolved, currentPosition())) return
+      if (Object.is(resolved, previous)) return
+      lastProposal = resolved
       if (props.position === undefined) {
         internalPosition.value = resolved
       }
@@ -273,11 +277,21 @@ export const ImageCompare = defineComponent({
       event.preventDefault()
       const point = getImageComparePointerClientPoint(event)
       if (!point) return
+      lastProposal = currentPosition()
       const next = positionFromPoint(point.clientX, point.clientY)
       if (next !== null) commit(next)
       handleRef.value?.focus()
       dragging.value = true
       dragSession?.dispose()
+      const updatePosition = (
+        { event, currentX, currentY }: DocumentDragSessionEvent,
+        ending = false
+      ) => {
+        if (props.disabled) return
+        if (!ending && event.cancelable) event.preventDefault()
+        const moved = positionFromPoint(currentX, currentY)
+        if (moved !== null) commit(moved, ending ? lastProposal : undefined)
+      }
       dragSession = createDocumentDragSession({
         startX: point.clientX,
         startY: point.clientY,
@@ -287,13 +301,9 @@ export const ImageCompare = defineComponent({
             : undefined,
         pointerId: event.pointerId,
         pointerTarget: event.currentTarget instanceof Element ? event.currentTarget : null,
-        onMove: ({ event: moveEvent, currentX, currentY }) => {
-          if (props.disabled) return
-          if (moveEvent.cancelable) moveEvent.preventDefault()
-          const moved = positionFromPoint(currentX, currentY)
-          if (moved !== null) commit(moved)
-        },
-        onEnd: () => {
+        onMove: updatePosition,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updatePosition(payload, true)
           dragSession = null
           dragging.value = false
         }

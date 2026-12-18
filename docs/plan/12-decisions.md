@@ -847,6 +847,8 @@ function legacyStickyStyle(key, info, kind = 'body') {
 
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
+- **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
+
 ### D038 Vue ImageCropper 以越界受控裁剪框渲染和输出
 
 **来源**　C14-F03

@@ -370,6 +370,11 @@ export const Signature = forwardRef<SignatureRef, SignatureProps>(function Signa
           dropActiveStroke(pointerId)
           return
         }
+        const point = getPoint(payload.currentX, payload.currentY)
+        const last = sessionRef.current.activeStroke?.points.at(-1)
+        if (last && (last.x !== point.x || last.y !== point.y)) {
+          sessionRef.current = appendSignaturePoint(sessionRef.current, point, pointerId)
+        }
         endDrawing(pointerId)
       }
     })

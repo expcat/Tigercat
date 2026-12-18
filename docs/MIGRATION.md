@@ -658,6 +658,25 @@ React 的 `onChange` 和 Vue 的 `update:modelValue`、`change` 会返回更新�
 
 继续用原有事件接收并保存完整标注数组。读取固定点数、把首尾连线当作完整轨迹或按路径长度判断有效性的调用方需更新断言和几何处理。待处理点计入 `minSize`，因此首尾重合且实际轨迹足够长的笔画也可能提交。已有记录可以按原有格式读取，撤销和重做应保存此次提交的完整点集。
 
+### D037 正常结束拖动时使用松开坐标
+
+Vue 和 React 的 Signature 现在把正常松开时与笔迹末点不同的逻辑坐标追加一次。`begin`、值更新、`end` 的次序不变，最后两者的数据以及 SVG、PNG 都包含该点。单击仍为一个点，取消仍丢弃本笔。
+
+ImageCompare 和 ImageCropper 在松开时按原有方向、步进、边界和尺寸约束计算最终值。若与前一次拖动结果不同，可能再发一次位置或裁剪框更新。CropUpload 确认时使用最终裁剪框。Modal 标题拖动、Drawer 缩放和 ScrollArea 滑块也会采用松开位置。
+
+Drag、List 和 FileManager 的指针重排在松开时重新查找目标行。如果最后悬停在 B、松开在 C，则按 C 的索引重排一次。松开在无效目标上会取消，不能再依赖上一次悬停的行。
+
+```diff
+- expect(end.strokes[0].points).toEqual([start, move])
++ expect(end.strokes[0].points).toEqual([start, move, release])
+- expect(positionChanges).toEqual([60])
++ expect(positionChanges).toEqual([60, 85])
+- expect(order).toEqual(['B', 'A', 'C'])
++ expect(order).toEqual(['B', 'C', 'A'])
+```
+
+签名请保存完整的 `onChange` 或 `update:modelValue` 值，按点数或终点处理签名时更新断言。受控比较器和裁剪器请将最后接收的值回写到 `position` 和 `cropRect`，按一次拖动归并保存或撤销记录。重排请以最终回调的数据为准。合成指针事件的测试应在 `pointerup` 里明确传入坐标，省略的坐标默认为 0。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

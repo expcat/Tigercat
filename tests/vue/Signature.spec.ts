@@ -114,6 +114,7 @@ describe('Signature', () => {
     expect(emitted()['update:modelValue']).toHaveLength(1)
     expect(emitted().end).toHaveLength(1)
     expect(emitted()['update:modelValue'][0][0]).toContain('data:image/svg+xml')
+    expect(emitted()['update:modelValue'][0][1].strokes[0].points).toHaveLength(2)
     expect(emitted()['update:modelValue'][0][1]).toMatchObject({
       empty: false,
       exportType: 'image/png'
@@ -266,7 +267,14 @@ describe('Signature', () => {
 
     await fireEvent.pointerDown(pad(), { pointerId: 1, clientX: 10, clientY: 20 })
     await fireEvent.pointerMove(document, { pointerId: 1, clientX: 30, clientY: 40 })
-    await fireEvent.pointerUp(document, { pointerId: 1 })
+    await fireEvent.pointerUp(document, { pointerId: 2, clientX: 90, clientY: 60 })
+    await fireEvent.pointerUp(document, { pointerId: 1, clientX: 140, clientY: 80 })
+    expect(emitted()['update:modelValue'][0][1].strokes[0].points).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+      { x: 140, y: 80 }
+    ])
+    expect(emitted().end[0][0]).toEqual(emitted()['update:modelValue'][0][1])
 
     expect(emitted().begin).toHaveLength(1)
     expect(emitted()['update:modelValue']).toHaveLength(1)

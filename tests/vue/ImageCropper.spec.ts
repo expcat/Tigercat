@@ -184,13 +184,17 @@ describe('ImageCropper', () => {
     const moveArea = container.querySelector('[data-crop-move]') as HTMLElement
     await fireEvent.pointerDown(moveArea, { pointerId: 1, clientX: 100, clientY: 100, button: 0 })
     await fireEvent.pointerMove(document, { pointerId: 1, clientX: 140, clientY: 130 })
-    await fireEvent.pointerUp(document, { pointerId: 1 })
-
-    expect(emitted()['crop-change'].at(-1)).toEqual([{ x: 120, y: 90, width: 640, height: 480 }])
+    await fireEvent.pointerUp(document, { pointerId: 1, clientX: 160, clientY: 150 })
+    expect(emitted()['crop-change'].slice(-2)).toEqual([
+      [{ x: 120, y: 90, width: 640, height: 480 }],
+      [{ x: 140, y: 110, width: 640, height: 480 }]
+    ])
+    const beforeClamp = emitted()['crop-change'].length
 
     await fireEvent.pointerDown(moveArea, { pointerId: 1, clientX: 140, clientY: 130, button: 0 })
     await fireEvent.pointerMove(document, { pointerId: 1, clientX: -1000, clientY: -1000 })
-    await fireEvent.pointerUp(document, { pointerId: 1 })
+    await fireEvent.pointerUp(document, { pointerId: 1, clientX: -1200, clientY: -1200 })
+    expect(emitted()['crop-change']).toHaveLength(beforeClamp + 1)
 
     expect(emitted()['crop-change'].at(-1)).toEqual([{ x: 0, y: 0, width: 640, height: 480 }])
   })
@@ -215,13 +219,14 @@ describe('ImageCropper', () => {
     const handle = container.querySelector('[data-crop-handle="e"]') as HTMLElement
     await fireEvent.pointerDown(handle, { pointerId: 1, clientX: 640, clientY: 300, button: 0 })
     await fireEvent.pointerMove(document, { pointerId: 1, clientX: 680, clientY: 300 })
-    await fireEvent.pointerUp(document, { pointerId: 1 })
+    await fireEvent.pointerUp(document, { pointerId: 1, clientX: 700, clientY: 300 })
 
     const last = emitted()['crop-change'].at(-1)?.[0] as {
       width: number
       height: number
       x: number
     }
+    expect(last.width).toBe(540)
     expect(last.width).toBe(last.height)
     expect(last.x).toBe(160)
   })

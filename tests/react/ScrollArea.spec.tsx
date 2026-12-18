@@ -163,8 +163,9 @@ describe('ScrollArea', () => {
       // 50px of thumb travel over a 100px track maps onto half of the 200px scroll range
       expect(viewport.scrollTop).toBe(100)
       act(() => {
-        fireEvent.pointerUp(document, { clientY: 50 })
+        fireEvent.pointerUp(document, { clientY: 75 })
       })
+      expect(viewport.scrollTop).toBe(150)
     })
 
     it('stops scrolling after the drag ends', () => {
@@ -177,7 +178,7 @@ describe('ScrollArea', () => {
       act(() => {
         fireEvent.pointerMove(document, { clientY: 100 })
       })
-      expect(viewport.scrollTop).toBe(0)
+      expect(viewport.scrollTop).toBe(100)
     })
   })
 

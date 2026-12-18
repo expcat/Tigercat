@@ -203,13 +203,17 @@ describe('ImageCropper', () => {
     const moveArea = container.querySelector('[data-crop-move]') as HTMLElement
     fireEvent.pointerDown(moveArea, { pointerId: 1, clientX: 100, clientY: 100, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 140, clientY: 130 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
-
-    expect(onCropChange).toHaveBeenLastCalledWith({ x: 120, y: 90, width: 640, height: 480 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 160, clientY: 150 })
+    expect(onCropChange.mock.calls.slice(-2)).toEqual([
+      [{ x: 120, y: 90, width: 640, height: 480 }],
+      [{ x: 140, y: 110, width: 640, height: 480 }]
+    ])
+    const beforeClamp = onCropChange.mock.calls.length
 
     fireEvent.pointerDown(moveArea, { pointerId: 1, clientX: 140, clientY: 130, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: -1000, clientY: -1000 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: -1200, clientY: -1200 })
+    expect(onCropChange.mock.calls).toHaveLength(beforeClamp + 1)
 
     expect(onCropChange).toHaveBeenLastCalledWith({ x: 0, y: 0, width: 640, height: 480 })
   })
@@ -236,9 +240,10 @@ describe('ImageCropper', () => {
     const handle = container.querySelector('[data-crop-handle="e"]') as HTMLElement
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 640, clientY: 300, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 680, clientY: 300 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 700, clientY: 300 })
 
     const last = onCropChange.mock.calls.at(-1)?.[0] as { width: number; height: number; x: number }
+    expect(last.width).toBe(540)
     expect(last.width).toBe(last.height)
     expect(last.x).toBe(160)
   })
@@ -267,7 +272,7 @@ describe('ImageCropper', () => {
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 720, clientY: 300, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 700, clientY: 300 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 680, clientY: 300 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 680, clientY: 300 })
 
     expect(onCropChange).toHaveBeenLastCalledWith({ x: 80, y: 60, width: 630, height: 480 })
   })

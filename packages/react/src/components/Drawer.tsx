@@ -220,11 +220,13 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
   const [measuredLength, setMeasuredLength] = useState(80)
   const [maxResizeLength, setMaxResizeLength] = useState(80)
   const [resizing, setResizing] = useState(false)
+  const stopResize = useRef<(() => void) | null>(null)
   const [layerId, setLayerId] = useState<number | null>(null)
   const [stackedZ, setStackedZ] = useState<number | undefined>(undefined)
 
   const writingDirection: 'ltr' | 'rtl' = mergedLocale?.direction === 'rtl' ? 'rtl' : 'ltr'
   const resolvedPlacement = resolveDrawerPlacement(placement, writingDirection)
+  useLayoutEffect(() => () => stopResize.current?.(), [open, resizable, resolvedPlacement])
   const isHorizontal = resolvedPlacement === 'left' || resolvedPlacement === 'right'
   const readResizeLength = useCallback(
     () =>
@@ -560,27 +562,41 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
             onPointerDown={(event) => {
               if (event.button !== 0) return
               event.preventDefault()
+              stopResize.current?.()
               setResizing(true)
+              const { pointerId } = event
               const startX = event.clientX
               const startY = event.clientY
               const start = readResizeLength()
+              let lastDelta = 0
               const move = (pointer: PointerEvent) => {
+                if (pointer.pointerId !== pointerId) return
                 const delta = drawerResizeDelta(
                   resolvedPlacement,
                   pointer.clientX - startX,
                   pointer.clientY - startY
                 )
+                if (pointer.type === 'pointerup' && delta === lastDelta) return
+                lastDelta = delta
                 const maximum = readMaxResizeLength()
                 setMaxResizeLength(maximum)
                 setResizedLength(Math.min(maximum, Math.max(80, start + delta)))
               }
-              const end = () => {
+              const end = (pointer: PointerEvent) => {
+                if (pointer.pointerId !== pointerId) return
+                if (pointer.type === 'pointerup') move(pointer)
+                stopResize.current?.()
+              }
+              stopResize.current = () => {
+                stopResize.current = null
                 setResizing(false)
                 window.removeEventListener('pointermove', move)
                 window.removeEventListener('pointerup', end)
+                window.removeEventListener('pointercancel', end)
               }
               window.addEventListener('pointermove', move)
               window.addEventListener('pointerup', end)
+              window.addEventListener('pointercancel', end)
             }}
           />
         ) : null}

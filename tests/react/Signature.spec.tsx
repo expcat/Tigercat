@@ -124,6 +124,7 @@ describe('Signature', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(onChange.mock.calls[0][0]).toContain('data:image/svg+xml')
+    expect(onChange.mock.calls[0][1].strokes[0].points).toHaveLength(2)
     expect(onChange.mock.calls[0][1]).toMatchObject({ empty: false, exportType: 'image/png' })
   })
 
@@ -293,7 +294,14 @@ describe('Signature', () => {
 
     fireEvent.pointerDown(pad(), { pointerId: 1, clientX: 10, clientY: 20 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 30, clientY: 40 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 2, clientX: 90, clientY: 60 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 140, clientY: 80 })
+    expect(onChange.mock.calls[0][1].strokes[0].points).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+      { x: 140, y: 80 }
+    ])
+    expect(onEnd.mock.calls[0][0]).toEqual(onChange.mock.calls[0][1])
 
     expect(onBegin).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledTimes(1)

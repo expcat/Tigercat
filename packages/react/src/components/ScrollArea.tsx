@@ -46,6 +46,7 @@ import {
   SCROLL_AREA_MIN_THUMB_SIZE,
   isHTMLElement,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type ScrollAreaAxis,
   type ScrollAreaInstance,
   type ScrollAreaProps as CoreScrollAreaProps,
@@ -159,7 +160,7 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
   }, [syncState])
 
   const applyScroll = useCallback(
-    (axis: ScrollAreaAxis, logical: number) => {
+    (axis: ScrollAreaAxis, logical: number, ending = false) => {
       const viewport = viewportRef.current
       if (!viewport) return
       if (axis === 'y') viewport.scrollTop = logical
@@ -173,16 +174,15 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
           readInlineScrollModel(viewport)
         )
       }
-      handleScroll()
+      // The native scroll event reports the final write once.
+      if (ending) syncState()
+      else handleScroll()
     },
-    [handleScroll]
+    [handleScroll, syncState]
   )
 
   const axisTrackLength = useCallback(
-    (barAxis: ScrollAreaAxis) => {
-      const viewport = viewportRef.current
-      if (!viewport) return 0
-      const client = barAxis === 'y' ? viewport.clientHeight : viewport.clientWidth
+    (barAxis: ScrollAreaAxis, client: number) => {
       const other = barAxis === 'y' ? stateRef.current.x : stateRef.current.y
       const otherVisible =
         !nativeBars &&
@@ -198,12 +198,28 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
       if (!viewport || event.button !== 0) return
       event.preventDefault()
       event.stopPropagation()
-      const axisState = axis === 'y' ? stateRef.current.y : stateRef.current.x
-      const startOffset = axisState.thumbOffset
+      const axisState = stateRef.current[axis]
       const rtl = axis === 'x' && readInlineDirection(viewport) === 'rtl'
-      const startPoint = axis === 'y' ? event.clientY : event.clientX
       dragSessionRef.current?.dispose()
       setDraggingAxis(axis)
+      let lastDelta = 0
+      const updateThumb = ({ deltaX, deltaY }: DocumentDragSessionEvent, ending = false) => {
+        const delta = axis === 'y' ? deltaY : rtl ? -deltaX : deltaX
+        if (ending && delta === lastDelta) return
+        lastDelta = delta
+        const clientSize = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
+        applyScroll(
+          axis,
+          computeScrollFromThumbOffset(
+            axisState.thumbOffset + delta,
+            axisTrackLength(axis, clientSize),
+            axisState.thumbSize,
+            axis === 'y' ? viewport.scrollHeight : viewport.scrollWidth,
+            clientSize
+          ),
+          ending
+        )
+      }
       dragSessionRef.current = createDocumentDragSession({
         startX: event.clientX,
         startY: event.clientY,
@@ -211,22 +227,9 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
         pointerId: event.pointerId,
         pointerTarget: event.currentTarget,
         lockAxis: axis,
-        onMove: ({ currentX, currentY }) => {
-          const current = axis === 'y' ? currentY : currentX
-          const delta = rtl ? startPoint - current : current - startPoint
-          const clientSize = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
-          applyScroll(
-            axis,
-            computeScrollFromThumbOffset(
-              startOffset + delta,
-              axisTrackLength(axis),
-              axisState.thumbSize,
-              axis === 'y' ? viewport.scrollHeight : viewport.scrollWidth,
-              clientSize
-            )
-          )
-        },
-        onEnd: () => {
+        onMove: updateThumb,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateThumb(payload, true)
           setDraggingAxis(null)
           dragSessionRef.current = null
         }
@@ -252,13 +255,13 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
           : rtl
             ? rect.right - event.clientX
             : event.clientX - rect.left
-      const axisState = axis === 'y' ? stateRef.current.y : stateRef.current.x
+      const axisState = stateRef.current[axis]
       const clientSize = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
       applyScroll(
         axis,
         computeScrollFromTrackPoint(
           point,
-          axisTrackLength(axis),
+          axisTrackLength(axis, clientSize),
           axisState.thumbSize,
           axis === 'y' ? viewport.scrollHeight : viewport.scrollWidth,
           clientSize

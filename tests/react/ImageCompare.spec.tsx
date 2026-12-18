@@ -195,9 +195,32 @@ describe('ImageCompare', () => {
       expect(root).toHaveAttribute('data-image-compare-position', '40')
       fireEvent.pointerMove(document, { pointerId: 1, clientX: 160, clientY: 10 })
       expect(onChange).toHaveBeenCalledWith(80)
-      fireEvent.pointerUp(document, { pointerId: 1 })
+      fireEvent.pointerUp(document, { pointerId: 1, clientX: 170, clientY: 10 })
+      expect(onChange.mock.calls).toEqual([[40], [80], [85]])
+      expect(getHandle(container)).toHaveAttribute('aria-valuenow', '85')
       expect(root).toHaveAttribute('data-image-compare-dragging', 'false')
     })
+
+    it.each([false, true])(
+      'reports a release back at the controlled position before write-back (rerender: %s)',
+      (redraw) => {
+        const changes: number[] = []
+        const onChange = (value: number) => changes.push(value)
+        const { container, rerender } = render(<ImageCompare position={50} onChange={onChange} />)
+        stubRootRect(getRoot(container))
+        const handle = getHandle(container)
+        const start = { pointerId: 1, clientX: 100, clientY: 10, button: 0 }
+        fireEvent.pointerDown(handle, start)
+        fireEvent.pointerMove(document, { ...start, clientX: 120 })
+        if (redraw) rerender(<ImageCompare position={50} onChange={onChange} title="pending" />)
+        expect(handle).toHaveAttribute('aria-valuenow', '50')
+        fireEvent.pointerUp(document, start)
+        expect(changes).toEqual([60, 50])
+        expect(handle).toHaveAttribute('aria-valuenow', '50')
+        rerender(<ImageCompare position={changes.at(-1)} onChange={onChange} />)
+        expect(handle).toHaveAttribute('aria-valuenow', '50')
+      }
+    )
 
     it('stops an in-progress drag when disabled becomes true', () => {
       const onChange = vi.fn()
@@ -284,7 +307,8 @@ describe('ImageCompare', () => {
         button: 0
       })
       expect(root).toHaveAttribute('data-image-compare-dragging', 'true')
-      fireEvent.pointerUp(document, { pointerId: 1 })
+      fireEvent.pointerUp(document, { pointerId: 1, clientX: 80, clientY: 10 })
+      expect(onChange).toHaveBeenCalledOnce()
       expect(root).toHaveAttribute('data-image-compare-dragging', 'false')
       onChange.mockClear()
       preventDrag = true

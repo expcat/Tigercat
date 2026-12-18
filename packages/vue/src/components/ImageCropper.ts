@@ -59,6 +59,7 @@ import {
   type CropRect,
   type CropResult,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
@@ -308,6 +309,38 @@ export const ImageCropper = defineComponent({
       event.preventDefault()
       const startRect = { ...currentCropRect() }
       dragSession?.dispose()
+      let last = startRect
+      const updateRect = ({ event, deltaX, deltaY }: DocumentDragSessionEvent, ending = false) => {
+        if (!ending && event.cancelable) event.preventDefault()
+        const w = displayWidth.value
+        const h = displayHeight.value
+        const next =
+          mode === 'resize' && handle
+            ? resizeCropRect(
+                startRect,
+                handle,
+                deltaX,
+                deltaY,
+                w,
+                h,
+                activeAspect(),
+                props.minWidth,
+                props.minHeight
+              )
+            : moveCropRect(startRect, deltaX, deltaY, w, h)
+        // A controlled parent may still be displaying the initial rect.
+        if (
+          ending &&
+          next.x === last.x &&
+          next.y === last.y &&
+          next.width === last.width &&
+          next.height === last.height
+        ) {
+          return
+        }
+        last = next
+        commitCropRect(next)
+      }
       dragSession = createDocumentDragSession({
         startX: event.clientX,
         startY: event.clientY,
@@ -317,29 +350,9 @@ export const ImageCropper = defineComponent({
             : undefined,
         pointerId: event.pointerId,
         pointerTarget: event.currentTarget instanceof Element ? event.currentTarget : null,
-        onMove: ({ event: moveEvent, deltaX, deltaY }) => {
-          if (moveEvent.cancelable) moveEvent.preventDefault()
-          if (mode === 'move') {
-            commitCropRect(
-              moveCropRect(startRect, deltaX, deltaY, displayWidth.value, displayHeight.value)
-            )
-          } else if (handle) {
-            commitCropRect(
-              resizeCropRect(
-                startRect,
-                handle,
-                deltaX,
-                deltaY,
-                displayWidth.value,
-                displayHeight.value,
-                activeAspect(),
-                props.minWidth,
-                props.minHeight
-              )
-            )
-          }
-        },
-        onEnd: () => {
+        onMove: updateRect,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateRect(payload, true)
           dragSession = null
         }
       })

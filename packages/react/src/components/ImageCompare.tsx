@@ -26,6 +26,7 @@ import {
   resolveImageCompareRtl,
   resolveImageCompareStep,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type ImageCompareProps as CoreImageCompareProps
 } from '@expcat/tigercat-core'
 import { useControlledState } from '../hooks/useControlledState'
@@ -107,10 +108,14 @@ export const ImageCompare = forwardRef<HTMLDivElement, ImageCompareProps>(
     const resolvedStep = resolveImageCompareStep(step)
     const resolvedDir = typeof dir === 'string' ? dir : config.direction
     const rtl = resolveImageCompareRtl(resolvedDir)
-    const [current, setCurrent] = useControlledState({
+    const lastProposalRef = useRef<number | undefined>(undefined)
+    const [current, commit] = useControlledState({
       value: controlledPosition,
       defaultValue: defaultPosition ?? 50,
-      onChange,
+      onChange: (position) => {
+        lastProposalRef.current = position
+        onChange?.(position)
+      },
       postState: (position) => resolveImageComparePosition(position, step)
     })
     const [dragging, setDragging] = useState(false)
@@ -136,12 +141,14 @@ export const ImageCompare = forwardRef<HTMLDivElement, ImageCompareProps>(
       [ref]
     )
 
-    const commit = useCallback(
-      (next: number) => {
-        setCurrent(next)
-      },
-      [setCurrent]
-    )
+    // A controlled parent may still display the release position while holding a newer proposal.
+    const releaseRef = useRef<(next: number) => void>(commit)
+    releaseRef.current = (next) => {
+      const position = resolveImageComparePosition(next, step)
+      if (position === lastProposalRef.current) return
+      if (controlledPosition === undefined) commit(position)
+      else onChange?.(position)
+    }
 
     const positionFromPoint = useCallback(
       (clientX: number, clientY: number): number | null => {
@@ -182,30 +189,38 @@ export const ImageCompare = forwardRef<HTMLDivElement, ImageCompareProps>(
         event.preventDefault()
         const point = getImageComparePointerClientPoint(event)
         if (!point) return
+        lastProposalRef.current = current
         const next = positionFromPoint(point.clientX, point.clientY)
         if (next !== null) commit(next)
         handleRef.current?.focus()
         setDragging(true)
         dragSessionRef.current?.dispose()
+        const updatePosition = (
+          { event, currentX, currentY }: DocumentDragSessionEvent,
+          ending = false
+        ) => {
+          if (disabledRef.current) return
+          if (!ending && event.cancelable) event.preventDefault()
+          const moved = positionFromPoint(currentX, currentY)
+          if (moved === null) return
+          if (ending) releaseRef.current(moved)
+          else commit(moved)
+        }
         dragSessionRef.current = createDocumentDragSession({
           startX: point.clientX,
           startY: point.clientY,
           ownerDocument: event.currentTarget.ownerDocument,
           pointerId: event.pointerId,
           pointerTarget: event.currentTarget,
-          onMove: ({ event: moveEvent, currentX, currentY }) => {
-            if (disabledRef.current) return
-            if (moveEvent.cancelable) moveEvent.preventDefault()
-            const moved = positionFromPoint(currentX, currentY)
-            if (moved !== null) commit(moved)
-          },
-          onEnd: () => {
+          onMove: updatePosition,
+          onEnd: (payload) => {
+            if (!payload.cancelled) updatePosition(payload, true)
             dragSessionRef.current = null
             setDragging(false)
           }
         })
       },
-      [commit, disabled, onPointerDown, positionFromPoint]
+      [commit, current, disabled, onPointerDown, positionFromPoint]
     )
 
     const handleKeyDown = useCallback(

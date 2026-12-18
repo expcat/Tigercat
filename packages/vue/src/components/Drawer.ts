@@ -363,6 +363,9 @@ export const Drawer = defineComponent({
     const measuredLength = ref(80)
     const maxResizeLength = ref(80)
     const resizing = ref(false)
+    let stopResize: (() => void) | null = null
+    watch([() => props.open, () => props.resizable, resolvedPlacement], () => stopResize?.())
+    onBeforeUnmount(() => stopResize?.())
     const readResizeLength = () =>
       resizedLength.value ??
       (resolvedPlacement.value === 'left' || resolvedPlacement.value === 'right'
@@ -769,28 +772,42 @@ export const Drawer = defineComponent({
                 onPointerdown: (event: PointerEvent) => {
                   if (event.button !== 0) return
                   event.preventDefault()
+                  stopResize?.()
                   resizing.value = true
+                  const { pointerId } = event
                   const startX = event.clientX
                   const startY = event.clientY
                   const start = readResizeLength()
+                  let lastDelta = 0
                   const move = (pointer: PointerEvent) => {
+                    if (pointer.pointerId !== pointerId) return
                     const delta = drawerResizeDelta(
                       resolvedPlacement.value,
                       pointer.clientX - startX,
                       pointer.clientY - startY
                     )
+                    if (pointer.type === 'pointerup' && delta === lastDelta) return
+                    lastDelta = delta
                     resizedLength.value = Math.min(
                       maxResizeLength.value,
                       Math.max(80, start + delta)
                     )
                   }
-                  const end = () => {
+                  const end = (pointer: PointerEvent) => {
+                    if (pointer.pointerId !== pointerId) return
+                    if (pointer.type === 'pointerup') move(pointer)
+                    stopResize?.()
+                  }
+                  stopResize = () => {
+                    stopResize = null
                     resizing.value = false
                     window.removeEventListener('pointermove', move)
                     window.removeEventListener('pointerup', end)
+                    window.removeEventListener('pointercancel', end)
                   }
                   window.addEventListener('pointermove', move)
                   window.addEventListener('pointerup', end)
+                  window.addEventListener('pointercancel', end)
                 }
               })
             : null
