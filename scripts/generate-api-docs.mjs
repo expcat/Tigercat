@@ -122,7 +122,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Tabs: {
     notes:
-      '溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。'
+      '禁用的 `TabPane` 在溢出菜单中仍可见，键盘导航会跳过它，点击也不会触发标签点击或切换事件。溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。'
   },
   PageHeader: {
     notes: '返回地址走 `Link`，因此同样只接受 `link-utils` 的协议。危险地址不输出 `href`。'

@@ -730,11 +730,10 @@ export const Tabs = defineComponent({
           ? h(
               Dropdown,
               {
-                items: overflowKeys.value.map((key) => ({
-                  key,
-                  label:
-                    tabRecords.find((record) => isKeyActive(record.key, key))?.label ?? String(key)
-                })),
+                items: overflowKeys.value.map((key) => {
+                  const tab = tabRecords.find((record) => isKeyActive(record.key, key))
+                  return { key, label: tab?.label ?? String(key), disabled: tab?.disabled }
+                }),
                 onSelect: (item: PopupMenuItem) => handleTabClick(item.key)
               },
               { default: () => labels.value.moreTabs }

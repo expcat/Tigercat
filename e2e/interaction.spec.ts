@@ -5,6 +5,32 @@ for (const { framework, baseUrl } of exampleApps) {
   test.describe(`${framework} — Interaction flows`, () => {
     // Overlay iframes plus page chrome need more than Playwright Desktop 1280x720.
     test.use({ viewport: { width: 1280, height: 1400 } })
+    test('Tabs keeps disabled panes unavailable in the overflow menu', async ({ page }) => {
+      const { moduleRoot, preview } = await openDemo(page, baseUrl, 'tabs', 'tabs-04')
+      const list = preview.locator('[role="tablist"][aria-orientation="vertical"]')
+      const active = list.getByRole('tab', { name: '安全设置' })
+      await expect(active).toBeVisible()
+      // Leave room for the active tab only.
+      await active.evaluate((tab) => {
+        const list = tab.closest<HTMLElement>('[role="tablist"]')!
+        list.style.maxHeight = `${tab.getBoundingClientRect().height}px`
+      })
+      await revealDemoIframe(moduleRoot)
+      const more = preview.getByRole('button', { name: '更多', exact: true })
+      await expect(more).toBeVisible()
+      await more.click()
+      const disabled = preview.getByRole('menuitem', { name: '基础信息' })
+      await expect(disabled).toHaveAttribute('aria-disabled', 'true')
+      await disabled.click({ force: true })
+      await expect(active).toHaveAttribute('aria-selected', 'true')
+      await expect(active).toHaveAttribute('tabindex', '0')
+      await page.keyboard.press('Escape')
+      await more.press('ArrowDown')
+      await expect(preview.getByRole('menuitem', { name: '通知' })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(list.getByRole('tab', { name: '通知' })).toHaveAttribute('aria-selected', 'true')
+    })
+
     test('gallery preview advances focus immediately after keyboard opening', async ({
       page,
       browserName

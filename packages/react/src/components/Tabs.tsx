@@ -343,16 +343,17 @@ export const Tabs: React.FC<TabsProps> = ({
   const tabNavClasses = getTabNavClasses(tabPosition, type)
   const tabNavListClasses = getTabNavListClasses(tabPosition, centered, type)
 
-  const { tabItems, tabPanes, tabRecords, labelByKey } = useMemo(() => {
+  const { tabItems, tabPanes, tabRecords, recordByKey } = useMemo(() => {
     const items: ReactElement[] = []
     const panes: ReactElement[] = []
     const records: TabRecord[] = []
+    const recordByKey = new Map<string, TabRecord>()
 
     React.Children.forEach(children, (child) => {
       if (!isTabPaneElement(child)) return
       const key = readTabPaneKey(child.props as unknown as Record<string, unknown>)
       if (key === undefined) return
-      records.push({
+      const record: TabRecord = {
         key,
         disabled: Boolean(child.props.disabled),
         closable:
@@ -360,7 +361,9 @@ export const Tabs: React.FC<TabsProps> = ({
             ? child.props.closable
             : closable && type === 'editable-card',
         label: typeof child.props.label === 'string' ? child.props.label : undefined
-      })
+      }
+      records.push(record)
+      recordByKey.set(formatTabKey(key), record)
       const tabId = `${idBase}-tab-${formatTabKey(key)}`
       const panelId = `${idBase}-panel-${formatTabKey(key)}`
       items.push(
@@ -381,16 +384,7 @@ export const Tabs: React.FC<TabsProps> = ({
       )
     })
 
-    const labelByKey = new Map<string, string>()
-    React.Children.forEach(children, (child) => {
-      if (!isTabPaneElement(child)) return
-      const key = readTabPaneKey(child.props as unknown as Record<string, unknown>)
-      if (key === undefined) return
-      const label = child.props.label
-      labelByKey.set(formatTabKey(key), typeof label === 'string' ? label : String(key))
-    })
-
-    return { tabItems: items, tabPanes: panes, tabRecords: records, labelByKey }
+    return { tabItems: items, tabPanes: panes, tabRecords: records, recordByKey }
   }, [children, idBase, closable, type])
 
   const requestedKey = controlledActiveKey !== undefined ? controlledActiveKey : internalActiveKey
@@ -630,10 +624,10 @@ export const Tabs: React.FC<TabsProps> = ({
       </div>
       {overflowKeys.length > 0 ? (
         <Dropdown
-          items={overflowKeys.map((key) => ({
-            key,
-            label: labelByKey.get(formatTabKey(key)) ?? String(key)
-          }))}
+          items={overflowKeys.map((key) => {
+            const tab = recordByKey.get(formatTabKey(key))
+            return { key, label: tab?.label ?? String(key), disabled: tab?.disabled }
+          })}
           onItemSelect={(item) => handleTabClick(item.key)}>
           <button type="button" data-tiger-tabs-more="">
             {labels.moreTabs}

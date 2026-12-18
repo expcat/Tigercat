@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-72 条来源归入 31 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+71 条来源归入 30 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D043 Tabs 溢出菜单可激活已经禁用的标签
-
-**来源**　C19-F13
-
-**公开面与调用方迁移**　破坏性。旧调用是在 `disabled` 的 `TabPane` 进入 More 后点击该项，两端仍发 `tab-click`/`onTabClick`、`change`/`onChange`，Vue 也发 `update:activeKey`。修复后该入口不发。执行前由用户决定。依赖旧事件的消费方应把确实可选的标签设为 `disabled={false}` / `:disabled="false"`，再通过 More 选择。仅需独立动作时把它移到专门的按钮，并从该动作更新受控键，保留真正禁用标签的原声明。
-
-**现状**　React `packages/react/src/components/Tabs.tsx:205–219,632–638` 和 Vue `packages/vue/src/components/Tabs.ts:273–293,728–737` 的标签有禁用状态，Dropdown items 只带 key 与 label，`handleTabClick` 本身不判禁用。Chromium 将禁用的 Gamma 收进 More 后，Gamma 的标签有 `aria-disabled=true`，菜单项无该属性。
-
-**待选方案**　从同一标签记录读取 label 与 disabled，映射到 Dropdown 已支持的 `disabled`，禁用项仍可表明存在但不执行选择。React 现有 label 映射可复用，Vue 可以在原有查找中复用命中的记录。验收把两个端各一次意外激活和焦点停靠点丢失降至 0。
-
-**收益与风险**　中，实测。两端各复现一次禁用项意外激活。活动键落到禁用项时 tablist 失去 `tabIndex=0` 的入口。 双端 Tabs/TabPane、Dropdown、AppShell、受控键，竖向与小容器。明确初始受控键指向禁用项的公开行为交给现有受控入口。说明事件语义，验证禁用菜单项键盘跳过、鼠标不会选中、有效项仍只发原事件，SSR 的首次打开状态一致。
 
 ### D044 Pagination 未配置快速跳转校验时双端采用不同默认值
 

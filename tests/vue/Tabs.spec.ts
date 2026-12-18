@@ -58,6 +58,41 @@ describe('Tabs', () => {
     }
   })
 
+  it('only emits selection events for enabled overflow items, in order', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    try {
+      const events: string[] = []
+      render(Tabs, {
+        props: {
+          defaultActiveKey: 'a',
+          'onTab-click': (key: string | number) => events.push(`click:${key}`),
+          'onUpdate:activeKey': (key: string | number) => events.push(`update:${key}`),
+          onChange: (key: string | number) => events.push(`change:${key}`)
+        },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma', disabled: true }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ]
+        }
+      })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Gamma' }))
+      expect(events).toEqual([])
+      expect(screen.getByRole('tab', { name: 'Alpha' })).toHaveAttribute('tabindex', '0')
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      expect(events).toEqual(['click:d', 'update:d', 'change:d'])
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+    }
+  })
+
   describe('Rendering', () => {
     it('should render with default props', () => {
       render(Tabs, {

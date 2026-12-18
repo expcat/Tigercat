@@ -15,7 +15,7 @@ description: Compact Tigercat Navigation Vue and React usage routes
 
 Runnable modules: `examples/example/vue3/src/examples/tabs/01/`, `examples/example/vue3/src/examples/tabs/02/`, `examples/example/vue3/src/examples/tabs/03/`, `examples/example/vue3/src/examples/tabs/04/`, `examples/example/react/src/examples/tabs/01/`, `examples/example/react/src/examples/tabs/02/`, `examples/example/react/src/examples/tabs/03/`, `examples/example/react/src/examples/tabs/04/`.
 
-Note: 溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。
+Note: 禁用的 `TabPane` 在溢出菜单中仍可见，键盘导航会跳过它，点击也不会触发标签点击或切换事件。溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。
 
 Vue: `<Tabs v-model:active-key="activeKey"><TabPane :tab-key="1" label="Overview">Panel</TabPane></Tabs>`
 

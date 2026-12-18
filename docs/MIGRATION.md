@@ -753,6 +753,20 @@ Vue Menu 现在与 React 一样，搜索 `items` 时临时展开命中项的祖�
 
 常规的 `v-model:open-keys` 和 React 的 `openKeys` / `onOpenKeysChange` 无需改动。搜索和点击仍按实际展开键计算下一次值。若父级已接受搜索展开，清空查询时也要回写收起提案，原先已展开的分支会保留。
 
+### D043 Tabs 的禁用标签在 More 菜单中仍禁用
+
+此前，禁用的 `TabPane` 收入 More 后仍可选中。现在菜单保留该项，键盘导航会跳过它，点击不会改变活动标签，也不会触发 React 的 `onTabClick`、`onChange` 或 Vue 的 `tab-click`、`update:activeKey`、`change`。父级仍可通过受控的 `activeKey` 显示禁用标签。
+
+```diff
+- <TabPane tabKey="gamma" label="Gamma" disabled />
++ <TabPane tabKey="gamma" label="Gamma" disabled={false} />
+
+- <TabPane tab-key="gamma" label="Gamma" disabled />
++ <TabPane tab-key="gamma" label="Gamma" :disabled="false" />
+```
+
+若需要用户从 More 选择该标签，请像上面这样启用它，标签栏也会允许选择。若只需执行独立操作，请保留 `disabled`，把操作移到单独的按钮中，按需在按钮回调里更新 `activeKey`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
