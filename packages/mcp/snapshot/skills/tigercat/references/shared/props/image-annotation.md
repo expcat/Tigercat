@@ -13,6 +13,8 @@ description: Compact generated Tigercat Advanced props reference
 
 `packages/core/src/types/image-annotation.ts` · `ImageAnnotationProps` · 4/18 compact props · [Complete props](#remaining-props-complete-public-api)
 
+Note: 正常结束自由笔画时，先按最小点距采入同一渲染帧最后一个待处理的移动点，再追加松开点。路径达到 `minSize` 后，React `onChange` 和 Vue `update:modelValue` / `change` 返回包含这些归一化点的标注数组。
+
 | Prop          | Type                  | Default | Notes                                                                         |
 | ------------- | --------------------- | ------- | ----------------------------------------------------------------------------- |
 | `src`         | `string`              | `-`     | -                                                                             |

@@ -333,24 +333,27 @@ export const ImageAnnotation = defineComponent({
           frames.push(payload)
         },
         onEnd: (payload) => {
-          frames.cancel()
-          if (drawFrames === frames) drawFrames = null
           const current = drawing.value
+          const canFinish =
+            current !== null &&
+            !payload.cancelled &&
+            canEdit.value &&
+            current.tool === resolvedTool.value
+          if (canFinish && current.tool === 'freehand') frames.flush()
+          else frames.cancel()
+
+          if (drawFrames === frames) drawFrames = null
+          const finalDrawing = drawing.value
           drawing.value = null
           dragSession = null
-          if (
-            !current ||
-            payload.cancelled ||
-            !canEdit.value ||
-            current.tool !== resolvedTool.value
-          ) {
+          if (!canFinish || !finalDrawing) {
             draft.value = null
             return
           }
           const annotation = finishImageAnnotationDraw(
-            current,
+            finalDrawing,
             getPointFromEvent(payload.currentX, payload.currentY),
-            nextId(current.tool),
+            nextId(finalDrawing.tool),
             props.minSize
           )
           draft.value = null

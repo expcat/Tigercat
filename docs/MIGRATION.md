@@ -645,6 +645,19 @@ Vue 和 React 的 ColorPicker 在按 Escape 或收到 `pointercancel` 时丢弃�
 
 用当前颜色初始化 `draftColor`。需要在选色后立即保存的调用方可继续监听原来的颜色变更事件，用户正常松开后即可保存。
 
+### D036 ImageAnnotation 正常结束自由笔画时保留待处理拐点
+
+Vue 和 React 的 ImageAnnotation 在正常松开时先处理最后一个待执行的移动采样，再追加松开点。此前松开会丢弃该采样，笔画可能只保存起点和终点。同一渲染帧最多保留一个待处理的移动点，该点仍须达到移动采样的最小点距。若该点和松开点重合，路径会连续记录两次同一坐标。
+
+React 的 `onChange` 和 Vue 的 `update:modelValue`、`change` 会返回更新后的归一化点集。一次尚未执行帧回调的转角笔画，保存结果从两点变为三点。
+
+```diff
+- expect(savedAnnotation.points).toEqual([start, end])
++ expect(savedAnnotation.points).toEqual([start, corner, end])
+```
+
+继续用原有事件接收并保存完整标注数组。读取固定点数、把首尾连线当作完整轨迹或按路径长度判断有效性的调用方需更新断言和几何处理。待处理点计入 `minSize`，因此首尾重合且实际轨迹足够长的笔画也可能提交。已有记录可以按原有格式读取，撤销和重做应保存此次提交的完整点集。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

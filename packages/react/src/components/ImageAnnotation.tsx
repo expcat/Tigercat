@@ -379,17 +379,20 @@ export function ImageAnnotation({
           frames.push(payload)
         },
         onEnd: (payload) => {
-          frames.cancel()
+          const current = drawingRef.current
+          const canFinish =
+            current !== null &&
+            !payload.cancelled &&
+            canEditRef.current &&
+            current.tool === resolvedToolRef.current
+          if (canFinish && current.tool === 'freehand') frames.flush()
+          else frames.cancel()
+
           if (drawFramesRef.current === frames) drawFramesRef.current = null
           const drawing = drawingRef.current
           drawingRef.current = null
           dragSessionRef.current = null
-          if (
-            !drawing ||
-            payload.cancelled ||
-            !canEditRef.current ||
-            drawing.tool !== resolvedToolRef.current
-          ) {
+          if (!canFinish || !drawing) {
             setDraft(null)
             return
           }

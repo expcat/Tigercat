@@ -366,6 +366,10 @@ const COMPONENT_USAGE_NOTES = {
     notes:
       '默认 `preview=true` 时宿主是可聚焦 `<button>`，读屏名走 `locale.image.previewAriaLabel`。`zoomOnHover` 开启悬停 / focus 放大，点击仍打开全屏预览；组内由 ImageGroup 统一预览。lazy 使用原生 `loading="lazy"`。`onLoad` / `srcSet` 落在内层 `<img>`。'
   },
+  ImageAnnotation: {
+    notes:
+      '正常结束自由笔画时，先按最小点距采入同一渲染帧最后一个待处理的移动点，再追加松开点。路径达到 `minSize` 后，React `onChange` 和 Vue `update:modelValue` / `change` 返回包含这些归一化点的标注数组。'
+  },
   ImageGroup: {
     notes:
       '只收集子 Image 的 URL 与 alt。组 `preview={false}` 时子图不再是按钮。重复 src 按实例登记。'
