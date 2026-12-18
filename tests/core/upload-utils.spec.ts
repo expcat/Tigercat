@@ -331,6 +331,92 @@ describe('createUploadController', () => {
     controller.dispose()
   })
 
+  it('resumes only the failed item and carries its last usable response across retries', async () => {
+    const host = createHost()
+    const file = new File(['abcdefgh'], 'same.bin', { lastModified: 17 })
+    const response = { data: { fileUrl: 'https://cdn.example/first' } }
+    const onSuccess = vi.fn()
+    const requests: UploadRequestOptions[] = []
+    let chunkSize = 2
+    const controller = createUploadController({
+      host,
+      getConfig: () => ({
+        autoUpload: true,
+        queue: false,
+        maxConcurrent: 2,
+        resumable: true,
+        chunkSize,
+        customRequest: (request) => {
+          requests.push(request)
+          if (requests.length === 2) request.onError?.(new Error('retry'))
+          else request.onSuccess?.(requests.length === 1 ? response : {})
+        }
+      }),
+      callbacks: { onSuccess }
+    })
+
+    await controller.processFiles([file])
+    expect(uploadSubmitValues(host.snapshot())).toEqual([])
+    await controller.processFiles([file])
+    chunkSize = 2.9
+    await controller.retry(host.snapshot()[0]!)
+
+    expect(requests.map((r) => r.chunkIndex)).toEqual([0, 1, 0, 1, 2, 3, 1, 2, 3])
+    expect(requests.every((r) => r.resumeKey === 'same.bin:8:17')).toBe(true)
+    expect(onSuccess).toHaveBeenLastCalledWith(response, host.snapshot()[0])
+    expect(host.snapshot()[1]?.url).toBeUndefined()
+    expect(uploadSubmitValues(host.snapshot())).toEqual([response.data.fileUrl])
+    controller.dispose()
+  })
+
+  it('restarts from byte zero when the File or the chunk plan changes under one uid', async () => {
+    const host = createHost()
+    const original = new File(['abcdefgh'], 'same.bin', { lastModified: 17 })
+    const replacement = new File(['12345678'], 'same.bin', { lastModified: 17 })
+    const requests: UploadRequestOptions[] = []
+    let chunkSize = 2
+    const controller = createUploadController({
+      host,
+      getConfig: () => ({
+        autoUpload: true,
+        queue: false,
+        maxConcurrent: 2,
+        resumable: true,
+        chunkSize,
+        customRequest: (request) => {
+          requests.push(request)
+          if (request.totalChunks === 4 && request.chunkIndex === 1) {
+            request.onError?.(new Error('retry'))
+          } else {
+            request.onSuccess?.(request.totalChunks === 4 ? { url: 'https://cdn.example/old' } : {})
+          }
+        }
+      }),
+      callbacks: {}
+    })
+
+    await controller.processFiles([original])
+    host.setFileList([{ ...host.snapshot()[0]!, file: replacement }])
+    await controller.retry(host.snapshot()[0]!)
+    chunkSize = 4
+    await controller.retry(host.snapshot()[0]!)
+
+    const payloads = await Promise.all(
+      requests.map(async (r) => [r.chunkIndex, await r.file.text()])
+    )
+    expect(payloads).toEqual([
+      [0, 'ab'],
+      [1, 'cd'],
+      [0, '12'],
+      [1, '34'],
+      [0, '1234'],
+      [1, '5678']
+    ])
+    expect(host.snapshot()[0]?.status).toBe('success')
+    expect(uploadSubmitValues(host.snapshot())).toEqual([])
+    controller.dispose()
+  })
+
   it('ignores pending validation results after disposal', async () => {
     const host = createHost()
     const setFileList = vi.spyOn(host, 'setFileList')

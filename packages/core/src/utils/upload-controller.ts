@@ -81,7 +81,11 @@ export function createUploadController(options: {
   const removedUids = new Set<string>()
   const abortByUid = new Map<string, () => void>()
   const inflightUids = new Set<string>()
-  const completedChunks = new Map<string, Set<number>>()
+  // A file's chunks run in order, so only the completed prefix can be resumed.
+  const checkpoints = new Map<
+    string,
+    { file: File; chunkSize: number; nextIndex: number; response?: unknown }
+  >()
   let processChain: Promise<void> = Promise.resolve()
   let disposed = false
   const queueAbort = new AbortController()
@@ -110,12 +114,16 @@ export function createUploadController(options: {
     if (changed) options.callbacks.onChange?.(changed, kept)
   }
 
-  function patchUid(uid: string, patch: Partial<UploadFile>): UploadFile | undefined {
+  function patchUid(
+    uid: string,
+    patch: Partial<UploadFile>,
+    source?: File
+  ): UploadFile | undefined {
     if (disposed || removedUids.has(uid)) return undefined
     const list = liveList()
     let changed: UploadFile | undefined
     const next = list.map((item) => {
-      if (item.uid !== uid) return item
+      if (item.uid !== uid || (source && item.file && item.file !== source)) return item
       changed = { ...item, ...patch }
       return changed
     })
@@ -126,22 +134,23 @@ export function createUploadController(options: {
 
   function requestOne(
     file: File,
-    uploadFile: UploadFile,
+    uid: string,
     extra: {
       originalFile?: File
       chunk?: UploadChunk
       totalChunks?: number
       resumeKey?: string
-    } = {}
+    },
+    config = options.getConfig()
   ): Promise<unknown> {
-    const config = options.getConfig()
+    const source = extra.resumeKey ? extra.originalFile : undefined
 
     return new Promise((resolve, reject) => {
       let settled = false
       const finish = (fn: () => void): void => {
         if (settled) return
         settled = true
-        abortByUid.delete(uploadFile.uid)
+        abortByUid.delete(uid)
         fn()
       }
 
@@ -150,7 +159,7 @@ export function createUploadController(options: {
         const nextProgress = extra.chunk
           ? Math.round(((extra.chunk.index + progress / 100) / (extra.totalChunks ?? 1)) * 100)
           : progress
-        const current = patchUid(uploadFile.uid, { progress: nextProgress, status: 'uploading' })
+        const current = patchUid(uid, { progress: nextProgress, status: 'uploading' }, source)
         if (!current) return
         if (extra.chunk) options.callbacks.onChunkProgress?.(extra.chunk, progress, current)
         options.callbacks.onProgress?.(nextProgress, current)
@@ -169,21 +178,14 @@ export function createUploadController(options: {
         },
         onError: (error) => {
           finish(() => {
-            if (removedUids.has(uploadFile.uid)) {
-              reject(error)
-              return
-            }
-            const current = patchUid(uploadFile.uid, {
-              status: 'error',
-              error: error.message
-            })
+            const current = patchUid(uid, { status: 'error', error: error.message }, source)
             if (current) options.callbacks.onError?.(error, current)
             reject(error)
           })
         },
         onAbort: (abort) => {
           if (settled) return
-          abortByUid.set(uploadFile.uid, () => {
+          abortByUid.set(uid, () => {
             try {
               abort()
             } finally {
@@ -226,62 +228,65 @@ export function createUploadController(options: {
     })
   }
 
-  async function uploadOne(uploadFile: UploadFile): Promise<boolean> {
-    if (disposed || removedUids.has(uploadFile.uid)) return false
-    if (inflightUids.has(uploadFile.uid)) return false
-    const file = uploadFile.file
-    if (!file) return false
+  async function uploadOne({ uid, file }: UploadFile): Promise<boolean> {
+    if (!file || disposed || removedUids.has(uid) || inflightUids.has(uid)) return false
 
     const config = options.getConfig()
     if (!config.customRequest && !config.action) return true
 
-    inflightUids.add(uploadFile.uid)
+    inflightUids.add(uid)
     try {
-      patchUid(uploadFile.uid, { status: 'uploading', progress: 0, error: undefined })
-
-      const chunks =
-        config.chunkSize && config.customRequest ? createUploadChunks(file, config.chunkSize) : []
+      const previous = checkpoints.get(uid)
+      checkpoints.delete(uid)
       const resumeKey = config.resumable ? getUploadResumeKey(file) : undefined
-      const done = resumeKey ? (completedChunks.get(resumeKey) ?? new Set<number>()) : null
+      const requestedSize = config.customRequest && config.chunkSize
+      // A resumable attempt must not switch transports between slices.
+      const chunkConfig = resumeKey && requestedSize ? { ...config } : undefined
+      patchUid(uid, { status: 'uploading', progress: 0, error: undefined })
+
+      const chunks = requestedSize ? createUploadChunks(file, requestedSize) : []
 
       let response: unknown
       if (chunks.length <= 1) {
-        response = await requestOne(file, uploadFile, { resumeKey })
+        response = await requestOne(file, uid, { resumeKey })
       } else {
-        for (const chunk of chunks) {
-          if (disposed || removedUids.has(uploadFile.uid)) return false
-          if (done?.has(chunk.index)) continue
+        // For a multi-chunk file the first slice has the normalized chunk size.
+        const chunkSize = chunks[0].size
+        const plan =
+          resumeKey && previous?.file === file && previous.chunkSize === chunkSize
+            ? previous
+            : { file, chunkSize, nextIndex: 0, response: undefined }
+        if (resumeKey && !disposed) checkpoints.set(uid, plan)
+        while (plan.nextIndex < chunks.length) {
+          if (disposed || removedUids.has(uid)) return false
+          const chunk = chunks[plan.nextIndex]
           const chunkFile = new File([chunk.blob], file.name, {
             type: file.type,
             lastModified: file.lastModified
           })
-          const chunkResponse = await requestOne(chunkFile, uploadFile, {
-            originalFile: file,
-            chunk,
-            totalChunks: chunks.length,
-            resumeKey
-          })
-          if (readUploadResponseUrl(chunkResponse)) response = chunkResponse
-          if (resumeKey) {
-            const set = completedChunks.get(resumeKey) ?? new Set<number>()
-            set.add(chunk.index)
-            completedChunks.set(resumeKey, set)
-          }
+          const chunkResponse = await requestOne(
+            chunkFile,
+            uid,
+            { originalFile: file, chunk, totalChunks: chunks.length, resumeKey },
+            chunkConfig
+          )
+          if (readUploadResponseUrl(chunkResponse)) plan.response = chunkResponse
+          plan.nextIndex++
         }
-        response ??= { chunks: chunks.length, resumeKey }
+        checkpoints.delete(uid)
+        response = plan.response ?? { chunks: chunks.length, resumeKey }
       }
 
-      if (resumeKey) completedChunks.delete(resumeKey)
       const url = readUploadResponseUrl(response)
-      const current = patchUid(uploadFile.uid, {
-        status: 'success',
-        progress: 100,
-        ...(url ? { url } : {})
-      })
+      const current = patchUid(
+        uid,
+        { status: 'success', progress: 100, ...(url ? { url } : {}) },
+        resumeKey && chunks.length > 1 ? file : undefined
+      )
       if (current) options.callbacks.onSuccess?.(response, current)
       return true
     } finally {
-      inflightUids.delete(uploadFile.uid)
+      inflightUids.delete(uid)
     }
   }
 
@@ -431,6 +436,7 @@ export function createUploadController(options: {
     const allowed = await options.callbacks.onRemove?.(file, next)
     if (allowed === false) return false
     removedUids.add(file.uid)
+    checkpoints.delete(file.uid)
     abort(file.uid)
     emitList(
       liveList().filter((item) => item.uid !== file.uid),
@@ -441,6 +447,7 @@ export function createUploadController(options: {
 
   function dispose(): void {
     disposed = true
+    checkpoints.clear()
     queueAbort.abort()
     abort()
   }

@@ -693,6 +693,20 @@ Vue 的 `ImageCropper` 现在和 React 一样，按图片的显示边界、最�
 
 保存裁剪框时一并记录当时的图片显示宽高。坐标已在当前显示区域内表达时，可直接用 Core 的 `constrainCropRect` 计算有效框。依赖加载时默认框的调用方可省略 `cropRect` 使用非受控模式，或自行初始化受控值。需要在图片外补白时，请在应用的输出 Canvas 中补白。
 
+### D039 Upload 只在同一条目、文件和分片计划内续传
+
+Vue 和 React 的 `Upload` 以及 Core 的 `createUploadController` 开启 `resumable` 后，只有同一实例内的同一条目（`uid`）、同一 `File` 对象和相同的实际分片尺寸才能沿用已完成的分片。重新选择、替换文件或改变实际分片尺寸都会从首片开始。成功、移除条目或释放控制器都会清除断点。
+
+一次分片上传沿用开始时的 `chunkSize` 和 `customRequest`，下次重试才读取新配置。分片尺寸从 2 改为 2.9 字节时，实际尺寸仍为 2 字节，可以续传。改为 4 字节时，重试会重新发送第 0 片。沿用原计划时，重试会保留最近一次带有效 URL 的响应。成功时 `onSuccess` 收到该响应，FormItem 和原生表单也能取得该 URL。
+
+```diff
+- await controller.remove(failedItem)
+- await controller.processFiles([selectedFile])
++ await controller.retry(failedItem)
+```
+
+要接着上传，请保留失败条目和原始 `File`，点击该行的重试按钮或调用组件实例的 `retry(failedItem)`。传给 `customRequest` 的 `resumeKey` 仍是 `name:size:lastModified`，不同文件可能同值。需要跨选择或跨实例续传时，请在 `customRequest` 中通过服务端上传会话确认文件、分片计划和已完成的分片。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

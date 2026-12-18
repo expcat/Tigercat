@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/upload.ts` · `UploadProps` · 4/31 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是表单字段，`fileFieldName` 是请求里的文件字段。成功时写回可用地址；没有地址不把 uid 当结果。`multiple` 为假时拖拽也只留第一个。失败行用同一把在途锁重试。只读用 `readOnly`。
+Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是表单字段，`fileFieldName` 是请求里的文件字段。成功时写回可用地址；没有地址不把 uid 当结果。`multiple` 为假时拖拽也只留第一个。失败行用同一把在途锁重试。启用 `resumable` 时，同一实例的 `retry` 仅在条目、File 对象和实际分片尺寸都相同时跳过成功片并保留最近一次带有效 URL 的响应。重新选择从头上传。`resumeKey` 仍为 `name:size:lastModified`，不同文件可能相同。只读用 `readOnly`。
 
 | Prop             | Type                                                                | Default  | Notes                                                                                      |
 | ---------------- | ------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
@@ -45,7 +45,7 @@ Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是�
 - `queue?`: `boolean`; default `false`. Enable queued upload execution for selected files.
 - `maxConcurrent?`: `number`; default `2`. Maximum concurrent uploads when queue is enabled.
 - `chunkSize?`: `number`; default `-`. Chunk size in bytes. When set, customRequest is called once per chunk.
-- `resumable?`: `boolean`; default `false`. When true, pass `resumeKey` (`name:size:lastModified`) into `customRequest`. Does not s...
+- `resumable?`: `boolean`; default `false`. Retry skips completed chunks only for the same item, File and effective chunk size.
 - `beforeUpload?`: `(file: File) => boolean | Promise<boolean>`; default `-`. Before upload callback - return false to prevent upload
 - `locale?`: `Partial<TigerLocale>`; default `-`. Locale overrides for Upload UI text.
 - `labels?`: `Partial<UploadLabels>`; default `-`. Upload UI labels for i18n. When provided, merges with locale-based defaults.

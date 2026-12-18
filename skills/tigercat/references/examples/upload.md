@@ -15,7 +15,7 @@ Vue 优先使用 `v-model`；React 使用 `value`/`checked` 搭配 `onChange`。
 
 Runnable modules: `examples/example/vue3/src/examples/upload/01/`, `examples/example/vue3/src/examples/upload/02/`, `examples/example/vue3/src/examples/upload/03/`, `examples/example/vue3/src/examples/upload/04/`, `examples/example/react/src/examples/upload/01/`, `examples/example/react/src/examples/upload/02/`, `examples/example/react/src/examples/upload/03/`, `examples/example/react/src/examples/upload/04/`.
 
-Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是表单字段，`fileFieldName` 是请求里的文件字段。成功时写回可用地址；没有地址不把 uid 当结果。`multiple` 为假时拖拽也只留第一个。失败行用同一把在途锁重试。只读用 `readOnly`。
+Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是表单字段，`fileFieldName` 是请求里的文件字段。成功时写回可用地址；没有地址不把 uid 当结果。`multiple` 为假时拖拽也只留第一个。失败行用同一把在途锁重试。启用 `resumable` 时，同一实例的 `retry` 仅在条目、File 对象和实际分片尺寸都相同时跳过成功片并保留最近一次带有效 URL 的响应。重新选择从头上传。`resumeKey` 仍为 `name:size:lastModified`，不同文件可能相同。只读用 `readOnly`。
 
 Vue: `<Upload v-model:file-list="fileList" />`
 
