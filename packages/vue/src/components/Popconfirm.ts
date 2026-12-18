@@ -1,4 +1,5 @@
 import { defineComponent, computed, getCurrentInstance, h, PropType, ref, useId, watch } from 'vue'
+import { useConfirmAction } from '../utils/use-confirm-action'
 import { usePopup } from '../utils/use-popup'
 import { renderVueOverlayTeleport } from '../utils/overlay'
 import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-trigger'
@@ -7,9 +8,7 @@ import { useTigerConfig } from './tiger-config'
 import {
   classNames,
   coerceClassValue,
-  createDismissActionEvent,
   focusElement,
-  settleDismissAction,
   getArrowStyles,
   getOverlayTriggerAria,
   getPopconfirmIconPath,
@@ -27,6 +26,7 @@ import {
   popconfirmIconStrokeWidth,
   popconfirmIconViewBox,
   resolveLocaleText,
+  type DismissActionEvent,
   type PopconfirmIconType,
   type FloatingPlacement,
   type StyleValue
@@ -100,7 +100,6 @@ export const Popconfirm = defineComponent({
     const config = useTigerConfig()
     const arrowRef = ref<HTMLElement | null>(null)
     const confirmButtonRef = ref<HTMLElement | null>(null)
-    const confirming = ref(false)
     const vueInstance = getCurrentInstance()
 
     const {
@@ -137,10 +136,6 @@ export const Popconfirm = defineComponent({
       { flush: 'post' }
     )
 
-    watch(currentVisible, (visible) => {
-      if (!visible) confirming.value = false
-    })
-
     const popconfirmId = `tiger-popconfirm-${useId()}`
     const titleId = `${popconfirmId}-title`
     const descriptionId = `${popconfirmId}-description`
@@ -159,29 +154,17 @@ export const Popconfirm = defineComponent({
       resolveLocaleText('Cancel', props.cancelText, config.value.locale?.common?.cancelText)
     )
 
-    const handleConfirm = async () => {
-      if (confirming.value) return
-      const event = createDismissActionEvent()
-      const propsRecord = vueInstance?.vnode.props as {
-        onConfirm?: (event: ReturnType<typeof createDismissActionEvent>) => unknown
-      } | null
-      const handler = propsRecord?.onConfirm
-      let result: unknown
-      try {
-        result = handler?.(event)
-      } catch {
-        return
-      }
-      if (event.defaultPrevented) return
-      const pending =
-        typeof result === 'object' &&
-        result !== null &&
-        typeof (result as Promise<unknown>).then === 'function'
-      if (pending) confirming.value = true
-      const outcome = await settleDismissAction(result, event)
-      if (pending) confirming.value = false
-      if (outcome === 'close') closeAndRestoreFocus()
-    }
+    const { confirming, confirm: handleConfirm } = useConfirmAction(
+      () => currentVisible.value,
+      (event) => {
+        const propsRecord = vueInstance?.vnode.props as {
+          onConfirm?: (event: DismissActionEvent) => unknown
+        } | null
+        const handler = propsRecord?.onConfirm
+        return handler?.(event)
+      },
+      closeAndRestoreFocus
+    )
 
     const handleCancel = () => {
       if (confirming.value) return

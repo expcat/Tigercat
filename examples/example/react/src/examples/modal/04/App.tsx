@@ -14,17 +14,15 @@ export default function App() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
-  const save = () => {
+  const save = (event: { preventDefault(): void }) => {
     if (!name.trim()) {
+      event.preventDefault()
       setError('请填写姓名')
       return
     }
     setError('')
     setSaving(true)
-    window.setTimeout(() => {
-      setSaving(false)
-      setOpen(false)
-    }, 500)
+    return new Promise<void>((resolve) => window.setTimeout(resolve, 500))
   }
 
   return (
@@ -35,16 +33,18 @@ export default function App() {
         onOpenChange={setOpen}
         title="编辑资料"
         maskClosable={false}
-        footer={
+        onOk={save}
+        onClose={() => setSaving(false)}
+        footer={({ ok, cancel }) => (
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" disabled={saving} onClick={() => setOpen(false)}>
+            <Button variant="secondary" disabled={saving} onClick={cancel}>
               取消
             </Button>
-            <Button loading={saving} onClick={save}>
+            <Button loading={saving} onClick={ok}>
               保存
             </Button>
           </div>
-        }>
+        )}>
         <div className="space-y-3">
           <label className="space-y-1 text-sm">
             <span>姓名</span>

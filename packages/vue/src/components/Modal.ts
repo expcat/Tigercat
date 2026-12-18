@@ -30,8 +30,6 @@ import {
   modalBodyClasses,
   modalDragStyle,
   modalFooterClasses,
-  createDismissActionEvent,
-  settleDismissAction,
   type DismissActionEvent,
   getModalLabels,
   mergeTigerLocale,
@@ -68,6 +66,7 @@ import {
 } from '@expcat/tigercat-core/icons/common'
 
 import { styleProp } from '../utils/style-prop'
+import { useConfirmAction } from '../utils/use-confirm-action'
 import { Button } from './Button'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
 import { useTigerConfig } from './tiger-config'
@@ -407,37 +406,27 @@ export const Modal = defineComponent({
       emit('close')
     }
 
-    const confirming = ref(false)
     const vueInstance = getCurrentInstance()
-    const handleOk = async () => {
-      if (confirming.value) return
-      const event = createDismissActionEvent()
-      const raw = (vueInstance?.vnode.props as { onOk?: unknown } | null)?.onOk
-      const handlers = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
-        (handler): handler is (event: DismissActionEvent) => unknown =>
-          typeof handler === 'function'
-      )
-      let result: unknown
-      try {
+    const { confirming, confirm: handleOk } = useConfirmAction(
+      () => props.open,
+      (event) => {
+        const raw = (vueInstance?.vnode.props as { onOk?: unknown } | null)?.onOk
+        const handlers = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
+          (handler): handler is (event: DismissActionEvent) => unknown =>
+            typeof handler === 'function'
+        )
+        let result: unknown
         for (const handler of handlers) {
           const value = handler(event)
           if (result === undefined) result = value
         }
-      } catch {
-        return
+        return result
+      },
+      () => {
+        emit('update:open', false)
+        emit('close')
       }
-      if (event.defaultPrevented) return
-      const pending =
-        typeof result === 'object' &&
-        result !== null &&
-        typeof (result as Promise<unknown>).then === 'function'
-      if (pending) confirming.value = true
-      const outcome = await settleDismissAction(result, event)
-      if (pending) confirming.value = false
-      if (outcome !== 'close') return
-      emit('update:open', false)
-      emit('close')
-    }
+    )
 
     const handleMaskClick = (event: MouseEvent) => {
       if (shouldCloseOnMaskClick(event, props.maskClosable)) {

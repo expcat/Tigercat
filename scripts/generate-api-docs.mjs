@@ -143,7 +143,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Modal: {
     notes:
-      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。确定可返回 Promise 或 `preventDefault`：进行中不可再点，拒绝则不关闭。层本身不滚动，只有正文滚动。`mobileSheet` 下滑达到面板高度的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。'
+      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。默认页脚和自定义页脚的 `ok` 都会等待确认处理函数返回的 Promise。等待时不能重复确认，拒绝或调用 `preventDefault()` 会保留弹窗。关闭或卸载后，旧请求不会再触发关闭，也不会影响重开后的忙碌状态。层本身不滚动，只有正文滚动。`mobileSheet` 下滑达到面板高度的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。'
   },
   Drawer: {
     notes:
@@ -392,7 +392,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Popconfirm: {
     notes:
-      '打开后聚焦确定按钮，Enter 确认；Shift+Tab 与 Tab 可在取消、确定之间移动。确认返回的 Promise 在进行中时，Escape、点外面和再点触发器都关不掉；拒绝则留下。Vue 读返回值，不只看 `preventDefault`。'
+      '打开后聚焦确定按钮，Enter 确认；Shift+Tab 与 Tab 可在取消、确定之间移动。确认返回的 Promise 在进行中时，Escape、点外面和再点触发器都关不掉；拒绝则留下。Vue 读返回值，也支持 `preventDefault()`。关闭或卸载后，旧请求不会关闭重开的面板、解除新请求的忙碌状态或移走焦点。'
   },
   Loading: {
     notes:

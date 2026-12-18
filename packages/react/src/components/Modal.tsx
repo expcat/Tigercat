@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useCallback, useRef, useId, useState } from 
 import {
   acquireOverlayZ,
   classNames,
-  createDismissActionEvent,
   destroyAllConfirmModals,
   enqueueConfirmModal,
   getActiveFeedbackScope,
@@ -18,7 +17,6 @@ import {
   modalBodyClasses,
   modalDragStyle,
   modalFooterClasses,
-  settleDismissAction,
   shouldRenderOverlay,
   isOverlayVisuallyHidden,
   whenOverlayTransitionEnds,
@@ -58,6 +56,7 @@ import {
 } from '../utils/overlay'
 import { OverlayPortal } from '../utils/overlay-outlet'
 import { composeRefs } from '../utils/overlay-trigger'
+import { useConfirmAction } from '../utils/use-confirm-action'
 import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
 
@@ -77,7 +76,7 @@ export interface ModalProps
 
   /**
    * Modal footer content, or a render function that receives `{ ok, cancel }`.
-   * Default OK always closes.
+   * OK can close only the opening that started the confirmation.
    */
   footer?: React.ReactNode | ((actions: { ok: () => void; cancel: () => void }) => React.ReactNode)
 
@@ -260,28 +259,11 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
     onClose?.()
   }, [onCancel, onOpenChange, onClose])
 
-  const [confirming, setConfirming] = useState(false)
-  const handleOk = useCallback(async () => {
-    if (confirming) return
-    const event = createDismissActionEvent()
-    let result: unknown
-    try {
-      result = onOk?.(event)
-    } catch {
-      return
-    }
-    if (event.defaultPrevented) return
-    const pending =
-      typeof result === 'object' &&
-      result !== null &&
-      typeof (result as Promise<unknown>).then === 'function'
-    if (pending) setConfirming(true)
-    const outcome = await settleDismissAction(result, event)
-    if (pending) setConfirming(false)
-    if (outcome !== 'close') return
+  const closeAfterOk = useCallback(() => {
     onOpenChange?.(false)
     onClose?.()
-  }, [confirming, onOk, onOpenChange, onClose])
+  }, [onOpenChange, onClose])
+  const { confirming, confirm: handleOk } = useConfirmAction(open, onOk, closeAfterOk)
 
   const handleMaskClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {

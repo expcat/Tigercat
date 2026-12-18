@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-74 条来源归入 33 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+73 条来源归入 32 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D041 Modal 与 Popconfirm 的旧确认请求能关闭同实例重新打开的面板
-
-**来源**　C16-F09
-
-**公开面与调用方迁移**　破坏性，改变受控重开后公开关闭回调的触发条件。旧调用如 `<Modal open={open} showDefaultFooter onOk={save} onOpenChange={setOpen} onClose={logClose} />`、`<Popconfirm open={open} onConfirm={save} onOpenChange={setOpen} />`，Vue 用 `v-model:open`、`@ok` 或 `@confirm`。替代调用保持这些 props/事件，异步工作完成后只允许关发起它的当前面板。需要所有请求完成都记录或导航的调用方，应在处理函数的 Promise 结算处记录结果。如业务有意让旧请求关闭新面板，由确认动作的调用方显式更新受控 open。修复后不能依赖组件替旧请求发新的关场事件，执行前由用户决定。
-
-**现状**　React `packages/react/src/components/Modal.tsx:254–275`、`packages/react/src/components/Popconfirm.tsx:148–172`，Vue `packages/vue/src/components/Modal.ts:395–425`、`packages/vue/src/components/Popconfirm.ts:139–141,161–183`，四处 await Core `packages/core/src/utils/confirm-action.ts:32–44` 后直接修改 pending 并请求关闭，缺少打开周期校验。Chromium 让第一次确认 Promise 悬置，受控 open 先 false 再 true，中间确认没有可见 dialog。
-
-**待选方案**　四处在各自绑定层把 pending 与结算归于当前一次打开和当前确认，关闭或卸载使旧请求失效，重开清理上一次 busy。过期结果不能清除当前 pending、发关闭或恢复焦点。Core 只判成功、拒绝、false、preventDefault，继续保持纯结算逻辑。对照场景每次消除一组误关回调。
-
-**收益与风险**　中，实测。对四个组件实现各复现 1 次确认、1 次受控关闭重开、1 个迟到结算使新面板被关。另有 8 条未重开的成功/失败对照。 Modal 与 Popconfirm 双端根、子路径、默认 footer、自定义 footer 的 ok/cancel、Popconfirm 挂载到 WorkflowTimeline 和组件示例。保留 Vue Modal 多 handler 与 preventDefault 的判断以及正常 confirm 的事件顺序。保持当前面板内的点击防重、忙时禁用动作、可用 Escape 与焦点恢复、受控/非受控、SSR 和 axe。
 
 ### D042 受控 openKeys 的 Vue Menu 在父级回写前藏起搜索结果
 

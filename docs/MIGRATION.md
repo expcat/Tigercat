@@ -720,6 +720,25 @@ React 的 `<Modal mobileSheet>` 和 `<Drawer>` 在最后一次 `touchmove` 与 `
 
 调用方式不变。请按 `onOpenChange(false)` 更新受控状态。Modal 依次调用 `onCancel`、`onOpenChange(false)`、`onClose`，Drawer 依次调用 `onOpenChange(false)`、`onClose`。若关闭时会保存数据或跳转页面，请复测越过门槛和回撤两种手势，确保每次关闭只处理一次。
 
+### D041 Modal 和 Popconfirm 的确认只对本次打开有效
+
+React 和 Vue 的 Modal、Popconfirm 关闭或卸载后，先前的确认结果不再触发关闭。重开同一实例可以立即确认，旧请求成功或失败都不会改变新请求的忙碌状态或移走焦点。受控面板要等父级实际关闭才结束本次打开。父级若仍保持 `open` 为真，当前确认继续有效。
+
+```diff
+- <Modal open={open} showDefaultFooter onOk={save} onOpenChange={setOpen} onClose={logClose} />
+- <Popconfirm open={open} onConfirm={save} onOpenChange={setOpen}>提交</Popconfirm>
++ const saveAndRecord = () => save().finally(recordCompletion)
++ <Modal open={open} showDefaultFooter onOk={saveAndRecord} onOpenChange={setOpen} onClose={logClose} />
++ <Popconfirm open={open} onConfirm={saveAndRecord} onOpenChange={setOpen}>提交</Popconfirm>
+
+- <Modal v-model:open="open" show-default-footer @ok="save" />
+- <Popconfirm v-model:open="open" @confirm="save">提交</Popconfirm>
++ <Modal v-model:open="open" show-default-footer @ok="saveAndRecord" />
++ <Popconfirm v-model:open="open" @confirm="saveAndRecord">提交</Popconfirm>
+```
+
+只需关闭当前面板的调用方无需改动。自定义 Modal 页脚可继续调用 `ok` 和 `cancel`。要记录每次请求的结果或在完成后导航，请在自己的 Promise 中处理并返回该 Promise，不要从关闭事件推断请求结果。若确实要让旧请求关闭新面板，请在业务回调中显式更新受控的 `open`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

@@ -14,23 +14,26 @@ const dueDate = ref<Date | null>(null)
 const error = ref('')
 const saving = ref(false)
 
-function save() {
+function save(event: { preventDefault(): void }) {
   if (!name.value.trim()) {
+    event.preventDefault()
     error.value = '请填写姓名'
     return
   }
   error.value = ''
   saving.value = true
-  window.setTimeout(() => {
-    saving.value = false
-    open.value = false
-  }, 500)
+  return new Promise<void>((resolve) => window.setTimeout(resolve, 500))
 }
 </script>
 
 <template>
   <Button @click="open = true">编辑资料</Button>
-  <Modal v-model:open="open" title="编辑资料" :mask-closable="false">
+  <Modal
+    v-model:open="open"
+    title="编辑资料"
+    :mask-closable="false"
+    @ok="save"
+    @close="saving = false">
     <div class="space-y-3">
       <label class="space-y-1 text-sm">
         <span>姓名</span>
@@ -56,10 +59,10 @@ function save() {
       </label>
       <p v-if="error" class="text-sm text-red-600" role="alert">{{ error }}</p>
     </div>
-    <template #footer>
+    <template #footer="{ ok, cancel }">
       <div class="flex justify-end gap-2">
-        <Button variant="secondary" :disabled="saving" @click="open = false">取消</Button>
-        <Button :loading="saving" @click="save">保存</Button>
+        <Button variant="secondary" :disabled="saving" @click="cancel">取消</Button>
+        <Button :loading="saving" @click="ok">保存</Button>
       </div>
     </template>
   </Modal>

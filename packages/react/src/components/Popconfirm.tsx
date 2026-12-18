@@ -1,7 +1,6 @@
-import React, { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useId, useMemo, useRef } from 'react'
 import {
   classNames,
-  createDismissActionEvent,
   focusElement,
   getArrowStyles,
   getOverlayTriggerAria,
@@ -20,11 +19,11 @@ import {
   popconfirmIconStrokeWidth,
   popconfirmIconViewBox,
   resolveLocaleText,
-  settleDismissAction,
   type PopconfirmProps as CorePopconfirmProps,
   type PopconfirmIconType,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { useConfirmAction } from '../utils/use-confirm-action'
 import { usePopup } from '../utils/use-popup'
 import { renderOverlayPortal } from '../utils/overlay'
 import { composeRefs, renderOverlayTrigger } from '../utils/overlay-trigger'
@@ -108,8 +107,6 @@ export const Popconfirm = forwardRef<HTMLElement, PopconfirmProps>(function Popc
   const describedBy = hasDescription ? descriptionId : undefined
   const arrowRef = useRef<HTMLDivElement>(null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
-  const [confirming, setConfirming] = useState(false)
-  const confirmingRef = useRef(false)
 
   const {
     currentVisible,
@@ -134,7 +131,7 @@ export const Popconfirm = forwardRef<HTMLElement, PopconfirmProps>(function Popc
     multiTrigger: false,
     arrowRef,
     onOpenChange,
-    isDismissLocked: () => confirmingRef.current,
+    isDismissLocked: () => isPending(),
     restoreFocusOnDismiss: 'all',
     onDismissed: () => onCancel?.()
   })
@@ -145,31 +142,11 @@ export const Popconfirm = forwardRef<HTMLElement, PopconfirmProps>(function Popc
     }
   }, [currentVisible, positioned, overlayTarget])
 
-  const handleConfirm = async () => {
-    if (confirmingRef.current) return
-    const event = createDismissActionEvent()
-    let result: unknown
-    try {
-      result = onConfirm?.(event)
-    } catch {
-      return
-    }
-    if (event.defaultPrevented) return
-    const pending =
-      typeof result === 'object' &&
-      result !== null &&
-      typeof (result as Promise<unknown>).then === 'function'
-    if (pending) {
-      confirmingRef.current = true
-      setConfirming(true)
-    }
-    const outcome = await settleDismissAction(result, event)
-    if (pending) {
-      confirmingRef.current = false
-      setConfirming(false)
-    }
-    if (outcome === 'close') closeAndRestoreFocus()
-  }
+  const {
+    confirming,
+    isPending,
+    confirm: handleConfirm
+  } = useConfirmAction(currentVisible, onConfirm, closeAndRestoreFocus)
 
   const handleCancel = () => {
     if (confirming) return

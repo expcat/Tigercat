@@ -7,12 +7,7 @@ const open = ref(false)
 </script>
 
 <template>
-  <Popconfirm
-    v-model:open="open"
-    title="提交当前表单？"
-    placement="right"
-    ok-text="提交"
-    @confirm="open = false">
+  <Popconfirm v-model:open="open" title="提交当前表单？" placement="right" ok-text="提交">
     <Button>{{ open ? '确认框已打开' : '受控确认框' }}</Button>
   </Popconfirm>
 </template>
