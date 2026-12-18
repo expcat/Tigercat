@@ -143,11 +143,11 @@ const COMPONENT_USAGE_NOTES = {
   },
   Modal: {
     notes:
-      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。确定可返回 Promise 或 `preventDefault`：进行中不可再点，拒绝则不关闭。层本身不滚动，只有正文滚动。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。'
+      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。确定可返回 Promise 或 `preventDefault`：进行中不可再点，拒绝则不关闭。层本身不滚动，只有正文滚动。`mobileSheet` 下滑达到面板高度的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。'
   },
   Drawer: {
     notes:
-      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
+      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。沿关闭方向滑动达到该轴面板尺寸的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
   },
   Tour: {
     notes:

@@ -57,7 +57,8 @@ import {
   useBodyScrollLock,
   useEscapeKey,
   useFocusTrap,
-  useOverlayPortalTarget
+  useOverlayPortalTarget,
+  useSheetOffset
 } from '../utils/overlay'
 import { composeRefs } from '../utils/overlay-trigger'
 import { useTigerConfig } from './tiger-config'
@@ -215,7 +216,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
   const touchStartRef = useRef<GesturePoint | null>(null)
   const touchCurrentRef = useRef<GesturePoint | null>(null)
   const swipeAllowedRef = useRef(false)
-  const [sheetOffset, setSheetOffset] = useState(0)
+  const { sheetOffset, sheetOffsetRef, setSheetOffset } = useSheetOffset()
   const [resizedLength, setResizedLength] = useState<number | null>(null)
   const [measuredLength, setMeasuredLength] = useState(80)
   const [maxResizeLength, setMaxResizeLength] = useState(80)
@@ -312,13 +313,14 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     touchCurrentRef.current = null
     swipeAllowedRef.current = false
     setSheetOffset(0)
-  }, [])
+  }, [setSheetOffset])
 
   const handleTouchStart = useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
       dialogDivProps.onTouchStart?.(event)
       if (!open) return
 
+      setSheetOffset(0)
       swipeAllowedRef.current = canStartOverlaySwipeClose({
         target: event.target,
         scrollContainer: bodyRef.current,
@@ -335,7 +337,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
       touchStartRef.current = point
       touchCurrentRef.current = point
     },
-    [dialogDivProps, fullscreenOnMobile, open, resolvedPlacement, writingDirection]
+    [dialogDivProps, fullscreenOnMobile, open, resolvedPlacement, setSheetOffset, writingDirection]
   )
 
   const handleTouchMove = useCallback(
@@ -358,7 +360,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
         touchCurrentRef.current = point
       }
     },
-    [dialogDivProps, resolvedPlacement, swipeFollowOptions]
+    [dialogDivProps, resolvedPlacement, setSheetOffset, swipeFollowOptions]
   )
 
   const handleTouchEnd = useCallback(
@@ -373,7 +375,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
       const allowed = swipeAllowedRef.current
       const follow = swipeFollowOptions()
       const distance =
-        sheetOffset ||
+        sheetOffsetRef.current ||
         (gesture
           ? drawerFollowDistance(resolvedPlacement, gesture.deltaX, gesture.deltaY, follow)
           : 0)
@@ -397,7 +399,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
       handleClose,
       resetTouchGesture,
       resolvedPlacement,
-      sheetOffset,
+      sheetOffsetRef,
       swipeFollowOptions
     ]
   )

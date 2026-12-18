@@ -53,7 +53,8 @@ import {
   useBodyScrollLock,
   useEscapeKey,
   useFocusTrap,
-  useOverlayPortalTarget
+  useOverlayPortalTarget,
+  useSheetOffset
 } from '../utils/overlay'
 import { OverlayPortal } from '../utils/overlay-outlet'
 import { composeRefs } from '../utils/overlay-trigger'
@@ -350,7 +351,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
   const touchStartRef = useRef<GesturePoint | null>(null)
   const touchCurrentRef = useRef<GesturePoint | null>(null)
   const swipeAllowedRef = useRef(false)
-  const [sheetOffset, setSheetOffset] = useState(0)
+  const { sheetOffset, sheetOffsetRef, setSheetOffset } = useSheetOffset()
 
   useEscapeKey({ enabled: open, onEscape: keyboard ? handleClose : undefined, layerRef: rootRef })
   useBodyScrollLock({ enabled: open })
@@ -369,13 +370,14 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
     touchCurrentRef.current = null
     swipeAllowedRef.current = false
     setSheetOffset(0)
-  }, [])
+  }, [setSheetOffset])
 
   const handleTouchStart = useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
       dialogDivProps.onTouchStart?.(event)
       if (!open || !mobileSheet) return
 
+      setSheetOffset(0)
       swipeAllowedRef.current = canStartOverlaySwipeClose({
         target: event.target,
         scrollContainer: bodyRef.current,
@@ -385,7 +387,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       touchStartRef.current = point
       touchCurrentRef.current = point
     },
-    [dialogDivProps, mobileSheet, open]
+    [dialogDivProps, mobileSheet, open, setSheetOffset]
   )
 
   const handleTouchMove = useCallback(
@@ -401,7 +403,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
         touchCurrentRef.current = point
       }
     },
-    [dialogDivProps]
+    [dialogDivProps, setSheetOffset]
   )
 
   const handleTouchEnd = useCallback(
@@ -414,7 +416,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       )
 
       const allowed = swipeAllowedRef.current
-      const distance = sheetOffset || clampSheetDragDistance(gesture?.deltaY ?? 0)
+      const distance = sheetOffsetRef.current || clampSheetDragDistance(gesture?.deltaY ?? 0)
       const size = dialogRef.current?.offsetHeight ?? 0
       resetTouchGesture()
       if (!allowed || !mobileSheet) return
@@ -422,7 +424,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       const motion = resolveSheetReducedMotion(release, prefersReducedMotion())
       if (motion === 'close') handleClose()
     },
-    [dialogDivProps, handleClose, mobileSheet, resetTouchGesture, sheetOffset]
+    [dialogDivProps, handleClose, mobileSheet, resetTouchGesture, sheetOffsetRef]
   )
 
   const handleTouchCancel = useCallback(

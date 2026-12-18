@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-75 条来源归入 34 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+74 条来源归入 33 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,20 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D040 React Modal 和 Drawer 在触摸移动与松手同批时按旧距离决定关闭
-
-**来源**　C16-F03
-
-**公开面与调用方迁移**　破坏性，公开关闭回调的触发条件变化。旧调用如 `<Modal open={open} mobileSheet onOpenChange={setOpen} onCancel={cancel} onClose={close} />` 与 `<Drawer open={open} placement="bottom" onOpenChange={setOpen} onClose={close} />` 在同批手势中由上一次提交的非零距离决定是否关闭。修复后保留调用方式，按手势当前距离决定，旧的误关或漏关序列无法同时保留。依赖这些事件做持久化或导航的调用方按真实关闭请求更新受控状态，并复测同批越过阈值及回撤。由用户决定变更。
-
-**现状**　React `packages/react/src/components/Modal.tsx:387–416` 将跟手距离写入 state，再在结束回调读最近一次渲染的非零 `sheetOffset`，会挡住已到达的移动。Vue `packages/vue/src/components/Modal.ts:486–518` 读同步 ref。Core `packages/core/src/utils/gesture-utils.ts:219,231–240` 的阈值 35%，400 px 面板门槛为 140 px。 复核补充（2026-12-10）：Drawer 同形，React `packages/react/src/components/Drawer.tsx:370–398` 的 `sheetOffset` 与 Vue `packages/vue/src/components/Drawer.ts:459–480` 的同步 ref 给出相同翻转，回调为 open:false 或 update:false 后接 close。
-
-**待选方案**　在 React 事件处理器里同步记录最新的跟手距离以供释放判定，渲染 state 继续驱动画面。复位、touchcancel 和下次起手同步清理事件侧值。保持 Vue、Core 的阈值、回撤、滚动守卫、减弱动态效果和零值后备规则。这会消除上述每次错误关闭或漏关的一组回调。
-
-**收益与风险**　中，实测。对 400 px 的 Modal 和底部 Drawer，在两种阈值交叉方向均复现关闭判定翻转。实际触摸硬件的触发频率未采样。 React Modal 和 Drawer 根、子路径、受控回调、触屏与对应示例。Drawer 保留 RTL、全屏与非底部关闭轴及实际面板尺寸判定。保留拖标题模式、手势来源守卫、可滚正文、嵌套 Escape、焦点、ARIA/axe 和 SSR。此项仅修同批 move 的陈旧值，稳定非零跟手值优先于不同的松开坐标属于另一项产品决策。
-
-基线保留「非零跟手优先」：先修移动与松手在同一批时误读旧值。改用松开位置或改变关闭阈值另按 D037 的用户决定。
 
 ### D041 Modal 与 Popconfirm 的旧确认请求能关闭同实例重新打开的面板
 

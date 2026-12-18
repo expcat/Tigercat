@@ -174,6 +174,21 @@ export function useEscapeKey({ enabled, onEscape, layerRef }: UseEscapeKeyOption
   })
 }
 
+export function useSheetOffset(): {
+  sheetOffset: number
+  sheetOffsetRef: React.RefObject<number>
+  setSheetOffset: (distance: number) => void
+} {
+  const [sheetOffset, setOffset] = useState(0)
+  const sheetOffsetRef = useRef(0)
+  const setSheetOffset = useCallback((distance: number) => {
+    // touchend can run before React commits the last touchmove.
+    sheetOffsetRef.current = distance
+    setOffset(distance)
+  }, [])
+  return { sheetOffset, sheetOffsetRef, setSheetOffset }
+}
+
 export interface UseBodyScrollLockOptions {
   enabled: boolean
 }

@@ -707,6 +707,19 @@ Vue 和 React 的 `Upload` 以及 Core 的 `createUploadController` 开启 `resu
 
 要接着上传，请保留失败条目和原始 `File`，点击该行的重试按钮或调用组件实例的 `retry(failedItem)`。传给 `customRequest` 的 `resumeKey` 仍是 `name:size:lastModified`，不同文件可能同值。需要跨选择或跨实例续传时，请在 `customRequest` 中通过服务端上传会话确认文件、分片计划和已完成的分片。
 
+### D040 React Modal 和 Drawer 按最后一次跟手距离判断是否关闭
+
+React 的 `<Modal mobileSheet>` 和 `<Drawer>` 在最后一次 `touchmove` 与 `touchend` 同批处理时，改用本次手势最新的跟手距离，与 Vue 一致。此前，已渲染的非零距离会盖过最后一次移动。以 400 px 高的底部面板为例，关闭门槛仍为 140 px（35%）。从 50 px 拉到 180 px 后立即松手会请求关闭，从 180 px 回撤到 50 px 后立即松手会保持打开。跟手距离为 0 时，仍用通过距离和速度检查的松手手势判断。
+
+```diff
+  <Modal open={open} mobileSheet onOpenChange={setOpen} onCancel={cancel} onClose={close} />
+  <Drawer open={open} placement="bottom" onOpenChange={setOpen} onClose={close} />
+- // 同批从 50 px 拉到 180 px 时无回调，反向回撤时触发关闭回调。
++ // 同批从 50 px 拉到 180 px 时触发一次关闭，反向回撤时无回调。
+```
+
+调用方式不变。请按 `onOpenChange(false)` 更新受控状态。Modal 依次调用 `onCancel`、`onOpenChange(false)`、`onClose`，Drawer 依次调用 `onOpenChange(false)`、`onClose`。若关闭时会保存数据或跳转页面，请复测越过门槛和回撤两种手势，确保每次关闭只处理一次。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **移动面板按最新跟手距离判断关闭（React，D040，破坏性变更）**：Modal 的 `mobileSheet` 模式和 Drawer 在最后一次 `touchmove` 与 `touchend` 同批时，改用本次手势最新的有效位移。Chromium 合成触摸实测，400 px 面板从 50 px 拉到 180 px 后立即松手，两个组件都从漏关变为各请求关闭一次。从 180 px 回撤到 50 px 后松手，两个组件都保持打开。35% 门槛和零位移时的松手后备规则不变。依赖关闭回调保存或跳转的调用方请参阅 [D040 迁移说明](docs/MIGRATION.md#d040-react-modal-和-drawer-按最后一次跟手距离判断是否关闭)。真机事件频率等待人工验收。
 - **Upload 断点按条目、File 和分片计划隔离（Core、Vue、React，D039，破坏性变更）**：开启 `resumable` 后，重选、换成同元数据的另一个 File 或改变实际片长都会从首片开始。`resumeKey` 仍为 `name:size:lastModified`。要接续上传，请保留失败条目和原始 File 并调用 `retry`。双端实测中，8 B 文件从 2 B 改为 4 B 后完整发送两片，原计划重试只发剩余三片，成功回调、FormItem 和原生表单均保留先前的有效 URL。三种浏览器的并发上传、在途配置切换与父级拒绝回归通过。
 - **ImageCropper 按显示尺寸约束受控裁剪框（Vue、React，D038，破坏性变更）**：Vue 的选区、手势起点、导出和 CropUpload 确认统一使用与 React 相同的有效框。两端加载图片或读取外部受控属性时不再回写居中框。父级拒绝更新后，宿主尺寸变化仍从当前显示框换算。在 240×180 的显示区域、最小框 65×40 下，`[170, -10, 50, 60]` 和同位置零宽框均得到 `[170, 0, 65, 60]`，800×600 原图导出 217×200 PNG。持久化坐标和图外补白的处理见 [D038 迁移说明](docs/MIGRATION.md#d038-imagecropper-按显示尺寸约束受控裁剪框)。
 - **拖动结束时采用松开坐标（Core、Vue、React，D037，破坏性变更）**：Signature 追加不同的松开点，ImageCompare、ImageCropper、Modal 标题、Drawer 缩放及 ScrollArea 滑块按松开位置结算。Drag、List 和 FileManager 按松开时命中的行重排一次，松在无效目标时取消。依赖笔迹点数、更新次数或悬停行的调用方请参阅 [D037 迁移说明](docs/MIGRATION.md#d037-正常结束拖动时使用松开坐标)。Chromium 双端对照中，签名从两点变为三点，受控比较器回拉依次提议 60、50，拖过 B 在 C 松开时顺序从 BAC 变为 BCA。10,631 条单测、四项覆盖率阈值、a11y、12 条 E2E 和 48 项体积检查通过。按要求跳过真实笔，原生末点频率等待人工验收。

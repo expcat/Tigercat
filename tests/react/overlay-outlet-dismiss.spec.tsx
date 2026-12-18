@@ -21,6 +21,47 @@ import { OverlayOutletProvider, OverlayPortal } from '../../packages/react/src/u
 const confirmName = enUS.common!.okText!
 
 describe('overlay dismiss inside ConfigProvider', () => {
+  it.each(['Modal', 'Drawer'])(
+    'settles %s from the last move batched with touchend',
+    async (name) => {
+      const events: string[] = []
+      const callbacks = {
+        onOpenChange: (open: boolean) => events.push(`open:${open}`),
+        onClose: () => events.push('close')
+      }
+      render(
+        <ConfigProvider>
+          {name === 'Modal' ? (
+            <Modal open mobileSheet onCancel={() => events.push('cancel')} {...callbacks} />
+          ) : (
+            <Drawer open placement="bottom" fullscreenOnMobile={false} {...callbacks} />
+          )}
+        </ConfigProvider>
+      )
+      const dialog = await screen.findByRole('dialog')
+      Object.defineProperty(dialog, 'offsetHeight', { value: 400 })
+      const point = (clientY: number) => [{ clientX: 30, clientY }]
+      const swipe = async (first: number, last: number, end: number) => {
+        events.length = 0
+        fireEvent.touchStart(dialog, { touches: point(0) })
+        fireEvent.touchMove(dialog, { touches: point(first) })
+        await waitFor(() => expect(dialog.style.transform).toContain(`${first}px`))
+        act(() => {
+          fireEvent.touchMove(dialog, { touches: point(last) })
+          fireEvent.touchEnd(dialog, { changedTouches: point(end) })
+        })
+        await waitFor(() => expect(dialog.style.transform).toBe(''))
+        return events
+      }
+
+      const close = name === 'Modal' ? ['cancel', 'open:false', 'close'] : ['open:false', 'close']
+      expect(await swipe(50, 180, 180)).toEqual(close)
+      expect(await swipe(180, 50, 50)).toEqual([])
+      expect(await swipe(180, 50, 180)).toEqual([])
+      expect(await swipe(50, 0, 180)).toEqual(close)
+    }
+  )
+
   it('keeps modal and drawer layers in their ConfigProvider document', async () => {
     const iframe = document.createElement('iframe')
     document.body.appendChild(iframe)
