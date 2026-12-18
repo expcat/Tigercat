@@ -63,6 +63,7 @@ import {
   nextOpenKeys,
   nextSelectedKeys,
   reconcileSearchOpenKeys,
+  resolveDisplayedOpenKeys,
   resolveMenuCollapsed,
   resolveMenuIconKind,
   resolveMenuMode,
@@ -389,7 +390,12 @@ export const Menu = defineComponent({
       inlineIndent: computed(() => props.inlineIndent),
       popupPortal: computed(() => props.popupPortal),
       selectedKeys: currentSelectedKeys,
-      openKeys: currentOpenKeys,
+      openKeys: computed(() =>
+        resolveDisplayedOpenKeys({
+          openKeys: currentOpenKeys.value,
+          searchExpandKeys: searchResult.value.expandKeys
+        })
+      ),
       dir,
       handleSelect,
       handleOpenChange,

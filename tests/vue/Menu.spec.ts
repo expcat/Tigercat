@@ -125,6 +125,51 @@ describe('Menu', () => {
       expect(getItem('Administration')).toHaveAttribute('aria-expanded', 'true')
     })
 
+    it('exposes search matches to the keyboard before controlled openKeys are written back', async () => {
+      const { emitted, rerender } = render(Menu, {
+        props: { items: dataItems, mode: 'inline', searchable: true, openKeys: [] }
+      })
+      const input = screen.getByRole('searchbox')
+      await fireEvent.update(input, 'Roles')
+      const title = getItem('Administration')
+      expect(title).toHaveAttribute('aria-expanded', 'true')
+      await fireEvent.keyDown(input, { key: 'ArrowDown' })
+      expect(title).toHaveFocus()
+      await fireEvent.keyDown(title, { key: 'ArrowRight' })
+      expect(getItem('Roles')).toHaveFocus()
+      expect(emitted()['open-change']).toBeUndefined()
+
+      await rerender({ openKeys: ['admin'] })
+      await fireEvent.update(input, '')
+      expect(emitted()['update:openKeys']).toEqual([[['admin']], [[]]])
+      expect(title).toHaveAttribute('aria-expanded', 'true')
+      await rerender({ openKeys: [] })
+      expect(title).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('menuitem', { name: 'Roles' })).toBeNull()
+    })
+
+    it('keeps the full search path visible but toggles only the actual controlled keys', async () => {
+      const { emitted, rerender } = render(Menu, {
+        props: {
+          items: [{ key: 'site', label: 'Site', children: dataItems }],
+          searchable: true,
+          openKeys: ['site'],
+          openMultiple: false
+        }
+      })
+      const input = screen.getByRole('searchbox')
+      await fireEvent.update(input, 'Roles')
+      expect(emitted()['update:openKeys']).toEqual([[['site', 'admin']]])
+      await rerender({ openKeys: [] })
+      expect(getItem('Roles')).toBeVisible()
+      await fireEvent.click(getItem('Administration'))
+      expect(emitted()['open-change']).toEqual([['admin', { openKeys: ['admin'] }]])
+      expect(getItem('Roles')).toBeVisible()
+      await fireEvent.update(input, '')
+      expect(getItem('Site')).toHaveAttribute('aria-expanded', 'false')
+      expect(emitted()['update:openKeys']).toEqual([[['site', 'admin']], [['admin']]])
+    })
+
     it('keeps a matching parent as a submenu', () => {
       render(Menu, { props: { items: dataItems, defaultSearchValue: 'Administration' } })
       expect(getItem('Administration')).toHaveAttribute('aria-expanded')

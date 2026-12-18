@@ -739,6 +739,20 @@ React 和 Vue 的 Modal、Popconfirm 关闭或卸载后，先前的确认结果�
 
 只需关闭当前面板的调用方无需改动。自定义 Modal 页脚可继续调用 `ok` 和 `cancel`。要记录每次请求的结果或在完成后导航，请在自己的 Promise 中处理并返回该 Promise，不要从关闭事件推断请求结果。若确实要让旧请求关闭新面板，请在业务回调中显式更新受控的 `open`。
 
+### D042 Vue Menu 搜索时立即展开命中路径
+
+Vue Menu 现在与 React 一样，搜索 `items` 时临时展开命中项的祖先。此前，受控 `openKeys` 缺少祖先键时，要等父级回写才能看到结果。现在即使父级延迟或拒绝回写，结果也可见，键盘可以进入子菜单。搜索期间手动收起命中路径也会保留展示，清空查询后按当时的展开键显示。
+
+若需要父级确认后才显示结果，可同时控制查询，在确认后再更新 `approvedQuery`。
+
+```diff
+- <Menu searchable :items="items" :open-keys="openKeys" @update:open-keys="requestOpenKeys" />
++ <Menu searchable :items="items" :open-keys="openKeys" @update:open-keys="requestOpenKeys"
++   :search-value="approvedQuery" @update:search-value="requestQuery" />
+```
+
+常规的 `v-model:open-keys` 和 React 的 `openKeys` / `onOpenKeysChange` 无需改动。搜索和点击仍按实际展开键计算下一次值。若父级已接受搜索展开，清空查询时也要回写收起提案，原先已展开的分支会保留。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

@@ -223,7 +223,7 @@ export interface MenuProps {
    */
   defaultSelectedKeys?: MenuKey[]
   /**
-   * Currently opened submenu keys (inline, vertical, and popup).
+   * Open submenu keys. Search temporarily expands matching paths even if omitted here.
    */
   openKeys?: MenuKey[]
   /**

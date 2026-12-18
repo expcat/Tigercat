@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-73 条来源归入 32 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+72 条来源归入 31 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D042 受控 openKeys 的 Vue Menu 在父级回写前藏起搜索结果
-
-**来源**　C18-F01
-
-**公开面与调用方迁移**　受控 openKeys 签名保持，但父级延迟或忽略回写时搜索结果的可见性会改变。可选择临时展示 searchResult.expandKeys，或严格跟随父级传值。Vue 调用通过 @update:openKeys 回写 :open-keys，React 也回写相应受控值。希望完全控制展示的消费者先验证延迟与拒绝两种输入。
-
-**现状**　Chromium 149.0.7827.55，Apple M4 arm64，Node 25.5.0，esbuild 0.28.1 用双端组件源码与 B00 Core ESM。用 inline Menu 渲染 Home 与 Administration → Roles，控制 `openKeys=[]`，将父级回写延后到下一步操作。 定位于 `packages/react/src/components/Menu/state.ts:122–141,171–185`、`packages/vue/src/components/Menu.ts:333–357,384–396,867–869`、`packages/core/src/utils/menu-controller.ts:116–135`。
-
-**待选方案**　让 Vue 注入给子树的、用于渲染的打开键使用现有 `resolveDisplayedOpenKeys`。传入当前 `openKeys` 与基线 `searchResult.expandKeys`。继续用受控值做开关事件与搜索回写的协调，搜索清空时展示随查询和父级回写收敛。可复用 1 个现有 helper，消除 1 处双端时序差异。
-
-**收益与风险**　中，实测。受控 Vue Menu 的命中项在查询首次提交后即可访问，恢复夹具中的 1 条被隐藏的结果分支。 Vue Menu/SubMenu 的受控与非受控、`openMultiple=false`、搜索清空、已有展开项、折叠与 popup。消费 `v-model:open-keys` 的 `examples/example/vue3/src/examples/menu/04/App.vue:146`、`05/App.vue:118` 与 React 对应示例均保留同样的回写步骤。父级有意延迟回写时，Vue 搜索期间的树展示会立即并入祖先。ARIA、过渡和 SSR 用同一展示值。
 
 ### D043 Tabs 溢出菜单可激活已经禁用的标签
 
