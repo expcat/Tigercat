@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-77 条来源归入 36 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+76 条来源归入 35 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D038 Vue ImageCropper 以越界受控裁剪框渲染和输出
-
-**来源**　C14-F03
-
-**公开面与调用方迁移**　破坏性。旧 Vue 调用传入越界或小于最小值的 `cropRect` 时，公开的裁剪框与 `getCropResult().cropRect` 可保留原坐标。对齐 React 后会按有效显示尺寸、最小尺寸和当前比例约束它。消费方把持久化或外部坐标映射到当前显示区域，可以先用 Core `constrainCropRect`。有意要在图外补白的调用方应在自己的输出 Canvas 做该步骤。是否修改受控值的现行解释由用户决定。
-
-**现状**　React `packages/react/src/hooks/useControlledState.ts:46–58` 在读取时执行 React `packages/react/src/components/ImageCropper.tsx:176–189` 的 normalize，生成结果用该框 `:298–313`。Vue `packages/vue/src/components/ImageCropper.ts:160–177` 对提交路径使用约束，`:372–395,556,641–648` 在读取受控值、渲染和导出时可用原值。
-
-**待选方案**　在 Vue 当前框的读取点复用既有 `constrainCropRect`，以同一有效框作为手势起点、绘制框和输出框。首次尺寸未就绪时不提前提交归一值。至少统一本探针中的两组输出，将零宽输入的一次拒绝改成最小尺寸的有效结果。
-
-**收益与风险**　中，实测。相同受控数据的可见框和返回结果不同，零宽时 Vue 还有一次裁剪失败。 Vue ImageCropper、经 `cropperProps.cropRect` 的 Vue CropUpload、旧裁剪框坐标持久化、宿主 resize、比例预设、非受控路径、Composition ref 和两端示例。受控 prop 渲染本身不应发 `cropChange` 或 `update:cropRect`。
 
 ### D039 断点记录可跳过另一文件或另一分片配置的数据
 

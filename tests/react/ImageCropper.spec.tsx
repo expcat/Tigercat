@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { ImageCropper } from '@expcat/tigercat-react/ImageCropper'
@@ -386,6 +386,34 @@ describe('ImageCropper', () => {
       expect(stage.style.width).toBe('800px')
       expect(stage.style.height).toBe('600px')
       expect(onCropChange).not.toHaveBeenCalled()
+    })
+
+    it('remaps the displayed controlled crop after the parent declines a toolbar edit', async () => {
+      const props = {
+        src: '/test.jpg',
+        cropRect: { x: 170, y: -10, width: 0, height: 60 },
+        minWidth: 65,
+        onCropChange: vi.fn()
+      }
+      const { container, rerender } = await renderLoadedCropper(<ImageCropper {...props} />)
+      const move = container.querySelector('[data-crop-move]')!
+      expect(move).toHaveStyle({ left: '170px', top: '0px', width: '65px', height: '60px' })
+      rerender(<ImageCropper {...props} aspectPreset="1:1" />)
+      expect(move).toHaveStyle({ height: '65px' })
+      expect(props.onCropChange).not.toHaveBeenCalled()
+      fireEvent.click(container.querySelector('[data-crop-preset="16:9"]')!)
+      expect(props.onCropChange.mock.calls).toEqual([[{ x: 80, y: 120, width: 640, height: 360 }]])
+
+      const host = container.querySelector('[data-image-cropper]')!
+      Object.defineProperty(host, 'clientWidth', { configurable: true, value: 400 })
+      act(() => MockResizeObserver.instances.at(-1)!.trigger(400, 300))
+      expect(props.onCropChange).toHaveBeenLastCalledWith({
+        x: 85,
+        y: 0,
+        width: 65,
+        height: 36.5625
+      })
+      expect(move).toHaveStyle({ left: '170px', width: '65px', height: '36.5625px' })
     })
 
     it('remaps the crop when the host actually narrows', async () => {

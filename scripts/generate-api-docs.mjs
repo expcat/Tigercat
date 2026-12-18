@@ -416,7 +416,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   CropUpload: {
     notes:
-      'FormItem 写入的是裁切后的 `File`，不是媒体 id。需要上传后的 id 时由宿主替换（Users 页模式）。'
+      'FormItem 写入的是裁切后的 `File`，不是媒体 id。需要上传后的 id 时由宿主替换（Users 页模式）。传入 `cropperProps.cropRect` 时，确认结果使用 ImageCropper 按显示边界、最小尺寸和比例约束后的框。'
   },
   Pagination: {
     notes:
@@ -439,7 +439,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   ImageCropper: {
     notes:
-      '`src` 必填。产出 `getCropResult()`。坏图错误态。比例、旋转和翻转在裁剪区上方的工具条里，比例是一组可切换按钮。未选手动比例时 `aspectRatio` 重算选区。'
+      '`src` 必填。坏图错误态。比例、旋转和翻转在裁剪区上方的工具条里，比例是一组可切换按钮。未选手动比例时 `aspectRatio` 重算选区。受控 `cropRect` 使用显示像素，选区、拖动起点和 `getCropResult().cropRect` 都按显示边界、最小尺寸和当前比例约束。加载图片和读取外部受控值不会回写裁剪框。'
   },
   Avatar: {
     notes:

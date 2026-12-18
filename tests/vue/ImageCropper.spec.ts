@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
-import { ref } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { ImageCropper } from '@expcat/tigercat-vue/ImageCropper'
 import type { ImageCropperRef } from '@expcat/tigercat-vue/ImageCropper'
@@ -252,6 +252,69 @@ describe('ImageCropper', () => {
     expect(emitted().ready).toHaveLength(1)
     await rerender({ src: '/test.jpg', aspectRatio: 16 / 9, onReady })
     expect(emitted().ready).toHaveLength(1)
+  })
+
+  it('uses the displayed controlled crop for gestures and export without writing it back', async () => {
+    const cropper = ref<ImageCropperRef | null>(null)
+    const cropRect = ref({ x: 170, y: -10, width: 50, height: 60 })
+    const aspectRatio = ref<number>()
+    const aspectPreset = ref<'1:1'>()
+    const change = vi.fn()
+    const update = vi.fn()
+    const { container } = render({
+      setup: () => () =>
+        h(ImageCropper, {
+          ref: cropper,
+          src: '/test.jpg',
+          style: { maxHeight: '180px' },
+          minWidth: 65,
+          minHeight: 40,
+          cropRect: cropRect.value,
+          aspectRatio: aspectRatio.value,
+          aspectPreset: aspectPreset.value,
+          onCropChange: change,
+          'onUpdate:cropRect': update
+        })
+    })
+    await waitFor(() => expect(container.querySelector('[data-crop-move]')).toBeInTheDocument())
+    const move = container.querySelector('[data-crop-move]')!
+    expect(move).toHaveStyle({ left: '170px', top: '0px', width: '65px', height: '60px' })
+
+    cropRect.value.width = 0
+    await nextTick()
+    const drawImage = vi.fn()
+    using context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+    context.mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+    using toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+    toBlob.mockImplementation((cb) => cb(new Blob(['x'], { type: 'image/png' })))
+    const result = await cropper.value!.getCropResult()
+    expect(result.cropRect).toEqual({ x: 170, y: 0, width: 65, height: 60 })
+    expect(drawImage).toHaveBeenCalledWith(
+      expect.anything(),
+      170 * (800 / 240),
+      0,
+      65 * (800 / 240),
+      200,
+      0,
+      0,
+      217,
+      200
+    )
+
+    aspectRatio.value = 16 / 9
+    aspectPreset.value = '1:1'
+    await nextTick()
+    expect(move).toHaveStyle({ width: '65px', height: '65px' })
+    expect(update).not.toHaveBeenCalled()
+    expect(change).not.toHaveBeenCalled()
+    await fireEvent.pointerDown(move, { pointerId: 1, clientX: 180, clientY: 10, button: 0 })
+    await fireEvent.pointerUp(document, { pointerId: 1, clientX: 168, clientY: 26 })
+    expect(update.mock.calls).toEqual([[{ x: 158, y: 16, width: 65, height: 65 }]])
+    expect(change.mock.calls).toEqual(update.mock.calls)
+    expect((await cropper.value!.getCropResult()).cropRect).toEqual({
+      ...result.cropRect,
+      height: 65
+    })
   })
 
   it('returns a blob from getCropResult after load', async () => {

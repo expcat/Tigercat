@@ -677,6 +677,22 @@ Drag、List 和 FileManager 的指针重排在松开时重新查找目标行。�
 
 签名请保存完整的 `onChange` 或 `update:modelValue` 值，按点数或终点处理签名时更新断言。受控比较器和裁剪器请将最后接收的值回写到 `position` 和 `cropRect`，按一次拖动归并保存或撤销记录。重排请以最终回调的数据为准。合成指针事件的测试应在 `pointerup` 里明确传入坐标，省略的坐标默认为 0。
 
+### D038 ImageCropper 按显示尺寸约束受控裁剪框
+
+Vue 的 `ImageCropper` 现在和 React 一样，按图片的显示边界、最小尺寸和当前比例约束 `cropRect`。选区、拖动起点和 `getCropResult().cropRect` 使用同一组显示像素坐标。`CropUpload` 通过 `cropperProps.cropRect` 传入的框也遵循这条规则。在 240×180 的显示区域内，最小尺寸为 65×40 时，原先 Vue 会保留的 `[170, -10, 50, 60]` 现在变为 `[170, 0, 65, 60]`。把输入宽度改为 0 也能导出同一区域。
+
+两端受控模式加载图片或从外部切换比例时，不再向父级发送居中的默认框。仅读取受控值不会触发 Vue 的 `update:cropRect`、`crop-change` 或 React 的 `onCropChange`。用户操作和宿主尺寸变化仍可提出新框。父级未接受更新时，两端都从当前显示框换算下一次尺寸变化，React 不再沿用被拒绝的框。
+
+```diff
+- const cropRect = savedRect
++ import { remapCropRect } from '@expcat/tigercat-core'
++ const cropRect = remapCropRect(
++   savedRect, savedWidth, savedHeight, displayWidth, displayHeight, aspectRatio, minWidth, minHeight
++ )
+```
+
+保存裁剪框时一并记录当时的图片显示宽高。坐标已在当前显示区域内表达时，可直接用 Core 的 `constrainCropRect` 计算有效框。依赖加载时默认框的调用方可省略 `cropRect` 使用非受控模式，或自行初始化受控值。需要在图片外补白时，请在应用的输出 Canvas 中补白。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

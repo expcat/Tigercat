@@ -13,7 +13,7 @@ description: Compact generated Tigercat Basic props reference
 
 `packages/core/src/types/image.ts` · `CropUploadProps` · 4/10 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: FormItem 写入的是裁切后的 `File`，不是媒体 id。需要上传后的 id 时由宿主替换（Users 页模式）。
+Note: FormItem 写入的是裁切后的 `File`，不是媒体 id。需要上传后的 id 时由宿主替换（Users 页模式）。传入 `cropperProps.cropRect` 时，确认结果使用 ImageCropper 按显示边界、最小尺寸和比例约束后的框。
 
 | Prop            | Type                                      | Default     | Notes                                                                                      |
 | --------------- | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------ |

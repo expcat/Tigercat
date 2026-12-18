@@ -150,27 +150,36 @@ export const ImageCropper = defineComponent({
     const rotation = ref(0)
     const flipX = ref(false)
     const aspectChoice = ref(props.aspectPreset)
+    let appliedPreset = props.aspectPreset
     watch(
       () => props.aspectPreset,
       (value) => {
+        appliedPreset = value
         aspectChoice.value = value
       }
     )
     const activeAspect = () => resolveCropAspectRatio(aspectChoice.value, props.aspectRatio)
     let loadedAspect = activeAspect()
 
-    const currentCropRect = (): CropRect =>
-      props.cropRect !== undefined ? props.cropRect : internalCropRect.value
-
-    const commitCropRect = (next: CropRect): void => {
-      const resolved = constrainCropRect(
-        next,
+    const constrain = (rect: CropRect): CropRect =>
+      constrainCropRect(
+        rect,
         displayWidth.value,
         displayHeight.value,
         activeAspect(),
         props.minWidth,
         props.minHeight
       )
+
+    const controlledCropRect = computed(() =>
+      status.value === 'ready' && props.cropRect !== undefined
+        ? constrain(props.cropRect)
+        : undefined
+    )
+    const currentCropRect = (): CropRect => controlledCropRect.value ?? internalCropRect.value
+
+    const commitCropRect = (next: CropRect): void => {
+      const resolved = constrain(next)
       if (props.cropRect === undefined) {
         internalCropRect.value = resolved
       }
@@ -178,12 +187,10 @@ export const ImageCropper = defineComponent({
       emit('crop-change', resolved)
     }
 
-    watch(
-      () => props.cropRect,
-      (value) => {
-        if (value !== undefined) internalCropRect.value = value
-      }
-    )
+    // Dropping control keeps the displayed crop, including any size or ratio constraints.
+    watch(controlledCropRect, (value, previous) => {
+      if (!value && previous) internalCropRect.value = previous
+    })
 
     const hostStyle = (): unknown =>
       mergeStyleValues((attrs as Record<string, unknown>).style, props.style)
@@ -191,10 +198,10 @@ export const ImageCropper = defineComponent({
     const availableSize = (el: HTMLElement | null): { width: number; height: number } =>
       resolveCropperAvailableSize(el?.clientWidth ?? 0, el?.clientHeight ?? 0, hostStyle())
 
-    const applyDisplaySize = (width: number, height: number, resetCrop: boolean): void => {
+    const applyDisplaySize = (width: number, height: number): void => {
       displayWidth.value = width
       displayHeight.value = height
-      if (resetCrop) {
+      if (props.cropRect === undefined) {
         commitCropRect(
           props.defaultCropRect ??
             getInitialCropRect(width, height, activeAspect(), props.minWidth, props.minHeight)
@@ -218,7 +225,7 @@ export const ImageCropper = defineComponent({
           naturalWidth = nw
           naturalHeight = nh
           loadedAspect = activeAspect()
-          applyDisplaySize(size.width, size.height, true)
+          applyDisplaySize(size.width, size.height)
           status.value = 'ready'
           emit('ready')
         },
@@ -270,26 +277,27 @@ export const ImageCropper = defineComponent({
       }
     )
 
-    watch(
-      () => activeAspect(),
-      (value) => {
-        if (status.value !== 'ready') {
-          loadedAspect = value
-          return
-        }
-        if (Object.is(loadedAspect, value)) return
+    watch([activeAspect, aspectChoice], ([value, preset]) => {
+      // Only toolbar choices change the preset without first syncing it from props.
+      const fromToolbar = preset !== appliedPreset
+      appliedPreset = preset
+      if (status.value !== 'ready') {
         loadedAspect = value
-        commitCropRect(
-          getInitialCropRect(
-            displayWidth.value,
-            displayHeight.value,
-            value,
-            props.minWidth,
-            props.minHeight
-          )
-        )
+        return
       }
-    )
+      if (Object.is(loadedAspect, value)) return
+      loadedAspect = value
+      if (props.cropRect !== undefined && !fromToolbar) return
+      commitCropRect(
+        getInitialCropRect(
+          displayWidth.value,
+          displayHeight.value,
+          value,
+          props.minWidth,
+          props.minHeight
+        )
+      )
+    })
 
     onMounted(() => {
       loadImage()
