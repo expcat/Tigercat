@@ -223,7 +223,14 @@ export * from './form-history-utils'
 export * from './form-control-utils'
 export * from './form-controller'
 export * from './i18n/w9/form-labels'
-export * from './w9-form-enhancements'
+export { collapsedTagSummary, formErrorSummary } from './w9-form-enhancements'
+export type {
+  CaretAnchor,
+  CheckedStrategy,
+  FormErrorSummaryItem,
+  SignatureHistory,
+  TextFragment
+} from './w9-form-enhancements'
 export * from './form-item-value'
 export * from './upload-queue-utils'
 export * from './upload-controller'

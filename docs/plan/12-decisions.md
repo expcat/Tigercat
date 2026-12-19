@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-47 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+46 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,22 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### K06-F05 · W9 表单函数
-
-22 个函数分组迁移见表。保留同文件签名使用的 TextFragment、CaretAnchor、CheckedStrategy、SignatureHistory 四个具名类型，以及生产组件使用的 formErrorSummary、collapsedTagSummary 和 FormErrorSummaryItem。逐名收窄，保留依赖类型和仍在使用的边界断言。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:207`、`api-reports/public-api-baseline.json:399`。
-
-| 旧调用和源码起始行      | 仅测试调用                                                                  | V8 零调用                                                                   | 迁移时应保留的行为                                                                                                                                                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 文本、分页 11–39        | `highlightMatchFragments`                                                   | `paginateItems`、`pageCount`                                                | 自有高亮保留 `TextFragment` 结构、trim、忽略大小写并输出原文片段。分页改用消费方的数组切片/页数计算，复用 1 基页、无效输入默认与取整规则时保留原代码。                                                                                                  |
-| Transfer 42–53          | `moveTransferOneWay`                                                        | —                                                                           | 用已公开的 `moveTransferItems(direction, targetKeys, selectedKeys, dataSource)`，外层保留单向 guard 及反向时复制 `targetKeys`、返回空 `movedKeys`。                                                                                                     |
-| 插入、乱序、提及 55–116 | `insertTextAtCaret`、`shuffleInPlace`、`deleteMentionBeforeCaret`           | `mentionAtCaret`、`caretAnchorFromMirror`                                   | 本地实现闭合选择区间与新光标，乱序仍复制输入并接受自定义随机源。两个 mention 方法用公开的 `parseMentions(text, prefix)` 加各自的区间或相邻结束位置判定。删除仍返回 value/caret/deleted。锚点保留 `left` 与 `top + lineHeight` 以及 `CaretAnchor` 结构。 |
-| 选项、级联 118–158      | `filterCheckedPaths`                                                        | `readOptionRecord`                                                          | 消费方保留指派 key、数值/字符串 value、缺省 label、严格 boolean disabled 的归一化。路径裁剪保留复制、严格前缀比较与 `CheckedStrategy` 三种模式。                                                                                                        |
-| 颜色、排序 160–182      | —                                                                           | `pushRecentColor`、`cycleColorFormat`、`eyeDropperAvailable`、`reorderList` | 分别本地处理大小写去重和限长、hex/rgb/hsl 轮转、当前 scope 能力检测、复制后索引移动。无效索引与相同索引仍返回副本。                                                                                                                                     |
-| 上传 185–201            | `filesFromDirectoryList`                                                    | `filesFromClipboard`                                                        | 从原生列表筛掉仅以空类型零大小 `directory` 表示的占位符。剪贴板仅取 file 项的非空 `getAsFile()`，空输入返回空数组。                                                                                                                                     |
-| 签名 203–265            | `pressureLineWidth`、`signatureUndo`、`signatureRedo`、`signatureInkBounds` | `limitSignatureStrokes`                                                     | 保留压力钳制/缺省力值、保留尾部笔划、带 padding 的边界以及 `SignatureHistory<T>` 的泛型前后栈语义。现有 `undoSignatureStroke` 面向 `SignatureSession`。                                                                                                 |
 
 #### K07-F07 · Core 根暴露 14 个无仓内生产调用的图表辅助符号
 

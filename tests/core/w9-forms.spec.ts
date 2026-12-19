@@ -5,35 +5,37 @@ import {
   collapsedTagSummary,
   commitSelectOption,
   createFormEngine,
-  deleteMentionBeforeCaret,
   describeCronExpression,
-  filesFromDirectoryList,
-  filterCheckedPaths,
   formErrorSummary,
   formatCalendarUnit,
   getValueByPath,
-  highlightMatchFragments,
   insertFieldArrayItem,
-  insertTextAtCaret,
   moveTag,
-  moveTransferOneWay,
   nextCronRun,
   normalizeSelectOptions,
   parseCalendarUnit,
   parseInputNumberModel,
-  pressureLineWidth,
   removeFieldArrayItem,
   resolveSelectTags,
   selectAllSelectValues,
   shiftFieldArrayErrors,
-  shuffleInPlace,
-  signatureInkBounds,
-  signatureRedo,
-  signatureUndo,
   snapTimeColumnScroll,
   sliderPushApartRange,
   type FormRule
 } from '@expcat/tigercat-core'
+import {
+  deleteMentionBeforeCaret,
+  filesFromDirectoryList,
+  filterCheckedPaths,
+  highlightMatchFragments,
+  insertTextAtCaret,
+  moveTransferOneWay,
+  pressureLineWidth,
+  shuffleInPlace,
+  signatureInkBounds,
+  signatureRedo,
+  signatureUndo
+} from '../../packages/core/src/utils/w9-form-enhancements'
 
 describe('W9 form core', () => {
   it('selects filtered options up to max and summarizes omitted names', () => {

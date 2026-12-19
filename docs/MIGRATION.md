@@ -328,6 +328,292 @@ const off = entry.escape
 
 从 Core 根入口导入 `registerEscapeDismiss`。共享栈跳过已取消的 Escape，按节点嵌套、层级和文档顺序判顶，再按注册顺序兜底。跳过注册的 `escape: false` 层不会挡住下层。
 
+### D001 K06-F05 W9 表单函数
+
+`@expcat/tigercat-core` 根入口移除了以下 22 个函数。Vue 和 React 应用可把用到的函数放进本地 `form-helpers.ts`，沿用原调用和参数。单向穿梭和提及解析仍可复用 Core 的 `moveTransferItems`、`parseMentions`。
+
+```diff
+  import {
+    highlightMatchFragments, paginateItems, pageCount, moveTransferOneWay,
+    insertTextAtCaret, shuffleInPlace, mentionAtCaret, deleteMentionBeforeCaret,
+    caretAnchorFromMirror, readOptionRecord, filterCheckedPaths,
+    pushRecentColor, cycleColorFormat, eyeDropperAvailable, reorderList,
+    filesFromDirectoryList, filesFromClipboard, pressureLineWidth,
+    limitSignatureStrokes, signatureUndo, signatureRedo, signatureInkBounds
+- } from '@expcat/tigercat-core'
++ } from './form-helpers'
+
+  const page = paginateItems(items, 1, 10)
+  const mention = mentionAtCaret(text, caret)
+```
+
+**文本与分页**
+
+高亮按去掉首尾空白的查询词查找，忽略大小写，按原文切片。页码从 1 开始。页容量非正或非有限时，切片默认取整组长度，页数计算默认用 1。正数先取整，传入 `0.5` 会使切片为空，正总数的页数为 `Infinity`，总数为 0 时为 `NaN`。
+
+```ts
+import type { TextFragment } from '@expcat/tigercat-core'
+
+export function highlightMatchFragments(text: string, query: string): TextFragment[] {
+  const needle = query.trim()
+  if (!needle) return [{ text, match: false }]
+  const lower = text.toLowerCase()
+  const target = needle.toLowerCase()
+  const fragments: TextFragment[] = []
+  let cursor = 0
+  for (let i = lower.indexOf(target); i !== -1; i = lower.indexOf(target, cursor)) {
+    if (i > cursor) fragments.push({ text: text.slice(cursor, i), match: false })
+    cursor = i + needle.length
+    fragments.push({ text: text.slice(i, cursor), match: true })
+  }
+  if (cursor < text.length) fragments.push({ text: text.slice(cursor), match: false })
+  return fragments.length ? fragments : [{ text, match: false }]
+}
+
+function pageInteger(value: number, fallback: number): number {
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
+}
+
+export function paginateItems<T>(items: readonly T[], page: number, pageSize: number): T[] {
+  const size = pageInteger(pageSize, items.length)
+  const start = (pageInteger(page, 1) - 1) * size
+  return items.slice(start, start + size)
+}
+
+export function pageCount(total: number, pageSize: number): number {
+  return Math.max(1, Math.ceil(total / pageInteger(pageSize, 1)))
+}
+```
+
+**Transfer 单向移动**
+
+先检查方向。禁止反向移动时也要复制目标键数组。
+
+```ts
+import { moveTransferItems, type TransferMoveResult } from '@expcat/tigercat-core'
+
+export function moveTransferOneWay(
+  direction: 'left' | 'right',
+  allowed: 'left' | 'right' | 'both',
+  targetKeys: (string | number)[],
+  selectedKeys: Iterable<string | number>,
+  dataSource: Parameters<typeof moveTransferItems>[3]
+): TransferMoveResult {
+  if (allowed !== 'both' && direction !== allowed) {
+    return { targetKeys: targetKeys.slice(), movedKeys: [] }
+  }
+  return moveTransferItems(direction, targetKeys, selectedKeys, dataSource)
+}
+```
+
+**插入、乱序与提及**
+
+插入时限制选区，乱序时先复制数组。提及命中区间为 `(start, end]`，整段删除只在光标紧邻末尾时生效。浮层锚点保留光标的横坐标，纵坐标加一行的高度。
+
+```ts
+import { parseMentions, type CaretAnchor, type ParsedMention } from '@expcat/tigercat-core'
+
+export function insertTextAtCaret(value: string, insert: string, start: number, end = start) {
+  const from = Math.max(0, Math.min(start, value.length))
+  const to = Math.max(from, Math.min(end, value.length))
+  return { value: value.slice(0, from) + insert + value.slice(to), caret: from + insert.length }
+}
+
+export function shuffleInPlace<T>(items: readonly T[], random = Math.random): T[] {
+  const next = items.slice()
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1))
+    const item = next[i]
+    next[i] = next[j]
+    next[j] = item
+  }
+  return next
+}
+
+export function mentionAtCaret(
+  text: string,
+  caret: number,
+  prefix: string | string[] = '@'
+): ParsedMention | null {
+  return parseMentions(text, prefix).find((m) => caret > m.start && caret <= m.end) ?? null
+}
+
+export function deleteMentionBeforeCaret(
+  text: string,
+  caret: number,
+  prefix: string | string[] = '@'
+) {
+  const token = parseMentions(text, prefix).find((m) => m.end === caret)
+  if (!token) return { value: text, caret, deleted: false }
+  return {
+    value: text.slice(0, token.start) + text.slice(token.end),
+    caret: token.start,
+    deleted: true
+  }
+}
+
+export function caretAnchorFromMirror(mirror: {
+  left: number
+  top: number
+  lineHeight: number
+}): CaretAnchor {
+  return { left: mirror.left, top: mirror.top + mirror.lineHeight }
+}
+```
+
+**选项与级联路径**
+
+选项保留原 `children` 引用，只有布尔值 `true` 表示禁用。路径逐条复制，按严格前缀裁剪，等长重复项不互相排除。
+
+```ts
+import type { CheckedStrategy } from '@expcat/tigercat-core'
+
+export function readOptionRecord(
+  record: Record<string, unknown>,
+  fields: { label?: string; value?: string; children?: string; disabled?: string }
+): { label: string; value: string | number; children?: unknown; disabled?: boolean } | null {
+  const value = record[fields.value || 'value']
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const label = record[fields.label || 'label']
+  const children = record[fields.children || 'children']
+  const disabled = record[fields.disabled || 'disabled']
+  return { label: String(label ?? value), value, children, disabled: disabled === true }
+}
+
+type Path = (string | number)[]
+
+function isParent(a: Path, b: Path): boolean {
+  return a.length < b.length && a.every((part, i) => part === b[i])
+}
+
+export function filterCheckedPaths(
+  paths: readonly (readonly (string | number)[])[],
+  strategy: CheckedStrategy
+): Path[] {
+  const list = paths.map((path) => path.slice())
+  if (strategy === 'all') return list
+  return list.filter(
+    (path) =>
+      !list.some((other) => (strategy === 'child' ? isParent(path, other) : isParent(other, path)))
+  )
+}
+```
+
+**颜色与排序**
+
+最近使用的颜色按新值去重，比较时忽略大小写，保留新值的写法。取色器只检查传入的环境。索引越界或相同时仍返回数组副本。
+
+```ts
+export function pushRecentColor(colors: readonly string[], next: string, limit = 8): string[] {
+  const rest = colors.filter((color) => color.toLowerCase() !== next.toLowerCase())
+  return [next, ...rest].slice(0, limit)
+}
+
+type Format = 'hex' | 'rgb' | 'hsl'
+
+export function cycleColorFormat(format: Format): Format {
+  return format === 'hex' ? 'rgb' : format === 'rgb' ? 'hsl' : 'hex'
+}
+
+export function eyeDropperAvailable(scope: { EyeDropper?: unknown } | undefined): boolean {
+  return typeof scope?.EyeDropper === 'function'
+}
+
+export function reorderList<T>(items: readonly T[], from: number, to: number): T[] {
+  const next = items.slice()
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return next
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return next
+}
+```
+
+**上传**
+
+目录列表只排除名为 `directory`、大小为 0 且类型为空的占位符。剪贴板跳过非文件项和读取结果为空的项。两者都保留原 `File` 对象。
+
+```ts
+export function filesFromDirectoryList(files: readonly File[]): File[] {
+  return files.filter((file) => !(file.name === 'directory' && file.size === 0 && file.type === ''))
+}
+
+export function filesFromClipboard(items: DataTransferItemList | null | undefined): File[] {
+  const files: File[] = []
+  for (const item of Array.from(items ?? [])) {
+    if (item.kind !== 'file') continue
+    const file = item.getAsFile()
+    if (file) files.push(file)
+  }
+  return files
+}
+```
+
+**签名**
+
+压力缺失或非有限时取 0.5。限制笔划数时保留末尾笔划，计算边界时只看采样点。泛型历史栈的目标值为 `undefined` 时原样返回历史对象。`undoSignatureStroke` 处理的是 `SignatureSession`，无法直接替换泛型撤销。
+
+```ts
+import type { SignatureHistory, SignatureStroke } from '@expcat/tigercat-core'
+
+export function pressureLineWidth(base: number, pressure: number | undefined): number {
+  const force =
+    pressure === undefined || !Number.isFinite(pressure) ? 0.5 : Math.min(1, Math.max(0, pressure))
+  return Math.max(0.5, base * (0.4 + force * 1.2))
+}
+
+export function limitSignatureStrokes(
+  strokes: readonly SignatureStroke[],
+  max?: number
+): SignatureStroke[] {
+  if (max === undefined || max < 0 || strokes.length <= max) return strokes.slice()
+  return strokes.slice(strokes.length - max)
+}
+
+export function signatureUndo<T>(history: SignatureHistory<T>): SignatureHistory<T> {
+  const previous = history.past.at(-1)
+  if (previous === undefined) return history
+  return {
+    past: history.past.slice(0, -1),
+    present: previous,
+    future: [history.present, ...history.future]
+  }
+}
+
+export function signatureRedo<T>(history: SignatureHistory<T>): SignatureHistory<T> {
+  const next = history.future[0]
+  if (next === undefined) return history
+  return {
+    past: [...history.past, history.present],
+    present: next,
+    future: history.future.slice(1)
+  }
+}
+
+export function signatureInkBounds(strokes: readonly SignatureStroke[], padding = 0) {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  strokes.forEach((stroke) =>
+    stroke.points.forEach((point) => {
+      minX = Math.min(minX, point.x)
+      minY = Math.min(minY, point.y)
+      maxX = Math.max(maxX, point.x)
+      maxY = Math.max(maxY, point.y)
+    })
+  )
+  if (!Number.isFinite(minX)) return null
+  return {
+    x: minX - padding,
+    y: minY - padding,
+    width: Math.max(1, maxX - minX + padding * 2),
+    height: Math.max(1, maxY - minY + padding * 2)
+  }
+}
+```
+
+请同时更新命名空间访问和 `typeof` 引用。`formErrorSummary`、`collapsedTagSummary` 以及 `FormErrorSummaryItem`、`TextFragment`、`CaretAnchor`、`CheckedStrategy`、`SignatureHistory` 仍从 Core 根入口导入。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。
