@@ -1050,6 +1050,29 @@ Vue 与 React ActivityFeed 的 `groupByDate` 日期组，首屏现在按有效�
 
 本决策没有删除公开名。
 
+### D063 必填评论在提交意见后才发出动作事件
+
+Vue 和 React 的 `WorkflowActionBar`（含 `WorkflowTimeline` 内建操作条）在 `comment` 动作需要意见时，直接按钮和「更多」都会打开意见框。此前直接按钮立即发出事件，「更多」只弹出通用确认框，两者都可能缺少意见。现在空值或纯空白会显示错误并保留意见框，填写后确认才触发 `action` / `onAction`，`payload.comment` 保留输入原文。即使 `confirm` 或 `commentInput` 为 `false`，必填仍生效。
+
+改用内建意见框时，移除宿主的第二个弹框，直接使用事件中的意见。
+
+```diff
+  const item = { key: 'note', label: '评论', action: 'comment', commentRequired: true }
+- const onAction = (item) => openCommentForm(item, comment => submit(item, comment))
++ const onAction = (item, payload) => submit(item, payload.comment)
+```
+
+如果仍要立即打开自有表单，为该项显式关闭内建收集。
+
+```diff
+- { key: 'note', label: '评论', action: 'comment', commentRequired: true }
++ { key: 'note', label: '评论', action: 'comment', commentRequired: false }
+```
+
+`commentRequired` 先看单项（含从 `buttonPolicy` 转换的单项），再看操作条，最后使用动作默认值。`comment` 默认不必填，未要求意见时仍立即发出事件。`reduceWorkflowAction` 独立按当前节点的按钮政策校验。节点要求意见时，宿主仍须收集并传入非空意见。
+
+直接调用 Core 时，`shouldShowWorkflowActionCommentInput('comment', commentInput, true)` 从 `false` 变为 `true`。`getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: true })` 从 `null` 变为 `{ title: 'Comment', okType: 'primary', icon: 'info', commentPlaceholder: 'Comment required' }`。传入语言包时标题和占位文案分别使用 `actionComment` 和 `commentRequired`。未要求意见时两者仍返回 `false` 和 `null`。本决策没有删除公开名。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

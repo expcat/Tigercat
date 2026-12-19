@@ -387,6 +387,54 @@ describe('WorkflowTimeline (React)', () => {
       )
     })
 
+    it('collects required Comment on the bar and in More, allowing a host opt-out', async () => {
+      const user = userEvent.setup()
+      const onAction = vi.fn()
+      const items: WorkflowActionBarItem[] = [
+        { key: 'direct', action: 'comment', label: 'Direct', confirm: false },
+        {
+          key: 'more',
+          action: 'comment',
+          label: 'In More',
+          placement: 'more',
+          commentRequired: true
+        },
+        { key: 'host', action: 'comment', label: 'Host', commentRequired: false }
+      ]
+      render(
+        <WorkflowActionBar
+          viewerRole="approver"
+          items={items}
+          commentRequired
+          commentInput={false}
+          onAction={onAction}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Host' }))
+      expect(onAction).toHaveBeenCalledExactlyOnceWith(items[2])
+      for (const item of items.slice(0, 2)) {
+        onAction.mockClear()
+        if (item.placement === 'more')
+          await user.click(screen.getByRole('button', { name: 'More' }))
+        const role = item.placement === 'more' ? 'menuitem' : 'button'
+        await user.click(await screen.findByRole(role, { name: item.label }))
+        const dialog = await screen.findByRole('dialog', { name: 'Comment' })
+        const field = within(dialog).getByRole('textbox', { name: 'Comment required' })
+        expect(field).toHaveAttribute('aria-required', 'true')
+        const ok = within(dialog).getByRole('button', { name: 'OK' })
+        await user.type(field, '  ')
+        await user.click(ok)
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('A comment is required')
+        expect(onAction).not.toHaveBeenCalled()
+        await user.type(field, 'note')
+        expect(within(dialog).queryByRole('alert')).toBeNull()
+        await user.click(ok)
+        expect(onAction).toHaveBeenCalledExactlyOnceWith(item, { comment: '  note' })
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      }
+    })
+
     it('blocks empty submit when commentRequired and keeps the dialog open', async () => {
       const user = userEvent.setup()
       const onAction = vi.fn()

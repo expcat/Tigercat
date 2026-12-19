@@ -29,6 +29,7 @@ import {
   resolveWorkflowStepActors,
   resolveWorkflowStepKind,
   shouldConfirmWorkflowAction,
+  shouldOpenWorkflowActionLayer,
   shouldShowWorkflowActionCommentInput,
   shouldShowWorkflowActions,
   shouldShowWorkflowSignMode,
@@ -772,6 +773,22 @@ describe('workflow action confirm recipe', () => {
 
   it('returns confirm copy and danger okType for reject and cancel', () => {
     expect(getWorkflowActionConfirmCopy('comment')).toBeNull()
+    expect(
+      getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: false })
+    ).toBeNull()
+    expect(getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: true })).toEqual({
+      title: 'Comment',
+      commentPlaceholder: 'Comment required',
+      okType: 'primary',
+      icon: 'info'
+    })
+    expect(
+      getWorkflowActionConfirmCopy(
+        'comment',
+        { actionComment: '评论', commentRequired: '请输入意见' },
+        { commentRequired: true }
+      )
+    ).toMatchObject({ title: '评论', commentPlaceholder: '请输入意见' })
     expect(getWorkflowActionConfirmCopy('approve')?.okType).toBe('primary')
     expect(getWorkflowActionConfirmCopy('approve')?.icon).toBe('info')
     expect(getWorkflowActionConfirmCopy('reject')?.okType).toBe('danger')
@@ -823,7 +840,7 @@ describe('workflow action confirm recipe', () => {
     expect(shouldConfirmWorkflowAction({ action: 'reject', confirm: true }, false)).toBe(true)
   })
 
-  it('shows the comment field for reject by default and never for comment', () => {
+  it('shows the field by default for reject and only when required for comment', () => {
     expect(shouldShowWorkflowActionCommentInput('reject')).toBe(true)
     expect(shouldShowWorkflowActionCommentInput('approve')).toBe(false)
     expect(shouldShowWorkflowActionCommentInput('transfer')).toBe(false)
@@ -832,6 +849,18 @@ describe('workflow action confirm recipe', () => {
     expect(shouldShowWorkflowActionCommentInput('approve', true)).toBe(true)
     expect(shouldShowWorkflowActionCommentInput('cancel', true)).toBe(true)
     expect(shouldShowWorkflowActionCommentInput('comment', true)).toBe(false)
+    expect(shouldShowWorkflowActionCommentInput('comment', false, true)).toBe(true)
+    expect(shouldShowWorkflowActionCommentInput('comment', undefined, true)).toBe(true)
+    expect(shouldOpenWorkflowActionLayer({ action: 'comment' }, { confirm: true })).toBe(false)
+    expect(shouldOpenWorkflowActionLayer({ action: 'comment' }, { commentRequired: true })).toBe(
+      true
+    )
+    expect(
+      shouldOpenWorkflowActionLayer(
+        { action: 'comment', commentRequired: false },
+        { commentRequired: true }
+      )
+    ).toBe(false)
     expect(shouldShowWorkflowActionCommentInput('reject', false)).toBe(false)
     expect(shouldShowWorkflowActionCommentInput('approve', false, true)).toBe(true)
   })
@@ -871,6 +900,13 @@ describe('workflow action confirm recipe', () => {
     )
     expect(items.map((item) => item.action)).toEqual(['approve', 'return'])
     expect(items[0]?.label).toBe('同意')
+    const [comment] = workflowButtonConfigsToActionBarItems(
+      [{ action: 'comment', enabled: true, commentRequired: true, placement: 'more' }],
+      undefined,
+      { viewerRole: 'cc' }
+    )
+    expect(comment).toMatchObject({ action: 'comment', commentRequired: true, placement: 'more' })
+    expect(shouldOpenWorkflowActionLayer(comment, { commentRequired: false })).toBe(true)
     expect(
       workflowButtonConfigsToActionBarItems([{ action: 'cancel', enabled: true }], undefined, {
         isStarter: true

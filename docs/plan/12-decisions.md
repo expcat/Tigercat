@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-54 条来源归入 13 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+53 条来源归入 12 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D063 Comment 显式必填时仍发出缺少意见的动作事件
-
-**来源**　C33-F05
-
-**公开面与调用方迁移**　破坏性。修复会改变 `commentRequired: true` 的 Comment 调用时点与 payload。旧宿主若依赖立即事件来打开自有意见表单，可为该项显式传 `commentRequired: false`，保留宿主收集，再按节点政策向 reducer 传非空意见。切换内建收集时改为消费 `payload.comment`，并移除第二个宿主弹框。
-
-**现状**　契约声明非空意见在事件前必填。Core `shouldOpenWorkflowActionLayer` 对必填为真，`shouldShowWorkflowActionCommentInput` 先因 comment 返回假，`getWorkflowActionConfirmCopy` 返回 null。 定位于 `packages/core/src/types/workflow-action-bar.ts:41`、`packages/core/src/types/workflow-timeline.ts:461`、`packages/core/src/utils/workflow-timeline-utils.ts:1037`。
-
-**待选方案**　让 shared comment-required 判定在必填时产生一致的意见框和确认 copy，两端直接和 More 沿用已有 `assertWorkflowActionComment`、payload、错误和清理流程。可用现有 comment label 和 required 文案。无有效必填要求的 Comment 仍用现有即时提交语义。若调整对外导出的 Core 文案／意见框 helper，迁移说明记录显式必填输入的新返回值。 `packages/core/src/utils/workflow-timeline-utils.ts:1161` · `packages/core/src/utils/workflow-timeline-utils.ts:1266`
-
-**收益与风险**　中，实测。直接按钮和 More 两条入口能履行必填约定，避免 UI 发出缺 payload 的动作后由 Runtime 拒绝。触发条件是 Comment 的 item、bar 标志或经 buttonPolicy 转换的单项要求。 独立 ActionBar、Timeline 内建条、Shell 与 Viewer Demo 的宿主动作、早前把 Comment 事件当 opener 的外部消费者。按钮层优先级为 item → bar → 动作默认，reducer 仍以当前节点政策为准。两层分别验。保留 More 锚点、失效 item 关闭、Escape 与焦点恢复，保持 Vue/React 共用文案和 aria-required。 `examples/example/react/src/examples/workflow-detail-shell/01/App.tsx:82` · `examples/example/vue3/src/examples/workflow-detail-shell/01/App.vue:82` · `e2e/interaction.spec.ts:85`
 
 ### D064 MCP 随包和镜像的两份元数据重复发布 404 个 SHA-256 摘要
 

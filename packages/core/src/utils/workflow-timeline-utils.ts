@@ -915,6 +915,15 @@ export function getWorkflowActionConfirmCopy(
   options?: { commentRequired?: boolean }
 ): WorkflowActionConfirmCopy | null {
   const commentPlaceholder = resolveConfirmCommentPlaceholder(labels, options?.commentRequired)
+  if (action === 'comment' && options?.commentRequired) {
+    return confirmCopy(
+      workflowActionBarItemLabel(action, labels),
+      '',
+      'primary',
+      commentPlaceholder,
+      'info'
+    )
+  }
   if (action === 'approve') {
     return confirmCopy(
       labels?.confirmApprove || 'Approve this request?',
@@ -1046,16 +1055,16 @@ export function shouldOpenWorkflowActionLayer(
 /**
  * Comment field in the confirm dialog. Omitted `commentInput` shows it for
  * reject / return / request_changes; `true` opts in other confirming actions;
- * `false` hides it unless `commentRequired` is set. `comment` never uses
- * Popconfirm.
+ * `false` hides it unless `commentRequired` is set. The `comment` action
+ * only collects input when required.
  */
 export function shouldShowWorkflowActionCommentInput(
   action: WorkflowTimelineAction,
   commentInput?: boolean,
   commentRequired?: boolean
 ): boolean {
-  if (!workflowActionNeedsConfirm(action)) return false
   if (commentRequired) return true
+  if (!workflowActionNeedsConfirm(action)) return false
   if (commentInput === false) return false
   if (commentInput === true) return true
   return action === 'reject' || action === 'return' || action === 'request_changes'

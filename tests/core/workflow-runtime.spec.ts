@@ -184,6 +184,12 @@ describe('reduceWorkflowAction — no tasks (2.4.2 node-level)', () => {
 
   it('comment writes history only', () => {
     const src = linear()
+    expect(act(src, 'comment', { actorId: 'lin' }).history).toHaveLength(1)
+    src.steps[1].buttonPolicy = {
+      buttons: [{ action: 'comment', enabled: true, commentRequired: true }]
+    }
+    expect(act(src, 'comment', { actorId: 'lin' })).toBe(src)
+    expect(act(src, 'comment', { actorId: 'lin', comment: '   ' })).toBe(src)
     const next = act(src, 'comment', { actorId: 'lin', comment: 'note' })
     expect(next.status).toBe('active')
     expect(nodeOf(next, 'mgr')?.status).toBe('active')
