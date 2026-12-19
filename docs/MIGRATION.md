@@ -943,6 +943,24 @@ React 和 Vue 的 `DataExport` 准备 `customExport` 载荷时先校验实际导
 
 迁移后两列分别读 `before`、`after`，各保住一个格式化值。Vue 对应 `:data-source="rows.map(row => ({ ...row, before: row.v, after: row.v }))"`。只用内置格式的调用方无需改动。本决策没有删除公开名。
 
+### D058 导出等待首帧时 Vue 会使用后来替换的导出数据
+
+Vue `DataExport` 现在在接受导出请求时（显示 busy、让出首帧之前）捕获当前的 `columns`、`dataSource`、`fileName`、`sheetName`、`cellFormatter`、`hiddenColumnKeys` 与 `customExport` 引用，再进入共用异步序列。此前 Vue 在首帧让步之后、内置路径在等待模块加载之后才读取这些 props，等待期间被替换的列、数据、文件名或策略会渗进进行中的那一笔导出。React 的闭包本就在让出帧前持有触发时的 props，两端现在一致。先显示 busy、浏览器让步和失败后仍可重试的 promise 都保留。一笔请求对应一组输入，不整表复制也不冻结记录，对同一引用原地修改的调用方仍按现有数据契约（捕获引用不保证深快照）。同时两次调用仍只处理第一笔，下一笔读取最新 props。
+
+依赖旧行为「先触发导出、再异步替换数据，导出刷新后结果」的 Vue 调用方，迁移时先完成数据更新并等待 `nextTick()`，再触发 `export(format)`。
+
+```diff
+- exportRef.value.export('csv')
+- rows.value = nextRows
+- fileName.value = 'next'
++ rows.value = nextRows
++ fileName.value = 'next'
++ await nextTick()
++ exportRef.value.export('csv')
+```
+
+旧写法依赖 Vue 在首帧后读取 props，导出的是替换后的数据。新写法先完成更新再触发，导出的才是刷新后的结果。本来就在触发前准备好数据的调用方无需改动，React 调用方不受影响。本决策没有删除公开名。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

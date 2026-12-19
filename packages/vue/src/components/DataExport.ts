@@ -156,36 +156,40 @@ export const DataExport = defineComponent({
         return
       }
 
+      // One request keeps one set of inputs. Capture the references before
+      // the frame yield so props replaced while waiting cannot leak in.
+      const {
+        columns,
+        dataSource,
+        fileName,
+        sheetName,
+        cellFormatter,
+        hiddenColumnKeys,
+        customExport
+      } = props
+
       exporting.value = true
       exportError.value = null
       try {
         await yieldDataExportFrame()
-        if (props.customExport) {
-          const exportColumns = resolveDataExportColumns(
-            props.columns,
-            props.dataSource,
-            props.hiddenColumnKeys
-          )
-          await props.customExport({
+        if (customExport) {
+          const exportColumns = resolveDataExportColumns(columns, dataSource, hiddenColumnKeys)
+          await customExport({
             format,
             columns: exportColumns,
-            dataSource: sanitizeDataExportRows(
-              exportColumns,
-              props.dataSource,
-              props.cellFormatter
-            ),
-            fileName: props.fileName
+            dataSource: sanitizeDataExportRows(exportColumns, dataSource, cellFormatter),
+            fileName
           })
         } else {
           const mod = await loadDataExportModule()
           await mod.runDataExport({
-            columns: props.columns,
-            dataSource: props.dataSource,
+            columns,
+            dataSource,
             format,
-            fileName: props.fileName,
-            sheetName: props.sheetName,
-            cellFormatter: props.cellFormatter,
-            hiddenColumnKeys: props.hiddenColumnKeys
+            fileName,
+            sheetName,
+            cellFormatter,
+            hiddenColumnKeys
           })
         }
         emit('export', format)

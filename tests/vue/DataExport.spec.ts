@@ -4,11 +4,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
+import { reactive, nextTick } from 'vue'
 import { DataExport } from '@expcat/tigercat-vue/DataExport'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
-import type { TableColumn } from '@expcat/tigercat-core'
+import type { TableColumn, DataExportFormat } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils'
+import { installFrameScheduler } from '../utils/frame-scheduler'
 
 const columns: TableColumn[] = [
   { key: 'name', title: 'Name' },
@@ -30,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('DataExport', () => {
@@ -282,6 +285,120 @@ describe('DataExport', () => {
     }
     expect(info.columns.map((column) => column.key)).toEqual(['before', 'after'])
     expect(info.dataSource).toEqual([{ before: 'before:1', after: 'after:1' }])
+  })
+
+  it('exports the inputs captured when the request was accepted', async () => {
+    const frames = installFrameScheduler()
+    const downloadNames: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      downloadNames.push(this.download)
+    })
+    const onExport = vi.fn()
+    const state = reactive({ columns, dataSource: data, fileName: 'first' })
+    render({
+      components: { DataExport },
+      setup() {
+        return { state, onExport }
+      },
+      template: `
+        <DataExport
+          :columns="state.columns"
+          :data-source="state.dataSource"
+          :file-name="state.fileName"
+          :formats="['markdown']"
+          @export="onExport" />
+      `
+    })
+
+    const button = screen.getByRole('button', { name: 'Export Markdown' })
+    await fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    expect(button).toHaveTextContent('Exporting...')
+
+    state.dataSource = [{ name: 'Later', age: 99 }]
+    state.fileName = 'second'
+    await nextTick()
+
+    await waitFor(() => {
+      frames.flush()
+      expect(onExport).toHaveBeenCalledWith('markdown')
+    })
+    expect(downloadNames).toEqual(['first.md'])
+    const blob = createObjectURLSpy.mock.calls[0][0] as Blob
+    const content = await blob.text()
+    expect(content).toContain('Alice')
+    expect(content).toContain('Bob')
+    expect(content).not.toContain('Later')
+  })
+
+  it('keeps the captured strategy for an in-flight request and retries with new inputs', async () => {
+    const frames = installFrameScheduler()
+    type ExportInfo = {
+      format: DataExportFormat
+      columns: TableColumn[]
+      dataSource: Array<Record<string, unknown>>
+      fileName: string
+    }
+    const firstExport = vi.fn((_info: ExportInfo): Promise<void> =>
+      Promise.reject(new Error('first failed'))
+    )
+    const secondExport = vi.fn((_info: ExportInfo): void => {})
+    const onExport = vi.fn()
+    const onError = vi.fn()
+    const state = reactive<{
+      columns: TableColumn[]
+      dataSource: Array<Record<string, unknown>>
+      fileName: string
+      customExport: (info: ExportInfo) => void | Promise<void>
+    }>({ columns, dataSource: data, fileName: 'first', customExport: firstExport })
+    render({
+      components: { DataExport },
+      setup() {
+        return { state, onExport, onError }
+      },
+      template: `
+        <DataExport
+          :columns="state.columns"
+          :data-source="state.dataSource"
+          :file-name="state.fileName"
+          :custom-export="state.customExport"
+          :formats="['csv']"
+          @export="onExport"
+          @error="onError" />
+      `
+    })
+
+    const button = screen.getByRole('button', { name: 'Export CSV' })
+    await fireEvent.click(button)
+    state.dataSource = [{ name: 'Later', age: 99 }]
+    state.fileName = 'second'
+    state.customExport = secondExport
+    await nextTick()
+
+    frames.flush()
+    await waitFor(() => expect(firstExport).toHaveBeenCalledTimes(1))
+    const firstInfo = firstExport.mock.calls[0][0]
+    expect(firstInfo.fileName).toBe('first')
+    expect(firstInfo.dataSource).toEqual([
+      { name: 'Alice', age: 25 },
+      { name: 'Bob', age: 30 }
+    ])
+    expect(secondExport).not.toHaveBeenCalled()
+
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    expect((onError.mock.calls[0][0] as Error).message).toBe('first failed')
+    await waitFor(() => expect(button).not.toBeDisabled())
+    expect(button).not.toHaveAttribute('aria-busy')
+
+    await fireEvent.click(button)
+    frames.flush()
+    await waitFor(() => expect(secondExport).toHaveBeenCalledTimes(1))
+    const retryInfo = secondExport.mock.calls[0][0]
+    expect(retryInfo.fileName).toBe('second')
+    expect(retryInfo.dataSource).toEqual([{ name: 'Later', age: 99 }])
+    await waitFor(() => expect(onExport).toHaveBeenCalledWith('csv'))
   })
 
   it('has no a11y violations for single, open menu, and disabled states', async () => {
