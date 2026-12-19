@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-64 条来源归入 23 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+63 条来源归入 22 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D053 无格式化器导出仍先读取并转换整张格式化矩阵
-
-**来源**　C24-F11
-
-**公开面与调用方迁移**　破坏性。旧调用是未配置 `cellFormatter` 的 `exportable` Table。新调用无需改 props，但每格不再为被丢弃的格式化矩阵先读取一次。对于有副作用或每次返回不同值的 getter，旧读取次数和 CSV 输出可能不同。迁移为稳定快照或显式 formatter，执行前由用户决定。
-
-**现状**　React `packages/react/src/components/Table/state.ts:586–613` 与 Vue `packages/vue/src/components/Table/state.ts:523–557` 都先求 `resolveFormattedExportRows` 和 `resolveTableExportRecords`，之后才判断是否有 formatter。实际成品在 1,000 行 × 40 列、无 formatter、每字段计数 getter、导出 all：两端各读取 80,000 次并生成 1,001 行 CSV。加一个 formatter 的另一分支各读取 40,000 次、formatter 调 1,000 次。
-
-**待选方案**　在选择格式化分支之前判断 displayColumns：无 formatter 仅求原始记录并序列化，有 formatter 仅求该路径需要的行。无 formatter 样本字段读取理论目标 80,000→40,000。不得改变 selected 缺键语义、列可见性与 CSV 安全处理。
-
-**收益与风险**　中，估算。稳定数据时读取次数有实测，CPU/内存和异步下载体验没有计时对照。 两端 Table `onExport`、page/selected/all、具有 getter 的数据模型、排序/过滤/隐藏列、空数据、SSR 与下载。对不同 helper 的 selected 缺键回退必须独立保留。不要把 formatter 分支的读取节约与 D051 的修正重复计量。
 
 ### D054 VirtualTable 缺省 overscan 使 Vue 多挂载行
 

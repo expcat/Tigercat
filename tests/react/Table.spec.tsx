@@ -1737,6 +1737,31 @@ describe('Table', () => {
   })
 
   describe('v0.6.0 - Export', () => {
+    it('reads each plain CSV cell once when exporting all rows', () => {
+      const onExport = vi.fn()
+      let reads = 0
+      const rows = [1, 2].map((id) => ({
+        id,
+        get name() {
+          return `=${++reads}`
+        }
+      }))
+      const { getByText } = render(
+        <Table
+          columns={[{ key: 'name', title: 'Name' }]}
+          dataSource={rows}
+          pagination={{ pageSize: 1 }}
+          exportable
+          onExport={onExport}
+        />
+      )
+
+      reads = 0
+      fireEvent.click(getByText('Export CSV'))
+      expect(reads).toBe(2)
+      expect(onExport).toHaveBeenCalledExactlyOnceWith("\uFEFFName\r\n'=1\r\n'=2")
+    })
+
     it('exports formatted and raw columns for selected rows across pages', () => {
       const onExport = vi.fn()
       const skipped = vi.fn(() => 'skip')

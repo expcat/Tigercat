@@ -867,6 +867,19 @@ React 和 Vue 的 Table 现在按列依次使用 `columnWidths[key]`（像素）
 
 要保留旧的 80 px，请移除 `name` 的覆盖或像上面一样显式设为 80。Vue 对应 `:column-widths="{ name: 80 }"`。移除覆盖后，原有百分比或 `auto` 声明恢复生效。浏览器仍会分配剩余空间，自动布局也受内容最小宽度约束。锁列偏移按实际单元格宽度对齐。
 
+### D053 Table 导出 CSV 时跳过无格式化器的预读
+
+React 和 Vue 的 `<Table exportable>` 在显示列都没有 `cellFormatter` 时，直接序列化导出范围内的原始记录。此前导出会先读一遍每个单元格，再丢弃格式化结果。如果字段的 getter 有副作用或每次返回不同值，减少这次读取可能改变下载文件的内容，`onExport`（Vue `@export`）收到的 CSV 也会相应改变。
+
+```diff
+  const columns = [{ key: 'price', title: '价格' }]
+- const dataSource = [{ id: 1, get price() { return readPrice() } }]
++ const dataSource = [{ id: 1, price: readPrice() }]
+  const table = <Table exportable columns={columns} dataSource={dataSource} />
+```
+
+稳定数据无需改动 props。需要固定取值时，像上面一样在更新数据时保存快照。需要单独控制导出文本时，在该列显式设置 `cellFormatter`，例如 `cellFormatter: value => Number(value).toFixed(2)`。不要依赖 getter 的调用次数。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

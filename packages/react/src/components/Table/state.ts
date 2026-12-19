@@ -19,7 +19,6 @@ import {
   dragMoveAnnouncement,
   nextMultiSort,
   reorderByHandle,
-  resolveFormattedExportRows,
   toggleCollapsedKey,
   coerceTableEditValue,
   getTableCellValue,
@@ -595,8 +594,6 @@ export function useTableState(input: UseTableStateInput): TableContext {
     }
     const columns = view.displayColumns
     const formatColumns = columns.some((column) => column.cellFormatter)
-    // Preserve the plain export's existing getter reads until D053.
-    if (!formatColumns) resolveFormattedExportRows({ ...options, columns })
     const rows = resolveTableExportRecords(options)
     const content = formatColumns
       ? exportTableData(...formatTableCsvColumns(columns, rows))

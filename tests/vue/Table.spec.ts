@@ -1789,6 +1789,31 @@ describe('Table', () => {
   })
 
   describe('v0.6.0 - Export', () => {
+    it('reads only the selected plain CSV cell once across pages', async () => {
+      const onExport = vi.fn()
+      let reads = 0
+      const rows = [1, 2].map((id) => ({
+        id,
+        get name() {
+          return `=${id}:${++reads}`
+        }
+      }))
+      const { getByText } = await renderSettled({
+        columns: [{ key: 'name', title: 'Name' }],
+        dataSource: rows,
+        pagination: { pageSize: 1 },
+        rowSelection: { selectedRowKeys: [2, 99] },
+        exportable: true,
+        exportScope: 'selected',
+        onExport
+      })
+
+      reads = 0
+      await fireEvent.click(getByText('Export CSV'))
+      expect(reads).toBe(1)
+      expect(onExport).toHaveBeenCalledExactlyOnceWith("\uFEFFName\r\n'=2:1")
+    })
+
     const exportRows = [
       { id: 1, name: 'Bob', action: 'edit' },
       { id: 2, name: 'Ada', date: new Date('2020-01-02T00:00:00Z'), meta: { a: 1 } }
