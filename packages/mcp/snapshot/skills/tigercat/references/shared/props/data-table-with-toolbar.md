@@ -75,7 +75,7 @@ Note: 搜索/筛选默认 `toolbar.searchMode: 'local'` 写进当前 `dataSource
 - `overscan?`: `number`; default `5`. Extra rows or columns rendered outside the window.
 - `scrollToIndex?`: `number`; default `-`. Scroll the virtual window so this row index is visible.
 - `sorts?`: `{ key: string; direction: 'asc' | 'desc' }[]`; default `-`. Controlled multi-sort. Order is the priority order. Omitted keeps the single `sort` state.
-- `columnWidths?`: `Record<string, number>`; default `-`. Controlled column widths in px, shared with measurement.
+- `columnWidths?`: `Record<string, number>`; default `-`. Controlled px override column.width. Unspecified widths use the first measurement.
 - `cardItemHeight?`: `number`; default `-`. Card-mode row height in px. A positive number virtualizes the card list. Unmeasured or...
 - `grid?`: `boolean`; default `false`. Grid keyboard. Default is the native table: header sort buttons, one row tab stop.
 - `collapsedGroupKeys?`: `string[]`; default `-`. Collapsed group keys. The header count stays the full group.

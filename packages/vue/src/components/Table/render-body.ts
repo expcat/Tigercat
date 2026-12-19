@@ -270,12 +270,8 @@ export function renderTableBody(
         TABLE_FIXED_CELL_Z_INDEX
       )
 
-      const widthStyle = column.width
-        ? {
-            width: typeof column.width === 'number' ? `${column.width}px` : column.width
-          }
-        : undefined
-
+      const width = ctx.columnWidth(column)
+      const widthStyle = width ? { width } : undefined
       const style = fixedStyle ? { ...widthStyle, ...fixedStyle } : widthStyle
 
       const stickyCellClass = getTableFixedCellClasses({

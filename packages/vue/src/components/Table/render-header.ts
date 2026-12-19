@@ -104,16 +104,8 @@ export function renderTableHeader(
       TABLE_FIXED_HEADER_Z_INDEX
     )
 
-    const measuredWidth = ctx.widthMap.value[column.key]
-    const widthStyle =
-      measuredWidth !== undefined
-        ? { width: `${measuredWidth}px` }
-        : column.width
-          ? {
-              width: typeof column.width === 'number' ? `${column.width}px` : column.width
-            }
-          : undefined
-
+    const width = ctx.columnWidth(column)
+    const widthStyle = width ? { width } : undefined
     const style = fixedStyle ? { ...widthStyle, ...fixedStyle } : widthStyle
 
     const titleContent: VNodeChild[] = []
@@ -196,7 +188,7 @@ export function renderTableHeader(
           key: column.key,
           scope: 'col',
           'data-tiger-table-column-key': column.key,
-          'data-tiger-col-width': measuredWidth,
+          'data-tiger-col-width': ctx.widthMap.value[column.key],
           'data-tiger-col-drag-handle': props.columnDraggable ? '' : undefined,
           'aria-sort': ariaSort,
           class: classNames(

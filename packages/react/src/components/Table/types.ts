@@ -25,6 +25,7 @@ export interface TableProps<T = Record<string, unknown>> extends CoreTableProps<
 export interface TableContext {
   // computed-equivalent values
   paginationConfig: PaginationConfig | null
+  columnWidth: (column: TableColumn) => string | undefined
   displayColumns: TableColumn[]
   fixedColumnsInfo: ReturnType<typeof getFixedColumnOffsets>
   frozenColumnWidths: Record<string, number>

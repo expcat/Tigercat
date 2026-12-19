@@ -24,6 +24,7 @@ import {
   coerceTableEditValue,
   getTableCellValue,
   getTableSelectionState,
+  resolveTableColumnWidth,
   resolveTableExportRecords,
   resolveTableKeyList,
   resolveTableQueryPage,
@@ -168,13 +169,8 @@ export function useTableState(
       multiSort.value = value
     }
   )
-  const widthMap = ref<Record<string, number>>({ ...(props.columnWidths ?? {}) })
-  watch(
-    () => props.columnWidths,
-    (value) => {
-      if (value) widthMap.value = { ...value }
-    }
-  )
+  const localWidths = ref<Record<string, number>>({})
+  const widthMap = computed(() => props.columnWidths ?? localWidths.value)
   const collapsedGroups = ref<string[]>([...(props.collapsedGroupKeys ?? [])])
   watch(
     () => props.collapsedGroupKeys,
@@ -208,6 +204,7 @@ export function useTableState(
       rowSelection: props.rowSelection,
       expandable: props.expandable,
       selectedRowKeys: selectedRowKeys.value,
+      columnWidths: widthMap.value,
       measuredColumnWidths: measuredColumnWidths.value,
       containerWidth: containerSize?.value.width,
       sortLocale: sortLocale?.value,
@@ -251,7 +248,8 @@ export function useTableState(
       frozenColumnWidths.value = freezeTableColumnWidths(
         displayColumns.value,
         measuredColumnWidths.value,
-        frozenColumnWidths.value
+        frozenColumnWidths.value,
+        widthMap.value
       )
     },
     { immediate: true }
@@ -555,9 +553,8 @@ export function useTableState(
   }
 
   function applyColumnWidth(key: string, width: number) {
-    widthMap.value = { ...widthMap.value, [key]: width }
-    measuredColumnWidths.value = { ...measuredColumnWidths.value, [key]: width }
-    emit('update:columnWidths', widthMap.value)
+    localWidths.value = { ...widthMap.value, [key]: width }
+    emit('update:columnWidths', localWidths.value)
   }
 
   function toggleGroup(key: string) {
@@ -623,6 +620,14 @@ export function useTableState(
     displayColumns,
     fixedColumnsInfo,
     frozenColumnWidths,
+    columnWidth: (column) =>
+      resolveTableColumnWidth(
+        column,
+        props.columnLockable || fixedColumnsInfo.value.hasFixedColumns
+          ? frozenColumnWidths.value
+          : undefined,
+        widthMap.value
+      ),
     columnByKey,
     processedData,
     paginatedData,

@@ -852,6 +852,21 @@ React 和 Vue 的 `<Table exportable>` 现在先根据导出范围内的原始�
 
 按列位置读取 CSV 的调用方请核对表头。仅给无字段的操作列配置 `cellFormatter` 不会使它进入 CSV，需要在记录中提供对应的 `dataKey` 或 `key` 字段。
 
+### D052 Table 固定布局优先使用受控列宽
+
+React 和 Vue 的 Table 现在按列依次使用 `columnWidths[key]`（像素）、`column.width` 和未声明宽度时首次测得的有效宽度。表头、表体、`<colgroup>` 和列窗口使用同一宽度。两列都声明为 80 px 时，下面的旧调用会把首列的 `<col>` 设为 200 px，更新到 60 时也会跟随。此前它一直是 80 px。
+
+```diff
+  const columns = [
+    { key: 'name', title: '姓名', width: 80 },
+    { key: 'age', title: '年龄', width: 80 }
+  ]
+- <Table tableLayout="fixed" columnLockable columns={columns} columnWidths={{ name: 200 }} />
++ <Table tableLayout="fixed" columnLockable columns={columns} columnWidths={{ name: 80 }} />
+```
+
+要保留旧的 80 px，请移除 `name` 的覆盖或像上面一样显式设为 80。Vue 对应 `:column-widths="{ name: 80 }"`。移除覆盖后，原有百分比或 `auto` 声明恢复生效。浏览器仍会分配剩余空间，自动布局也受内容最小宽度约束。锁列偏移按实际单元格宽度对齐。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

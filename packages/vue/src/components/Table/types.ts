@@ -19,6 +19,7 @@ export type TableEmitFn = (event: string, ...args: unknown[]) => void
 export interface TableContext {
   // --- Computed: derived from props + uncontrolled refs ---
   paginationConfig: ComputedRef<PaginationConfig | null>
+  columnWidth: (column: TableColumn) => string | undefined
   displayColumns: ComputedRef<TableColumn[]>
   fixedColumnsInfo: ComputedRef<ReturnType<typeof getFixedColumnOffsets>>
   frozenColumnWidths: Ref<Record<string, number>>

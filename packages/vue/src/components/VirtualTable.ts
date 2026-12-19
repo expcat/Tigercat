@@ -43,7 +43,7 @@ export const VirtualTable = defineComponent({
       const columnGuard = resolveVirtualTableColumnVirtualization({
         virtualizeColumns: props.virtualizeColumns,
         hasFixedColumns: (props.columns ?? []).some((column) => !!column.fixed),
-        widths: getVirtualTableColumnWidths([...(props.columns ?? [])]),
+        widths: getVirtualTableColumnWidths([...(props.columns ?? [])], props.columnWidths),
         viewportWidth: typeof props.width === 'number' ? props.width : 0
       })
       return h(

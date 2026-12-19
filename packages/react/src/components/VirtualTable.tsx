@@ -33,14 +33,15 @@ function VirtualTableInner<T extends Record<string, unknown>>(
   const testId = (props as { 'data-testid'?: string })['data-testid']
   // The wrapper contract only virtualizes plain numeric-width columns;
   // fixed columns or unresolved widths fall back to full rendering.
+  const forwarded = props as unknown as TableProps<T>
   const columnGuard = resolveVirtualTableColumnVirtualization({
     virtualizeColumns: props.virtualizeColumns,
     hasFixedColumns: (props.columns ?? []).some((column) => !!column.fixed),
-    widths: getVirtualTableColumnWidths([...(props.columns ?? [])]),
+    widths: getVirtualTableColumnWidths([...(props.columns ?? [])], forwarded.columnWidths),
     viewportWidth: typeof props.width === 'number' ? props.width : 0
   })
   const tableProps = {
-    ...(props as unknown as TableProps<T>),
+    ...forwarded,
     virtual: true,
     virtualizeColumns: columnGuard.active,
     overscan: props.overscan ?? 2,

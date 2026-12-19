@@ -885,7 +885,7 @@ export interface TableProps<T = Record<string, unknown>> {
    */
   sorts?: { key: string; direction: 'asc' | 'desc' }[]
 
-  /** Controlled column widths in px, shared with measurement. */
+  /** Controlled px override column.width. Unspecified widths use the first measurement. */
   columnWidths?: Record<string, number>
 
   /**

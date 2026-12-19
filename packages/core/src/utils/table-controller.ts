@@ -374,6 +374,7 @@ export interface TableViewInput<T = Record<string, unknown>> {
   rowSelection?: RowSelectionConfig<T>
   expandable?: ExpandableConfig<T>
   selectedRowKeys?: TableKeyList
+  columnWidths?: Record<string, number>
   measuredColumnWidths?: Record<string, number>
   containerWidth?: number
   sortLocale?: string
@@ -590,7 +591,8 @@ export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
     fixedColumnsInfo: getFixedColumnOffsets(
       displayColumns,
       input.measuredColumnWidths,
-      input.containerWidth
+      input.containerWidth,
+      input.columnWidths
     )
   }
 }

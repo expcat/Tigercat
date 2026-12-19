@@ -64,6 +64,7 @@ import {
   type TigerLocale,
   type TigerLocaleInput
 } from '@expcat/tigercat-core'
+import { tableWidthKey } from '../../../core/src/internal/table-widths'
 import { useTigerConfig } from './tiger-config'
 import { Button } from './Button'
 import { Checkbox } from './Checkbox'
@@ -93,6 +94,15 @@ export const Table = defineComponent({
     const wrapperRef = ref<HTMLElement | null>(null)
     const tableRef = ref<HTMLTableElement | null>(null)
     const measuredColumnWidths = ref<Record<string, number>>({})
+    // Clear the old geometry before an auto column can freeze a released override.
+    const widthKey = computed(() => tableWidthKey(props.columns, props.columnWidths))
+    watch(
+      widthKey,
+      () => {
+        measuredColumnWidths.value = {}
+      },
+      { flush: 'sync' }
+    )
     const measuredRowHeights = ref<Record<number, number>>({})
     const measuredContainerSize = ref({ width: 0, height: 0 })
     const virtualScrollerRef = ref<HTMLElement | null>(null)
@@ -336,6 +346,7 @@ export const Table = defineComponent({
     watch(
       [
         shouldObserveGeometry,
+        widthKey,
         () => ctx.displayColumns.value.length,
         () => ctx.paginatedData.value.length
       ],
@@ -463,9 +474,14 @@ export const Table = defineComponent({
         ctx.virtualScrollTop.value = target
         pendingVirtualFocus.value = { row: index, column }
       }
+      // Never feed stretched cell geometry back into the table minimum.
+      const widths = ctx.displayColumns.value.map((column) =>
+        parseWidthToPx(ctx.columnWidth(column))
+      )
+      const minTableWidth = widths.reduce((sum, width) => sum + width, 0)
       const columnSlice = virtualizeMiddleColumns({
         columns: ctx.displayColumns.value,
-        widths: ctx.displayColumns.value.map((column) => parseWidthToPx(column.width)),
+        widths,
         scrollLeft: columnScrollLeft.value,
         viewportWidth: typeof resolvedProps.width === 'number' ? resolvedProps.width : 0,
         overscan: resolvedProps.overscan,
@@ -514,6 +530,7 @@ export const Table = defineComponent({
                   )
                 : ctx.displayColumns.value,
               frozenWidths: ctx.frozenColumnWidths.value,
+              columnWidths: ctx.widthMap.value,
               size: resolvedProps.size,
               hasSelectionColumn: hasTableSelectionColumn(resolvedProps.rowSelection),
               expand: resolveTableExpandSlot(resolvedProps.expandable)
@@ -591,8 +608,7 @@ export const Table = defineComponent({
                     const offset = ctx.displayColumns.value
                       .slice(0, next.column)
                       .reduce(
-                        (total, column) =>
-                          total + (column.fixed ? 0 : parseWidthToPx(column.width)),
+                        (total, column, index) => total + (column.fixed ? 0 : widths[index]),
                         0
                       )
                     const target = config.value.direction === 'rtl' ? -offset : offset
@@ -615,9 +631,8 @@ export const Table = defineComponent({
             resolvedProps.tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'
           ),
           ...styleProp(
-            (ctx.fixedColumnsInfo.value.hasFixedColumns || columnSlice.active) &&
-              ctx.fixedColumnsInfo.value.minTableWidth
-              ? { minWidth: `${ctx.fixedColumnsInfo.value.minTableWidth}px` }
+            (ctx.fixedColumnsInfo.value.hasFixedColumns || columnSlice.active) && minTableWidth
+              ? { minWidth: `${minTableWidth}px` }
               : undefined
           )
         },

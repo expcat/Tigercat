@@ -370,23 +370,30 @@ const TABLE_ACTION_COLUMN_WIDTH: Record<TableSize, string> = {
   lg: '3rem'
 }
 
+function controlledColumnWidth(key: string, widths?: Record<string, number>): number | undefined {
+  const width = widths?.[key]
+  return typeof width === 'number' && Number.isFinite(width) && width >= 0 ? width : undefined
+}
+
 /**
- * Resolve a single column's pinned `<col>` width.
+ * Resolve the CSS width shared by col, th, td and the horizontal window.
  *
- * - Declared `width` wins (number → `"Npx"`, string passed through).
+ * - Controlled pixels win, then declared `width` (number → `"Npx"`, string passed through).
  * - Otherwise the frozen (first-measured) width is used.
  * - Returns `undefined` when neither is available so the column stays auto-sized
  *   until its first measurement is captured.
  */
 export function resolveTableColumnWidth<T = Record<string, unknown>>(
   column: Pick<TableColumn<T>, 'key' | 'width'>,
-  frozenWidths: Record<string, number> = {}
+  frozenWidths: Record<string, number> | undefined = undefined,
+  columnWidths?: Record<string, number>
 ): string | undefined {
-  if (column.width !== undefined) {
-    return typeof column.width === 'number' ? `${column.width}px` : column.width
+  const width = controlledColumnWidth(column.key, columnWidths) ?? column.width
+  if (width !== undefined) {
+    return typeof width === 'number' ? `${width}px` : width
   }
 
-  const frozen = frozenWidths[column.key]
+  const frozen = frozenWidths?.[column.key]
   return frozen && frozen > 0 ? `${frozen}px` : undefined
 }
 
@@ -398,6 +405,7 @@ export interface TableColgroupEntry {
 export interface TableColgroupOptions<T = Record<string, unknown>> {
   columns: TableColumn<T>[]
   frozenWidths?: Record<string, number>
+  columnWidths?: Record<string, number>
   size: TableSize
   hasSelectionColumn: boolean
   expand: 'start' | 'end' | false
@@ -426,7 +434,10 @@ export function getTableColgroup<T = Record<string, unknown>>(
     entries.push({ key: '__selection__', width: actionWidth })
   }
   for (const column of columns) {
-    entries.push({ key: column.key, width: resolveTableColumnWidth(column, frozenWidths) })
+    entries.push({
+      key: column.key,
+      width: resolveTableColumnWidth(column, frozenWidths, options.columnWidths)
+    })
   }
   if (expand === 'end') {
     entries.push({ key: '__expand__', width: actionWidth })
@@ -498,7 +509,7 @@ export function getNextTableSelectAllKeys(
 /**
  * Freeze the first measured width of each auto-sized column.
  *
- * Columns with a declared `width` are skipped (they pin to the declared value).
+ * Columns with a controlled or declared width already have a layout input.
  * Existing frozen entries are preserved; removed columns are pruned. When the
  * result is identical to `previousFrozen` the **same reference** is returned so
  * reactive consumers do not re-render — this is what keeps the ResizeObserver
@@ -507,12 +518,16 @@ export function getNextTableSelectAllKeys(
 export function freezeTableColumnWidths<T = Record<string, unknown>>(
   columns: Pick<TableColumn<T>, 'key' | 'width'>[],
   measuredWidths: Record<string, number> = {},
-  previousFrozen: Record<string, number> = {}
+  previousFrozen: Record<string, number> = {},
+  columnWidths?: Record<string, number>
 ): Record<string, number> {
   const next: Record<string, number> = {}
 
   for (const column of columns) {
-    if (column.width !== undefined) {
+    if (
+      column.width !== undefined ||
+      controlledColumnWidth(column.key, columnWidths) !== undefined
+    ) {
       continue
     }
     const existing = previousFrozen[column.key]
@@ -535,21 +550,14 @@ export function freezeTableColumnWidths<T = Record<string, unknown>>(
   return unchanged ? previousFrozen : next
 }
 
-function getColumnWidthForOffset<T = Record<string, unknown>>(
-  column: Pick<TableColumn<T>, 'key' | 'width'>,
-  measuredColumnWidths: Record<string, number>,
-  containerWidth?: number
-): number {
-  return measuredColumnWidths[column.key] || parseWidthToPx(column.width, containerWidth)
-}
-
 /**
  * Calculate sticky offsets for fixed columns.
  */
 export function getFixedColumnOffsets<T = Record<string, unknown>>(
   columns: TableColumn<T>[],
   measuredColumnWidths: Record<string, number> = {},
-  containerWidth?: number
+  containerWidth?: number,
+  columnWidths?: Record<string, number>
 ): {
   startOffsets: Record<string, number>
   endOffsets: Record<string, number>
@@ -561,10 +569,21 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
   let hasStartFixedColumns = false
   let hasEndFixedColumns = false
 
+  // Sticky cells follow browser redistribution. Before this layout has a
+  // positive measurement (including SSR), use the requested width.
+  function offsetWidth(column: TableColumn<T>): number {
+    const measured = measuredColumnWidths[column.key]
+    if (measured > 0) return measured
+    return (
+      controlledColumnWidth(column.key, columnWidths) ??
+      parseWidthToPx(column.width, containerWidth)
+    )
+  }
+
   let start = 0
   for (const column of columns) {
     if (column.fixed !== 'start') continue
-    const width = getColumnWidthForOffset(column, measuredColumnWidths, containerWidth)
+    const width = offsetWidth(column)
     if (!(width > 0)) {
       devWarn(
         'Table.fixed.unmeasured',
@@ -581,7 +600,7 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
   for (let i = columns.length - 1; i >= 0; i--) {
     const column = columns[i]
     if (column.fixed !== 'end') continue
-    const width = getColumnWidthForOffset(column, measuredColumnWidths, containerWidth)
+    const width = offsetWidth(column)
     if (!(width > 0)) {
       devWarn(
         'Table.fixed.unmeasured',
@@ -594,10 +613,7 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
     end += width
   }
 
-  const minTableWidth = columns.reduce(
-    (sum, col) => sum + getColumnWidthForOffset(col, measuredColumnWidths, containerWidth),
-    0
-  )
+  const minTableWidth = columns.reduce((sum, col) => sum + offsetWidth(col), 0)
   const hasFixedColumns = hasStartFixedColumns || hasEndFixedColumns
 
   return { startOffsets, endOffsets, minTableWidth, hasFixedColumns }

@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-65 条来源归入 24 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+64 条来源归入 23 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D052 固定布局下受控列宽被 colgroup 的原始宽度覆盖
-
-**来源**　C24-F10
-
-**公开面与调用方迁移**　破坏性。旧调用如 `<Table tableLayout="fixed" columnLockable columnWidths={{name:200}} columns={[{key:'name',width:80}, ...]} />`。修复后同一调用应采用受控宽度，无法保留之前 80 px 的结果。依赖旧样式的消费方应移除覆盖、或把 `columnWidths.name` 显式设为 80。执行前由用户决定宽度优先级。
-
-**现状**　Core 类型 `packages/core/src/types/table.ts:888–889` 声明 controlled width 与测量共享。两端 header `packages/react/src/components/Table/render-header.tsx:132–140`、`packages/vue/src/components/Table/render-header.ts:105–113` 优先 `widthMap`，body `render-body.tsx:330–334` / `render-body.ts:272–276` 仍用 `column.width`。Chromium 加 `.table-fixed{table-layout:fixed;width:160px}`，两列原始宽均 80、`columnLockable=true`：`columnWidths.name` 从 200 改 60 时，th 行内样式随之变 200→60 px，但 col、th、td 实际宽均一直为 80 px，两端结果相同。
-
-**待选方案**　在列的受控宽度、声明宽度和测量值之间确定唯一优先级，供 header、body、colgroup、sticky 偏移与列窗口一致消费，同时避免 ResizeObserver 反馈循环。样本中 col 应按受控值从 200 变为 60 px，header/body 随浏览器固定布局规则响应并对齐。实测几何允许因剩余空间分配而不同。跨布局、列窗口和真实主题下幅度待测。
-
-**收益与风险**　中，实测。受控宽度不能可靠生效，尤其固定列/列窗口使用不同宽度源。 双端 Table 和组合组件、锁列及列窗口、percentage/auto 宽、受控更新、RTL、几何测量、SSR。需区分内容最小宽造成的正常拉伸。Demo/Props 引用见 `skills/tigercat/references/shared/props/table.md:75`，若说明有变由 `pnpm docs:api` 生成而非手改。
 
 ### D053 无格式化器导出仍先读取并转换整张格式化矩阵
 

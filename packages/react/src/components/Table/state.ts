@@ -24,6 +24,7 @@ import {
   coerceTableEditValue,
   getTableCellValue,
   getTableSelectionState,
+  resolveTableColumnWidth,
   resolveTableExportRecords,
   resolveTableKeyList,
   resolveTableQueryPage,
@@ -68,6 +69,7 @@ export interface UseTableStateInput {
   advancedFilterRules?: FilterRule[]
   groupBy?: string
   sorts?: { key: string; direction: 'asc' | 'desc' }[]
+  columnLockable?: boolean
   columnWidths?: Record<string, number>
   collapsedGroupKeys?: string[]
   exportScope?: TableExportScope
@@ -115,6 +117,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
     advancedFilterRules,
     groupBy,
     sorts,
+    columnLockable,
     columnWidths,
     collapsedGroupKeys,
     exportScope = 'all',
@@ -184,9 +187,8 @@ export function useTableState(input: UseTableStateInput): TableContext {
     (string | number)[]
   >(expandable?.defaultExpandedRowKeys ?? [])
   const [multiSort, setMultiSort] = useState(sorts)
-  const [widthMap, setWidthMap] = useState<Record<string, number>>(() => ({
-    ...(columnWidths ?? {})
-  }))
+  const [localWidths, setLocalWidths] = useState<Record<string, number>>({})
+  const widthMap = columnWidths ?? localWidths
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => [
     ...(collapsedGroupKeys ?? [])
   ])
@@ -196,9 +198,6 @@ export function useTableState(input: UseTableStateInput): TableContext {
   useEffect(() => {
     setMultiSort(sorts)
   }, [sorts])
-  useEffect(() => {
-    if (columnWidths) setWidthMap({ ...columnWidths })
-  }, [columnWidths])
   useEffect(() => {
     if (collapsedGroupKeys) setCollapsedGroups([...collapsedGroupKeys])
   }, [collapsedGroupKeys])
@@ -292,6 +291,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
         rowSelection,
         expandable,
         selectedRowKeys,
+        columnWidths: widthMap,
         measuredColumnWidths,
         containerWidth,
         sortLocale,
@@ -318,6 +318,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
       expandable,
       selectedRowKeys,
       measuredColumnWidths,
+      widthMap,
       containerWidth,
       sortLocale,
       rowDraggable,
@@ -338,9 +339,9 @@ export function useTableState(input: UseTableStateInput): TableContext {
 
   useEffect(() => {
     setFrozenColumnWidths((prev) =>
-      freezeTableColumnWidths(view.displayColumns, measuredColumnWidths ?? {}, prev)
+      freezeTableColumnWidths(view.displayColumns, measuredColumnWidths, prev, widthMap)
     )
-  }, [view.displayColumns, measuredColumnWidths])
+  }, [view.displayColumns, measuredColumnWidths, widthMap])
 
   function emitChange(next: {
     sort?: SortState
@@ -617,7 +618,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
   }
 
   function applyColumnWidth(key: string, width: number) {
-    setWidthMap((current) => ({ ...current, [key]: width }))
+    setLocalWidths((current) => ({ ...current, [key]: width }))
   }
 
   function toggleGroup(key: string) {
@@ -671,6 +672,12 @@ export function useTableState(input: UseTableStateInput): TableContext {
     displayColumns: view.displayColumns,
     fixedColumnsInfo: view.fixedColumnsInfo,
     frozenColumnWidths,
+    columnWidth: (column) =>
+      resolveTableColumnWidth(
+        column,
+        columnLockable || view.fixedColumnsInfo.hasFixedColumns ? frozenColumnWidths : undefined,
+        widthMap
+      ),
     processedData: view.processedData,
     paginatedData: view.paginatedData,
     pageRowKeys: view.pageRowKeys,

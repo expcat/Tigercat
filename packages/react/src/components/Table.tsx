@@ -52,6 +52,7 @@ import {
   type TigerLocale,
   type TigerLocaleInput
 } from '@expcat/tigercat-core'
+import { tableWidthKey } from '../../../core/src/internal/table-widths'
 import { useTigerConfig } from './tiger-config'
 import { Button } from './Button'
 import { Checkbox } from './Checkbox'
@@ -152,7 +153,13 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
   const config = useTigerConfig()
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const tableRef = useRef<HTMLTableElement | null>(null)
-  const [measuredColumnWidths, setMeasuredColumnWidths] = useState<Record<string, number>>({})
+  // A column can resize without changing the table's outer box. Refresh only
+  // when the supplied widths change, and never freeze a released override.
+  const widthKey = useMemo(() => tableWidthKey(columns, columnWidths), [columns, columnWidths])
+  const [measurement, setMeasurement] = useState<{
+    source: string
+    widths: Record<string, number>
+  }>()
   const [measuredRowHeights, setMeasuredRowHeights] = useState<Record<number, number>>({})
   const [measuredContainerSize, setMeasuredContainerSize] = useState({ width: 0, height: 0 })
   const [uncontrolledCardViewport, setUncontrolledCardViewport] = useState(false)
@@ -255,6 +262,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
   const ctx = useTableState({
     columns: columns as TableProps['columns'],
+    columnLockable,
     dataSource: dataSource as Record<string, unknown>[],
     hiddenColumnKeys,
     defaultHiddenColumnKeys,
@@ -280,7 +288,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     columnFixed,
     sortLocale: tableLocale?.locale,
     rowDraggable,
-    measuredColumnWidths,
+    measuredColumnWidths: measurement?.source === widthKey ? measurement.widths : undefined,
     containerWidth: measuredContainerSize.width,
     onChange,
     onRowClick: onRowClick as
@@ -511,8 +519,12 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
     const controller = createTableResizeObserverController({
       onResize: (snapshot) => {
-        setMeasuredColumnWidths((prev) =>
-          areNumberRecordsEqual(prev, snapshot.columnWidths) ? prev : snapshot.columnWidths
+        setMeasurement((prev) =>
+          prev &&
+          prev.source === widthKey &&
+          areNumberRecordsEqual(prev.widths, snapshot.columnWidths)
+            ? prev
+            : { source: widthKey, widths: snapshot.columnWidths }
         )
         setMeasuredRowHeights((prev) =>
           areNumberRecordsEqual(prev, snapshot.rowHeights) ? prev : snapshot.rowHeights
@@ -532,11 +544,14 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
     controller.observe(wrapper, tableRef.current)
     return () => controller.disconnect()
-  }, [shouldObserveGeometry, ctx.displayColumns.length, ctx.paginatedData.length])
+  }, [shouldObserveGeometry, ctx.displayColumns.length, ctx.paginatedData.length, widthKey])
 
+  // Never feed stretched cell geometry back into the table minimum.
+  const widths = ctx.displayColumns.map((column) => parseWidthToPx(ctx.columnWidth(column)))
+  const minTableWidth = widths.reduce((sum, width) => sum + width, 0)
   const columnSlice = virtualizeMiddleColumns({
     columns: ctx.displayColumns,
-    widths: ctx.displayColumns.map((column) => parseWidthToPx(column.width)),
+    widths,
     scrollLeft: columnScrollLeft,
     viewportWidth: typeof width === 'number' ? width : 0,
     overscan,
@@ -599,10 +614,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
               ) {
                 const offset = ctx.displayColumns
                   .slice(0, next.column)
-                  .reduce(
-                    (total, column) => total + (column.fixed ? 0 : parseWidthToPx(column.width)),
-                    0
-                  )
+                  .reduce((total, column, index) => total + (column.fixed ? 0 : widths[index]), 0)
                 const target = config.direction === 'rtl' ? -offset : offset
                 const scroller = effectiveVirtual ? virtualScrollerRef.current : wrapperRef.current
                 if (scroller) scroller.scrollLeft = target
@@ -618,11 +630,10 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
       aria-rowcount={virtual ? ctx.paginatedData.length + 1 : undefined}
       aria-colcount={virtualizeColumns ? ctx.displayColumns.length : undefined}
       style={
-        (ctx.fixedColumnsInfo.hasFixedColumns || columnSlice.active) &&
-        ctx.fixedColumnsInfo.minTableWidth
+        (ctx.fixedColumnsInfo.hasFixedColumns || columnSlice.active) && minTableWidth
           ? {
               ...(props as React.HTMLAttributes<HTMLTableElement>).style,
-              minWidth: `${ctx.fixedColumnsInfo.minTableWidth}px`
+              minWidth: `${minTableWidth}px`
             }
           : (props as React.HTMLAttributes<HTMLTableElement>).style
       }>
@@ -637,6 +648,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                 )
               : ctx.displayColumns,
             frozenWidths: ctx.frozenColumnWidths,
+            columnWidths: ctx.widthMap,
             size,
             hasSelectionColumn: hasTableSelectionColumn(internalRowSelection),
             expand: resolveTableExpandSlot(internalExpandable)

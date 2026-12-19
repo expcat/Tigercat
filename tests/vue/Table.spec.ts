@@ -1065,6 +1065,37 @@ describe('Table', () => {
       expect(emailHeaderUnlocked).not.toHaveStyle('position: sticky')
     })
 
+    it('applies and releases controlled widths across fixed cells and sticky offsets', async () => {
+      const props = {
+        columns: [
+          { key: 'name', title: 'Name', width: 80, fixed: 'start' as const },
+          { key: 'age', title: 'Age', width: 80, fixed: 'start' as const }
+        ],
+        dataSource,
+        pagination: false as const,
+        columnLockable: true,
+        tableLayout: 'fixed' as const
+      }
+      const { container, rerender } = render(Table, {
+        props: { ...props, columnWidths: { name: 200 } }
+      })
+      function checkWidth(px: number) {
+        for (const selector of ['col', 'th', 'td']) {
+          expect(container.querySelector(selector)).toHaveStyle({ width: px + 'px' })
+        }
+        expect(container.querySelector('th:nth-child(2)')).toHaveStyle({
+          insetInlineStart: px + 'px'
+        })
+        expect(container.querySelector('table')).toHaveStyle({ minWidth: px + 80 + 'px' })
+      }
+
+      checkWidth(200)
+      await rerender({ columnWidths: { name: 60 } })
+      checkWidth(60)
+      await rerender({ columnWidths: undefined })
+      checkWidth(80)
+    })
+
     it('pins column widths via a colgroup that is stable across lock toggles', async () => {
       const lockableColumns = [
         { key: 'name', title: 'Name', width: 140 },
@@ -1453,12 +1484,14 @@ describe('Table', () => {
           virtualHeight: 80,
           virtualItemHeight: 40,
           virtualizeColumns: true,
+          columnWidths: { c0: 130, c1: 90, c7: 150 },
           width: 200,
           overscan: 0
         }
       })
       const table = container.querySelector('table')!
       const scroller = table.parentElement!
+      expect(container.querySelector('colgroup col:last-child')).toHaveStyle('width: 650px')
       const start = container.querySelector<HTMLElement>('[data-tiger-grid-cell="0-0"]')!
       start.focus()
       await fireEvent.keyDown(start, { key: 'ArrowRight' })
@@ -1472,7 +1505,7 @@ describe('Table', () => {
       expect(nextColumn).toHaveTextContent('c2-0')
       expect(nextColumn).toHaveFocus()
       expect(nextColumn).toHaveAttribute('tabindex', '0')
-      expect(scroller.scrollLeft).toBeGreaterThan(0)
+      expect(scroller.scrollLeft).toBe(220)
 
       await fireEvent.keyDown(nextColumn, { key: 'ArrowDown' })
       const lastRow = container.querySelector<HTMLElement>('[data-tiger-grid-cell="1-2"]')!
