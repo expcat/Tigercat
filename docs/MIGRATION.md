@@ -880,6 +880,17 @@ React 和 Vue 的 `<Table exportable>` 在显示列都没有 `cellFormatter` 时
 
 稳定数据无需改动 props。需要固定取值时，像上面一样在更新数据时保存快照。需要单独控制导出文本时，在该列显式设置 `cellFormatter`，例如 `cellFormatter: value => Number(value).toFixed(2)`。不要依赖 getter 的调用次数。
 
+### D054 Vue VirtualTable 的 overscan 默认值从 5 改为 2
+
+Vue 的 `VirtualTable` 现在默认在视口上、下各预渲染 2 行，与 React 一致。启用列虚拟化时，左右两侧也各预渲染 2 列。
+
+```diff
+- <VirtualTable :columns="columns" :data-source="rows" />
++ <VirtualTable :columns="columns" :data-source="rows" :overscan="5" />
+```
+
+依赖原有预渲染范围的 Vue 页面请在升级前显式传入 `:overscan="5"`。已显式设置 `overscan` 的调用和组件子路径导入无需调整。两端的 `Table` 仍默认使用 5。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

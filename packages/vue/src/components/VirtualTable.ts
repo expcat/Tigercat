@@ -12,7 +12,10 @@ import { tableEmits, tableProps } from './Table/props'
  */
 export const VirtualTable = defineComponent({
   name: 'TigerVirtualTable',
-  props: tableProps,
+  props: {
+    ...tableProps,
+    overscan: { ...tableProps.overscan, default: 2 }
+  } as const,
   emits: tableEmits as unknown as string[],
   setup(props, { attrs, slots, emit, expose }) {
     const scrollIndex = ref<number | undefined>(undefined)

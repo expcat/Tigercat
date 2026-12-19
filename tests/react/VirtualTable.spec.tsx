@@ -65,8 +65,7 @@ describe('VirtualTable (React)', () => {
       />
     )
     const rows = dataRowsOf(container)
-    expect(rows.length).toBeGreaterThan(0)
-    expect(rows.length).toBeLessThan(30)
+    expect(rows).toHaveLength(10)
     expect(rows[0].style.minHeight).toBe('40px')
     expect(container.querySelector('[data-tiger-table-virtual-spacer] td')).toBeTruthy()
   })
@@ -230,8 +229,7 @@ describe('VirtualTable (React)', () => {
       />
     )
     const headerCells = container.querySelectorAll('thead th:not([aria-hidden])')
-    expect(headerCells.length).toBeGreaterThan(0)
-    expect(headerCells.length).toBeLessThan(10)
+    expect(headerCells).toHaveLength(6)
     expect(container.querySelector('table')?.getAttribute('aria-colcount')).toBe('10')
   })
 
@@ -327,11 +325,16 @@ describe('VirtualTable (React)', () => {
     expect(dataRowsOf(narrow.container).length).not.toBe(dataRowsOf(wide.container).length)
   })
 
-  it('uses 40px rows when virtualItemHeight is omitted', () => {
+  it('defaults to 40px rows and two extra rows on each side of the viewport', () => {
     const { container } = render(
       <VirtualTable dataSource={makeData(30)} columns={columns} virtualHeight={200} />
     )
     expect(dataRowsOf(container)[0]?.style.height).toBe('40px')
+    expect(dataRowsOf(container)).toHaveLength(7)
+    const scroller = container.querySelector('table')!.parentElement!
+    fireEvent.scroll(scroller, { target: { scrollTop: 400 } })
+    expect(dataRowsOf(container)).toHaveLength(9)
+    expect(dataRowsOf(container)[0]).toHaveTextContent('Row 9')
   })
 
   it('pages five rows and shows a pager when pagination pageSize is 5', () => {

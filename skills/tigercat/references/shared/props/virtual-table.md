@@ -27,7 +27,7 @@ Note: 行窗口与 VirtualList/Table 同一份 `calculateVirtualRange`。复用 
 ### Remaining props (complete public API)
 
 - `width?`: `number | 'auto'`; default `'auto'`. Viewport width in px or auto. Column virtualization requires a number.
-- `overscan?`: `number`; default `-`. Number of extra rows rendered above/below viewport
+- `overscan?`: `number`; default `2`. Extra rows on each side of the viewport. Also applies to virtualized columns.
 - `pagination?`: `PaginationConfig | false`; default `false`. Page the rows like Table. Omit to leave the window unpaged.
 - `stickyHeader?`: `boolean`; default `-`. Enable fixed (sticky) header
 - `virtualizeColumns?`: `boolean`; default `-`. Enable horizontal column virtualization. Requires a numeric `width` and no fixed column...

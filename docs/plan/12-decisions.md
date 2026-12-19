@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-63 条来源归入 22 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+62 条来源归入 21 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D054 VirtualTable 缺省 overscan 使 Vue 多挂载行
-
-**来源**　C25-F01
-
-**公开面与调用方迁移**　破坏性。建议 VirtualTable 两端共同缺省为 2。Vue 现有省略 `overscan` 的调用若依赖 5 的预渲染带，升级前显式写 `:overscan="5"`。子路径用法及显式数值的含义保持。需用户决定变更时机。
-
-**现状**　两端包装均用 `?? 2`（`packages/react/src/components/VirtualTable.tsx:42–49`、`packages/vue/src/components/VirtualTable.ts:49–59`）。Vue 在包装层解析 `props: tableProps` 时已取缺省 5（`packages/vue/src/components/VirtualTable.ts:13–17`、`packages/vue/src/components/Table/props.ts:239`）。`virtual` 探针用 200 px 视口、40 px 实测行高、无分页。
-
-**待选方案**　在 VirtualTable 包装层为 Vue 覆盖这一个 prop 的默认值，依据两端已写入的回退值 2，同时给共享 `VirtualTableProps` 属性补公开默认说明。Table 自己用 5（`packages/react/src/components/Table.tsx:113`、`packages/vue/src/components/Table/props.ts:239`）。前述 Vue 样本分别减少 3、6 个数据行节点。横向中间列也读同一数值，未把节省叠加计数。
-
-**收益与风险**　中，实测。30 行的实挂载对照中，改用显式 2 对应 Vue 首屏 10 → 7 行、滚到 400 px 时 15 → 9 行。React 用同一默认。只量化挂载节点，滚动平滑度待测。 React/Vue 子路径与根、Vue 声明、VirtualTable Demo、焦点导航、SSR 首屏和横向列窗口。视口边缘滚动时缓冲变小，高负载页面按实际滚动验证。共同 props 的 JSDoc 走 `docs:api`，Vue prop 默认变更核对 `api:baseline`。 复核补充（2026-12-11）：滚动平滑度已补测。Chromium 149、5,000 行 × 8 列 VirtualTable、400 px 视口、每格渲染成本约 62 µs，5 轮：Vue 缺省 5 时顶部挂载 15 行，每帧 4 行滚 200 帧与每帧 16 行滚 150 帧的帧间隔 p95 为 19.2 / 20 ms，超过 20 ms 的帧为 7 / 17 帧；显式 2 时顶部挂载 12 行，p95 均为 10.4 ms，没有超过 20 ms 的帧。React 缺省 2 时 p95 均为 10.1 ms、没有超过 20 ms 的帧，显式 5 时超过 20 ms 的帧为 7 / 9 帧。聚焦首行后连按 120 次 ArrowDown，四种配置的焦点都逐行到第 120 行且始终在视口内，滚动位置序列相同。四种配置都没有超过 50 ms 的帧。
 
 ### D055 工具栏缺省分页与显式空配置的回写不同
 

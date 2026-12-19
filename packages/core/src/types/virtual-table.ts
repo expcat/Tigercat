@@ -32,7 +32,10 @@ export interface VirtualTableProps<T = Record<string, unknown>> {
    * @default 'auto'
    */
   width?: number | 'auto'
-  /** Number of extra rows rendered above/below viewport */
+  /**
+   * Extra rows on each side of the viewport. Also applies to virtualized columns.
+   * @default 2
+   */
   overscan?: number
   /**
    * Page the rows like Table. Omit to leave the window unpaged.
