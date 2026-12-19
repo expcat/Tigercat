@@ -8,7 +8,6 @@ import {
   getVirtualTableContainerClasses,
   getVirtualTableFixedCellClasses,
   getVirtualTableFixedHeaderCellClasses,
-  getVirtualTableFixedInfo,
   getVirtualTableFixedColumnPosition,
   getVirtualTableRowClasses,
   virtualTableContainerClasses,
@@ -20,6 +19,7 @@ import {
   virtualTableFixedCellSelectedClasses,
   type TableColumn
 } from '@expcat/tigercat-core'
+import { getVirtualTableFixedInfo } from '../../packages/core/src/utils/virtual-table-utils'
 
 describe('virtual-table-utils', () => {
   // ─── calculateVirtualRange ────────────────────────────────

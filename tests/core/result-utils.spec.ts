@@ -6,9 +6,9 @@ import {
   getResultColorScheme,
   getResultIconPath,
   isHttpResultStatus,
-  resultHeadingTag,
-  resolveResultHeadingLevel
+  resultHeadingTag
 } from '@expcat/tigercat-core'
+import { resolveResultHeadingLevel } from '../../packages/core/src/utils/result-utils'
 
 describe('result-utils', () => {
   describe('getResultColorScheme', () => {

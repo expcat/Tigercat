@@ -5,8 +5,6 @@
  */
 
 import type { TableColumn } from '../types/table'
-import type { ExclusiveVirtualRange } from '../types/virtual-list'
-import { calculateVirtualRange } from './virtual-list-utils'
 import { getLogicalInlineScroll } from './infinite-scroll-utils'
 import { devWarn } from './dev-warn'
 import { isElementOfAnyRealm } from './node-realm'
@@ -207,18 +205,6 @@ export function resolveVirtualTableColumnVirtualization(input: {
   return { active: true, viewportWidth: viewport }
 }
 
-export function getVirtualTableRowWindow(
-  scrollTop: number,
-  viewportHeight: number,
-  rowCount: number,
-  itemHeight: number,
-  overscan: number,
-  headerHeight = 0
-): ExclusiveVirtualRange {
-  const rowViewport = Math.max(0, viewportHeight - Math.max(0, headerHeight))
-  return calculateVirtualRange(scrollTop, rowViewport, rowCount, itemHeight, overscan)
-}
-
 /**
  * Scroll so row `index` sits in the band below the sticky header.
  * A row already inside that band does not move `scrollTop`.
@@ -243,17 +229,6 @@ export function scrollTopToRevealVirtualTableRow(input: {
   if (offset >= visibleTop && itemEnd <= visibleBottom) return scrollTop
   if (offset < visibleTop) return Math.max(0, offset - header)
   return Math.max(0, itemEnd - viewport)
-}
-
-export function getVirtualTableSpacerHeights(
-  range: ExclusiveVirtualRange,
-  itemHeight: number
-): { top: number; bottom: number } {
-  const rowHeight = Number.isFinite(itemHeight) && itemHeight > 0 ? itemHeight : 0
-  return {
-    top: range.offsetTop,
-    bottom: Math.max(0, range.totalHeight - range.end * rowHeight)
-  }
 }
 
 export interface VirtualTableRowIdentity {

@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-43 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+40 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,38 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### K10-F07 · Core 根仍公开七个组件未消费的表格与虚拟表 helper
-
-旧版从 `@expcat/tigercat-core` 具名导入下表函数。由用户决定是否回收和发布时点。
-
-先按下表迁移旧调用，再在批准的破坏性版本删获批具名出口。只有自测/基准使用的行为按用途迁移，保留与已发布组件实际接线有关的断言。83 行是候选函数定义范围，净减量取决于获批清单。
-
-定位：`api-reports/public-api-baseline.json:2667–2670,2694,3087,4366,4374`。
-
-| 旧调用                                                                     | 位置和用途                                             | 获批后的迁移                                                                                                                                                             |
-| -------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getVirtualTableRowWindow(top, viewport, count, height, overscan, header)` | `virtual-table-utils.ts:209–219`                       | 从原 Core 根用 `calculateVirtualRange(top, Math.max(0, viewport - Math.max(0, header ?? 0)), count, height, overscan)`，继续用 exclusive end。                           |
-| `getVirtualTableSpacerHeights(range, itemHeight)`                          | `virtual-table-utils.ts:247–256`                       | 用 `range.offsetTop` 及 `Math.max(0, range.totalHeight - range.end * rowHeight)`，rowHeight 仅接受正的有限值，其他取 0。                                                 |
-| `getVirtualTableFixedInfo(columns)`                                        | `virtual-table-utils.ts:393–399`，固定列 spec 与 bench | 用 `getFixedColumnOffsets(columns)`。若消费方用枚举顺序，按原来的 startOffsets、endOffsets、hasFixedColumns、minTableWidth 次序构造对象。                                |
-| `isTableCellEditable(editable, cells, columnKey, sourceIndex)`             | `table-controller.ts:241–250`                          | 在应用中以 `editable && (!cells \|\| cells[columnKey]?.includes(sourceIndex) === true)` 保持源下标语义。                                                                 |
-| `resolveTablePageRow(indices, data, keys, sourceIndex)`                    | `table-controller.ts:585–597`                          | 先 `indices.indexOf(sourceIndex)`，页下标非负、record 为真且 key 非 undefined 才返回旧的四个字段，否则返回 null。                                                        |
-| `resolveTableVirtualStrategy(options)`                                     | `w9-data.ts:24–36`，W9 spec                            | 应用只在 `virtual` 为真且 variableRowHeight、spannedCells、expandable、groupBy 均为假时返回 `window`，其余为 `passthrough`。两端 Table 可通过组件 API 继续决定实际窗口。 |
-| `groupDataByColumn(data, groupBy, columns)`                                | `table-group-utils.ts:67–85`，group spec               | 从同一根调用 `resolveGroupCellValue`，在应用按输入遍历放进 `Map<string, T[]>`，保留组首次出现及组内顺序、空值空串和列映射。                                              |
-
-#### C02-F07 · 基础展示辅助函数
-
-候选只含有文件外测试的 9 名。resolveKbdAccessibleName(keys, separator) 改为 `formatKbdCombo(keys, separator) || undefined`。escapeHighlightKeyword 直接返回原输入。resolveTextAlign、isCssPaintValue、resolveResultHeadingLevel、normalizeHighlightKeywords、resolveHighlightCaseSensitive、resolveHighlightGlobal、mergeHighlightRanges 迁至应用内等价小函数，以当前实现核对 token、大小写、空值与范围重叠。保留仅文件内的 resolveTextSize、resolveTextWeight、resolveTextColor、resolveDividerColorToken、isDividerHorizontal。普通 kbd 不以格式化字符串充当 aria-label。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:37`、`packages/core/src/utils/styles/index.ts:53,62,100-102,124`。
-
-#### C03-F05 · 水印覆盖判定函数没有仓内调用但仍从 Core 根导出
-
-需用户决定是否回收。旧调用为 `import { watermarkOverlayCoversHost } from '@expcat/tigercat-core'`。目前没有同契约的替代导出。需要此判定的应用只能在迁移前保留原版本，或在应用内复制并维护原判定及其私有数字解析逻辑，再改为从本地模块导入。必须保留 computed style、透明度阈值、背景图、尺寸与 inset 判断，不能用简单的 DOM 存在性替代。
-
-若用户明确选择破坏性清理，移除该判定及只供它使用的 `readStyleNumber`，由生成器更新 API 基线和必要迁移说明。否则保持现状。不能因为仓内零调用或覆盖率低断定外部无人调用，`renderWatermarkCanvas` 与 `renderWatermarkDataUrl` 具有不同同步、异步及回退契约，不并入此候选。
-
-定位：`packages/core/src/utils/watermark-utils.ts:317`、`packages/core/src/utils/watermark-utils.ts:327`、`packages/core/src/utils/styles/index.ts:126`。
 
 #### C04-F04 · 容器 CSS 生成器
 

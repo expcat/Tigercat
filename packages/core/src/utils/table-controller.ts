@@ -234,17 +234,6 @@ export function getTableCellValue<T>(
   return (record as Record<string, unknown>)[getTableColumnDataKey(column)]
 }
 
-export function isTableCellEditable(
-  editable: boolean,
-  editableCells: Record<string, number[]> | undefined,
-  columnKey: string,
-  sourceIndex: number
-): boolean {
-  if (!editable) return false
-  if (!editableCells) return true
-  return editableCells[columnKey]?.includes(sourceIndex) === true
-}
-
 export function commitTableCellEdit<T extends Record<string, unknown>>(
   dataSource: T[],
   sourceIndex: number,
@@ -597,18 +586,140 @@ export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
   }
 }
 
-export * from './w9-data'
-
-export function resolveTablePageRow<T>(
-  pageSourceIndices: number[],
-  paginatedData: T[],
-  pageRowKeys: TableKeyList,
-  sourceIndex: number
-): { pageIndex: number; record: T; key: string | number; sourceIndex: number } | null {
-  const pageIndex = pageSourceIndices.indexOf(sourceIndex)
-  if (pageIndex < 0) return null
-  const record = paginatedData[pageIndex]
-  const key = pageRowKeys[pageIndex]
-  if (!record || key === undefined) return null
-  return { pageIndex, record, key, sourceIndex }
-}
+export {
+  formatW9Label,
+  getW9DataLabels,
+  nextMultiSort,
+  columnHasSpan,
+  tableHasSpannedColumns,
+  resolveCellSpan,
+  virtualizeMiddleColumns,
+  getTableColumnRenderEntries,
+  getTableColumnSpacerStyle,
+  shiftSelectTableKeys,
+  selectionAnnouncement,
+  toggleCollapsedKey,
+  resolveTableKeyboardMode,
+  nextGridCell,
+  commitValidatedCellEdit,
+  formatExportCell,
+  resolveFormattedExportRows,
+  sumNumericColumn,
+  buildSummaryCells,
+  cardVirtualWindow,
+  reorderByHandle,
+  toggleLegendHidden,
+  isLegendHidden,
+  domainExtentIncludingHidden,
+  layoutGroupedOrStackedBars,
+  formatChartTimeTick,
+  chartReferenceInDomain,
+  brushDomain,
+  chartSeriesForHitTest,
+  structuredTooltipRows,
+  separatePieLabels,
+  pieOuterRadius,
+  radarRatio,
+  gaugeShowsPointer,
+  heatColorBand,
+  heatBandLabel,
+  funnelLayerRatios,
+  drillInto,
+  drillBreadcrumb,
+  drillBack,
+  drillVisibleNodes,
+  layoutWaterfall,
+  layoutSankey,
+  registerCodeEditorLanguage,
+  registeredCodeEditorLanguage,
+  findCodeMatches,
+  replaceCodeMatches,
+  matchBrackets,
+  codeEditorLineWindow,
+  markdownHeadings,
+  lockedPaneScroll,
+  htmlToMarkdown,
+  slashInsertBlock,
+  serializeRichText,
+  applyMarkdownShortcut,
+  setRichTextImageWidth,
+  canEmitFileOpen,
+  canEmitFileRename,
+  canEmitFileDelete,
+  searchFileTree,
+  nudgeAnnotationBox,
+  scaleAnnotationBox,
+  movePolygonVertex,
+  pushAnnotationHistory,
+  undoAnnotation,
+  virtualGridWindow,
+  stickyIndexesInWindow,
+  scrollOffsetForId,
+  appendInfiniteIds,
+  dragMoveAnnouncement,
+  paginatePrintPreview,
+  groupActivityByDate,
+  latestActivityAnnouncement,
+  commentEditRequest,
+  commentDisplayHtml,
+  filterAssignees,
+  toggleAssignee,
+  nextListboxIndex,
+  narrowWidgetParams,
+  schemaFieldIsReadOnly,
+  stableModelSnapshot,
+  wizardStepIsDirty,
+  ganttDependencyAnchors,
+  isGanttMilestone,
+  countdownRemainingRatio,
+  calendarWeekNumber,
+  timelineLabelSide,
+  collapseLevelKeys,
+  orgVisibleIds,
+  findOrgMatch,
+  ganttVisibleWindow,
+  ganttRowWindow,
+  devWarnUnknown
+} from './w9-data'
+export type {
+  W9DataLabels,
+  TableVirtualStrategy,
+  TableSortLevel,
+  PinnedVirtualColumns,
+  TableColumnRenderEntry,
+  TableKeyboardMode,
+  GridCellMove,
+  TableEditKind,
+  TableEditResult,
+  TableEditFailure,
+  TableExportScopeName,
+  BarSeriesInput,
+  LaidOutGroupedBar,
+  ChartReferenceMark,
+  StructuredTooltipRow,
+  PieLabelBox,
+  PieRadiusMode,
+  RadarIndicatorScale,
+  GaugeDisplay,
+  HeatColorStop,
+  FunnelRatio,
+  DrillNode,
+  LaidOutWaterfallBar,
+  SankeyNodeInput,
+  SankeyLinkInput,
+  LaidOutSankeyNode,
+  LaidOutSankeyLink,
+  LaidOutSankey,
+  CodeLanguageDefinition,
+  CodeMatch,
+  BracketPair,
+  MarkdownHeading,
+  RichTextBlockType,
+  RichTextBlock,
+  FilePermission,
+  FileSearchHit,
+  AnnotationHistoryEntry,
+  PrintPreviewPage,
+  CommentEditRequest,
+  GanttDependencyKind
+} from './w9-data'

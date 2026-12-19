@@ -5,11 +5,11 @@ import {
   getVirtualTableContainerClasses,
   getVirtualTableRowClasses,
   getVirtualRowKey,
-  getVirtualTableFixedInfo,
   getVirtualTableFixedCellStyle,
   getFixedColumnOffsets,
   type TableColumn
 } from '@expcat/tigercat-core'
+import { getVirtualTableFixedInfo } from '../packages/core/src/utils/virtual-table-utils'
 
 // ─── Data generators ──────────────────────────────────────────────
 

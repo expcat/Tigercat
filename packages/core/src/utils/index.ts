@@ -214,7 +214,13 @@ export * from './qrcode-utils'
 // Table v0.6.0 upgrades
 export * from './table-controller'
 export * from './table-filter-utils'
-export * from './table-group-utils'
+export {
+  resolveGroupCellValue,
+  buildTableGroupBlocks,
+  tableGroupHeaderClasses,
+  getGroupHeaderCellClasses
+} from './table-group-utils'
+export type { TableGroupBlock } from './table-group-utils'
 export * from './table-resize-utils'
 
 // Form v0.6.0 upgrades
@@ -271,7 +277,48 @@ export * from './markdown-editor-utils'
 export * from './rich-text-engine'
 
 // VirtualTable utilities (v0.8.0+)
-export * from './virtual-table-utils'
+export {
+  DEFAULT_VIRTUAL_COLUMN_WIDTH,
+  EMPTY_VIRTUAL_TABLE_ROWS,
+  EMPTY_VIRTUAL_TABLE_COLUMNS,
+  virtualTableContainerClasses,
+  virtualTableHeaderClasses,
+  virtualTableHeaderCellClasses,
+  virtualTableRowClasses,
+  virtualTableRowHoverClasses,
+  virtualTableRowFocusClasses,
+  virtualTableRowStripedClasses,
+  virtualTableRowSelectedClasses,
+  virtualTableFixedCellSelectedClasses,
+  virtualTableCellClasses,
+  virtualTableBorderedClasses,
+  virtualTableEmptyClasses,
+  virtualTableLoadingClasses,
+  calculateVirtualColumnRange,
+  getVirtualTableColumnWidths,
+  resolveVirtualTableWidth,
+  resolveVirtualTableColumnVirtualization,
+  scrollTopToRevealVirtualTableRow,
+  resolveVirtualTableRowIdentity,
+  resolveVirtualTableRowIdentities,
+  nextEnabledRowIndex,
+  getVirtualRowKey,
+  resolveVirtualTableSelectedKeys,
+  isVirtualTableCellControlTarget,
+  getNextVirtualTableSelection,
+  getVirtualTableContainerClasses,
+  getVirtualTableRowClasses,
+  getVirtualTableFixedCellStyle,
+  getVirtualTableFixedCellClasses,
+  getVirtualTableFixedHeaderCellClasses,
+  getVirtualTableFixedColumnPosition
+} from './virtual-table-utils'
+export type {
+  VirtualColumnRange,
+  VirtualTableRowIdentity,
+  VirtualTableFixedInfo,
+  VirtualTableFixedCellClassOptions
+} from './virtual-table-utils'
 
 // InfiniteScroll utilities (v0.8.0+)
 export * from './infinite-scroll-utils'

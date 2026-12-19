@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest'
 import {
   generateAvatarColor,
   getInitials,
-  isCssPaintValue,
   resolveAvatarName,
   resolveAvatarPaint
 } from '@expcat/tigercat-core'
+import { isCssPaintValue } from '../../packages/core/src/utils/avatar-utils'
 
 describe('getInitials', () => {
   it('returns a no-space token of length <= 2 as-is (uppercased)', () => {

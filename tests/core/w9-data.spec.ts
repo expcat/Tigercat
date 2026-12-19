@@ -6,13 +6,13 @@ import {
   layoutSankey,
   layoutWaterfall,
   narrowWidgetParams,
-  resolveTableVirtualStrategy,
   sanitizeHtml,
   toggleLegendHidden,
   virtualGridWindow,
   virtualizeMiddleColumns
 } from '@expcat/tigercat-core'
 import type { TableColumn } from '@expcat/tigercat-core'
+import { resolveTableVirtualStrategy } from '../../packages/core/src/utils/w9-data'
 
 describe('w9 data helpers', () => {
   it('keeps one table virtual strategy and leaves variable rows unwindowed', () => {

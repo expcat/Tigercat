@@ -13,7 +13,6 @@ import {
   getKbdRootClasses,
   getKbdVariantClasses,
   kbdDefaultVariantClasses,
-  resolveKbdAccessibleName,
   kbdBaseClasses,
   kbdSizeClasses,
   kbdSubtleVariantClasses,
@@ -22,6 +21,7 @@ import {
   resolveKbdSize,
   resolveKbdVariant
 } from '@expcat/tigercat-core'
+import { resolveKbdAccessibleName } from '../../packages/core/src/utils/kbd-utils'
 
 describe('kbd-utils', () => {
   describe('normalizeKbdKeys', () => {

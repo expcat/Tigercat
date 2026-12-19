@@ -874,6 +874,287 @@ export const WORKFLOW_FIELD_PERMISSION_MODES = [
 
 本地数组是新对象，与旧版不是同一引用。依赖旧导入或跨模块共享同一数组对象的外部代码可在迁移后升级。请同时更新命名空间访问。`applyWorkflowFieldPermissions`、`WorkflowTaskStatus`、`WorkflowFieldPermissionMode` 仍从 Core 根入口导入。
 
+### D001 K10-F07 表格与虚拟表辅助函数
+
+`@expcat/tigercat-core` 根入口移除了 `getVirtualTableRowWindow`、`getVirtualTableSpacerHeights`、`getVirtualTableFixedInfo`、`isTableCellEditable`、`resolveTablePageRow`、`resolveTableVirtualStrategy`、`groupDataByColumn` 七个具名导出。前四个的定义已删除。`getVirtualTableFixedInfo`、`resolveTableVirtualStrategy`、`groupDataByColumn` 的定义保留在源文件，仓内测试与基准改为源文件直读。
+
+虚拟窗口改用仍从根入口导出的 `calculateVirtualRange`，end 保持 exclusive。
+
+```diff
+- import { getVirtualTableRowWindow } from '@expcat/tigercat-core'
+- const range = getVirtualTableRowWindow(scrollTop, viewport, count, height, overscan, header)
++ import { calculateVirtualRange } from '@expcat/tigercat-core'
++ const range = calculateVirtualRange(
++   scrollTop,
++   Math.max(0, viewport - Math.max(0, header ?? 0)),
++   count,
++   height,
++   overscan
++ )
+```
+
+`header` 缺省为 0，负值按 0 计，视口先减去表头高度再夹到非负。
+
+垫片高度用范围字段直接计算。
+
+```diff
+- import { getVirtualTableSpacerHeights } from '@expcat/tigercat-core'
+- const spacer = getVirtualTableSpacerHeights(range, itemHeight)
++ const rowHeight = Number.isFinite(itemHeight) && itemHeight > 0 ? itemHeight : 0
++ const spacer = {
++   top: range.offsetTop,
++   bottom: Math.max(0, range.totalHeight - range.end * rowHeight)
++ }
+```
+
+rowHeight 只接受正的有限值，0、负数、NaN、Infinity 都按 0 计。
+
+固定列信息改用仍从根入口导出的 `getFixedColumnOffsets`。
+
+```diff
+- import { getVirtualTableFixedInfo } from '@expcat/tigercat-core'
+- const info = getVirtualTableFixedInfo(columns)
++ import { getFixedColumnOffsets } from '@expcat/tigercat-core'
++ const info = getFixedColumnOffsets(columns)
+```
+
+四个字段的取值、内部对象引用与开发期警告和旧函数一致。返回对象的键序有差异，旧序为 `startOffsets, endOffsets, hasFixedColumns, minTableWidth`，`getFixedColumnOffsets` 的序为 `startOffsets, endOffsets, minTableWidth, hasFixedColumns`。依赖枚举顺序的消费方按旧序重建。
+
+```ts
+const { startOffsets, endOffsets, hasFixedColumns, minTableWidth } = getFixedColumnOffsets(columns)
+const info = { startOffsets, endOffsets, hasFixedColumns, minTableWidth }
+```
+
+单元格可编辑判定与分页行查找改为应用内表达式，保持源下标语义。
+
+```ts
+const cellEditable =
+  editable && (!editableCells || editableCells[columnKey]?.includes(sourceIndex) === true)
+
+function resolvePageRow<T>(
+  indices: number[],
+  data: T[],
+  keys: (string | number)[],
+  sourceIndex: number
+): { pageIndex: number; record: T; key: string | number; sourceIndex: number } | null {
+  const pageIndex = indices.indexOf(sourceIndex)
+  if (pageIndex < 0) return null
+  const record = data[pageIndex]
+  const key = keys[pageIndex]
+  if (!record || key === undefined) return null
+  return { pageIndex, record, key, sourceIndex }
+}
+```
+
+页下标为负、record 为假值或 key 为 undefined 时返回 null。返回的 record 与输入数组元素是同一引用。
+
+虚拟策略判定改为应用内表达式。两端 Table 组件继续通过组件 API 决定实际窗口，组件行为不变。
+
+```ts
+const strategy =
+  options.virtual &&
+  !options.variableRowHeight &&
+  !options.spannedCells &&
+  !options.expandable &&
+  !options.groupBy
+    ? 'window'
+    : 'passthrough'
+```
+
+判定按真值性，`groupBy` 为空串、`expandable` 为 0 时得到 `window`。`TableVirtualStrategy` 类型仍从根入口导出。
+
+分组改为遍历调用仍从根入口导出的 `resolveGroupCellValue`。
+
+```diff
+- import { groupDataByColumn } from '@expcat/tigercat-core'
+- const groups = groupDataByColumn(data, groupBy, columns)
++ import { resolveGroupCellValue } from '@expcat/tigercat-core'
++ const groups = new Map<string, typeof data>()
++ for (const record of data) {
++   const key = resolveGroupCellValue(record, groupBy, columns)
++   const existing = groups.get(key)
++   if (existing) existing.push(record)
++   else groups.set(key, [record])
++ }
+```
+
+组按首次出现排序，组内保持输入顺序，空值归入空串键，列映射语义不变。组内 record 与输入数组元素是同一引用。`buildTableGroupBlocks` 与 `TableGroupBlock` 类型仍从根入口导出。
+
+### D001 C02-F07 基础展示辅助函数
+
+根入口移除了 `resolveKbdAccessibleName`、`escapeHighlightKeyword`、`resolveTextAlign`、`isCssPaintValue`、`resolveResultHeadingLevel`、`normalizeHighlightKeywords`、`resolveHighlightCaseSensitive`、`resolveHighlightGlobal`、`mergeHighlightRanges` 九个具名导出，定义保留在源文件，仓内测试改为源文件直读。`resolveTextSize`、`resolveTextWeight`、`resolveTextColor`、`resolveDividerColorToken`、`isDividerHorizontal` 仍从根入口导出。
+
+Kbd 无障碍名称改用仍从根入口导出的 `formatKbdCombo`。
+
+```diff
+- import { resolveKbdAccessibleName } from '@expcat/tigercat-core'
+- const name = resolveKbdAccessibleName(keys, separator)
++ import { formatKbdCombo } from '@expcat/tigercat-core'
++ const name = formatKbdCombo(keys, separator) || undefined
+```
+
+空组合返回 undefined。普通 kbd 元素不要用格式化组合字符串充当 aria-label，无障碍名称应描述快捷键的含义。
+
+`escapeHighlightKeyword` 原样返回输入，应用直接使用关键字即可。
+
+其余七个函数迁为应用内等价小函数，以下实现已按当前源码逐字核对 token、大小写、空值与范围重叠行为。
+
+```ts
+export function resolveTextAlign(
+  align?: string | null
+): 'start' | 'center' | 'end' | 'justify' | undefined {
+  if (!align) return undefined
+  if (align === 'start' || align === 'center' || align === 'end' || align === 'justify') {
+    return align
+  }
+  return undefined
+}
+
+export function resolveResultHeadingLevel(level?: number): 1 | 2 | 3 | 4 | 5 | 6 {
+  return [1, 2, 3, 4, 5, 6].includes(level as 1 | 2 | 3 | 4 | 5 | 6)
+    ? (level as 1 | 2 | 3 | 4 | 5 | 6)
+    : 2
+}
+
+export function normalizeHighlightKeywords(keywords?: unknown): string[] {
+  if (keywords == null) return []
+  if (typeof keywords === 'string') return [keywords]
+  if (!Array.isArray(keywords)) return []
+  const result: string[] = []
+  for (const item of keywords) {
+    if (typeof item === 'string') result.push(item)
+  }
+  return result
+}
+
+export function mergeHighlightRanges(
+  ranges: readonly { start: number; end: number }[]
+): { start: number; end: number }[] {
+  if (ranges.length === 0) return []
+  const sorted = ranges
+    .map((range) => ({ start: range.start, end: range.end }))
+    .sort((left, right) => left.start - right.start || left.end - right.end)
+  const merged = [{ ...sorted[0] }]
+  for (let index = 1; index < sorted.length; index++) {
+    const current = sorted[index]
+    const last = merged[merged.length - 1]
+    if (current.start <= last.end) {
+      if (current.end > last.end) last.end = current.end
+    } else {
+      merged.push({ ...current })
+    }
+  }
+  return merged
+}
+```
+
+`resolveTextAlign` 只接受 start、center、end、justify，其余返回 undefined。`resolveResultHeadingLevel` 只接受 1–6 的整数，undefined、小数、字符串等都回退 2。`normalizeHighlightKeywords` 把 null 与 undefined 归空数组，单个字符串包成数组，非数组非字符串归空数组，数组内只保留字符串项。`mergeHighlightRanges` 返回新数组与新范围对象，输入不被修改，相邻范围（`current.start === last.end`）合并。
+
+大小写与全局两个默认值判定引用仍从根入口导出的默认常量，当前值分别为 false 与 true。
+
+```ts
+import { DEFAULT_HIGHLIGHT_CASE_SENSITIVE, DEFAULT_HIGHLIGHT_GLOBAL } from '@expcat/tigercat-core'
+
+export function resolveHighlightCaseSensitive(value?: boolean): boolean {
+  return typeof value === 'boolean' ? value : DEFAULT_HIGHLIGHT_CASE_SENSITIVE
+}
+
+export function resolveHighlightGlobal(value?: boolean): boolean {
+  return typeof value === 'boolean' ? value : DEFAULT_HIGHLIGHT_GLOBAL
+}
+```
+
+非布尔值一律回退默认值，`'true'`、`1` 这类真值字符串与数字不会开启对应开关。
+
+颜色判定复制为应用内函数，token 表与颜色解析仍用根入口导出的 `THEME_CSS_VARS` 与 `parseColorParts`。
+
+```ts
+import { parseColorParts, THEME_CSS_VARS } from '@expcat/tigercat-core'
+
+const AVATAR_COLOR_TOKENS = new Map<string, string>(
+  Object.entries(THEME_CSS_VARS).filter(([key]) => !key.startsWith('breakpoint'))
+)
+
+export function isCssPaintValue(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed || /[;{}]|url\s*\(/i.test(trimmed)) return false
+  if (AVATAR_COLOR_TOKENS.has(trimmed)) return true
+  if (parseColorParts(trimmed)) return true
+  if (/^var\(\s*--tiger-[a-z0-9-]+\s*\)$/i.test(trimmed)) return true
+  if (/^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i.test(trimmed)) return true
+  return /^[a-zA-Z]+$/.test(trimmed)
+}
+```
+
+token 表排除 breakpoint 前缀条目。含 `;`、`{`、`}` 或 `url(` 的输入被拒绝，随后依次接受主题 token、可解析颜色、`--tiger-` 变量引用、颜色函数与纯字母颜色名。
+
+### D001 C03-F05 水印覆盖判定
+
+根入口移除了 `watermarkOverlayCoversHost`，只供它使用的私有 `readStyleNumber` 一并删除，没有同契约的替代导出。需要此判定的应用在迁移前保留原版本，或把原判定及其私有数字解析复制到应用内本地模块维护，再改为从本地模块导入。必须保留 computed style、透明度阈值、背景图、尺寸与 inset 判断，不能用简单的 DOM 存在性替代。
+
+```diff
+- import { watermarkOverlayCoversHost } from '@expcat/tigercat-core'
++ import { watermarkOverlayCoversHost } from './watermark-coverage'
+```
+
+本地模块逐字保留原判定。
+
+```ts
+function readStyleNumber(value: string): number {
+  const parsed = Number.parseFloat(value)
+  return Number.isFinite(parsed) ? parsed : Number.NaN
+}
+
+export function watermarkOverlayCoversHost(overlay: HTMLElement): boolean {
+  if (overlay.hidden) return false
+  const view = overlay.ownerDocument.defaultView
+  const computed =
+    view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(overlay) : null
+  const display = computed?.display || overlay.style.display
+  const visibility = computed?.visibility || overlay.style.visibility
+  if (display === 'none' || visibility === 'hidden' || visibility === 'collapse') return false
+
+  const opacityRaw = computed?.opacity || overlay.style.opacity
+  const opacity = opacityRaw === '' ? 1 : readStyleNumber(opacityRaw)
+  if (!Number.isFinite(opacity) || opacity < 0.05) return false
+
+  const computedBg = computed?.backgroundImage ?? ''
+  const variableImage = overlay.style.getPropertyValue('--tiger-watermark-image').trim()
+  const background =
+    computedBg && computedBg !== 'none'
+      ? computedBg
+      : variableImage.startsWith('url(')
+        ? variableImage
+        : overlay.style.backgroundImage
+  if (!background || background === 'none') return false
+
+  const inlineWidth = overlay.style.width
+  const inlineHeight = overlay.style.height
+  if (
+    inlineWidth === '0' ||
+    inlineWidth === '0px' ||
+    inlineHeight === '0' ||
+    inlineHeight === '0px'
+  ) {
+    return false
+  }
+  const computedWidth = computed ? readStyleNumber(computed.width) : Number.NaN
+  const computedHeight = computed ? readStyleNumber(computed.height) : Number.NaN
+  if (computedWidth === 0 || computedHeight === 0) return false
+
+  const rect = overlay.getBoundingClientRect()
+  const width = computedWidth > 0 ? computedWidth : rect.width
+  const height = computedHeight > 0 ? computedHeight : rect.height
+  if (width === 0 && height === 0) {
+    const stretched = overlay.style.inset === '0' || overlay.style.inset === '0px'
+    if (!stretched) return false
+  }
+  return true
+}
+```
+
+判定读取 computed style 的 display、visibility、opacity、backgroundImage、width、height。透明度低于 0.05 视为不覆盖。背景图依次取 computed 值、`--tiger-watermark-image` 的 url 回退与内联样式。宽高为 0 时仅在 inset 拉伸为 0 的情况下继续。`renderWatermarkCanvas` 与 `renderWatermarkDataUrl` 的同步、异步与回退契约不同，仍从根入口导出，不并入此变更。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

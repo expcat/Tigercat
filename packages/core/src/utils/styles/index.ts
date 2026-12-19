@@ -58,7 +58,25 @@ export * from '../table-utils'
 export * from '../tag-utils'
 export * from '../badge-utils'
 export * from '../card-utils'
-export * from '../avatar-utils'
+export {
+  avatarBaseClasses,
+  avatarSizeClasses,
+  avatarShapeClasses,
+  avatarDefaultBgColor,
+  avatarDefaultTextColor,
+  avatarImageClasses,
+  getInitials,
+  avatarGeneratedTextColor,
+  generateAvatarColor,
+  resolveAvatarPaint,
+  resolveAvatarName,
+  AVATAR_IMAGE_PROP_KEYS,
+  pickAvatarImageAttrs,
+  avatarGroupBaseClasses,
+  avatarGroupItemClasses,
+  avatarGroupOverflowBaseClasses
+} from '../avatar-utils'
+export type { AvatarImageProps } from '../avatar-utils'
 export * from '../list-utils'
 export * from '../descriptions-utils'
 export * from '../timeline-utils'
@@ -111,9 +129,48 @@ export * from '../tooltip-utils'
 export * from '../link-utils'
 export * from '../icon-utils'
 export * from '../code-utils'
-export * from '../text-utils'
-export * from '../kbd-utils'
-export * from '../highlight-utils'
+export {
+  resolveTextTag,
+  resolveTextSize,
+  resolveTextWeight,
+  resolveTextColor,
+  getTextClasses,
+  isTextCopyable,
+  resolveTextCopyableOptions,
+  resolveTextCopyContent,
+  textCopyableRootClasses,
+  textCopyableBodyClasses,
+  textCopyableButtonClasses,
+  textCopyableLiveClasses
+} from '../text-utils'
+export {
+  kbdBaseClasses,
+  kbdSizeClasses,
+  kbdKeyClasses,
+  kbdSeparatorClasses,
+  kbdSubtleVariantClasses,
+  kbdDefaultVariantClasses,
+  normalizeKbdKeys,
+  resolveKbdSeparator,
+  resolveKbdSize,
+  resolveKbdVariant,
+  getKbdParts,
+  formatKbdCombo,
+  getKbdVariantClasses,
+  getKbdRootClasses,
+  formatKbdSeparatorText
+} from '../kbd-utils'
+export type { KbdPart } from '../kbd-utils'
+export {
+  highlightRootClasses,
+  highlightMarkClasses,
+  resolveHighlightText,
+  findHighlightRanges,
+  getHighlightSegments,
+  getHighlightRootClasses,
+  getHighlightMarkClasses,
+  sliceTextByHighlightRanges
+} from '../highlight-utils'
 export * from '../marquee-utils'
 export * from '../split-button-utils'
 
@@ -135,7 +192,21 @@ export * from '../treemap-chart-utils'
 export * from '../sunburst-chart-utils'
 
 // Visual / feedback components (v0.7.0+)
-export * from '../result-utils'
+export {
+  resultBaseClasses,
+  RESULT_ICON_SIZE_PX,
+  resultIconContainerBaseClasses,
+  resultIconClasses,
+  resultHttpLabelClasses,
+  resultTitleClasses,
+  resultSubTitleClasses,
+  resultExtraClasses,
+  resultHeadingTag,
+  getResultColorScheme,
+  getResultIconPath,
+  isHttpResultStatus
+} from '../result-utils'
+export type { ResultColorScheme } from '../result-utils'
 export * from '../empty-utils'
 export * from '../watermark-utils'
 export * from '../float-button-utils'
