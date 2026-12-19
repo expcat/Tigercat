@@ -271,6 +271,7 @@ export function createTaskBoardDragController(
 
     cancel() {
       touchIntent = null
+      cancelAnimationFrame(touchRaf)
       touchTracker?.cancel()
       resetDrag()
       if (snap.kbDrag) resetKb()
@@ -290,15 +291,24 @@ export function createTaskBoardDragController(
           ctrl.cancel()
         }
         const onTouchMove = (event: TouchEvent) => {
-          if (!touchTracker?.getState().engaged) return
+          // onTouchEnd keeps engaged for the commit decision, so the scroll
+          // guard must also require an active gesture to end with the session.
+          const state = touchTracker?.getState()
+          if (!state?.active || !state.engaged) return
           if (event.cancelable) event.preventDefault()
+        }
+        const onTouchCancel = () => {
+          if (!touchTracker?.getState().active) return
+          ctrl.cancel()
         }
         document.addEventListener('keydown', onEscape, true)
         const board = callbacks.getBoardEl()
         board?.addEventListener('touchmove', onTouchMove, { passive: false })
+        board?.addEventListener('touchcancel', onTouchCancel)
         detachPointerGuards = () => {
           document.removeEventListener('keydown', onEscape, true)
           board?.removeEventListener('touchmove', onTouchMove)
+          board?.removeEventListener('touchcancel', onTouchCancel)
         }
       }
     },

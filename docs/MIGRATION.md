@@ -974,6 +974,27 @@ Core `stackSeriesData` 与两端 `stacked` 的 AreaChart 现在在并集和系�
 
 旧写法里数字 `1` 与字符串 `'1'` 字符串化后同键，第二系列曾补零。新写法用互异字符串明确分成两列。希望同键合并的调用方不用改调用，同一调用现在返回真实 datum。对象 x 都字符串化为 `[object Object]`，会按同一键合并，需要区分时改用互异字符串。本决策没有删除公开名。
 
+### D060 触摸取消后下一次看板拖动不再移动上一次的卡
+
+Vue 与 React 的 TaskBoard 现在把活跃手势的 `touchcancel` 接入既有取消收尾：撤掉待执行的触摸 RAF，清空拖动标记与落点指示，恢复列体滚动，取消本身不发出移动提案。下一次成功拖动的 `cardId` 由该手势自己的源卡决定。此前取消后上一张卡仍留在拖动态，下一次拖另一张卡会提交上一张；普通放下后旧会话仍拦截列体滑动，要点一张卡才恢复滚动。滚动拦截现在同时要求 tracker 的 `active` 与 `engaged`。tracker 公开的结束快照不变，`onTouchEnd` 仍保留 `engaged`，SSR 挂载前不触 DOM。
+
+消费方按最终事件的卡 ID 和列写入，把取消当作这一手势的结束，允许下一次触摸独立提交。为旧行为加的卡 ID 核对或取消后去重可以移除。
+
+```diff
+- // 旧行为下取消后可能提交上一次的卡，消费方曾自行核对卡 ID
+- const expected = useRef<string | number | null>(null)
+- <TaskBoard
+-   onCardMove={(event) => {
+-     if (expected.current != null && event.cardId !== expected.current) return
+-     moveCard(event)
+-   }}
+- />
++ // 取消不产生提案，event.cardId 始终是本次手势的源卡
++ <TaskBoard onCardMove={moveCard} />
+```
+
+本决策没有删除公开名。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

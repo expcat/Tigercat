@@ -2,12 +2,13 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
 import { h, defineComponent, ref } from 'vue'
 import { TaskBoard } from '@expcat/tigercat-vue/TaskBoard'
 import type { TaskBoardColumn } from '@expcat/tigercat-core'
 import { expectNoA11yViolationsIsolated } from '../utils'
+import { installFrameScheduler } from '../utils/frame-scheduler'
 
 function boardDragTransfer() {
   let stored = ''
@@ -397,6 +398,239 @@ describe('TaskBoard (Vue)', () => {
       })
       const next = emitted()['update:columns'][0][0] as TaskBoardColumn[]
       expect(next[0].cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    })
+  })
+
+  describe('Touch gestures', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+    })
+
+    afterEach(() => {
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    function touch(type: string, x: number, y: number): TouchEvent {
+      const point = { clientX: x, clientY: y } as unknown as Touch
+      return new TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        touches: type === 'touchstart' || type === 'touchmove' ? [point] : [],
+        changedTouches: [point]
+      })
+    }
+
+    function cardOf(container: HTMLElement, id: string): HTMLElement {
+      return container.querySelector(`[data-tiger-taskboard-card-id="${id}"]`)!
+    }
+
+    function columnOf(container: HTMLElement, index: number): HTMLElement {
+      return container.querySelectorAll('[data-tiger-taskboard-column]')[index] as HTMLElement
+    }
+
+    function mockColumnRects(container: HTMLElement) {
+      container.querySelectorAll('[data-tiger-taskboard-column]').forEach((el, index) => {
+        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+          left: index * 100,
+          top: 0,
+          width: 100,
+          height: 200,
+          right: index * 100 + 100,
+          bottom: 200
+        } as DOMRect)
+      })
+    }
+
+    it.each([
+      ['controlled', { columns }],
+      ['uncontrolled', { defaultColumns: columns }]
+    ])('touch drag commits a card in %s mode', async (_mode, props) => {
+      const frames = installFrameScheduler()
+      const { container, emitted } = render(TaskBoard, { props })
+      const doing = columnOf(container, 1)
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing)
+
+      const card = cardOf(container, 'c1')
+      card.dispatchEvent(touch('touchstart', 10, 10))
+      card.dispatchEvent(touch('touchmove', 150, 70))
+      frames.flush()
+      card.dispatchEvent(touch('touchend', 150, 70))
+
+      await waitFor(() => expect(emitted()['card-move']).toBeTruthy())
+      expect(emitted()['card-move'][0][0]).toMatchObject({
+        cardId: 'c1',
+        fromColumnId: 'todo',
+        toColumnId: 'doing'
+      })
+    })
+
+    it.each([
+      ['controlled', { columns }],
+      ['uncontrolled', { defaultColumns: columns }]
+    ])(
+      'touchcancel proposes nothing and the next touch commits its own card in %s mode',
+      async (_mode, props) => {
+        const frames = installFrameScheduler()
+        const { container, emitted } = render(TaskBoard, { props })
+        const todo = columnOf(container, 0)
+        const doing = columnOf(container, 1)
+        const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing)
+
+        const first = cardOf(container, 'c1')
+        first.dispatchEvent(touch('touchstart', 10, 10))
+        first.dispatchEvent(touch('touchmove', 150, 70))
+        frames.flush()
+        first.dispatchEvent(touch('touchcancel', 150, 70))
+
+        expect(emitted()['card-move']).toBeUndefined()
+        expect(emitted()['update:columns']).toBeUndefined()
+
+        elementFromPoint.mockReturnValue(todo)
+        const second = cardOf(container, 'c3')
+        second.dispatchEvent(touch('touchstart', 150, 70))
+        second.dispatchEvent(touch('touchmove', 60, 30))
+        frames.flush()
+        second.dispatchEvent(touch('touchend', 60, 30))
+
+        await waitFor(() => expect(emitted()['card-move']).toBeTruthy())
+        expect(emitted()['card-move']).toHaveLength(1)
+        expect(emitted()['card-move'][0][0]).toMatchObject({
+          cardId: 'c3',
+          fromColumnId: 'doing',
+          toColumnId: 'todo'
+        })
+      }
+    )
+
+    it('touch drag reorders columns and touchcancel leaves the order untouched', async () => {
+      const { container, emitted } = render(TaskBoard, { props: { defaultColumns: columns } })
+      mockColumnRects(container)
+      const headerOf = (index: number) =>
+        columnOf(container, index).querySelector('[role="button"]') as HTMLElement
+
+      const firstHeader = headerOf(0)
+      firstHeader.dispatchEvent(touch('touchstart', 10, 10))
+      firstHeader.dispatchEvent(touch('touchmove', 175, 10))
+      firstHeader.dispatchEvent(touch('touchcancel', 175, 10))
+      expect(emitted()['column-move']).toBeUndefined()
+
+      const secondHeader = headerOf(1)
+      secondHeader.dispatchEvent(touch('touchstart', 175, 10))
+      secondHeader.dispatchEvent(touch('touchmove', 10, 10))
+      secondHeader.dispatchEvent(touch('touchend', 10, 10))
+
+      await waitFor(() => expect(emitted()['column-move']).toBeTruthy())
+      expect(emitted()['column-move']).toHaveLength(1)
+      expect(emitted()['column-move'][0][0]).toMatchObject({
+        columnId: 'doing',
+        fromIndex: 1,
+        toIndex: 0
+      })
+    })
+
+    it('honors async beforeCardMove rejection on a touch drop', async () => {
+      const frames = installFrameScheduler()
+      const beforeCardMove = vi.fn(async () => false)
+      const { container, emitted } = render(TaskBoard, {
+        props: { defaultColumns: columns, beforeCardMove }
+      })
+      const doing = columnOf(container, 1)
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing)
+
+      const card = cardOf(container, 'c1')
+      card.dispatchEvent(touch('touchstart', 10, 10))
+      card.dispatchEvent(touch('touchmove', 150, 70))
+      frames.flush()
+      card.dispatchEvent(touch('touchend', 150, 70))
+
+      await waitFor(() => expect(beforeCardMove).toHaveBeenCalled())
+      expect(emitted()['card-move']).toBeUndefined()
+      expect(emitted()['update:columns']).toBeUndefined()
+    })
+
+    it('column body scrolling is intercepted only during an engaged touch drag', async () => {
+      const frames = installFrameScheduler()
+      const { container } = render(TaskBoard, { props: { defaultColumns: columns } })
+      const doing = columnOf(container, 1)
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing)
+
+      const scroll = () => {
+        const event = touch('touchmove', 150, 90)
+        const body = columnOf(container, 1).querySelector('[role="list"]') as HTMLElement
+        body.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      expect(scroll()).toBe(false)
+
+      const card = cardOf(container, 'c1')
+      card.dispatchEvent(touch('touchstart', 10, 10))
+      card.dispatchEvent(touch('touchmove', 150, 70))
+      frames.flush()
+      expect(scroll()).toBe(true)
+
+      card.dispatchEvent(touch('touchcancel', 150, 70))
+      expect(scroll()).toBe(false)
+
+      card.dispatchEvent(touch('touchstart', 10, 10))
+      card.dispatchEvent(touch('touchmove', 150, 70))
+      frames.flush()
+      card.dispatchEvent(touch('touchend', 150, 70))
+      await waitFor(() => expect(scroll()).toBe(false))
+    })
+
+    it('Escape ends an engaged touch drag without a move proposal', async () => {
+      const frames = installFrameScheduler()
+      const { container, emitted } = render(TaskBoard, { props: { defaultColumns: columns } })
+      const doing = columnOf(container, 1)
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing)
+
+      const card = cardOf(container, 'c1')
+      card.dispatchEvent(touch('touchstart', 10, 10))
+      card.dispatchEvent(touch('touchmove', 150, 70))
+      frames.flush()
+      fireEvent.keyDown(document, { key: 'Escape' })
+      card.dispatchEvent(touch('touchend', 150, 70))
+
+      expect(emitted()['card-move']).toBeUndefined()
+      expect(emitted()['update:columns']).toBeUndefined()
+    })
+
+    it('keyboard grab and drop still commit while touch support is enabled', async () => {
+      const { container, emitted } = render(TaskBoard, { props: { defaultColumns: columns } })
+      const first = cardOf(container, 'c1')
+      const target = cardOf(container, 'c3')
+      fireEvent.keyDown(first, { key: 'Enter' })
+      fireEvent.keyDown(target, { key: 'Enter' })
+
+      await waitFor(() => expect(emitted()['card-move']).toBeTruthy())
+      expect(emitted()['card-move'][0][0]).toMatchObject({
+        cardId: 'c1',
+        fromColumnId: 'todo',
+        toColumnId: 'doing'
+      })
+    })
+
+    it('unmount mid-gesture unbinds the touchcancel guard', () => {
+      const frames = installFrameScheduler()
+      const { container, emitted, unmount } = render(TaskBoard, {
+        props: { defaultColumns: columns }
+      })
+      const doing = columnOf(container, 1)
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing)
+      const card = cardOf(container, 'c1')
+      card.dispatchEvent(touch('touchstart', 10, 10))
+      card.dispatchEvent(touch('touchmove', 150, 70))
+      frames.flush()
+
+      unmount()
+      expect(() => card.dispatchEvent(touch('touchcancel', 150, 70))).not.toThrow()
+      expect(emitted()['card-move']).toBeUndefined()
     })
   })
 

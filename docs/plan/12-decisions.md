@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-57 条来源归入 16 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+56 条来源归入 15 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D060 触摸取消后下一次看板拖动会移动上一次的卡
-
-**来源**　C30-F01
-
-**公开面与调用方迁移**　破坏性。旧 React `onCardMove` / Vue `@card-move` 及列数据回调在取消后的下一次成功拖动可能提交上一次的卡。修复后由第二次手势的源卡决定 `cardId`，取消本身没有移动提案。消费方按最终事件的卡 ID 和列写入，按取消结束这一手势，允许下一次触摸独立提交。由用户决定发布此行为变更。
-
-**现状**　两端卡、列头只绑定 start/move/end。Core 监听板内的非被动 `touchmove`，仅检查 tracker 的 `engaged`，`onTouchEnd` 保留该值。 Core 位置为 `packages/core/src/utils/task-board-drag.ts:293–301`（板级非被动 `touchmove`）与 `packages/core/src/utils/task-board-drag.ts:441–449`（`cardTouchEnd`），tracker 的 `onTouchEnd` 在 `packages/core/src/utils/task-board-utils.ts:528–532` 保留 `engaged`，三个文件都没有 `touchcancel` 监听。定位于 `packages/react/src/components/TaskBoard.tsx:114`、`packages/react/src/components/TaskBoard.tsx:345`、`packages/vue/src/components/TaskBoard.ts:363`。
-
-**待选方案**　在控制器现有板级监听中让活跃手势的 `touchcancel` 进入已有取消收尾，同时撤掉待执行的触摸 RAF，随 dispose 解绑。滚动拦截同时要求 tracker 的 `active && engaged`。按探针每次取消归零 1 个残留拖动标记，恢复随后的列体滚动，把第二次手势的 1 次错误提交改为 1 次正确提交。
-
-**收益与风险**　中，实测。两端各复现 1 次错误卡片提交。普通完成后，紧接的列体滚动事件也会被仍处于 engaged 的旧会话拦截。 双端 TaskBoard 卡片与列头、受控和非受控列、异步移动校验、移动端列体滚动、普通放下、Esc、键盘和卸载。沿用 tracker 公开的结束快照，保持 SSR 在挂载前不触 DOM。使用包根或 TaskBoard 子路径的双端看板 Demo 都需验收。 复核补充（2026-12-11）：移动端列体滚动验收分两类情形分别记触发率。Chromium 模拟触摸下，落在卡片间 12 px 间隙的滑动会被调整到下一张卡并变成拖动；拖动提交过一次后，列体上的滑动全部被 preventDefault，点一张卡后才恢复滚动。
 
 ### D061 触摸放到另一块看板时，来源看板的同名列会收卡
 

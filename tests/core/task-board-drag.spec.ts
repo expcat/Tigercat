@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   createTaskBoardDragController,
   createDefaultDragSnapshot,
@@ -478,6 +478,198 @@ describe('createTaskBoardDragController', () => {
 
       expect(cbs.applyColumnMoveFn).not.toHaveBeenCalled()
       expect(cbs.lastSnap.drag).toBeNull()
+    })
+  })
+
+  // ---- Touch cancel and scroll guards (board-level listeners) ----
+
+  describe('touch cancel and scroll guards', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+    let cleanup: (() => void)[] = []
+
+    afterEach(() => {
+      cleanup.forEach((fn) => fn())
+      cleanup = []
+      vi.unstubAllGlobals()
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+    })
+
+    function setupTouchBoard(overrides: Partial<TaskBoardDragCallbacks> = {}) {
+      const frames = installFrameScheduler()
+      const { board, todo, doing } = makeBoardWithColumns()
+      bindTaskBoardColumnId(todo, 'todo')
+      bindTaskBoardColumnId(doing, 'doing')
+      document.body.appendChild(board)
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+      const callbacks = createMockCallbacks({ getBoardEl: () => board, ...overrides })
+      const controller = createTaskBoardDragController(callbacks)
+      controller.init()
+      cleanup.push(() => {
+        controller.dispose()
+        board.remove()
+      })
+      return { frames, board, todo, doing, callbacks, controller }
+    }
+
+    function dispatchBoardTouch(target: HTMLElement, type: string, x = 0, y = 0): TouchEvent {
+      const point = { clientX: x, clientY: y } as unknown as Touch
+      const event = new TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        touches: type === 'touchstart' || type === 'touchmove' ? [point] : [],
+        changedTouches: [point]
+      })
+      target.dispatchEvent(event)
+      return event
+    }
+
+    it('touchcancel ends the gesture without a proposal and the next drag commits its own card', () => {
+      const { frames, todo, doing, callbacks, controller } = setupTouchBoard()
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(todo)
+      cleanup.push(() => elementFromPoint.mockRestore())
+
+      const firstCard = document.createElement('div')
+      todo.appendChild(firstCard)
+      controller.cardTouchStart(makeTouchEvent(10, 10), firstCard, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(callbacks.lastSnap.drag?.id).toBe('c1')
+
+      dispatchBoardTouch(firstCard, 'touchcancel')
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+      expect(callbacks.lastSnap.drag).toBeNull()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+
+      const secondCard = document.createElement('div')
+      doing.appendChild(secondCard)
+      controller.cardTouchStart(makeTouchEvent(150, 70), secondCard, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(60, 30))
+      frames.flush()
+      controller.cardTouchEnd()
+
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledTimes(1)
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledWith('c4', 'doing', 'todo', 0)
+    })
+
+    it('touchcancel on a column gesture commits nothing and the next column drag commits itself', () => {
+      const { board, callbacks, controller } = setupTouchBoard()
+      const header = document.createElement('div')
+      board.appendChild(header)
+
+      controller.columnTouchStart(makeTouchEvent(10, 10), header, col0)
+      controller.columnTouchMove(makeTouchEvent(175, 10))
+      expect(callbacks.lastSnap.drag?.type).toBe('column')
+
+      dispatchBoardTouch(header, 'touchcancel')
+      expect(callbacks.applyColumnMoveFn).not.toHaveBeenCalled()
+      expect(callbacks.lastSnap.drag).toBeNull()
+
+      controller.columnTouchStart(makeTouchEvent(175, 10), header, cols[1])
+      controller.columnTouchMove(makeTouchEvent(10, 10))
+      controller.columnTouchEnd()
+
+      expect(callbacks.applyColumnMoveFn).toHaveBeenCalledTimes(1)
+      expect(callbacks.applyColumnMoveFn).toHaveBeenCalledWith(1, 0)
+    })
+
+    it('intercepts board touchmove only while the tracker is active and engaged', () => {
+      const { doing, callbacks, controller } = setupTouchBoard()
+      expect(dispatchBoardTouch(doing, 'touchmove', 50, 50).defaultPrevented).toBe(false)
+
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(50, 50), cardEl, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(52, 52))
+      expect(dispatchBoardTouch(doing, 'touchmove', 52, 52).defaultPrevented).toBe(false)
+
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 70).defaultPrevented).toBe(true)
+
+      controller.cardTouchEnd()
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 90).defaultPrevented).toBe(false)
+
+      controller.cardTouchStart(makeTouchEvent(50, 50), cardEl, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      dispatchBoardTouch(cardEl, 'touchcancel')
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 90).defaultPrevented).toBe(false)
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+    })
+
+    it('touchcancel revokes the pending touch frame', () => {
+      const { frames, doing, callbacks, controller } = setupTouchBoard()
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(10, 10), cardEl, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(frames.pendingCount()).toBe(1)
+
+      dispatchBoardTouch(cardEl, 'touchcancel')
+      expect(frames.pendingCount()).toBe(0)
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+    })
+
+    it('dispose unbinds the touchcancel and touchmove guards', () => {
+      let emissions = 0
+      const { board, doing, controller } = setupTouchBoard({
+        onStateChange: () => {
+          emissions += 1
+        }
+      })
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(10, 10), cardEl, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      controller.dispose()
+      const settled = emissions
+
+      expect(() => dispatchBoardTouch(cardEl, 'touchcancel')).not.toThrow()
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 90).defaultPrevented).toBe(false)
+      expect(emissions).toBe(settled)
+      expect(board.isConnected).toBe(true)
+    })
+
+    it('Escape cancels an engaged touch gesture without a proposal', () => {
+      const { doing, callbacks, controller } = setupTouchBoard()
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(10, 10), cardEl, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(callbacks.lastSnap.drag?.id).toBe('c1')
+
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      document.dispatchEvent(event)
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(callbacks.lastSnap.drag).toBeNull()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+    })
+
+    it('a touchcancel after touchend leaves a pending async commit untouched', async () => {
+      let release: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const applyCardMove = vi.fn(() => gate)
+      const { frames, todo, doing, callbacks, controller } = setupTouchBoard({ applyCardMove })
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(todo)
+      cleanup.push(() => elementFromPoint.mockRestore())
+
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(150, 70), cardEl, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(60, 30))
+      frames.flush()
+      controller.cardTouchEnd()
+      expect(applyCardMove).toHaveBeenCalledTimes(1)
+
+      dispatchBoardTouch(cardEl, 'touchcancel')
+      expect(callbacks.lastSnap.drag).not.toBeNull()
+
+      release()
+      await gate
+      expect(callbacks.lastSnap.drag).toBeNull()
     })
   })
 
