@@ -42,6 +42,7 @@ import {
   type RowSelectionConfig
 } from '@expcat/tigercat-core'
 import { downloadTableExport, exportTableData } from '@expcat/tigercat-core/utils/table-export'
+import { formatTableCsvColumns } from '../../../../core/src/internal/table-csv'
 import type { TableContext, TableProps } from './types'
 
 /**
@@ -584,33 +585,21 @@ export function useTableState(input: UseTableStateInput): TableContext {
   }
 
   function handleExport() {
-    const formatted = resolveFormattedExportRows({
-      scope: exportScope === 'page' ? 'page' : exportScope === 'selected' ? 'selected' : 'all',
-      pageRecords: view.paginatedData,
-      processedRecords: view.processedData,
-      processedKeys: view.processedRowKeys,
-      selectedKeys: selectedRowKeys,
-      columns: view.displayColumns
-    })
-    const rows = resolveTableExportRecords({
+    const options = {
       scope: exportScope,
       pageRecords: view.paginatedData,
       processedRecords: view.processedData,
       processedKeys: view.processedRowKeys,
       selectedKeys: selectedRowKeys
-    })
-    const content = view.displayColumns.some((column) => column.cellFormatter)
-      ? exportTableData(
-          view.displayColumns,
-          formatted.rows.map((row) => {
-            const record: Record<string, unknown> = {}
-            view.displayColumns.forEach((column, index) => {
-              record[column.dataKey || column.key] = row[index] ?? ''
-            })
-            return record
-          })
-        )
-      : exportTableData(view.displayColumns, rows)
+    }
+    const columns = view.displayColumns
+    const formatColumns = columns.some((column) => column.cellFormatter)
+    // Preserve the plain export's existing getter reads until D053.
+    if (!formatColumns) resolveFormattedExportRows({ ...options, columns })
+    const rows = resolveTableExportRecords(options)
+    const content = formatColumns
+      ? exportTableData(...formatTableCsvColumns(columns, rows))
+      : exportTableData(columns, rows)
     downloadTableExport(content, exportFilename)
     onExport?.(content)
   }

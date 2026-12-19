@@ -829,6 +829,29 @@ Vue Tree 的 `update:loadedKeys` 现在与 React 的 `onLoadedKeysChange` 一致
 
 原有 props 可继续使用。删除对键和源下标的偏移补偿，受控选择和展开直接回写回调给出的键。卡片单选和复选框的默认无障碍序号与表格一致，从当前页第一条数据算起，分组头不计数。上例首卡为 `Select row 9`，排序或翻页后也请用行键识别记录。
 
+### D051 Table 的 CSV 格式化器只影响所在列
+
+React 和 Vue 的 `<Table exportable>` 现在先根据导出范围内的原始记录确定可导出的显示列，再逐列调用 `cellFormatter(value, record)`。只格式化姓名时，`onExport`（Vue `@export`）和下载文件会保留其他列的日期和对象值。共用 `dataKey` 的列各自格式化。隐藏列和在本次记录里没有对应字段的纯渲染列不会导出。
+
+保留现有调用即可。若下游仍要求日期、对象为空串，并保留原先多出的操作列，可显式指定旧格式。`cellFormatter` 只影响 CSV 导出，不负责单元格显示。迁移前后都用 `render` 把日期和对象转成文本，避免 React 直接渲染对象。
+
+```diff
+  const renderDate = row => (row.date instanceof Date ? row.date.toISOString() : row.date)
+  const renderMeta = row => JSON.stringify(row.meta)
+  const columns = [
+    { key: 'name', title: 'Name', cellFormatter: value => `Hi ${value}` },
+-   { key: 'date', title: 'Date', render: renderDate },
+-   { key: 'meta', title: 'Meta', render: renderMeta },
++   { key: 'date', title: 'Date', render: renderDate, cellFormatter: () => '' },
++   { key: 'meta', title: 'Meta', render: renderMeta, cellFormatter: () => '' },
+    { key: 'action', title: 'Action', render: renderAction }
+  ]
+- const dataSource = rows
++ const dataSource = rows.map(row => ({ ...row, action: '' }))
+```
+
+按列位置读取 CSV 的调用方请核对表头。仅给无字段的操作列配置 `cellFormatter` 不会使它进入 CSV，需要在记录中提供对应的 `dataKey` 或 `key` 字段。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

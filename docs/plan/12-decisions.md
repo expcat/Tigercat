@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-66 条来源归入 25 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+65 条来源归入 24 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D051 任一列格式化器改变了其他列的 CSV 值与列集合
-
-**来源**　C24-F09
-
-**公开面与调用方迁移**　破坏性。旧调用是在 Table `columns` 任一项配置 `cellFormatter` 并使用 `exportable`。建议保留调用方式但只格式化该列，其他列按原记录导出。这样不能保留旧版把其他日期/对象导成空串和额外导出操作列的结果。若下游确需旧格式，迁移时给相关列显式配置 `cellFormatter: () => ''`，且在输入记录中显式提供原本缺失的操作字段。执行前由用户决定具体 CSV 合同。`packages/core/src/types/table.ts:319–320` 的“Objects are not dumped”与 CSV helper 的对象 JSON 规则应先统一释义。
-
-**现状**　React `packages/react/src/components/Table/state.ts:586–615`、Vue `packages/vue/src/components/Table/state.ts:523–559` 只要有一个 formatter 就把所有列转成字符串记录。`packages/core/src/utils/w9-data.ts:302–338` 对无 formatter 的 Date/对象返回空串，并为每列构造字段。
-
-**待选方案**　按原记录先决定可导出的显示列，仅对有 formatter 的列调用它。其他列交现有 CSV 规范化。分别测试空数据、非字符串、dataKey、隐藏、render-only 和 page/all/selected。复现样本恢复两个非目标列值并不再多一操作列。无时间收益声明。
-
-**收益与风险**　高，实测。修改一个字段的格式器即影响其他字段，可造成下载数据丢失或 CSV 列数变化。 两端 Table `onExport`/下载、下游 CSV 导入/schema、数据对象序列化、选中导出、重复 dataKey、注入防护和大小限制。保留 BOM、CRLF、文件名与 SSR。Core 两个公开 helper 对 selected 但缺 processed key 的回退语义不同（`table-controller.ts:313–329`、`w9-data.ts:315–338`），不能未经决定擅自合并。
 
 ### D052 固定布局下受控列宽被 colgroup 的原始宽度覆盖
 

@@ -1706,12 +1706,37 @@ describe('Table', () => {
   })
 
   describe('v0.6.0 - Export', () => {
-    it('should render export button when exportable is true', () => {
+    it('exports formatted and raw columns for selected rows across pages', () => {
+      const onExport = vi.fn()
+      const skipped = vi.fn(() => 'skip')
       const { getByText } = render(
-        <Table columns={columns} dataSource={dataSource} exportable={true} pagination={false} />
+        <Table
+          columns={[
+            {
+              key: 'label',
+              dataKey: 'name',
+              title: 'Label',
+              cellFormatter: (value, row) => `=${row.id}:${value}`
+            },
+            { key: 'name', title: 'Name' },
+            { key: 'age', title: 'Age', cellFormatter: skipped },
+            { key: 'action', title: 'Action', render: () => 'edit', cellFormatter: skipped }
+          ]}
+          hiddenColumnKeys={['age']}
+          dataSource={dataSource}
+          exportable
+          exportScope="selected"
+          rowSelection={{ selectedRowKeys: [1, 3, 99] }}
+          pagination={{ pageSize: 1 }}
+          onExport={onExport}
+        />
       )
 
-      expect(getByText('Export CSV')).toBeInTheDocument()
+      fireEvent.click(getByText('Export CSV'))
+      expect(onExport).toHaveBeenCalledExactlyOnceWith(
+        "\uFEFFLabel,Name\r\n'=1:John Doe,John Doe\r\n'=3:Bob Johnson,Bob Johnson"
+      )
+      expect(skipped).not.toHaveBeenCalled()
     })
   })
 

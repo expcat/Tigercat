@@ -36,6 +36,7 @@ import {
   type TableFixedPosition
 } from '@expcat/tigercat-core'
 import { downloadTableExport, exportTableData } from '@expcat/tigercat-core/utils/table-export'
+import { formatTableCsvColumns } from '../../../../core/src/internal/table-csv'
 import type { TableContext, TableEmitFn, TableInternalProps } from './types'
 
 /**
@@ -521,40 +522,21 @@ export function useTableState(
   }
 
   function handleExport() {
-    const formatted = resolveFormattedExportRows({
-      scope:
-        props.exportScope === 'page'
-          ? 'page'
-          : props.exportScope === 'selected'
-            ? 'selected'
-            : 'all',
-      pageRecords: paginatedData.value as Record<string, unknown>[],
-      processedRecords: processedData.value,
-      processedKeys: processedRowKeys.value,
-      selectedKeys: selectedRowKeys.value,
-      columns: displayColumns.value
-    })
-    const rows = resolveTableExportRecords({
+    const options = {
       scope: props.exportScope,
       pageRecords: paginatedData.value,
       processedRecords: processedData.value,
       processedKeys: processedRowKeys.value,
       selectedKeys: selectedRowKeys.value
-    })
-    if (displayColumns.value.some((column) => column.cellFormatter)) {
-      const formattedRecords = formatted.rows.map((row) => {
-        const record: Record<string, unknown> = {}
-        displayColumns.value.forEach((column, index) => {
-          record[column.dataKey || column.key] = row[index] ?? ''
-        })
-        return record
-      })
-      const content = exportTableData(displayColumns.value, formattedRecords)
-      downloadTableExport(content, props.exportFilename)
-      emit('export', content)
-      return
     }
-    const content = exportTableData(displayColumns.value, rows)
+    const columns = displayColumns.value
+    const formatColumns = columns.some((column) => column.cellFormatter)
+    // Preserve the plain export's existing getter reads until D053.
+    if (!formatColumns) resolveFormattedExportRows({ ...options, columns })
+    const rows = resolveTableExportRecords(options)
+    const content = formatColumns
+      ? exportTableData(...formatTableCsvColumns(columns, rows))
+      : exportTableData(columns, rows)
     downloadTableExport(content, props.exportFilename)
     emit('export', content)
   }

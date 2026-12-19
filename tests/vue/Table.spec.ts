@@ -1756,16 +1756,40 @@ describe('Table', () => {
   })
 
   describe('v0.6.0 - Export', () => {
-    it('should render export button when exportable is true', async () => {
-      const { getByText } = await renderSettled({
-        columns,
-        dataSource,
-        exportable: true,
-        pagination: false
-      })
+    const exportRows = [
+      { id: 1, name: 'Bob', action: 'edit' },
+      { id: 2, name: 'Ada', date: new Date('2020-01-02T00:00:00Z'), meta: { a: 1 } }
+    ]
+    const ada = 'Hi Ada,2020-01-02T00:00:00.000Z,"{""a"":1}"'
 
-      expect(getByText('Export CSV')).toBeInTheDocument()
-    })
+    it.each([
+      { scope: 'page', rows: exportRows, csv: `Name,Date,Meta\r\n${ada}` },
+      { scope: 'all', rows: exportRows, csv: `Name,Date,Meta,Action\r\nHi Bob,,,edit\r\n${ada},` },
+      { scope: 'all', rows: [], csv: 'Name' }
+    ])(
+      'chooses CSV columns from the original $scope records (case %#)',
+      async ({ scope, rows, csv }) => {
+        const onExport = vi.fn()
+        const formatter = vi.fn((value: unknown) => `Hi ${value}`)
+        const { getByText } = await renderSettled({
+          columns: [
+            { key: 'name', title: 'Name', cellFormatter: formatter },
+            { key: 'date', title: 'Date', render: () => 'date' },
+            { key: 'meta', title: 'Meta', render: () => 'metadata' },
+            { key: 'action', title: 'Action', render: () => 'edit' }
+          ],
+          dataSource: rows,
+          exportable: true,
+          exportScope: scope,
+          pagination: { current: 2, pageSize: 1 },
+          onExport
+        })
+
+        await fireEvent.click(getByText('Export CSV'))
+        expect(onExport).toHaveBeenCalledExactlyOnceWith(`\uFEFF${csv}`)
+        expect(formatter).toHaveBeenCalledTimes(scope === 'page' ? 1 : rows.length)
+      }
+    )
   })
 
   describe('v0.6.0 - Column Draggable', () => {
