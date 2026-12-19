@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { nextTick, h } from 'vue'
+import { nextTick, h, ref } from 'vue'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
@@ -266,6 +266,45 @@ describe('Pagination', () => {
     expect(onPageSizeChange).toHaveBeenCalledWith(2, 50)
     // the clamp must not also surface as a page-navigation event
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('only skips the controlled page correction already reported by an internal size change', async () => {
+    const current = ref(10)
+    const total = ref(100)
+    const onChange = vi.fn()
+    const onUpdateCurrent = vi.fn()
+    const onPageSizeChange = vi.fn((_page: number, size: number) => {
+      if (size === 50) total.value = 40
+    })
+    render({
+      render: () =>
+        h(Pagination, {
+          current: current.value,
+          total: total.value,
+          showSizeChanger: true,
+          onChange,
+          onPageSizeChange,
+          'onUpdate:current': onUpdateCurrent
+        })
+    })
+
+    const select = screen.getByLabelText('Items per page')
+    await fireEvent.update(select, '20')
+    expect(onPageSizeChange.mock.calls).toEqual([[5, 20]])
+    expect(onUpdateCurrent.mock.calls).toEqual([[5]])
+    expect(screen.getByText('5')).toHaveAttribute('aria-current', 'page')
+    expect(onChange).not.toHaveBeenCalled()
+
+    current.value = 9
+    await nextTick()
+    expect(onChange.mock.calls).toEqual([[5, 20]])
+    await fireEvent.update(select, '50')
+    expect(onPageSizeChange).toHaveBeenLastCalledWith(2, 50)
+    expect(onUpdateCurrent.mock.calls).toEqual([[5], [5], [1]])
+    expect(onChange.mock.calls).toEqual([
+      [5, 20],
+      [1, 50]
+    ])
   })
 
   it('applies size classes', () => {

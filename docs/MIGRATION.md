@@ -778,6 +778,20 @@ Vue 的快速跳转框现在与 React 一样，默认保留正在编辑的内容
 
 需要保留 Vue 旧行为的页面可在升级前按上例传入空对象，等同于 `{ delay: 120, timeout: 250 }`（单位为毫秒）。已有配置和 React 调用无需修改。List 和 Table 的内置分页只转发 `showQuickJumper` 来控制显示，不转发 `quickJumperValidation`，因此 Vue 的内置跳页框也会保留输入直到提交。
 
+### D045 Pagination 改变每页条数时不再重复通知翻页
+
+传入 `current`、省略 `pageSize` 时，用户改变每页条数导致页码越界，Pagination 只通过尺寸事件报告调整后的页码。例如共 100 条，第 10 页从每页 10 条改为 20 条，以前尺寸事件和 `change` 都会收到 `(5, 20)`，现在只有尺寸事件收到这组参数。Vue 仍发出 `update:pageSize(20)` 和一次 `update:current(5)`。
+
+```diff
+- <Pagination total={100} current={page} showSizeChanger onChange={loadPage} />
++ <Pagination total={100} current={page} showSizeChanger onChange={loadPage} onPageSizeChange={loadPage} />
+
+- <Pagination :total="100" :current="page" show-size-changer @change="loadPage" />
++ <Pagination :total="100" v-model:current="page" show-size-changer @change="loadPage" @page-size-change="loadPage" />
+```
+
+原来靠翻页事件加载新尺寸数据的页面，请在尺寸回调中用收到的页码和每页条数加载数据。React 的 `loadPage` 还应回写受控页码，Vue 可用 `v-model:current` 回写。普通翻页和外部参数变化引起的独立页码修正仍通过 `onChange` / `@change` 通知。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

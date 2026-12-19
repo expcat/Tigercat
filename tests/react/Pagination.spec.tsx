@@ -209,6 +209,43 @@ describe('Pagination', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('only skips the controlled page correction already reported by an internal size change', () => {
+    const onChange = vi.fn()
+    const onPageSizeChange = vi.fn()
+    function Parent({ current }: { current: number }) {
+      const [total, setTotal] = React.useState(100)
+      return (
+        <Pagination
+          current={current}
+          total={total}
+          showSizeChanger
+          onChange={(page, size) => onChange(page, size)}
+          onPageSizeChange={(page, size) => {
+            onPageSizeChange(page, size)
+            if (size === 50) setTotal(40)
+          }}
+        />
+      )
+    }
+
+    const { rerender } = render(<Parent current={10} />)
+    const select = screen.getByLabelText('Items per page')
+    fireEvent.change(select, { target: { value: '20' } })
+    rerender(<Parent current={10} />)
+    expect(onPageSizeChange.mock.calls).toEqual([[5, 20]])
+    expect(screen.getByText('5')).toHaveAttribute('aria-current', 'page')
+    expect(onChange).not.toHaveBeenCalled()
+
+    rerender(<Parent current={9} />)
+    expect(onChange.mock.calls).toEqual([[5, 20]])
+    fireEvent.change(select, { target: { value: '50' } })
+    expect(onPageSizeChange).toHaveBeenLastCalledWith(2, 50)
+    expect(onChange.mock.calls).toEqual([
+      [5, 20],
+      [1, 50]
+    ])
+  })
+
   it('applies size classes', () => {
     const { container } = render(<Pagination total={100} pageSize={10} size="sm" />)
     expect(container.querySelector('button')).toHaveClass('h-7')

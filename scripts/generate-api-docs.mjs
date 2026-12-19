@@ -420,7 +420,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Pagination: {
     notes:
-      '`size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默认开并跟随 Table `size`，List 默认关。快速跳转默认保留输入，按 Enter 或失焦才提交并限制页码范围。List 和 Table 内置分页也沿用此规则。要在停顿后修正输入，给 Pagination 传 `:quick-jumper-validation="{}"`（Vue）或 `quickJumperValidation={{}}`（React）。默认等待 120 ms（`delay`），支持 `requestIdleCallback` 时再等浏览器空闲，最多再等 250 ms（`timeout`）。修正输入不会翻页。'
+      '`size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默认开并跟随 Table `size`，List 默认关。受控 `current` 不传 `pageSize` 时，改变每页条数导致的页码修正只由 `onPageSizeChange`（Vue `@page-size-change`）报告 `(current, pageSize)`，Vue 仍可用 `v-model:current` 同步页码。普通翻页和外部参数引起的独立修正由 `onChange`（Vue `@change`）报告。快速跳转默认保留输入，按 Enter 或失焦才提交并限制页码范围。List 和 Table 内置分页也沿用此规则。要在停顿后修正输入，给 Pagination 传 `:quick-jumper-validation="{}"`（Vue）或 `quickJumperValidation={{}}`（React）。默认等待 120 ms（`delay`），支持 `requestIdleCallback` 时再等浏览器空闲，最多再等 250 ms（`timeout`）。修正输入不会翻页。'
   },
   Tree: {
     notes:

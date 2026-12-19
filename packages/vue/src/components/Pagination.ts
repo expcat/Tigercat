@@ -270,9 +270,8 @@ export const Pagination = defineComponent({
       default: undefined
     }
   },
-  // `change` fires on page navigation only; `page-size-change` fires on size
-  // changes and carries the resulting (clamped) page. A size change never also
-  // fires `change`, so consumers get exactly one event per interaction.
+  // `change` reports navigation and independent corrections of a controlled page.
+  // `page-size-change` already carries the resulting page for a size selection.
   emits: ['update:current', 'update:pageSize', 'change', 'page-size-change'],
   setup(props, { emit, attrs }) {
     const attrsRecord = attrs as Record<string, unknown>
@@ -323,6 +322,7 @@ export const Pagination = defineComponent({
     // Internal state for uncontrolled mode
     const internalCurrent = ref<number>(props.defaultCurrent)
     const internalPageSize = ref<number>(props.defaultPageSize)
+    let reportedSize: { current: number; page: number; size: number; pages: number } | undefined
 
     // Quick jumper input value
     const quickJumperValue = ref<string>('')
@@ -370,12 +370,21 @@ export const Pagination = defineComponent({
     watch(
       () => [props.current, totalPages.value, currentPageSize.value] as const,
       () => {
+        const reported = reportedSize
+        reportedSize = undefined
         const current = props.current
         if (current === undefined || !Number.isFinite(current)) return
-        const next = validateCurrentPage(current, totalPages.value)
-        if (next === current) return
+        const next = validatedCurrentPage.value
+        // Keep v-model in sync even if the size listener already accepted the page.
+        const alreadyReported =
+          reported &&
+          reported.size === currentPageSize.value &&
+          reported.pages === totalPages.value &&
+          reported.page === next &&
+          (reported.current === current || current === next)
+        if (next === current && !alreadyReported) return
         emit('update:current', next)
-        emit('change', next, currentPageSize.value)
+        if (!alreadyReported) emit('change', next, currentPageSize.value)
       },
       { immediate: true }
     )
@@ -403,16 +412,17 @@ export const Pagination = defineComponent({
     const handlePageSizeChange = (newPageSize: number) => {
       if (props.disabled) return
 
-      const newTotalPages = getTotalPages(itemTotal.value, normalizePaginationPageSize(newPageSize))
-      let newPage = validatedCurrentPage.value
-
-      // Adjust current page if it exceeds new total pages
-      if (newPage > newTotalPages) {
-        newPage = Math.max(1, newTotalPages)
-      }
+      const newTotalPages = getTotalPages(itemTotal.value, newPageSize)
+      const newPage = validateCurrentPage(validatedCurrentPage.value, newTotalPages)
 
       // Update internal state if uncontrolled
       if (props.pageSize === undefined) {
+        reportedSize =
+          props.current !== undefined &&
+          props.current !== newPage &&
+          newPageSize !== currentPageSize.value
+            ? { current: props.current, page: newPage, size: newPageSize, pages: newTotalPages }
+            : undefined
         internalPageSize.value = newPageSize
       }
       if (props.current === undefined && newPage !== validatedCurrentPage.value) {
@@ -423,11 +433,9 @@ export const Pagination = defineComponent({
       emit('update:pageSize', newPageSize)
       emit('page-size-change', newPage, newPageSize)
 
-      // Keep v-model:current in sync when the page was clamped, but do NOT emit
-      // `change`: a size change is reported only through `page-size-change`
-      // (which carries the resulting page), so consumers never get two events
-      // for one size change. `change` means page navigation only.
+      // When the displayed page hasn't followed the selection, request it directly.
       if (newPage !== validatedCurrentPage.value) {
+        reportedSize = undefined
         emit('update:current', newPage)
       }
     }

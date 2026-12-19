@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-70 条来源归入 29 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+69 条来源归入 28 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D045 受控页码配合内部 pageSize 时，一次尺寸更改发两条 Pagination 事件
-
-**来源**　C19-F15
-
-**公开面与调用方迁移**　破坏性。旧调用先传 `current={10}` 或 `:current="10"`、开启 `showSizeChanger`，省略 `pageSize`。当用户将每页 10 条改为 20 条、页码夹到 5 时，原来尺寸回调和 page change 都能收到 `(5,20)`。执行前由用户决定。要跟踪尺寸更改导致的夹紧，先把这条逻辑移到 React `onPageSizeChange` 或 Vue `@page-size-change`，Vue 受控页码用 `v-model:current`，普通导航继续监听 `onChange` / `@change`。
-
-**现状**　React `packages/react/src/components/Pagination.tsx:178–182,209–233` 和 Vue `packages/vue/src/components/Pagination.ts:367–378,399–429` 的尺寸处理说只报告尺寸事件，但内部 size 更新让 `totalPages` 改变，旧受控 current 仍在，夹紧 effect/watch 又发 change。Chromium 中 `total=100`、`current=10`、无 `pageSize`、选 20：React 顺序为 size(5,20)、change(5,20)，Vue 为 size(5,20)、update:current(5)、change(5,20)，显示页均为 5。
-
-**待选方案**　在归一化通知入口识别当前一次本地尺寸事务已经报告的夹紧结果，抑制匹配的重复 change。Vue 仍恰好一次通知 `update:current`。外部改 `total`、`current` 或别的页大小导致新无效页时保留单次归一化。每次已复现的尺寸操作少一次导航回调。无需改受控判定、props 或事件签名。
-
-**收益与风险**　中，实测。两端各一次选择都额外发出一条页面导航事件。同时监听两个入口的消费者会看到两次相同页码和条数的数据。 双端 Pagination、List 与 Table 各自的分页交接、外部数据获取、Vue 双 v-model 与 React 回调中同步提交新 current。验证同一批次同时改总数与尺寸、父层拒绝同步、快速连续操作与卸载，避免留下全局抑制条件。更新事件说明和迁移指南。
 
 ### D046 Vue Tree 在父级延后回写时只报告最后完成的加载键
 
