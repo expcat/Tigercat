@@ -6,12 +6,9 @@ import { describe, it, expect } from 'vitest'
 import {
   transitionPresets,
   getTransitionClasses,
-  getComponentTransition,
-  prefersReducedMotion,
-  getAccessibleTransitionClasses,
-  componentTransitionMap
+  prefersReducedMotion
 } from '@expcat/tigercat-core'
-import type { TransitionType, TransitionClasses, TransitionConfig } from '@expcat/tigercat-core'
+import type { TransitionType } from '@expcat/tigercat-core'
 
 describe('Transition System', () => {
   describe('transitionPresets', () => {
@@ -55,8 +52,9 @@ describe('Transition System', () => {
 
   describe('getTransitionClasses', () => {
     it('should return preset for string type', () => {
-      const result = getTransitionClasses('fade')
-      expect(result).toEqual(transitionPresets.fade)
+      for (const type of ['fade', 'scale', 'collapse', 'slide-down', 'slide-right'] as const) {
+        expect(getTransitionClasses(type)).toBe(transitionPresets[type])
+      }
     })
 
     it('should return preset for config without overrides', () => {
@@ -90,30 +88,6 @@ describe('Transition System', () => {
           expect(active).toContain('transition-property:max-height,opacity')
         }
       }
-    })
-  })
-
-  describe('componentTransitionMap', () => {
-    it('should map Modal to fade', () => {
-      expect(componentTransitionMap.Modal).toBe('fade')
-    })
-
-    it('should map Dropdown to scale', () => {
-      expect(componentTransitionMap.Dropdown).toBe('scale')
-    })
-
-    it('should map Collapse to collapse', () => {
-      expect(componentTransitionMap.Collapse).toBe('collapse')
-    })
-  })
-
-  describe('getComponentTransition', () => {
-    it('should return fade for Modal', () => {
-      expect(getComponentTransition('Modal')).toEqual(transitionPresets.fade)
-    })
-
-    it('should return fade as fallback for unknown component', () => {
-      expect(getComponentTransition('Unknown')).toEqual(transitionPresets.fade)
     })
   })
 

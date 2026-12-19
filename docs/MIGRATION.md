@@ -6,6 +6,131 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### D001 未编号的公开名
+
+Core 根入口移除了 `logicalEdge`。Vue 和 React 应用都可在使用固定列的位置直接计算逻辑边。
+
+```diff
+- import { logicalEdge } from '@expcat/tigercat-core'
+- const edge = logicalEdge(fixed)
++ const edge = fixed === 'start' ? 'inline-start' : 'inline-end'
+```
+
+参数类型仍可用 `TableFixedPosition`。仅 `'start'` 对应起始边。
+
+### D001 K01-F01 渲染值判定工具
+
+Core 根入口移除了 `isPlainDataRecord` 和 `textFromUnknown`。需要保留原判定规则的应用可把两个函数放进本地模块。
+
+```diff
+- import { isPlainDataRecord, textFromUnknown } from '@expcat/tigercat-core'
++ import { isPlainDataRecord, textFromUnknown } from './render-value'
+```
+
+在 `render-value.ts` 中保留原型、当前窗口的 DOM 元素和两端虚拟节点的判断。文本转换保留空串和 bigint，非有限数字返回 `undefined`。
+
+```ts
+export function isPlainDataRecord(value: unknown): boolean {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return false
+  if (typeof Element !== 'undefined' && value instanceof Element) return false
+  const record = value as Record<string, unknown>
+  if (typeof record.$$typeof === 'symbol' || record.__v_isVNode === true) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+export function textFromUnknown(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'bigint') return String(value)
+  return undefined
+}
+```
+
+### D001 K01-F02 ImageGroup 图片地址映射
+
+Core 根入口移除了 `getImageGroupSrcs`。直接从图片项提取地址即可。
+
+```diff
+- import { getImageGroupSrcs } from '@expcat/tigercat-core'
+- const srcs = getImageGroupSrcs(items)
++ const srcs = items.map(({ src }) => src)
+```
+
+可继续使用 `readonly ImageGroupItem[]`。映射保留原顺序和重复地址，即使输入为空也会返回新数组。
+
+### D001 K02-F09 行内主题颜色读写
+
+Core 根入口移除了 `setThemeColors` 和 `getThemeColor`。在原宿主上写入行内变量，再从同一元素读取计算值。未传宿主时，在浏览器里使用文档根元素。
+
+```diff
+- import { setThemeColors, getThemeColor } from '@expcat/tigercat-core'
+- setThemeColors({ primary: color }, host)
+- const primary = getThemeColor('primary', host)
++ import { devWarn, isBrowser, setCssVarsCached, THEME_CSS_VARS } from '@expcat/tigercat-core'
++ const el = host || (isBrowser() ? document.documentElement : null)
++ if (el) {
++   setCssVarsCached(el, { [THEME_CSS_VARS.primary]: color })
++ } else {
++   devWarn(
++     'setThemeColors.ssr',
++     'Cannot set theme colors: document is not available (SSR environment or non-browser context)'
++   )
++ }
++ const primary = el
++   ? getComputedStyle(el).getPropertyValue(THEME_CSS_VARS.primary).trim() || undefined
++   : undefined
+```
+
+只读取时无需告警。SSR 无宿主时写入会跳过，保留上面的 `devWarn` 可沿用开发环境的去重告警。原来省略 `host` 的调用可直接用 `isBrowser() ? document.documentElement : null`。
+
+批量写入时，在上面的 `if (el)` 内先映射变量名，再一次写入。空值不会清除旧颜色，值校验和缓存仍由 `setCssVarsCached` 负责。
+
+```ts
+const vars: Record<string, string> = {}
+for (const [key, value] of Object.entries(colors)) {
+  const name = THEME_CSS_VARS[key as keyof typeof THEME_CSS_VARS]
+  if (name && value) vars[name] = value
+}
+setCssVarsCached(el, vars)
+```
+
+### D001 K02-F10 按组件名选择过渡
+
+Core 根入口移除了 `getComponentTransition` 和 `componentTransitionMap`。固定名称可直接指定过渡类型，`getTransitionClasses` 接收字符串时仍返回共享的预设对象。
+
+```diff
+- import { getComponentTransition, componentTransitionMap } from '@expcat/tigercat-core'
+- const modal = getComponentTransition('Modal')
+- const dropdown = getComponentTransition('Dropdown')
+- const type = componentTransitionMap.Dropdown
++ import { getTransitionClasses } from '@expcat/tigercat-core'
++ const modal = getTransitionClasses('fade')
++ const dropdown = getTransitionClasses('scale')
++ const type = 'scale'
+```
+
+按名称动态查询或修改映射的应用，应让所有读写方共同导入同一份本地表。新表与旧表的对象引用不同，修改不会互通，固定字符串也不会跟随改写。直接查表时缺少的键返回 `undefined`，取过渡类时才回落到 `fade`。
+
+```ts
+import { getTransitionClasses, type TransitionType } from '@expcat/tigercat-core'
+
+export const transitions: Record<string, TransitionType> = {
+  Modal: 'fade',
+  Drawer: 'slide-right',
+  Collapse: 'collapse',
+  Dropdown: 'scale',
+  Tooltip: 'scale',
+  Popover: 'scale',
+  Popconfirm: 'scale',
+  Message: 'slide-down',
+  Notification: 'slide-right'
+}
+export const transitionFor = (name: string) => getTransitionClasses(transitions[name] || 'fade')
+```
+
+与旧表一样，普通对象的继承键（如 `constructor`）不会触发缺键回退。若要让这些名字也使用 `fade`，应用需显式检查自有属性。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

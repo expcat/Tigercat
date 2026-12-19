@@ -1,12 +1,10 @@
 /**
- * Theme runtime — CSS variable names, write/read helpers, and alias mapping.
+ * Theme runtime — CSS variable names, value validation, and cached writes.
  * Component skin class maps live in `utils/*`.
  */
 
 import type { ThemeSemanticColors } from '../types/theme'
 import { runtimeBreakpoints } from '../tokens/tokens'
-import { isBrowser } from '../utils/env'
-import { devWarn } from '../utils/dev-warn'
 
 /**
  * CSS variables for theme colors
@@ -180,80 +178,4 @@ export function removeCssVarsCached(element: HTMLElement, names: string[]): void
     element.style.removeProperty(name)
     cache?.delete(name)
   }
-}
-
-/**
- * Helper function to set theme colors programmatically
- *
- * @param colors - Object with color values to set
- * @param element - Element to set colors on (defaults to document.documentElement)
- *
- * @example
- * ```typescript
- * import { setThemeColors } from '@expcat/tigercat-core'
- *
- * // Set colors on root
- * setThemeColors({
- *   primary: '#ff0000',
- *   primaryHover: '#cc0000',
- * })
- *
- * // Set colors on specific element
- * const container = document.querySelector('.my-container')
- * setThemeColors({
- *   primary: '#00ff00',
- * }, container)
- * ```
- */
-export function setThemeColors(
-  colors: Partial<Record<keyof typeof THEME_CSS_VARS, string>>,
-  element?: HTMLElement
-): void {
-  const target = element || (isBrowser() ? document.documentElement : null)
-
-  if (!target) {
-    devWarn(
-      'setThemeColors.ssr',
-      'Cannot set theme colors: document is not available (SSR environment or non-browser context)'
-    )
-    return
-  }
-
-  const vars: Record<string, string> = {}
-  Object.entries(colors).forEach(([key, value]) => {
-    const varName = THEME_CSS_VARS[key as keyof typeof THEME_CSS_VARS]
-    if (varName && value) vars[varName] = value
-  })
-  setCssVarsCached(target, vars)
-}
-
-/**
- * Helper function to get current theme color value
- *
- * @param colorKey - Key of the color to get
- * @param element - Element to get color from (defaults to document.documentElement)
- * @returns The current color value or undefined
- *
- * @example
- * ```typescript
- * import { getThemeColor } from '@expcat/tigercat-core'
- *
- * const primaryColor = getThemeColor('primary')
- * console.log(primaryColor) // specified value of --tiger-primary, e.g. '#2563eb'
- * ```
- */
-export function getThemeColor(
-  colorKey: keyof typeof THEME_CSS_VARS,
-  element?: HTMLElement
-): string | undefined {
-  const target = element || (isBrowser() ? document.documentElement : null)
-
-  if (!target) {
-    return undefined
-  }
-
-  const varName = THEME_CSS_VARS[colorKey]
-  const value = getComputedStyle(target).getPropertyValue(varName).trim()
-
-  return value || undefined
 }

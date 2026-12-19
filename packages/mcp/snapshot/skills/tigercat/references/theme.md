@@ -29,16 +29,20 @@ does not replace an existing `lang`.
 ```ts
 import {
   createTigerThemeScope,
+  isBrowser,
   readTigerDocumentTheme,
-  setThemeColors,
-  getThemeColor
+  setCssVarsCached,
+  THEME_CSS_VARS
 } from '@expcat/tigercat-core'
 
 const scope = createTigerThemeScope()
 scope.setTheme('high-contrast')
 scope.setColorScheme('light') // 'light' | 'dark' | 'auto'
-setThemeColors({ primary: '#2563eb' })
-const primary = getThemeColor('primary')
+if (isBrowser()) {
+  const el = document.documentElement
+  setCssVarsCached(el, { [THEME_CSS_VARS.primary]: '#2563eb' })
+  const primary = getComputedStyle(el).getPropertyValue(THEME_CSS_VARS.primary).trim() || undefined
+}
 readTigerDocumentTheme() // { theme, colorScheme: 'light' | 'dark' }
 scope.dispose()
 ```
@@ -50,8 +54,8 @@ typography, motion, and spacing. Switching scheme does not drop radius or motion
 change together. An unregistered theme is rejected the way `setTheme` rejects it: the current
 theme is kept and the scheme still applies.
 
-`getThemeColor` reads canonical keys (`textSecondary`, `surfaceMuted`, `surface`). There is no
-`textMuted` / `fill` / `bg` alias.
+For a local override, read and write on the same host element. `THEME_CSS_VARS` uses canonical
+keys (`textSecondary`, `surfaceMuted`, `surface`). There is no `textMuted` / `fill` / `bg` alias.
 
 Solid fills use on-color tokens: `--tiger-primary-foreground`, `--tiger-secondary-foreground`,
 `--tiger-error-foreground`.

@@ -140,10 +140,6 @@ export function getImageGroupItemIndex(items: readonly ImageGroupItem[], id: str
   return items.findIndex((entry) => entry.id === id)
 }
 
-export function getImageGroupSrcs(items: readonly ImageGroupItem[]): string[] {
-  return items.map((entry) => entry.src)
-}
-
 export function getImageGroupLightboxItems(
   items: readonly ImageGroupItem[]
 ): Array<string | { src: string; alt?: string }> {

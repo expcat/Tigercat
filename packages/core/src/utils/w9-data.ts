@@ -3,7 +3,7 @@
  * Virtual windows, xlsx bytes, and the upload queue stay in their existing modules.
  */
 
-import type { TableColumn, TableFixedPosition } from '../types/table'
+import type { TableColumn } from '../types/table'
 import type { ExclusiveVirtualRange } from '../types/virtual-list'
 import type { WaterfallDatum, WaterfallKind } from '../types/chart-visualization'
 import type { AssigneePickerOption } from '../types/assignee-picker'
@@ -392,10 +392,6 @@ export function reorderByHandle<T>(items: readonly T[], from: number, to: number
   const [moved] = next.splice(from, 1)
   next.splice(to, 0, moved)
   return next
-}
-
-export function logicalEdge(fixed: TableFixedPosition): 'inline-start' | 'inline-end' {
-  return fixed === 'start' ? 'inline-start' : 'inline-end'
 }
 
 export function toggleLegendHidden(hiddenKeys: readonly string[], key: string): string[] {

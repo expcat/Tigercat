@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-52 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+48 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,46 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### 未编号的公开名
-
-- 表格逻辑边 `packages/core/src/utils/w9-data.ts:415` 的 `logicalEdge(fixed)` 为零引用，纳入本项，以 `fixed === "start" ? "inline-start" : "inline-end"` 迁移。
-- 保留 C12 的 12 个仅文件内使用的名字：FormConditionOperator、FormWizardValidateResult、SchemaFormOption、FormItemClassOptions、FormItemLabelClassOptions、resolveFormLabelAlign、StepValidationOutcome、SCHEMA_FORM_WIDGET_TYPES、clampSchemaFormColumns、isSchemaFormWidgetType、schemaFormFieldRules、mergeSchemaFormValuesByPath。另保留 runStepValidation、collectSchemaFormDefaults、mapSchemaFormValuesIn；文件外虽只见测试，定义文件仍用它们做步校验、默认值和入模转换，缺乏撤销这些独立入口的等价收益。
-- 保留 C27 未编号的 12 名。GaugeArc 没有经核对的对等公开类型；getSunburstLabelPoint 提供独立标签定位；GAUGE_ANIMATION_DURATION_MS、valueToGaugeAngle、computeGaugeTicks 是仪表盘可独立用的时长与刻度规则。其余七名 DEFAULT_HEATMAP_EMPTY_FILL、DEFAULT_HEATMAP_CANVAS_THRESHOLD、interpolateColor、resolveChartColorHex、interpolateColorOklch、DEFAULT_SUNBURST_START_ANGLE、DEFAULT_SUNBURST_END_ANGLE 服务本文件实现。
-- 保留 C32 的 15 个 `@expcat/tigercat-core/workflow-designer` 子路径名。五个另见于测试：applyWorkflowDesignerView、cloneWorkflowDesignerActors、collectWorkflowStepKeys、duplicateWorkflowStepAfterPath、workflowDesignerCardClasses。十个只见于定义/再导出：EMPTY_WORKFLOW_DESIGNER_STEPS、WORKFLOW_APPROVER_SOURCE_TYPES、WORKFLOW_AUTO_DECIDES、WORKFLOW_DESIGNER_KIND_COLORS、WORKFLOW_EMPTY_APPROVERS、resolveWorkflowDesignerFieldPermission、workflowDesignerCardSelectedClasses、isWorkflowDesignerNestedControl、workflowDesignerTabClasses、workflowDesignerTabSelectedClasses。独立子路径已有公开契约，尚未验证直接替代，根清理也不会使该子路径退役。
-- C19、C20、C21、C24、C25、C26、C29 仅在定义文件使用的 56、50、37、36、16、17、23 名沿用同一保留规则。clearActiveListDrag 可显式清除活动会话，单个拖动实例的 endDrag 无法代替，保留。
-
-#### K01-F01 · Core 根发布两个无仓内消费者的渲染值判定工具
-
-旧调用是 `import { isPlainDataRecord, textFromUnknown } from '@expcat/tigercat-core'`，两个名字均属于 Core 根的运行时和声明 API。删除后没有同名库入口。
-
-由用户决定公开面去留。删除路径适合破坏性版本。调用方先把具名导入移到应用自己的兼容函数，补迁移说明后移除文件和再导出，并重跑公开 API 快照生成。兼容函数按原语义排除数组、当前 realm 的 DOM `Element`、带 symbol 型 `$$typeof` 的对象及 `__v_isVNode === true` 的对象，只接收原型为 `Object.prototype` 或 `null` 的对象。文本函数保留字符串（含空字符串）、有限数字和 bigint 的原有结果，其他输入返回 `undefined`。业务消费者可按自身输入缩小判断。
-
-定位：`packages/core/src/index.ts:12`。
-
-#### K01-F02 · Core 根仍发布 ImageGroup 两端均已绕过的 src 映射
-
-旧调用为 `import { getImageGroupSrcs } from '@expcat/tigercat-core'` 后执行 `getImageGroupSrcs(items)`。替代式为 `items.map(({ src }) => src)`，可继续使用公开的 `ImageGroupItem` 类型。
-
-由用户决定是否在破坏性版本收回导出。先给消费端替换导入与调用的迁移示例，确认空数组、重复 URL、输入顺序与新数组返回值，再删函数并更新 API 快照。
-
-定位：`packages/core/src/utils/group-utils.ts:143`。
-
-#### K02-F09 · 无仓内调用的 inline 主题读取和写入仍是 Core 公共 API
-
-旧调用从 `@expcat/tigercat-core` 导入 `setThemeColors`、`getThemeColor`，例如 `setThemeColors({ primary: color })` 与 `getThemeColor('primary')`。两者支持可选宿主并默认用文档根。迁移须先由用户决定公开面去留。
-
-若用户批准破坏性版本，先记迁移。消费方按旧调用选用显式元素或浏览器 `document.documentElement`，在应用边界做 SSR 守卫。写一次颜色可换成 `setCssVarsCached(el, { [THEME_CSS_VARS.primary]: color })`，多色只映射存在于 `THEME_CSS_VARS` 的非空值。读换成 `getComputedStyle(el).getPropertyValue(THEME_CSS_VARS.primary).trim() || undefined`。使用当前作用域和 inline 优先级的代码应保留这个元素定位与写入方式。命名主题切换可继续使用 ConfigProvider 或 scope。应用先迁调用，再从 Core 收回两项包装函数并更新 API 和文档。
-
-定位：`packages/core/src/theme-runtime/index.ts:208`、`packages/core/src/theme-runtime/index.ts:245`、`api-reports/public-api-baseline.json:2578`。
-
-#### K02-F10 · 组件名过渡表已脱离双端真实组件路径
-
-旧调用从 Core 根导入 `getComponentTransition`、`componentTransitionMap`，例如 `getComponentTransition('Modal')` 或 `componentTransitionMap.Dropdown`。在清理两项公开导出前由用户选择兼容策略。
-
-若批准收回，先把按组件名的静态调用迁到 `getTransitionClasses(type)`，例如 Modal → `getTransitionClasses('fade')`，Dropdown → `getTransitionClasses('scale')`。读取 `componentTransitionMap.Dropdown` 可直接使用 `'scale'`。动态查找或依赖修改此表的应用应自持映射。映射为 Modal → fade，Drawer、Notification → slide-right，Collapse → collapse，Dropdown、Tooltip、Popover、Popconfirm → scale，Message → slide-down，未知名回落 fade。消费迁移后删表和包装函数，同步移除表自身的测试。
-
-定位：`packages/core/src/utils/transition.ts:162`、`packages/vue/src/components/Modal.ts:517`、`packages/react/src/components/Modal.tsx:413`。
 
 #### K05-F09 · Core 根仍发布七个无仓内生产调用的焦点和浮层函数
 
