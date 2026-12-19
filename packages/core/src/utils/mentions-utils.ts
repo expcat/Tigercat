@@ -10,7 +10,7 @@ import {
 } from './auto-complete-utils'
 import { classNames } from './class-names'
 import { getInputClasses } from './input-styles'
-import { findFirstEnabledIndex, getPickerNavigationIndex } from './picker-utils'
+import { findFirstEnabledIndex } from './picker-utils'
 
 export const mentionsDropdownClasses = autoCompleteDropdownClasses
 export const mentionsListboxClasses = autoCompleteListboxClasses
@@ -214,14 +214,6 @@ export function getMentionsKeyIntent(key: string, isOpen: boolean): MentionsKeyI
   if (key === 'Enter') return { type: 'select-active' }
   if (key === 'Escape') return { type: 'close' }
   return { type: 'none' }
-}
-
-export function getMentionsActiveIndex(
-  options: readonly MentionOption[],
-  current: number,
-  key: string
-): number {
-  return getPickerNavigationIndex(options, current, key)
 }
 
 export function getInitialMentionsActiveIndex(options: readonly MentionOption[]): number {

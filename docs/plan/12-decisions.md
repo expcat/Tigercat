@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-36 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+34 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,38 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### C08-F10 · 六个 Core 公开 helper 在仓内无生产调用
-
-这六个名称当前均可从 `@expcat/tigercat-core` 根入口导入。删除将令既有导入及类型检查失败，执行前由用户决定。旧调用和等价替代如下，仓外消费者需先迁移：
-
-仅在用户同意且迁移完成后删除六个定义，以及 `tests/core/select-utils.spec.ts:292` 的专属调用和对应断言。保留同一测试中的分组、creatable 与活动行对齐断言、共享 SELECT_TRIGGER_PAD_Y、getFieldMessageClasses 和 fixedSizeStrategy。源定义最多减少 24 行，不把源码长度、根入口基线差额或共享代码当成打包实测收益。Node 成品对六组迁移表达式已作输出对照，并验证隐藏值数组引用相同。删除后的包体尚未测量。
-
-定位：`packages/core/src/utils/select-utils.ts:263`、`packages/core/src/utils/select-utils.ts:275`、`packages/core/src/utils/tags-input-utils.ts:121`。
-
-| 旧调用                                                            | 替代与迁移要点                                                                                                                                                                                                  |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getSelectSizeClasses(size)`                                      | 由调用方保留映射 `sm → text-sm py-1.5`、`md → text-base py-2`、`lg → text-lg py-2.5`，按 size 取值。这不是其他完整 trigger class 的等价替换。                                                                   |
-| `getSelectPanelStyle(listHeight)`                                 | 使用 ``{ maxHeight: `${listHeight}px` }``，保留原数值转字符串行为。                                                                                                                                             |
-| `formatTagRejectAnnouncement(template, rejection)`                | 使用 `template.replace('{tag}', rejection.tag).replace('{reason}', rejection.reason)`，保留每个占位符只替换第一次的行为和顺序。                                                                                 |
-| `getTagsHiddenValues(tags)`                                       | 直接使用 `tags`。原函数返回同一数组引用，不应自动复制或连接。                                                                                                                                                   |
-| `getTagsInputErrorClasses(size)`                                  | 从 Core 根入口导入 `getFieldMessageClasses`，调用 `getFieldMessageClasses(size, 'error')`。省略 size 时仍默认 `md`。                                                                                            |
-| `getSelectVirtualRange(top, height, count, itemHeight, overscan)` | 从 Core 根入口导入 `fixedSizeStrategy`，调用 `fixedSizeStrategy(itemHeight).getRange(top, height, count, overscan === undefined ? 5 : overscan)`。保留参数顺序、默认 overscan、包含末端的范围以及无效高度语义。 |
-
-#### C09-F11 · 四个 C09 Core 根导出没有仓内生产调用
-
-变更候选。从 @expcat/tigercat-core 根删这四个具名导出需用户决定。先按下表迁移仓外调用和测试，再同时更新 Core 根运行时与声明基线。
-
-按下表迁移，移除四个声明及过时引用。getMentionsActiveIndex 现有两个导航边界断言改用实际使用的 getPickerNavigationIndex 并保留原输入。当前 dist 比较验证了下表的等价表达式，共 92 个断言。声明与函数体移除约 21 行，Core 根树摇和 gzip 按 T02 口径复测。
-
-定位：`tests/core/mentions-utils.spec.ts:127–128`、`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:49,145,169,192`。
-
-| 旧根导出与位置                                                                                                     | 仓内消费                                    | 等价迁移                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AUTO_COMPLETE_INVALID_VALUE · `packages/core/src/utils/auto-complete-utils.ts:36`                                  | 无生产或测试                                | 在应用内保留同文案 `'This value can’t be shown.'`，或用应用自己的本地化文案。                                                                                             |
-| coerceAutoCompleteFormValue(value) · `packages/core/src/utils/auto-complete-utils.ts:257`                          | 无生产或测试                                | `sanitizeAutoCompleteExternalValue(value).value`                                                                                                                          |
-| resolveAutoCompleteActiveIndex(items, current, activeFirst) · `packages/core/src/utils/auto-complete-utils.ts:396` | 无生产或测试                                | `items.length === 0 ? -1 : activeFirst ? getInitialPickerActiveIndex(items, true) : current >= items.length ? -1 : current`。保留合法范围外的正索引回退和既有负索引语义。 |
-| getMentionsActiveIndex(options, current, key) · `packages/core/src/utils/mentions-utils.ts:219`                    | `tests/core/mentions-utils.spec.ts:127–128` | `getPickerNavigationIndex(options, current, key)`，沿用默认禁用跳过及不循环。                                                                                             |
 
 #### C10-F08 · 13 个 Core 根导出缺少可达的仓内生产消费者
 

@@ -15,7 +15,6 @@ import {
   getSelectRootClasses,
   getSelectSelectedValues,
   getSelectTriggerKeyIntent,
-  getSelectVirtualRange,
   isSelectValueEmpty,
   normalizeSelectOptions,
   normalizeSelectValue,
@@ -368,8 +367,6 @@ describe('select-utils', () => {
       })
       expect(rows.map((row) => row.kind)).toEqual(['group', 'option', 'option'])
       expect(rows[2]).toMatchObject({ kind: 'option', isCreate: true, optionIndex: 1 })
-      const range = getSelectVirtualRange(0, 80, rows.length, 40, 0)
-      expect(range.totalHeight).toBe(120)
       expect(
         getSelectActiveAlignScrollTop({ scrollTop: 0, listHeight: 40, rowIndex: 2, itemHeight: 40 })
       ).toBe(80)

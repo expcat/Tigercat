@@ -4,8 +4,8 @@ import {
   extractMentionQuery,
   filterMentionOptions,
   getInitialMentionsActiveIndex,
-  getMentionsActiveIndex,
   getMentionsKeyIntent,
+  getPickerNavigationIndex,
   insertMention,
   isMentionSeparator,
   mentionInsertSeparator,
@@ -129,8 +129,8 @@ describe('mentions-utils', () => {
 
     it('skips disabled options when navigating', () => {
       expect(getInitialMentionsActiveIndex(options)).toBe(0)
-      expect(getMentionsActiveIndex(options, 0, 'ArrowDown')).toBe(1)
-      expect(getMentionsActiveIndex(options, 1, 'ArrowDown')).toBe(1)
+      expect(getPickerNavigationIndex(options, 0, 'ArrowDown')).toBe(1)
+      expect(getPickerNavigationIndex(options, 1, 'ArrowDown')).toBe(1)
     })
   })
 })

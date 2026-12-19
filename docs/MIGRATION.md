@@ -1377,6 +1377,120 @@ export function getNumberKeyboardAction(key: NumberKeyboardKey): NumberKeyboardA
 
 `getInputNumberStatusClasses` 与 `getInputNumberFocusRingColor` 的默认参数为 default，undefined 走默认值，null 与未知 status 分别返回 undefined 与默认聚焦环色。`normalizeNumberKeyboardValue` 把 null 与 undefined 归空字符串，其余 `String(value)`。`getNumberKeyboardAction` 按 key.type 对 delete、confirm 返回对应值，其余返回 input。
 
+### D001 C08-F10 六个 Core 公开 helper 在仓内无生产调用
+
+Core 根入口移除了 `getSelectSizeClasses`、`getSelectPanelStyle`、`formatTagRejectAnnouncement`、`getTagsHiddenValues`、`getTagsInputErrorClasses`、`getSelectVirtualRange` 六个具名导出，定义与专属测试断言一并删除。共享的 SELECT_TRIGGER_PAD_Y 映射仍由 `getSelectTriggerClasses` 使用，`getFieldMessageClasses` 与 `fixedSizeStrategy` 保留在根入口，同一测试中的分组、creatable 与活动行对齐断言保留。
+
+```diff
+- import {
+-   getSelectSizeClasses,
+-   getSelectPanelStyle,
+-   formatTagRejectAnnouncement,
+-   getTagsHiddenValues,
+-   getTagsInputErrorClasses,
+-   getSelectVirtualRange
+- } from '@expcat/tigercat-core'
++ import { getFieldMessageClasses, fixedSizeStrategy } from '@expcat/tigercat-core'
+```
+
+`getSelectSizeClasses(size)` 由调用方保留尺寸映射，按 size 取值。
+
+```ts
+const SELECT_SIZE_CLASSES = {
+  sm: 'text-sm py-1.5',
+  md: 'text-base py-2',
+  lg: 'text-lg py-2.5'
+} as const
+
+const classes = SELECT_SIZE_CLASSES[size]
+```
+
+这份映射只覆盖触发器的字号与纵向内边距，完整的触发器样式仍用 `getSelectTriggerClasses`。
+
+`getSelectPanelStyle(listHeight)` 改为内联对象，保留数值转字符串行为。
+
+```ts
+const panelStyle = { maxHeight: `${listHeight}px` }
+```
+
+`formatTagRejectAnnouncement(template, rejection)` 改为两次 replace，每个占位符只替换第一次出现，先 `{tag}` 后 `{reason}`。
+
+```ts
+const announcement = template.replace('{tag}', rejection.tag).replace('{reason}', rejection.reason)
+```
+
+`getTagsHiddenValues(tags)` 直接使用 `tags`。原函数返回同一数组引用，迁移后不要复制或拼接。
+
+```ts
+const hiddenValues = tags
+```
+
+`getTagsInputErrorClasses(size)` 改调 `getFieldMessageClasses(size, 'error')`，省略 size 时仍默认 `md`。
+
+```ts
+const errorClasses = getFieldMessageClasses(size, 'error')
+```
+
+`getSelectVirtualRange(top, height, count, itemHeight, overscan)` 改调 `fixedSizeStrategy`，保留参数顺序、默认 overscan 5、包含末端的范围与无效高度语义。itemHeight 为 0、负数或非有限数时得到空范围，不抛错。
+
+```ts
+const range = fixedSizeStrategy(itemHeight).getRange(
+  top,
+  height,
+  count,
+  overscan === undefined ? 5 : overscan
+)
+```
+
+### D001 C09-F11 四个 C09 Core 根导出没有仓内生产调用
+
+Core 根入口移除了 `AUTO_COMPLETE_INVALID_VALUE`、`coerceAutoCompleteFormValue`、`resolveAutoCompleteActiveIndex`、`getMentionsActiveIndex` 四个具名导出，定义一并删除。`sanitizeAutoCompleteExternalValue`、`getInitialPickerActiveIndex`、`getPickerNavigationIndex` 保留在根入口。Mentions 测试的两个导航边界断言改用 `getPickerNavigationIndex`，输入不变。
+
+```diff
+- import {
+-   AUTO_COMPLETE_INVALID_VALUE,
+-   coerceAutoCompleteFormValue,
+-   resolveAutoCompleteActiveIndex,
+-   getMentionsActiveIndex
+- } from '@expcat/tigercat-core'
++ import {
++   sanitizeAutoCompleteExternalValue,
++   getInitialPickerActiveIndex,
++   getPickerNavigationIndex
++ } from '@expcat/tigercat-core'
+```
+
+`AUTO_COMPLETE_INVALID_VALUE` 在应用内保留同文案，或改用应用自己的本地化文案。
+
+```ts
+const AUTO_COMPLETE_INVALID_VALUE = 'This value can’t be shown.'
+```
+
+`coerceAutoCompleteFormValue(value)` 改取 `sanitizeAutoCompleteExternalValue(value).value`。空值、字符串与有限数字照旧，其余输入得到 `undefined`。
+
+```ts
+const formValue = sanitizeAutoCompleteExternalValue(value).value
+```
+
+`resolveAutoCompleteActiveIndex(items, current, activeFirst)` 改为应用内表达式，保留合法范围外的正索引回退和既有负索引语义。空列表返回 -1，activeFirst 取首个可用项，current 越界返回 -1，负索引原样返回。
+
+```ts
+const activeIndex =
+  items.length === 0
+    ? -1
+    : activeFirst
+      ? getInitialPickerActiveIndex(items, true)
+      : current >= items.length
+        ? -1
+        : current
+```
+
+`getMentionsActiveIndex(options, current, key)` 改调 `getPickerNavigationIndex(options, current, key)`，沿用默认禁用跳过及不循环。
+
+```ts
+const activeIndex = getPickerNavigationIndex(options, current, key)
+```
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

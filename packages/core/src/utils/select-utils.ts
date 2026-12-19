@@ -18,11 +18,7 @@ import {
   findLastEnabledIndex,
   getPickerNavigationIndex
 } from './picker-utils'
-import {
-  fixedSizeStrategy,
-  scrollTopForVirtualAlign,
-  variableSizeStrategy
-} from './virtual-list-utils'
+import { scrollTopForVirtualAlign, variableSizeStrategy } from './virtual-list-utils'
 
 export interface ResolveSelectOptionsOptions {
   searchable?: boolean
@@ -260,20 +256,12 @@ export function getSelectOptionClasses(options: {
   )
 }
 
-export function getSelectSizeClasses(size: ComponentSize): string {
-  return SELECT_TRIGGER_PAD_Y[size]
-}
-
 export function getSelectRootClasses(inGroup: boolean, className?: string): string {
   return classNames(
     selectBaseClasses,
     inGroup ? selectInGroupClasses : selectStandaloneClasses,
     className
   )
-}
-
-export function getSelectPanelStyle(listHeight: number): { maxHeight: string } {
-  return { maxHeight: `${listHeight}px` }
 }
 
 export function isOptionGroup(
@@ -921,16 +909,6 @@ export function getSelectRowIndexForOption(
   optionIndex: number
 ): number {
   return rows.findIndex((row) => row.kind === 'option' && row.optionIndex === optionIndex)
-}
-
-export function getSelectVirtualRange(
-  scrollTop: number,
-  listHeight: number,
-  rowCount: number,
-  itemHeight: number,
-  overscan = 5
-) {
-  return fixedSizeStrategy(itemHeight).getRange(scrollTop, listHeight, rowCount, overscan)
 }
 
 export function getSelectActiveAlignScrollTop(options: {
