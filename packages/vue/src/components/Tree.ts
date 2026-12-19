@@ -416,7 +416,10 @@ export const Tree = defineComponent({
       loadingIds.value = nextSet
       const nextTree = applyLoadedChildren(derivedTree.value, node.key, children)
       emit('load', node, children)
-      emit('update:loadedKeys', uniqueTreeKeys([...(props.loadedKeys ?? []), node.key]))
+      emit(
+        'update:loadedKeys',
+        uniqueTreeKeys([...(props.loadedKeys ?? []), ...Array.from(nextMap.keys(), parseTreeKeyId)])
+      )
       lastEmittedTree = nextTree
       emit('update:treeData', nextTree)
       const decision = decideAfterBranchLoad({

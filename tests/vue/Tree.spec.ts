@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import { h, nextTick, reactive } from 'vue'
-import type { TreeNode } from '@expcat/tigercat-core'
+import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
 import { Tree } from '@expcat/tigercat-vue/Tree'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
@@ -821,6 +821,65 @@ describe('Tree', () => {
       expect(items.length).toBeGreaterThan(0)
       expect(items.length).toBeLessThan(50)
     })
+  })
+
+  it('reports the full loaded keys in completion order before the parent writes back', async () => {
+    const pending = new Map<TreeNodeKey, (children: TreeNode[]) => void>()
+    const events: unknown[] = []
+    const { getByRole } = render(Tree, {
+      props: {
+        treeData: [
+          { key: '1', label: 'A', isLeaf: false },
+          { key: 1, label: 'B', isLeaf: false }
+        ],
+        loadedKeys: ['existing', 'existing'],
+        loadData: (node: TreeNode) =>
+          new Promise<TreeNode[]>((resolve) => pending.set(node.key, resolve)),
+        onLoad: (node: TreeNode, children: TreeNode[]) => events.push(['load', node.key, children]),
+        'onUpdate:loadedKeys': (keys: TreeNodeKey[]) => events.push(['keys', keys]),
+        'onUpdate:treeData': () => events.push('tree')
+      }
+    })
+    await fireEvent.click(getByRole('treeitem', { name: 'A' }))
+    await fireEvent.click(getByRole('treeitem', { name: 'B' }))
+    const children = [{ key: 'child', label: 'Child', isLeaf: true }]
+    pending.get(1)!(children)
+    pending.get('1')!([])
+    await nextTick()
+
+    expect(events).toEqual([
+      ['load', 1, children],
+      ['keys', ['existing', 1]],
+      'tree',
+      ['load', '1', []],
+      ['keys', ['existing', 1, '1']],
+      'tree'
+    ])
+  })
+
+  it('omits failed loads and discards both cached and pending keys on tree replacement', async () => {
+    let finishLate!: (children: TreeNode[]) => void
+    const late = new Promise<TreeNode[]>((resolve) => {
+      finishLate = resolve
+    })
+    const loadData = (node: TreeNode): Promise<TreeNode[]> => {
+      if (node.key === 'failed') return Promise.reject(new Error('failed'))
+      return node.key === 'late' ? late : Promise.resolve([])
+    }
+    const { getByRole, rerender, emitted } = render(Tree, {
+      props: {
+        treeData: ['a', 'late', 'failed', 'b'].map((key) => ({ key, label: key, isLeaf: false })),
+        loadData
+      }
+    })
+    for (const name of ['a', 'late', 'failed', 'b']) {
+      await fireEvent.click(getByRole('treeitem', { name }))
+    }
+    await rerender({ treeData: [{ key: 'new', label: 'New', isLeaf: false }], loadData })
+    finishLate([])
+    await fireEvent.click(getByRole('treeitem', { name: 'New' }))
+    expect(emitted()['update:loadedKeys']).toEqual([[['a']], [['a', 'b']], [['new']]])
+    expect(emitted().load).toHaveLength(3)
   })
 
   it('discards a completed lazy cache when treeData is replaced', async () => {

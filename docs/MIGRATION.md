@@ -792,6 +792,17 @@ Vue 的快速跳转框现在与 React 一样，默认保留正在编辑的内容
 
 原来靠翻页事件加载新尺寸数据的页面，请在尺寸回调中用收到的页码和每页条数加载数据。React 的 `loadPage` 还应回写受控页码，Vue 可用 `v-model:current` 回写。普通翻页和外部参数变化引起的独立页码修正仍通过 `onChange` / `@change` 通知。
 
+### D046 Vue Tree 每次懒加载成功都报告完整的已加载键
+
+Vue Tree 的 `update:loadedKeys` 现在与 React 的 `onLoadedKeysChange` 一致。父级尚未回写时，若 `a`、`b` 依次加载成功，以前收到 `['a']`、`['b']`，现在收到 `['a']`、`['a', 'b']`。数组先保留父级传入的键，再按完成顺序合并当前树已加载的键，去重时区分数字 `1` 和字符串 `'1'`。
+
+```diff
+- <Tree :tree-data="treeData" :load-data="loadData" @update:loaded-keys="appendKeys" />
++ <Tree :tree-data="treeData" :load-data="loadData" v-model:loaded-keys="loadedKeys" @load="(node) => appendKey(node.key)" />
+```
+
+如果 `appendKeys` 取数组末项来记录本次完成的节点，请先改用单节点事件 `load(node, children)`。用 `v-model:loaded-keys` 接收完整数组，延后保存时直接采用最新一次的数组即可。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

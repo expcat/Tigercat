@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-69 条来源归入 28 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+68 条来源归入 27 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D046 Vue Tree 在父级延后回写时只报告最后完成的加载键
-
-**来源**　C23-F13
-
-**公开面与调用方迁移**　破坏性。Vue `update:loadedKeys` 的完整数组契约需要由用户决定。旧调用 `@update:loaded-keys="appendKeys"` 若把最后一项当本次完成项，切换为 `@load="(node) => appendKey(node.key)"`，并用 `v-model:loaded-keys` 接受完整键数组。先迁移按增量消费的监听，再启用与 React 对齐的 payload。
-
-**现状**　Vue `packages/vue/src/components/Tree.ts:400–418` 已登记整个 loadedMap，`update:loadedKeys` 只把当前节点添到 props。React `packages/react/src/components/Tree/state.ts:337–358` 把现有 props 和整个 applied Map 的原始键去重。
-
-**待选方案**　Vue 从已存在的 loadedMap 加 props 生成下一完整集合，并复用 typed key 还原与去重。按完成顺序逐次通知，`load(node, children)` 继续表达单节点。当父级最终采用第二次 payload 时，a 的丢失从 1 个变 0 个。此方案与切换 treeData 后清理加载映射分开。
-
-**收益与风险**　中，实测。同批两个完成时，延后回写的 Vue 父级可遗漏一个已经完成的 key。 Vue `/Tree`、包根、受控 `loadedKeys`、自定义保存和 analytics、懒加载示例与事件文档。保留数字/字符串同文本键、父级预报已加载键、旧树数据迟到请求、孤立失败与节点级 `load`。React 现有同批 case 在 `tests/react/Tree.spec.tsx:941`。
 
 ### D047 双端 Tree 对同一非空查询重复全树筛选
 
