@@ -13,7 +13,7 @@ description: Compact generated Tigercat Navigation props reference
 
 `packages/core/src/types/tree.ts` · `TreeProps` · 4/35 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 数字 `1` 与字符串 `"1"` 标识不同节点。每次懒加载成功，先用 `load(node, children)`（React `onLoad`）报告本次节点，再用 `update:loadedKeys`（React `onLoadedKeysChange`）报告完整数组。数组先保留父级传入的 `loadedKeys`，再按完成顺序合并当前树已加载的键并去重，即使父级尚未回写。`checkStrictly` 默认 false（父子级联）。勾选只在 `treeitem` 上用 `aria-checked`，勾选标记不另做一颗复选框。`posinset` / `setsize` 按同一父节点下的兄弟。搜索零命中是空列表。每棵树有自己的拖拽容器。`height` 是页面窗口，不是 overlay `listHeight`。
+Note: 数字 `1` 与字符串 `"1"` 标识不同节点。每次懒加载成功，先用 `load(node, children)`（React `onLoad`）报告本次节点，再用 `update:loadedKeys`（React `onLoadedKeysChange`）报告完整数组。数组先保留父级传入的 `loadedKeys`，再按完成顺序合并当前树已加载的键并去重，即使父级尚未回写。`checkStrictly` 默认 false（父子级联）。勾选只在 `treeitem` 上用 `aria-checked`，勾选标记不另做一颗复选框。`posinset` / `setsize` 按同一父节点下的兄弟。搜索零命中是空列表。每棵树有自己的拖拽容器。传入 `treeData` 时，有效拖放先发 `update:treeData`（React `onTreeDataChange`），再发 `drop`（React `onDrop`）。父级回写前顺序不变。要立即接受，Vue 用 `v-model:tree-data`，React 用 `onTreeDataChange={setTreeData}`。`height` 是页面窗口，不是 overlay `listHeight`。
 
 | Prop            | Type            | Default | Notes                                                                                      |
 | --------------- | --------------- | ------- | ------------------------------------------------------------------------------------------ |

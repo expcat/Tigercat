@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-68 条来源归入 27 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+67 条来源归入 26 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -860,18 +860,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　每组树、查询、谓词和模式只派生一次 matched，再让现有展开回写用同轮结果。将稳定匹配和自动展开与受控展开快照分开，保留查询清空时恢复的旧键。样本的单次查询谓词 2,000→1,000、React 仅改变展开时 1,000→0。祖先搜索可复用 O097 的共同方案，耗时不重复记。
 
 **收益与风险**　中，实测。输入同一个查询执行两次全树谓词，React 还在仅修改展开键时执行一次。 双端 `/Tree` 和根、默认和自定义过滤、`subtree`、`match-only`、`autoExpandParent` 切换、实时懒加载数据、受控父级接受/拒绝展开、键盘焦点及 SSR。Vue 当前 watch 未侦听 `autoExpandParent`，修改触发条件之前单独核对。保留 `onExpand`、`update:expandedKeys`、清空查询时恢复次序，核对 Tree 搜索 Demo 和组件生成文档。
-
-### D048 Vue Tree 在受控拖放获父级接受之前先显示重排序
-
-**来源**　C23-F15
-
-**公开面与调用方迁移**　破坏性。若 Vue 改为由 `treeData` 的父级回写决定顺序，旧式 `<Tree :tree-data="items" draggable />` 依赖的本地重排序会改变。先迁移为 `<Tree v-model:tree-data="items" draggable />`，或以 `@update:tree-data="acceptTree"` 在校验获准后更新父级状态，再调整内部受控路径。是否切换由用户决定。
-
-**现状**　Vue `packages/vue/src/components/Tree.ts:597–617` 先写内部 `dropTree`，再 emit `update:treeData` 与 `drop`。React `packages/react/src/components/Tree/state.ts:614–639` 只在未传 `treeData` 或已有内部 `dropTree` 时提交本地顺序。 复核补充（2026-12-10）：成品上复现，父级立即接受时双端在 drop 当拍呈现新顺序；延迟接受或拒绝时 Vue 当拍显示新顺序，React 保持旧顺序到回写。
-
-**待选方案**　若选择父级控制，由两端端口以相同的 `treeData` 所有权决定内部提交，保留 `applyTreeDrop` 的位置与校验。同一个已受控但未接受的操作只发提议事件，待回写才重排。已有可观察差异由一对变为零，运行时节省可忽略。
-
-**收益与风险**　中，实测。父级要审核、等待保存或拒绝移动时，两端呈现不同的顺序。 Vue `/Tree` 与根、拖放和懒加载的组合、Vue `@drop` 与 `v-model:tree-data`、React `onDrop` 与 `onTreeDataChange`，以及虚拟视窗边缘自动滚动和焦点。两端 tree/02 懒加载 Demo 已回写 treeData（`examples/example/vue3/src/examples/tree/02/App.vue:31`、`examples/example/react/src/examples/tree/02/App.tsx:31`）。早期拖放调用若依赖自动落树需迁移。保留 disabled/self drop、重复 key 防护和父级立刻接受的体验。
 
 ### D049 卡片显示时仍执行完整隐藏表格及 Vue 的重复标题渲染
 

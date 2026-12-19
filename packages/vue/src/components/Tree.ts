@@ -612,8 +612,10 @@ export const Tree = defineComponent({
           position: dropPos.value
         })
         if (!nextTree) return
-        dropTree.value = nextTree
-        dropTreeFrom.value = treeDataProp.value
+        if (props.treeData === undefined || dropTree.value !== undefined) {
+          dropTree.value = nextTree
+          dropTreeFrom.value = treeDataProp.value
+        }
         emit('update:treeData', nextTree)
         emit('drop', {
           dragKey: event.item.id,

@@ -803,6 +803,17 @@ Vue Tree 的 `update:loadedKeys` 现在与 React 的 `onLoadedKeysChange` 一致
 
 如果 `appendKeys` 取数组末项来记录本次完成的节点，请先改用单节点事件 `load(node, children)`。用 `v-model:loaded-keys` 接收完整数组，延后保存时直接采用最新一次的数组即可。
 
+### D048 Vue Tree 受控拖放等父级回写后再重排
+
+传入 `treeData` 时，Vue Tree 以前会立即显示拖放后的顺序，即使父级拒绝移动。现在与 React 一致，父级回写前保持原顺序，回写后按父级提供的数据渲染。
+
+```diff
+- <Tree :tree-data="items" draggable />
++ <Tree v-model:tree-data="items" draggable />
+```
+
+要立即接受移动，用上面的双向绑定。若要先校验或保存，保留 `:tree-data="items"` 并监听 `@update:tree-data="acceptTree"`，只在获准后将新数组赋给 `items`。有效拖放仍依次触发一次 `update:treeData(nextTree)` 和一次 `drop({ dragKey, dropKey, dropPosition, treeData: nextTree })`。两者提供同一份提议，收到 `drop` 时父级可能尚未接受。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

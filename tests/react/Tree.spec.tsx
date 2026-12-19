@@ -654,18 +654,31 @@ describe('Tree', () => {
   })
 
   describe('Drag and drop', () => {
-    it('emits onDrop for different draggable tree nodes', () => {
+    it('proposes a drop once and waits for the parent to apply the new tree', () => {
+      const onTreeDataChange = vi.fn<(tree: TreeNode[]) => void>()
       const onDrop = vi.fn()
-      const { container } = render(
-        <Tree treeData={sampleTreeData} defaultExpandAll draggable onDrop={onDrop} />
-      )
-      const items = container.querySelectorAll('[role="treeitem"]')
+      const props = { defaultExpandAll: true, draggable: true, onTreeDataChange, onDrop }
+      const { getAllByRole, rerender } = render(<Tree {...props} treeData={sampleTreeData} />)
+      const items = getAllByRole('treeitem')
 
       fireEvent.dragStart(items[1])
       fireEvent.dragOver(items[2])
       fireEvent.drop(items[2])
 
-      expect(onDrop.mock.calls[0][0]).toMatchObject({ dragKey: '1-1', dropKey: '1-2' })
+      expect(onTreeDataChange).toHaveBeenCalledTimes(1)
+      expect(onTreeDataChange).toHaveBeenCalledBefore(onDrop)
+      const [treeData] = onTreeDataChange.mock.calls[0]
+      expect(onDrop).toHaveBeenCalledExactlyOnceWith({
+        dragKey: '1-1',
+        dropKey: '1-2',
+        dropPosition: 'inside',
+        treeData
+      })
+      expect(getAllByRole('treeitem')[1]).toHaveTextContent('Child 1-1')
+
+      rerender(<Tree {...props} treeData={treeData} />)
+      expect(getAllByRole('treeitem')[1]).toHaveTextContent('Child 1-2')
+      expect(getAllByRole('treeitem')[2]).toHaveAttribute('aria-level', '3')
     })
 
     it('ignores self drops and disabled draggable nodes', () => {

@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **Tree 受控拖放等父级回写后再重排（Vue，D048，破坏性变更）**：传入 `treeData` 时，Vue 以前会立即显示拖放后的顺序，即使父级拒绝移动。现在与 React 一致，先发出 `update:treeData` 和 `drop` 各一次，按父级回写的数据渲染。Chromium 实测，延迟接受、拒绝、无监听及外部覆盖时，Vue 在 24 次拖放中提前换序的次数从 24 降至 0。立即接受仍在下一帧显示新顺序，可用 `v-model:tree-data`，见 [D048 迁移说明](docs/MIGRATION.md#d048-vue-tree-受控拖放等父级回写后再重排)。
 - **Tree 懒加载成功后报告完整的已加载键（Vue，D046，破坏性变更）**：`update:loadedKeys` 以前只把本次完成的键追加到父级值。现在先保留父级传入的键，再按完成顺序合并当前树已加载的键并去重，与 React 一致。Chromium 实测，`a`、`b` 分批或同批完成，父级延后只采纳第二次通知时，收到的数组从 `['b']` 变为 `['a', 'b']`。记录本次节点请用 `load(node, children)`，见 [D046 迁移说明](docs/MIGRATION.md#d046-vue-tree-每次懒加载成功都报告完整的已加载键)。
 - **Pagination 改变每页条数时不再重复通知翻页（React、Vue，D045，破坏性变更）**：受控 `current` 搭配内部 `pageSize` 时，尺寸事件已报告的页码修正不再触发 `change`。Chromium 实测共 100 条、第 10 页从每页 10 条改为 20 条时，同时监听两种事件的加载函数原先收到两次 `(5, 20)`，现在只收到一次。Vue 仍发出一次 `update:current(5)`。依赖翻页事件加载新尺寸数据的调用方请参阅 [D045 迁移说明](docs/MIGRATION.md#d045-pagination-改变每页条数时不再重复通知翻页)。
 - **Pagination 快速跳转默认保留输入至提交（Vue，D044，破坏性变更）**：此前 Vue 会在输入停顿后自动修正页码。现在与 React 一样，默认只在按 Enter 或失焦时限制页码并提交。在 Chromium 中用 10 页数据测试两端，输入 `99`，等待 450 ms 后仍为 `99`，给 `quickJumperValidation` 传入空对象则显示 `10`。两种情况下焦点都留在输入框，页码保持为 1，提交后才跳到第 10 页。保留旧行为的写法见 [D044 迁移说明](docs/MIGRATION.md#d044-pagination-快速跳转默认只在提交时校验)。
