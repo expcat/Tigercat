@@ -1649,6 +1649,482 @@ function readNow(now: Date | undefined, constraints: TimePickerConstraints) {
 
 升级前请同时替换具名导入、命名空间访问和对应的类型引用。仍依赖旧入口的应用可先固定在 3.x。
 
+### D001 C11-F11 33 个 Core 根导出的唯一直接外部消费来自测试
+
+`@expcat/tigercat-core` 根入口移除了下列 33 个名字。Vue 和 React 应用按同一方式迁移。组件的默认值、事件和键盘操作不变。以下带 `Local` 的函数放在应用内，其余替代函数和类型从 Core 根入口导入。
+
+**日历事件和倒计时**
+
+```diff
+- getCalendarEventsForDate(events, date)
++ buildCalendarDateCellExtra({
++   date, events, inCurrentMonth: true, today: false, selected: false, disabled: false
++ }).events
+- getCountdownParts(ms)
++ createCountdownPayload(ms).parts
+- padCountdownNumber(n, width)
++ String(Math.max(0, Math.floor(n))).padStart(width === undefined ? 2 : width, '0')
+```
+
+事件列表每次新建，保留原顺序和事件对象引用。倒计时取 `parts` 可保留毫秒余数。原调用只传一个参数时，直接用 `.padStart(2, '0')`。
+
+**Cron 表达式与预设**
+
+```diff
+- defaultCronExpression
++ '* * * * *'
+- defaultCronPresetValues
++ getDefaultCronPresets(labels).map(x => x.value)
+- const parts = getCronExpressionParts(s)
++ const parts = s.trim().split(/\s+/).filter(Boolean)
+- normalizeCronExpression(s)
++ parts.join(' ')
+- getCronFieldValue(s, field)
++ parts.length === 5 ? parts[cronFieldMetas.findIndex(x => x.key === field)] : undefined
+- validateCronExpression(s)
++ validateCronExpressionWithLabels(s)
+```
+
+`labels` 可用 `getCronEditorLabels()`。五个默认值相同，但旧数组是共享引用，`map` 每次返回新数组。此前原地修改默认值的应用请为每个实例传入自己的 `presets`，或保存自己的五项数组。空串拆分为 `[]`，归一化后仍为空串。校验空串通过，但不会创建调度规则。
+
+**Cron 单字段和调度**
+
+```diff
+- parseCronFieldControl(raw)
++ parseCronFieldControlLocal(raw)
+- seedCronFieldDraft(raw, sticky)
++ seedCronFieldDraftLocal(raw, sticky)
+- buildCronFieldValue(control, meta)
++ buildCronFieldValueLocal(control, meta)
+- validateCronField(value, meta, labels)
++ validateCronFieldLocal(value, meta, labels)
+- parseCronSchedule(s)
++ parseCronScheduleLocal(s)
+- nextCronRun(s, from)
++ nextCronRunLocal(s, from)
+```
+
+已有完整五段表达式时，可用 `seedCronFieldDrafts(s, stickyMap)[field]` 读取草稿。已有合法数字草稿时，可用 `buildCronFieldValueFromDraft(draft, meta)`。空步长草稿会得到 `*/`，需要旧缺数回退时用下面的函数。内置字段的整式错误可读 `getCronFieldIssue(result, meta.key)?.message ?? null`。孤立字段要保留必填校验、自定义上下限和逗号列表的首条错误。
+
+```ts
+import {
+  createEmptyCronFieldDraft,
+  validateCronExpressionWithLabels,
+  type CronEditorValidationLabels,
+  type CronFieldControl,
+  type CronFieldDraft,
+  type CronFieldMeta,
+  type CronFieldMode,
+  type CronSchedule
+} from '@expcat/tigercat-core'
+
+function parseCronFieldControlLocal(text: string): CronFieldControl {
+  const raw = text.trim() || '*'
+  if (raw === '*') return { mode: 'any', raw }
+  const every = raw.match(/^\*\/(\d+)$/)
+  if (every) return { mode: 'every', step: Number(every[1]), raw }
+  if (/^\d+$/.test(raw)) return { mode: 'specific', value: Number(raw), raw }
+  const range = raw.match(/^(\d+)-(\d+)$/)
+  if (range) return { mode: 'range', start: Number(range[1]), end: Number(range[2]), raw }
+  return { mode: 'custom', raw }
+}
+
+function seedCronFieldDraftLocal(raw: string | undefined, sticky?: CronFieldMode): CronFieldDraft {
+  if (!raw?.trim()) return { ...createEmptyCronFieldDraft(), mode: sticky ?? 'any' }
+  const c = parseCronFieldControlLocal(raw)
+  return {
+    mode: sticky === 'custom' ? sticky : c.mode,
+    raw: c.raw,
+    valueText: String(c.value ?? ''),
+    startText: String(c.start ?? ''),
+    endText: String(c.end ?? ''),
+    stepText: String(c.step ?? '')
+  }
+}
+
+function buildCronFieldValueLocal(c: CronFieldControl, meta: CronFieldMeta): string {
+  if (c.mode === 'any') return '*'
+  if (c.mode === 'every') return Number.isFinite(c.step) ? '*/' + c.step : c.raw.trim() || '*/1'
+  if (c.mode === 'specific')
+    return Number.isFinite(c.value) ? String(c.value) : c.raw.trim() || String(meta.min)
+  if (c.mode === 'range') {
+    return Number.isFinite(c.start) && Number.isFinite(c.end)
+      ? `${c.start}-${c.end}`
+      : c.raw.trim() || `${meta.min}-${meta.max}`
+  }
+  return c.raw.trim() || '*'
+}
+
+function validateCronFieldLocal(
+  value: string,
+  meta: CronFieldMeta,
+  labels: CronEditorValidationLabels = {}
+): string | null {
+  const { min, max, label } = meta
+  const message = (s: string) =>
+    s.replace('{field}', label).replace('{min}', String(min)).replace('{max}', String(max))
+  const inRange = (s: string, low: number) =>
+    /^\d+$/.test(s) && Number.isInteger(Number(s)) && Number(s) >= low && Number(s) <= max
+  if (!value.trim()) return message(labels.fieldRequiredError ?? '{field} is required')
+  for (const part of value.trim().split(',')) {
+    const [base, step, extra] = part.split('/')
+    if (extra !== undefined)
+      return message(labels.invalidStepError ?? '{field} has an invalid step expression')
+    if (step !== undefined && !inRange(step, 1))
+      return message(labels.stepRangeError ?? '{field} step must be between 1 and {max}')
+    if (base === '*') continue
+    if (!/^\d+(-\d+)?$/.test(base))
+      return message(
+        labels.invalidFieldError ?? '{field} must be *, a number, a range, a step, or a comma list'
+      )
+    const [a, b = a] = base.split('-')
+    if (!inRange(a, min) || !inRange(b, min))
+      return message(labels.fieldRangeError ?? '{field} must be between {min} and {max}')
+    if (Number(a) > Number(b))
+      return message(
+        labels.rangeOrderError ?? '{field} range start must be less than or equal to end'
+      )
+  }
+  return null
+}
+```
+
+只显示提示可继续用 `describeCronExpression` 和 `describeNextCronRun`。读取集合或时间戳时，调度器要保留周日 7 同时匹配 0、日和星期均受限时任一命中即可，以及当地时间的夏令时规则。下例先校验再展开，跳过当前分钟，最多向后查八年。
+
+```ts
+function parseCronScheduleLocal(s: string): CronSchedule | null {
+  if (!s.trim() || !validateCronExpressionWithLabels(s).valid) return null
+  const parts = s.trim().split(/\s+/)
+  function expand(part: string, min: number, max: number): Set<number> {
+    const result = new Set<number>()
+    for (const token of part.split(',')) {
+      const [base, step] = token.split('/')
+      const [a, b] = base.split('-')
+      const start = a === '*' ? min : Number(a)
+      const end = b ? Number(b) : step || a === '*' ? max : start
+      for (let n = start; n <= end; n += Number(step ?? 1)) result.add(n)
+    }
+    return result
+  }
+  const dayOfWeek = expand(parts[4], 0, 7)
+  if (dayOfWeek.has(7)) dayOfWeek.add(0)
+  return {
+    minute: expand(parts[0], 0, 59),
+    hour: expand(parts[1], 0, 23),
+    dayOfMonth: expand(parts[2], 1, 31),
+    month: expand(parts[3], 1, 12),
+    dayOfWeek,
+    dayOfMonthAny: parts[2] === '*',
+    dayOfWeekAny: parts[4] === '*'
+  }
+}
+
+function nextCronRunLocal(s: string, from = new Date()): Date | null {
+  const rule = parseCronScheduleLocal(s)
+  if (!rule) return null
+  const d = new Date(from)
+  d.setSeconds(0, 0)
+  d.setMinutes(d.getMinutes() + 1)
+  const limit = new Date(d)
+  limit.setFullYear(limit.getFullYear() + 8)
+  while (d < limit) {
+    const dom = rule.dayOfMonth.has(d.getDate())
+    const dow = rule.dayOfWeek.has(d.getDay())
+    const matches = rule.dayOfMonthAny ? dow : rule.dayOfWeekAny ? dom : dom || dow
+    if (!rule.month.has(d.getMonth() + 1) || !matches) {
+      d.setDate(d.getDate() + 1)
+      d.setHours(0, 0, 0, 0)
+    } else if (!rule.hour.has(d.getHours())) {
+      d.setHours(d.getHours() + 1, 0, 0, 0)
+    } else if (rule.minute.has(d.getMinutes()) && d > from) {
+      return d
+    } else {
+      d.setMinutes(d.getMinutes() + 1)
+    }
+  }
+  return null
+}
+```
+
+**日期、星期和月历缓存**
+
+```diff
+- toAsciiDigits(text)
++ toAsciiDigitsLocal(text)
+- formatDateWithLocale(date, locale, options)
++ formatDateWithLocaleLocal(date, locale, options)
+- normalizeDate(d)
++ midnightLocal(d)
+- getDaysInMonth(y, m)
++ new Date(y, m + 1, 0).getDate()
+- getFirstDayOfMonth(y, m)
++ new Date(y, m, 1).getDay()
+- clearCalendarMonthDaysCache()
++ map.clear()
+- getCalendarMonthDaysCacheSize()
++ map.size
+- getMonthNames(locale)
++ getMonthNamesLocal(locale)
+- getDayNames(locale, weekStartsOn)
++ getDayNamesLocal(locale, weekStartsOn)
+- isToday(d, now)
++ isSameDay(d, now === undefined ? new Date() : now)
+- getDatePickerCalendarCellState(input)
++ getDatePickerCalendarCellStateLocal(input)
+```
+
+月份从 0 起算。`map` 是应用自己维护的缓存。`map.clear()` 和 `map.size` 只能清理、观测该缓存，无法操作包内共享的 48 项月历缓存。仍需直接控制包内缓存的应用请固定旧版。
+
+解析日期直接用 `parseDate(text, format, locale)`。处理任意文本时，下面的表按旧版每组十个数字的起始码点转换，其他字符原样保留。
+
+```ts
+import {
+  formatDate,
+  isSameDay,
+  type DatePickerCalendarCellStateInput,
+  type WeekStartsOn
+} from '@expcat/tigercat-core'
+
+const ND_DIGIT_BASES: readonly number[] = [
+  0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6,
+  0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50,
+  0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0,
+  0x10d30, 0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0,
+  0x116d0, 0x116da, 0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16130,
+  0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140,
+  0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0
+]
+
+function toAsciiDigitsLocal(text: string): string {
+  return Array.from(text, (ch) => {
+    const cp = ch.codePointAt(0)!
+    const base = ND_DIGIT_BASES.find((n) => cp >= n && cp < n + 10)
+    return base === undefined ? ch : String(cp - base)
+  }).join('')
+}
+
+function formatDateWithLocaleLocal(
+  date: Date | null,
+  locale?: string,
+  options: Intl.DateTimeFormatOptions = { year: 'numeric', month: '2-digit', day: '2-digit' }
+): string {
+  if (!date || Number.isNaN(date.getTime())) return ''
+  if (!locale) return formatDate(date)
+  try {
+    return new Intl.DateTimeFormat(locale, options).format(date) || formatDate(date)
+  } catch {
+    return formatDate(date)
+  }
+}
+
+function longNames(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+  dateAt: (i: number) => Date,
+  fallback: string[]
+): string[] {
+  if (!locale) return fallback
+  try {
+    const fmt = new Intl.DateTimeFormat(locale, options)
+    const names = fallback.map((_, i) => fmt.format(dateAt(i)))
+    return names.every(Boolean) ? names : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function getMonthNamesLocal(locale?: string): string[] {
+  return longNames(
+    locale,
+    { month: 'long' },
+    (i) => new Date(2020, i, 1),
+    'January February March April May June July August September October November December'.split(
+      ' '
+    )
+  )
+}
+
+function getDayNamesLocal(locale?: string, weekStartsOn: WeekStartsOn = 0): string[] {
+  const days = longNames(
+    locale,
+    { weekday: 'long' },
+    (i) => new Date(2021, 7, i + 1),
+    'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ')
+  )
+  return days.slice(weekStartsOn).concat(days.slice(0, weekStartsOn))
+}
+
+function midnightLocal(d: Date): Date {
+  const copy = new Date(d)
+  copy.setHours(0, 0, 0, 0)
+  return copy
+}
+
+function getDatePickerCalendarCellStateLocal(input: DatePickerCalendarCellStateInput) {
+  const { date, selectedDate = null, isRangeMode = false } = input
+  const [start, end] = input.selectedRange ?? [null, null]
+  const day = midnightLocal(date)
+  const isRangeStart = isRangeMode && isSameDay(date, start)
+  const isRangeEnd = isRangeMode && isSameDay(date, end)
+  const isInRange = Boolean(
+    isRangeMode && start && end && day >= midnightLocal(start) && day <= midnightLocal(end)
+  )
+  const isSelected = isRangeMode ? isRangeStart || isRangeEnd : isSameDay(date, selectedDate)
+  const isDisabled = Boolean(input.isDateDisabled?.(date))
+  return {
+    iso: formatDate(date),
+    isCurrentMonthDay: input.isCurrentMonth?.(date) ?? true,
+    isSelected,
+    isTodayDay: input.now !== null && isSameDay(date, input.now ?? new Date()),
+    isDisabled,
+    isInRange,
+    isRangeStart,
+    isRangeEnd
+  }
+}
+```
+
+**日历单位**
+
+```diff
+- formatCalendarUnit(d, unit, tz)
++ formatZonedUnitLocal(d, unit, tz)
+- parseCalendarUnit(s, unit)
++ parseCalendarUnitLocal(s, unit)
+```
+
+有效本地日期可直接用 `formatDate(d, 'yyyy-MM-dd')`，严格的 `yyyy-MM-dd` 字符串可用 `toCalendarDate(s)`。后者还接受其他格式。要保留旧格式检查、ISO 周所属年和日期时间偏移，请复用上方 C11-F09「读写日期分段」的 `parseCalendarUnitLocal` 和 `formatCalendarUnitLocal`，再补上时区处理。无效日期的旧格式化结果可能包含 `NaN`，而 `formatDate` 返回空串。
+
+```ts
+import { dateInTimeZone } from '@expcat/tigercat-core'
+
+function formatZonedUnitLocal(d: Date, unit: CalendarUnit, tz?: string): string {
+  const local = tz ? dateInTimeZone(d, tz) : d
+  const text = formatCalendarUnitLocal(local, unit)
+  if (!tz || unit !== 'datetime') return text
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      timeZoneName: 'longOffset',
+      hour: '2-digit'
+    })
+    const match = fmt.format(d).match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/)
+    if (!match || !(Number(match[2]) || Number(match[3]))) return text + 'Z'
+    return text + match[1] + match[2].padStart(2, '0') + ':' + (match[3] ?? '00')
+  } catch {
+    const utc = Date.UTC(
+      d.getUTCFullYear(),
+      d.getUTCMonth(),
+      d.getUTCDate(),
+      d.getUTCHours(),
+      d.getUTCMinutes(),
+      d.getUTCSeconds()
+    )
+    const minutes = Math.round((local.getTime() - utc) / 60000)
+    const abs = Math.abs(minutes)
+    return text + (minutes >= 0 ? '+' : '-') + padTwo(Math.floor(abs / 60)) + ':' + padTwo(abs % 60)
+  }
+}
+```
+
+**输入草稿和时间选项**
+
+```diff
+- parseTypedDatePickerValue(s, format, range, locale)
++ parseTypedDatePickerValueLocal(s, format, range, locale)
+- parseTypedTimePickerValue(s, format, seconds, range, labels)
++ parseTypedTimePickerValueLocal(s, format, seconds, range, labels)
+- isHourOptionDisabled(h, c, period)
++ isHourOptionDisabledLocal(h, c, period)
+- isMinuteOptionDisabled(m, c, draft)
++ isMinuteOptionDisabledLocal(m, c, draft)
+- getTimePickerOptionAriaLabel(n, unit, locale, overrides)
++ const labels = getTimePickerLabels(locale, overrides)
++ String(n).padStart(2, '0') + ' ' + labels[unit]
+```
+
+提交完整输入时用 `resolveTypedDatePickerCommit(s, format, range, locale, bounds)` 或 `resolveTypedTimePickerCommit(s, constraints, range, labels)`，按 `ok` 读取 `value` 或 `reason`。这些入口会校验范围和缺失端点。要在编辑中保留单边输入，用下面的解析。日期保留输入顺序，时间按格式化后的值升序排列。两种钟制都能识别传入的时段标签。下例直接复用 Core 仍导出的 `clampTimeRange` 和 `isTimeSlotDisabled`。
+
+```ts
+import {
+  formatTime,
+  parseDate,
+  parseTime,
+  generateHours,
+  generateMinutes,
+  generateSeconds,
+  to24HourFormat,
+  isTimeSlotDisabled,
+  clampTimeRange,
+  type DateFormat,
+  type DatePickerRangeTuple,
+  type TimeFormat,
+  type TimePickerConstraints,
+  type TimePickerDraft
+} from '@expcat/tigercat-core'
+
+function parseTypedDatePickerValueLocal(
+  s: string,
+  format: DateFormat,
+  range: boolean,
+  locale?: string
+): Date | DatePickerRangeTuple | null {
+  const text = s.trim()
+  if (!text) return null
+  if (!range) return parseDate(text, format, locale)
+  const [a, b] = text.split(/\s+-\s+/)
+  return [parseDate(a, format, locale), b === undefined ? null : parseDate(b, format, locale)]
+}
+
+function parseTypedTimePickerValueLocal(
+  s: string,
+  _format: TimeFormat,
+  seconds: boolean,
+  range: boolean,
+  periodLabels?: { am: string; pm: string }
+) {
+  const text = s.trim()
+  if (!text) return null
+  function one(chunk: string) {
+    const p = parseTime(chunk, { periodLabels })
+    return p ? formatTime(p.hours, p.minutes, p.seconds, seconds) : null
+  }
+  if (!range) return one(text)
+  const [a, b] = text.split(/\s+-\s+/)
+  return clampTimeRange(one(a), b === undefined ? null : one(b))
+}
+
+function allDisabled(hours: number[], minutes: number[], c: TimePickerConstraints): boolean {
+  const seconds = c.showSeconds ? generateSeconds(c.secondStep) : [0]
+  return hours.every((h) =>
+    minutes.every((m) =>
+      seconds.every((s) => isTimeSlotDisabled({ hours: h, minutes: m, seconds: s }, c))
+    )
+  )
+}
+
+function isHourOptionDisabledLocal(
+  h: number,
+  c: TimePickerConstraints,
+  period: 'AM' | 'PM' | null
+) {
+  const hours =
+    c.format !== '12'
+      ? [h]
+      : period
+        ? [to24HourFormat(h, period)]
+        : [to24HourFormat(h, 'AM'), to24HourFormat(h, 'PM')]
+  return allDisabled(hours, generateMinutes(c.minuteStep), c)
+}
+
+function isMinuteOptionDisabledLocal(m: number, c: TimePickerConstraints, draft: TimePickerDraft) {
+  const hours = draft.parts ? [draft.parts.hours] : generateHours(c.hourStep, '24')
+  return allDisabled(hours, [m], c)
+}
+```
+
+已有面板数据时，从 `buildTimePickerColumns({ instanceId, draft, constraints: c, labels, periodLabels })` 返回的对应列读取选项的 `disabled`。面板只列出符合步长的选项，单独查询任意数值时用上面的函数。升级前请同时替换具名导入、命名空间读取和类型引用。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

@@ -13,13 +13,15 @@ import {
   commitTimePickerOk,
   formTimePickerValue,
   generateHours,
-  isHourOptionDisabled,
-  isMinuteOptionDisabled,
   parseTime,
-  parseTypedTimePickerValue,
   seedTimePickerDraft,
   type TimePickerConstraints
 } from '@expcat/tigercat-core'
+import {
+  isHourOptionDisabled,
+  isMinuteOptionDisabled,
+  parseTypedTimePickerValue
+} from '../../packages/core/src/utils/timepicker-controller'
 
 const constraints = (overrides: Partial<TimePickerConstraints> = {}): TimePickerConstraints => ({
   hourStep: 1,

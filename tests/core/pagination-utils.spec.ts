@@ -6,7 +6,6 @@ import {
   formatPaginationTotal,
   formatBadgeCountLabel,
   getTimePickerLabels,
-  getTimePickerOptionAriaLabel,
   getPaginationJumperPage,
   getValidatedPaginationJumperValue,
   resolveTigerLocale,
@@ -17,6 +16,7 @@ import {
   normalizePaginationTotal,
   normalizePaginationPageSize
 } from '@expcat/tigercat-core'
+import { getTimePickerOptionAriaLabel } from '../../packages/core/src/utils/timepicker-utils'
 
 describe('pagination-utils', () => {
   afterEach(() => {

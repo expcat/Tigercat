@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import {
   appendCalendarEventCountLabel,
   buildCalendarDateCellExtra,
-  getCalendarEventsForDate,
   isFullscreenSupported,
   isTextCopyable,
   highlightToTokens,
@@ -15,6 +14,7 @@ import {
   resolveTextCopyableOptions,
   shouldShowMenuSearch
 } from '@expcat/tigercat-core'
+import { getCalendarEventsForDate } from '../../packages/core/src/utils/calendar-utils'
 
 describe('calendar date-cell events', () => {
   const june15 = new Date(2024, 5, 15)

@@ -11,11 +11,7 @@
 
 export * from '../locale-utils'
 export * from '../datepicker-i18n'
-export {
-  getTimePickerLabels,
-  getTimePickerOptionAriaLabel,
-  type TimePickerOptionUnit
-} from '../timepicker-utils'
+export { getTimePickerLabels, type TimePickerOptionUnit } from '../timepicker-utils'
 export * from '../upload-labels'
 export { defineLocale } from './define-locale'
 export { defineText } from './define-text'
