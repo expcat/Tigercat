@@ -275,6 +275,32 @@ describe('layoutAreaSeries', () => {
     expect(laidOut[1].points.map((point) => point.pointIndex)).toEqual([0, 1])
   })
 
+  it('makes mixed-type x datums interactive at the shared stacked column', () => {
+    const xScale = createPointScale(['1'], [0, 100], { padding: 0 })
+    const yScale = createLinearScale([0, 10], [100, 0])
+    const series = [{ data: [{ x: 1, y: 2 }] }, { data: [{ x: '1', y: 3 }] }]
+    const stacked = stackSeriesData(series.map((item) => item.data))
+    const laidOut = layoutAreaSeries(series, xScale, yScale, {
+      curve: 'linear',
+      palette: ['#111', '#222'],
+      activeIndex: null,
+      showArea: true,
+      areaOpacity: 0.2,
+      strokeWidth: 2,
+      showPoints: true,
+      pointSize: 4,
+      pointHollow: false,
+      stacked: true,
+      fillOpacity: 0.2,
+      stackedData: stacked
+    })
+
+    expect(laidOut[1].points).toHaveLength(1)
+    expect(laidOut[1].points[0].datum).toBe(series[1].data[0])
+    expect(laidOut[1].points[0].pointIndex).toBe(0)
+    expect(laidOut[1].points[0].x).toBe(laidOut[0].points[0].x)
+  })
+
   it('closes a plain area with the same top edge as its line', () => {
     const xScale = createPointScale(['A', 'B', 'C'], [0, 100], { padding: 0 })
     const yScale = createLinearScale([0, 20], [100, 0])
