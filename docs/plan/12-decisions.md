@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-48 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+47 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,22 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### K05-F09 · Core 根仍发布七个无仓内生产调用的焦点和浮层函数
-
-用户决定后再在主版本处理根导出和迁移文档。两个专用文件及其公开类型如同时退出，连同其余五个函数约 250 物理行。减量按源码计，包闭包、tree-shaking、gzip 和 tarball 收益留给实现前后对比。下表列测试、源码 JSDoc 和迁移细节。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:334`。
-
-| 旧根调用与发布基线                                                                                  | 文档、示例及测试消费                                                                                                                      | 如决定移除时的迁移                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createDismissLayer(element, options)` · `api-reports/public-api-baseline.json:927`                 | `w9-focus-primitives` 两层 Escape 及外部指针。 `tests/core/w9-focus-primitives.spec.ts:37`                                                | 若接受新栈规则，改用 `registerEscapeDismiss` 与自己的 `pointerdown` 生命周期。原来按最后 bind 判顶，`escape:false` 会挡住更早条目，外部指针每层独立，bind/unbind 可重复。新栈按层节点与层级判顶并检查 `defaultPrevented`。依赖旧语义时需在消费方保留原规则。 `packages/core/src/utils/dismiss-layer.ts:40` · `packages/core/src/utils/overlay-utils.ts:379` |
-| `buildTriggerHandlerMap(trigger, handlers, framework)` · `api-reports/public-api-baseline.json:290` | 仅定义和源码类型注释。 `packages/core/src/utils/floating-popup-utils.ts:148`                                                              | 要保留原事件集时直接映射旧键，包括 Vue 与 React 的 hover 大小写和 focus 事件。接受新增交互时才换 `buildOverlayTriggerHandlerMap`，其 click 增加 blur，hover 包含启用和焦点处理。 `packages/core/src/utils/overlay-trigger.ts:118`                                                                                                                           |
-| `createFloatingIdFactory(prefix)` · `api-reports/public-api-baseline.json:938`                      | 源码 JSDoc 示例，`a11y-utils` 测独立计数序列。 `packages/core/src/utils/floating-popup-utils.ts:132` · `tests/core/a11y-utils.spec.ts:28` | 每个原工厂创建独立 `createAriaIdScope()`，用 `scope.next({ prefix: 'tiger-' + prefix })` 发号。保持前缀和每工厂从 1 起算。                                                                                                                                                                                                                                  |
-| `getCyclicIndex(length, current, direction)` · `api-reports/public-api-baseline.json:1966`          | `picker-utils` 测 wrap、起始游标 `-1` 和空列表。 `tests/core/picker-utils.spec.ts:164`                                                    | 在调用方内联现有 `length <= 0 ? -1 : (current + direction + length) % length`。原接口只接收已筛选的长度，保留向前/后和原负游标结果。 `packages/core/src/utils/picker-utils.ts:95`                                                                                                                                                                           |
-| `getPickerTriggerKeyAction(key, expanded)` · `api-reports/public-api-baseline.json:2339`            | `picker-utils` 测四种动作。 `tests/core/picker-utils.spec.ts:151`                                                                         | 把同一映射写入 trigger 键盘处理器。Enter/空格翻转，开态 Escape 关闭，闭态上下键打开，其余 `none`。 `packages/core/src/utils/picker-utils.ts:260`                                                                                                                                                                                                            |
-| `createRovingFocus(items, options)` · `api-reports/public-api-baseline.json:985`                    | `w9-focus-primitives` 测禁用项、键盘移动和首尾。 `tests/core/w9-focus-primitives.spec.ts:10`                                              | 迁到消费方 roving tabindex 控制器，保留三种 orientation、默认横向且循环、遇禁用项跳过、Home/End、`preventDefault` 和 `onActive`。调用者自己把 active ID 绑定到 DOM。 `packages/core/src/utils/roving-focus.ts:50`                                                                                                                                           |
-| `focusLastMenuItem(container)` · `api-reports/public-api-baseline.json:1537`                        | 无直接用例。菜单 End 测试覆盖底层定位动作。 `tests/core/focus-utils.spec.ts:353`                                                          | 改成 `focusMenuItem(container, 'last')`，保持布尔值和过滤行为。 `packages/core/src/utils/focus-utils.ts:265`                                                                                                                                                                                                                                                |
 
 #### K06-F05 · W9 表单函数
 

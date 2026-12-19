@@ -263,10 +263,6 @@ export function focusFirstMenuItem(container: HTMLElement): boolean {
   return focusMenuItem(container, 'first')
 }
 
-export function focusLastMenuItem(container: HTMLElement): boolean {
-  return focusMenuItem(container, 'last')
-}
-
 /**
  * Focus the first item once the panel is painted (not `hidden` / `visibility:hidden`).
  * `collectItems` defaults to the menu-item roving set; disclosure panels pass

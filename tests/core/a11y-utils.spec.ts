@@ -5,7 +5,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import {
   createAriaIdScope,
-  createFloatingIdFactory,
   createFocusScope,
   getBodyScrollLockCount,
   manageLiveRegion,
@@ -15,6 +14,7 @@ import {
   isSpaceKey,
   isTabKey
 } from '@expcat/tigercat-core'
+import { createFloatingIdFactory } from '../../packages/core/src/utils/floating-popup-utils'
 
 describe('a11y-utils (core)', () => {
   it('createAriaIdScope generates unique ids and isolates requests', () => {

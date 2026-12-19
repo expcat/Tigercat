@@ -131,6 +131,203 @@ export const transitionFor = (name: string) => getTransitionClasses(transitions[
 
 与旧表一样，普通对象的继承键（如 `constructor`）不会触发缺键回退。若要让这些名字也使用 `fade`，应用需显式检查自有属性。
 
+### D001 K05-F09 Core 根入口的七个焦点和浮层函数
+
+`@expcat/tigercat-core` 根入口移除了以下七个函数。Vue 和 React 应用使用相同的迁移方式。相关类型仍可从根入口导入。请同时更新具名导入、命名空间访问和引用旧函数的 `typeof`。
+
+**菜单焦点、浮层 ID 和选项索引**
+
+```diff
+- import { focusLastMenuItem, createFloatingIdFactory, getCyclicIndex } from '@expcat/tigercat-core'
++ import { focusMenuItem, createAriaIdScope } from '@expcat/tigercat-core'
+
+- const focused = focusLastMenuItem(container)
++ const focused = focusMenuItem(container, 'last')
+
+- const nextId = createFloatingIdFactory(prefix)
++ const scope = createAriaIdScope()
++ const nextId = () => scope.next({ prefix: 'tiger-' + prefix })
+
+- const index = getCyclicIndex(length, current, direction)
++ const index = length <= 0 ? -1 : (current + direction + length) % length
+```
+
+菜单仍聚焦最后一个可用项，找不到时返回 `false`。每个 ID 工厂单独创建一次作用域，让同前缀的不同工厂各自从 1 开始。索引计算传入已筛选的长度，保留原来的取余规则。例如长度为 3、游标为 -1 时，向前一步（`direction = -1`）得到 1。
+
+**触发键和事件映射**
+
+把键盘动作写进应用的触发器处理器。事件映射按框架保留原键名和回调引用。
+
+```diff
+- const action = getPickerTriggerKeyAction(key, expanded)
++ const action = localAction(key, expanded)
+- const events = buildTriggerHandlerMap(trigger, handlers, framework)
++ const events = localHandlers(trigger, handlers, framework)
+```
+
+```ts
+import type { FloatingTrigger, PickerTriggerKeyAction } from '@expcat/tigercat-core'
+
+function localAction(key: string, expanded: boolean): PickerTriggerKeyAction {
+  if (key === 'Enter' || key === ' ') return 'toggle'
+  if (key === 'Escape' && expanded) return 'close'
+  if ((key === 'ArrowUp' || key === 'ArrowDown') && !expanded) return 'open'
+  return 'none'
+}
+
+function localHandlers<H>(
+  trigger: FloatingTrigger,
+  handlers: { toggle: H; show: H; hide: H },
+  framework: 'vue' | 'react' = 'vue'
+): Record<string, H> {
+  const vue = framework === 'vue'
+  if (trigger === 'click') return { onClick: handlers.toggle }
+  if (trigger === 'hover') {
+    return vue
+      ? { onMouseenter: handlers.show, onMouseleave: handlers.hide }
+      : { onMouseEnter: handlers.show, onMouseLeave: handlers.hide }
+  }
+  if (trigger === 'focus') {
+    return vue
+      ? { onFocusin: handlers.show, onFocusout: handlers.hide }
+      : { onFocus: handlers.show, onBlur: handlers.hide }
+  }
+  return {}
+}
+```
+
+仅在接受额外交互时改用 `buildOverlayTriggerHandlerMap(trigger, handlers, framework)`。它给 click 增加失焦隐藏，给 hover 增加点击显示、聚焦显示和失焦隐藏。focus 和 manual 的事件集不变。
+
+**键盘焦点管理（roving tabindex）**
+
+```diff
+- const roving = createRovingFocus(items, options)
++ const roving = localRovingFocus(items, options)
+```
+
+把控制器放到应用中。默认横向循环，初始值是首个可用项的 ID，无可用项时为 `null`。调用方仍需用活动 ID 更新各项的 `tabindex` 并管理 DOM 焦点。
+
+```ts
+import type { RovingFocus, RovingFocusOptions, RovingItem } from '@expcat/tigercat-core'
+
+function localRovingFocus(
+  items: readonly RovingItem[],
+  options: RovingFocusOptions = {}
+): RovingFocus {
+  const { orientation = 'horizontal', loop = true } = options
+  const enabled = () => items.filter((item) => !item.disabled)
+  let active: string | null = enabled()[0]?.id ?? null
+  function setActive(id: string) {
+    if (!items.some((item) => item.id === id && !item.disabled)) return
+    active = id
+    options.onActive?.(id)
+  }
+  return {
+    getActive: () => active,
+    setActive,
+    onKeyDown(event) {
+      const { key } = event
+      let delta = 0
+      if (orientation !== 'vertical' && key === 'ArrowRight') delta = 1
+      if (orientation !== 'vertical' && key === 'ArrowLeft') delta = -1
+      if (orientation !== 'horizontal' && key === 'ArrowDown') delta = 1
+      if (orientation !== 'horizontal' && key === 'ArrowUp') delta = -1
+      if (!delta && key !== 'Home' && key !== 'End') return
+      event.preventDefault?.()
+      const list = enabled()
+      const n = list.length
+      if (!n) return
+      if (key === 'Home') return setActive(list[0]!.id)
+      if (key === 'End') return setActive(list[n - 1]!.id)
+      const current = list.findIndex((item) => item.id === active)
+      const next = Math.max(0, current) + delta
+      const index = loop ? (next + n) % n : Math.max(0, Math.min(n - 1, next))
+      setActive(list[index]!.id)
+    }
+  }
+}
+```
+
+**Escape 和外部指针**
+
+```diff
+- const layer = createDismissLayer(element, options)
++ const layer = localLayer(element, options)
+```
+
+依赖旧顺序时，让所有浮层共用应用内的同一份栈。每个文档最后绑定的层接收 Escape，即使事件已被取消。栈顶的 `escape: false` 会挡住更早的层。每层独立处理外部指针，重复绑定或解绑不会叠加监听。
+
+```ts
+import {
+  collectOverlayListenerDocuments,
+  type DismissLayer,
+  type DismissLayerOptions
+} from '@expcat/tigercat-core'
+
+type Entry = { element: HTMLElement; onDismiss: () => void; escape: boolean }
+const stacks = new WeakMap<Document, Entry[]>()
+
+function localLayer(element: HTMLElement, options: DismissLayerOptions): DismissLayer {
+  const doc = element.ownerDocument
+  const entry = { element, onDismiss: options.onDismiss, escape: options.escape !== false }
+  const stack = stacks.get(doc) ?? []
+  stacks.set(doc, stack)
+  let release: (() => void) | undefined
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !entry.escape || stack.at(-1) !== entry) return
+    event.preventDefault()
+    entry.onDismiss()
+  }
+  function onPointerDown(event: PointerEvent) {
+    const node = event.target as Node | null
+    if (!node) return
+    const foreignNode =
+      Number.isInteger(node.nodeType) &&
+      node.nodeType >= 1 &&
+      node.nodeType <= 12 &&
+      node.ownerDocument?.nodeType === 9
+    if ((node instanceof Node || foreignNode) && !element.contains(node)) entry.onDismiss()
+  }
+  return {
+    bind() {
+      if (release) return
+      stack.push(entry)
+      doc.addEventListener('keydown', onKeyDown)
+      const docs =
+        options.outsidePointer === false
+          ? []
+          : collectOverlayListenerDocuments([element], { includeFrames: true })
+      for (const d of docs) d.addEventListener('pointerdown', onPointerDown)
+      release = () => {
+        stack.splice(stack.indexOf(entry), 1)
+        doc.removeEventListener('keydown', onKeyDown)
+        for (const d of docs) d.removeEventListener('pointerdown', onPointerDown)
+      }
+    },
+    unbind() {
+      release?.()
+      release = undefined
+    }
+  }
+}
+```
+
+上例也监听同源兄弟 iframe，跳过浮层内嵌的 iframe。要沿用 3.0.3 仅监听宿主文档的规则，把 `collectOverlayListenerDocuments(...)` 换成 `[doc]`，并在指针处理器开头加上 `if (options.outsidePointer === false || !(event.target instanceof Node)) return`。
+
+接受共享栈规则时，可移除本地栈和 `keydown` 监听，改在 `bind()` 中使用下列代码，并在 `release` 中调用 `off?.()`。外部指针仍由应用绑定和清理。
+
+```ts
+const off = entry.escape
+  ? registerEscapeDismiss(
+      doc,
+      () => entry.onDismiss(),
+      () => element
+    )
+  : undefined
+```
+
+从 Core 根入口导入 `registerEscapeDismiss`。共享栈跳过已取消的 Escape，按节点嵌套、层级和文档顺序判顶，再按注册顺序兜底。跳过注册的 `escape: false` 层不会挡住下层。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

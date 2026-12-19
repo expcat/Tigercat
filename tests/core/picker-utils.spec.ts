@@ -3,16 +3,18 @@ import {
   findFirstEnabledIndex,
   findLastEnabledIndex,
   findNextEnabledIndex,
-  getCyclicIndex,
   getDisclosureStateAttr,
   getInitialPickerActiveIndex,
   getPickerComboboxAria,
   getPickerListboxAria,
   getPickerNavigationIndex,
   getPickerOptionAria,
-  getPickerOptionId,
-  getPickerTriggerKeyAction
+  getPickerOptionId
 } from '@expcat/tigercat-core'
+import {
+  getCyclicIndex,
+  getPickerTriggerKeyAction
+} from '../../packages/core/src/utils/picker-utils'
 
 interface Item {
   value: string

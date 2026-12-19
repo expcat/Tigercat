@@ -86,7 +86,22 @@ export * from '../message-utils'
 export * from '../notification-utils'
 export * from '../loading-utils'
 export * from '../loading-bar-utils'
-export * from '../floating-popup-utils'
+export {
+  createFloatingHoverDelayController,
+  createOverlayPopupController,
+  createTooltipDelayGroup,
+  DEFAULT_FLOATING_HOVER_HIDE_DELAY_MS,
+  DEFAULT_FLOATING_HOVER_SHOW_DELAY_MS,
+  TOOLTIP_DELAY_SKIP_MS,
+  type FloatingHoverDelayController,
+  type FloatingHoverDelayControllerOptions,
+  type OverlayPopupController,
+  type OverlayPopupControllerOptions,
+  type OverlayPopupDismissReason,
+  type OverlayPopupTrigger,
+  type TooltipDelayGroup,
+  type TriggerHandlerMap
+} from '../floating-popup-utils'
 export * from '../popconfirm-utils'
 export * from '../overlay-panel'
 export * from '../popover-utils'

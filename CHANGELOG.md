@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **收窄 Core 根入口的焦点与浮层函数（Core，D001.02，破坏性变更）**：移除 K05-F09 的 7 个函数，保留关联类型及全部子路径。应用可改用 `focusMenuItem`、`createAriaIdScope` 和本地处理器。沿用 3.0.3 关闭顺序和指针监听范围时，请按[迁移说明](docs/MIGRATION.md#d001-k05-f09-core-根入口的七个焦点和浮层函数)保留本地 Escape 栈并只监听宿主文档。逐项对照发货包和改前包通过。Core full gzip 从 274,583 B 降至 273,753 B，48 项体积预算均通过。仓外依赖等待人工验收。
 - **收窄 Core 根导出（Core，D001.01，破坏性变更）**：移除逻辑边、渲染值判定、图片地址映射、行内主题读写和按组件名选择过渡的 8 个导出。应用可改用本地表达式、CSS 变量和过渡预设。修改过渡表的调用方需共享同一份本地映射，见 [D001 迁移说明](docs/MIGRATION.md#d001-未编号的公开名)。实测 Core full gzip 从 274,988 B 降至 274,583 B，Vue、React 的 full 体积及 Core 子路径导出不变。仓外依赖等待人工验收。
 - **MCP 随包快照和 Pages 镜像统一摘要清单（CLI、MCP，D064，破坏性变更）**：`version.json` 移除 `files`，读取 SHA-256 摘要请改用同目录的 `manifest.json` 中的 `files`。`version`、`commit`、`algorithm` 和原有地址不变。新版 CLI 和 MCP doctor 会校验清单，并继续比对旧版的重复摘要。随包 `version.json` 从 51,234 B 降至 66 B，404 个摘要不变，MCP 压缩包实测减少 18,498 B。见 [D064 迁移说明](docs/MIGRATION.md#d064-mcp-随包快照和-pages-镜像统一从-manifestjson-读取摘要)。
 - **必填评论在收集意见后提交（Core、Vue、React，D063，破坏性变更）**：此前直接点击 Comment 会立即发出无意见的事件，「更多」也只做通用确认。现在必填时两处都先收集意见，空白会报错并保留意见框，确认后只发出一次事件，`payload.comment` 保留原文。两端 Chromium 各入口连续三次验证通过，非必填评论仍立即提交。继续使用自有表单的宿主可将该项设为 `commentRequired: false`，并按当前节点政策提交意见，见 [D063 迁移说明](docs/MIGRATION.md#d063-必填评论在提交意见后才发出动作事件)。

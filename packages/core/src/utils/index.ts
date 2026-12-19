@@ -163,7 +163,26 @@ export * from './mask-input-utils'
 export * from './cron-editor-utils'
 
 // Picker (Select / AutoComplete / Cascader / ...) shared helpers
-export * from './picker-utils'
+export {
+  findFirstEnabledIndex,
+  findLastEnabledIndex,
+  findNextEnabledIndex,
+  findNextEnabledIndexCyclic,
+  getDisclosureStateAttr,
+  getInitialPickerActiveIndex,
+  getPickerComboboxAria,
+  getPickerListboxAria,
+  getPickerNavigationIndex,
+  getPickerOptionAria,
+  getPickerOptionId,
+  getPickerTreeAria,
+  isImeCompositionEvent,
+  type IsItemDisabled,
+  type PickerComboboxAriaOptions,
+  type PickerListboxAriaOptions,
+  type PickerOptionAriaOptions,
+  type PickerTriggerKeyAction
+} from './picker-utils'
 
 // Spotlight utilities
 export * from './spotlight-utils'
@@ -331,9 +350,7 @@ export { colorSchemeInitScript } from './color-scheme-script'
 export type { ColorSchemeInitOptions } from './color-scheme-script'
 export { partAttrs, stateAttrs, COMPONENT_PARTS } from './part-state'
 export type { PartAttrMap, StateAttrMap, ComponentPartName } from './part-state'
-export { createRovingFocus } from './roving-focus'
 export type { RovingFocus, RovingFocusOptions, RovingItem, RovingOrientation } from './roving-focus'
-export { createDismissLayer } from './dismiss-layer'
 export type { DismissLayer, DismissLayerOptions } from './dismiss-layer'
 export {
   containerBreakpointCss,
