@@ -200,13 +200,19 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
 
   const viewRows = useMemo(() => {
     const sourceRows = (dataSource ?? []) as T[]
-    return isToolbarSearchRemote(toolbar)
-      ? sourceRows
-      : applyToolbarLocalView(sourceRows, columns, searchValue ?? '', {
-          ...resolvedFilters,
-          ...queryScalarsForLocalView(submittedQuery)
-        })
-  }, [columns, dataSource, resolvedFilters, searchValue, submittedQuery, toolbar])
+    if (isToolbarSearchRemote(toolbar)) return sourceRows
+    // Only fields still present in query apply their submitted scalars.
+    const activeQuery: Record<string, TableToolbarFilterValue> = {}
+    for (const field of query?.fields ?? []) {
+      if (Object.prototype.hasOwnProperty.call(submittedQuery, field.key)) {
+        activeQuery[field.key] = submittedQuery[field.key]
+      }
+    }
+    return applyToolbarLocalView(sourceRows, columns, searchValue ?? '', {
+      ...resolvedFilters,
+      ...queryScalarsForLocalView(activeQuery)
+    })
+  }, [columns, dataSource, query?.fields, resolvedFilters, searchValue, submittedQuery, toolbar])
 
   const selectedKeys = resolveToolbarSelectedKeys(
     rowSelection?.selectedRowKeys,

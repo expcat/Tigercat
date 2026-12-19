@@ -208,9 +208,16 @@ export const DataTableWithToolbar = defineComponent({
     const viewRows = computed(() => {
       const rows = (props.dataSource ?? []) as Record<string, unknown>[]
       if (isToolbarSearchRemote(props.toolbar)) return rows
+      // Only fields still present in query apply their submitted scalars.
+      const activeQuery: Record<string, TableToolbarFilterValue> = {}
+      for (const field of props.query?.fields ?? []) {
+        if (Object.prototype.hasOwnProperty.call(submittedQuery.value, field.key)) {
+          activeQuery[field.key] = submittedQuery.value[field.key]
+        }
+      }
       return applyToolbarLocalView(rows, props.columns as TableColumn[], searchValue.value ?? '', {
         ...resolvedFilters.value,
-        ...queryScalarsForLocalView(submittedQuery.value)
+        ...queryScalarsForLocalView(activeQuery)
       })
     })
     const selectedKeys = computed(() =>

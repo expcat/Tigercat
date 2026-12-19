@@ -4,7 +4,7 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { DataTableWithToolbar } from '@expcat/tigercat-react/DataTableWithToolbar'
@@ -432,6 +432,103 @@ describe('DataTableWithToolbar (React)', () => {
     expect(onReset).toHaveBeenCalledWith({ name: 'Ann' })
     expect(screen.getByText('Ann')).toBeInTheDocument()
     expect(screen.queryByText('Bob')).not.toBeInTheDocument()
+  })
+
+  it('stops applying submitted query conditions when the query is removed', async () => {
+    const props = {
+      columns,
+      dataSource: [
+        { id: 1, name: 'Ann' },
+        { id: 2, name: 'Bob' }
+      ],
+      pagination: false as const
+    }
+    const { rerender, container } = render(
+      <DataTableWithToolbar<RowData>
+        {...props}
+        query={{ fields: [{ key: 'name', label: 'Name' }] }}
+      />
+    )
+
+    await userEvent.type(screen.getByPlaceholderText('Name'), 'Ann')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByText('Ann')).toBeInTheDocument()
+    expect(screen.queryByText('Bob')).not.toBeInTheDocument()
+
+    rerender(<DataTableWithToolbar<RowData> {...props} />)
+
+    expect(container.querySelector('[data-tiger-table-query]')).not.toBeInTheDocument()
+    expect(screen.getByText('Ann')).toBeInTheDocument()
+    expect(screen.getByText('Bob')).toBeInTheDocument()
+  })
+
+  it('keeps collapsed query conditions and drops only removed field keys', async () => {
+    const cityColumns: TableColumn<RowData>[] = [
+      { key: 'name', title: 'Name' },
+      { key: 'city', title: 'City' }
+    ]
+    const rows = [
+      { id: 1, name: 'Ann', city: 'Bern' },
+      { id: 2, name: 'Bob', city: 'Bern' },
+      { id: 3, name: 'Cleo', city: 'Oslo' }
+    ]
+    const toolbar = {
+      filters: [
+        {
+          key: 'name',
+          label: 'Name',
+          value: 'Bob',
+          options: [
+            { label: 'Ann', value: 'Ann' },
+            { label: 'Bob', value: 'Bob' },
+            { label: 'Cleo', value: 'Cleo' }
+          ]
+        }
+      ]
+    }
+    const { rerender } = render(
+      <DataTableWithToolbar<RowData>
+        columns={cityColumns}
+        dataSource={rows}
+        toolbar={toolbar}
+        query={{
+          fields: [
+            { key: 'name', label: 'Name' },
+            { key: 'city', label: 'City' }
+          ]
+        }}
+        pagination={false}
+      />
+    )
+    const table = screen.getByRole('table')
+    // While its field is present, the query condition wins over the same-key toolbar filter.
+    expect(within(table).getByText('Ann')).toBeInTheDocument()
+    expect(within(table).getByText('Bob')).toBeInTheDocument()
+    expect(within(table).getByText('Cleo')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByPlaceholderText('Name'), 'Ann')
+    await userEvent.type(screen.getByPlaceholderText('City'), 'Bern')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(within(table).getByText('Ann')).toBeInTheDocument()
+    expect(within(table).queryByText('Bob')).not.toBeInTheDocument()
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={cityColumns}
+        dataSource={rows}
+        toolbar={toolbar}
+        query={{ fields: [{ key: 'city', label: 'City' }] }}
+        pagination={false}
+      />
+    )
+    expect(within(table).queryByText('Ann')).not.toBeInTheDocument()
+    expect(within(table).getByText('Bob')).toBeInTheDocument()
+    expect(within(table).queryByText('Cleo')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(screen.getByText('City: Bern')).toBeInTheDocument()
+    expect(within(table).getByText('Bob')).toBeInTheDocument()
+    expect(within(table).queryByText('Ann')).not.toBeInTheDocument()
   })
 
   it('submits search on enter without search button', async () => {

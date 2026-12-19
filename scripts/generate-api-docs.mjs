@@ -567,7 +567,7 @@ const COMPONENT_USAGE_NOTES = {
   DataTableWithToolbar: {
     uses: ['Table', 'Input', 'Select', 'Button', 'Popover', 'Checkbox'],
     notes:
-      "搜索和筛选默认在本地处理（`toolbar.searchMode: 'local'`），筛选项 `key` 对应列 key。设为 `'remote'` 时不在本地过滤，使用 `toolbar.onSearch*` / `onFiltersChange`（Vue 也可用 `@search-change` / `@search` / `@filters-change`）。`onFiltersChange` 带这一次要写的值。省略 `pagination` 等同于传 `{}`，默认从第 1 页开始，每页 10 条，传 `false` 关闭。本地搜索和标量筛选会请求回到第 1 页，远程搜索在提交时请求重置。页码变化通过 `onPageChange`（Vue `@page-change`）回写 `{ current, pageSize }`。受控时由父级更新 `pagination.current`。首次及后续更改每页条数都通过 `onPageSizeChange`（Vue `@page-size-change`）回写相同格式的参数。若原页码越界，分页器会另行通知页码修正。Vue 里让搜索框出现的那次监听也能点亮搜索按钮。批量订内层勾选。`id` / `style` / `data-*` / `aria-*` 在外壳，`tableClassName` 才是内层表。`query` 是可折叠查询，提交和重置是按钮，收起后留下摘要。对象条件只交给父级。`toolbar.filters` 不是 Table 列 `filters`。"
+      "搜索和筛选默认在本地处理（`toolbar.searchMode: 'local'`），筛选项 `key` 对应列 key。设为 `'remote'` 时不在本地过滤，使用 `toolbar.onSearch*` / `onFiltersChange`（Vue 也可用 `@search-change` / `@search` / `@filters-change`）。`onFiltersChange` 带这一次要写的值。省略 `pagination` 等同于传 `{}`，默认从第 1 页开始，每页 10 条，传 `false` 关闭。本地搜索和标量筛选会请求回到第 1 页，远程搜索在提交时请求重置。页码变化通过 `onPageChange`（Vue `@page-change`）回写 `{ current, pageSize }`。受控时由父级更新 `pagination.current`。首次及后续更改每页条数都通过 `onPageSizeChange`（Vue `@page-size-change`）回写相同格式的参数。若原页码越界，分页器会另行通知页码修正。Vue 里让搜索框出现的那次监听也能点亮搜索按钮。批量订内层勾选。`id` / `style` / `data-*` / `aria-*` 在外壳，`tableClassName` 才是内层表。`query` 是可折叠查询，提交和重置是按钮，收起后留下摘要。本地行只按 `fields` 里仍存在的键应用已提交标量，移除字段或整个 `query` 即停止对应条件，收起保留条件，被移除键上的工具栏过滤恢复生效。对象条件只交给父级。`toolbar.filters` 不是 Table 列 `filters`。"
   },
   Table: {
     uses: ['TableColumn', 'Pagination', 'row selection', 'expandable rows'],

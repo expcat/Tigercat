@@ -907,6 +907,22 @@ React 和 Vue 的 `DataTableWithToolbar` 省略 `pagination` 时，行为与传 
 
 把首次更改每页条数的处理移到 `onPageSizeChange` 或 `@page-size-change`。搜索后需要保留原页时，传入受控的 `pagination.current`，由父级决定是否采纳回到第 1 页的请求。旧版本可先显式传入 React 的 `pagination={{}}` 或 Vue 的 `:pagination="{}"`。关闭分页仍传 `false`。
 
+### D056 DataTableWithToolbar 移除 query 控件后已提交条件停止过滤
+
+React 和 Vue 的 `DataTableWithToolbar` 本地视图只按 `query.fields` 里仍存在的键应用已提交的标量条件。移除某个字段后，该键的已提交值不再过滤数据，同键的工具栏过滤恢复生效。移除整个 `query` 后，全部已提交条件停止应用，此前被过滤掉的记录恢复可见。收起查询面板仍保留条件与摘要。draft、提交、重置的生命周期不变，字段加回时沿用已提交的值，不新增第二套查询状态。远程模式不受影响，条件仍交给父级处理。
+
+曾通过保留已提交条件并移除控件来继续筛选的调用方，改由父级把有效条件显式交给工具栏 `filters` 或父级数据查询，再移除 `query`。已提交值从 `query.onSubmit`（Vue `@query-submit`）的载荷或 `getQueryValues` 读取。
+
+```diff
+- <DataTableWithToolbar {...props} query={{ fields, onSubmit: setCommitted }} />
++ <DataTableWithToolbar {...props} toolbar={{ ...toolbar, filters: [...filters, { key: 'city', label: 'City', options: cityOptions, value: committed.city }] }} />
+
+- <DataTableWithToolbar v-bind="props" :query="{ fields }" @query-submit="setCommitted" />
++ <DataTableWithToolbar v-bind="props" :toolbar="{ ...toolbar, filters: [...filters, { key: 'city', label: 'City', options: cityOptions, value: committed.city }] }" />
+```
+
+上面的 `committed` 是提交时保存的载荷，`filters` 与 `cityOptions` 是原有工具栏过滤和选项，受控 `value` 由父级随 `onFiltersChange`（Vue `@filters-change`）更新。条件也可以交给父级数据查询，在请求参数里带上保存的值。只移除部分字段时，其余键的已提交条件照常应用。依赖旧行为的页面在升级前把有效条件搬到 `filters` 或父级查询，再移除 `query`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

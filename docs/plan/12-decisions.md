@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-61 条来源归入 20 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+60 条来源归入 19 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D056 移除 query 控件后已提交条件仍过滤数据
-
-**来源**　C25-F06
-
-**公开面与调用方迁移**　破坏性。曾通过保留已提交条件并移除控件来继续筛选的调用方，改由父级把有效条件显式交给工具栏 `filters` 或父级数据查询，再移除 `query`。迁移后行为有明确来源，需用户决定兼容窗口。
-
-**现状**　当前字段约束的是 draft 的读取、事件与摘要（`packages/core/src/utils/table-toolbar-utils.ts:243–255`、`packages/react/src/components/DataTableWithToolbar.tsx:203–219,559–581`、`packages/vue/src/components/DataTableWithToolbar.ts:606–638`）。本地视图仍合并全部旧的 submittedQuery（`packages/react/src/components/DataTableWithToolbar.tsx:211–219`、`packages/vue/src/components/DataTableWithToolbar.ts:220–227`）。
-
-**待选方案**　本地视图按当前生效的 query 字段键读取已提交的标量。折叠时保留条件，移除字段才停止应用。保留 draft/submit/reset 的生命周期。对照移除后恢复另一条可见记录，不新增第二套查询状态。
-
-**收益与风险**　中，实测。两端能出现控件与摘要均已消失、仍少一半行且用户无处重置的状态。 两端 query API、Vue `getQueryValues`、动态 fields、折叠摘要、remote submit/reset 和 `filtersExtra` 的数据源。定义同键工具栏过滤与 query 条件的优先级时，先保留当前有效字段的行为。
 
 ### D057 自定义导出在两列共用 dataKey 时覆盖格式化值
 
