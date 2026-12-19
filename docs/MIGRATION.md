@@ -1073,6 +1073,20 @@ Vue 和 React 的 `WorkflowActionBar`（含 `WorkflowTimeline` 内建操作条�
 
 直接调用 Core 时，`shouldShowWorkflowActionCommentInput('comment', commentInput, true)` 从 `false` 变为 `true`。`getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: true })` 从 `null` 变为 `{ title: 'Comment', okType: 'primary', icon: 'info', commentPlaceholder: 'Comment required' }`。传入语言包时标题和占位文案分别使用 `actionComment` 和 `commentRequired`。未要求意见时两者仍返回 `false` 和 `null`。本决策没有删除公开名。
 
+### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
+
+下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。
+
+```diff
+- const digest = JSON.parse(readFileSync(join(packagedSkillRoot(), 'version.json'), 'utf8')).files[path]
++ const digest = JSON.parse(readFileSync(join(packagedSkillRoot(), 'manifest.json'), 'utf8')).files[path]
+
+- const { files } = await fetch('./version.json').then(response => response.json())
++ const { files } = await fetch('./manifest.json').then(response => response.json())
+```
+
+直接读取摘要的脚本可先切换到 `manifest.json.files`，旧快照和旧镜像也提供这份清单。只读版本的徽章无需修改。自建镜像请将两份元数据与同版正文一起部署。新版 CLI 和 MCP doctor 发现版本元数据后会检查清单可读、结构有效且版本一致。旧版 `version.files` 若存在，仍须与清单完全匹配。旧 CLI 读取新版快照时仍只比对版本。对纯仓库运行 `tigercat-mcp --root . --doctor` 无需生成这两份文件。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

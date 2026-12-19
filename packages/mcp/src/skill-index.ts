@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import {
   createFsSource,
@@ -86,11 +87,9 @@ async function loadFsSkillIndex(resolvedRoot: string): Promise<SkillIndex> {
 }
 
 async function loadHttpSkillIndex(baseUrl: string, timeoutMs?: number): Promise<SkillIndex> {
-  const local = JSON.parse(await readFile(join(packagedSkillRoot(), 'manifest.json'), 'utf8')) as {
-    files: Record<string, string>
-  }
-  const source = createHttpSource(baseUrl, { timeoutMs, digests: local.files })
-  await assertRemoteMirror(source, local.files)
+  const digests = parseManifest(await readFile(join(packagedSkillRoot(), 'manifest.json'), 'utf8'))
+  const source = createHttpSource(baseUrl, { timeoutMs, digests })
+  await checkCatalog(source, digests)
   const raw = await source.readText('context7.json')
 
   let context7: TigercatContext7
@@ -112,37 +111,69 @@ async function loadHttpSkillIndex(baseUrl: string, timeoutMs?: number): Promise<
   return buildSkillIndex(context7, source, allowedReferencePaths)
 }
 
-async function assertRemoteMirror(
-  source: SkillSource,
-  localFiles: Record<string, string>
-): Promise<void> {
-  const version = JSON.parse(await source.readText('version.json')) as { version?: unknown }
-  if (version.version !== PACKAGE_VERSION) {
-    throw new Error(
-      `Remote skill version ${String(version.version)} does not match package ${PACKAGE_VERSION}`
-    )
-  }
-
-  const remote = JSON.parse(await source.readText('manifest.json')) as {
-    files?: Record<string, string>
-  }
-  const remoteFiles = remote.files ?? {}
-  if (!sameDigest(remoteFiles, localFiles)) {
-    throw new Error('Remote skill digest does not match the packaged snapshot')
-  }
-  const versionFiles = (version as { files?: Record<string, string> }).files
-  if (versionFiles && !sameDigest(versionFiles, localFiles)) {
-    throw new Error('Remote version.json digest does not match the packaged snapshot')
-  }
+interface CatalogMetadata {
+  version?: unknown
+  algorithm?: unknown
+  files?: Record<string, string>
 }
 
-function sameDigest(left: Record<string, string>, right: Record<string, string>): boolean {
-  const leftKeys = Object.keys(left).sort()
-  const rightKeys = Object.keys(right).sort()
-  return (
-    leftKeys.length === rightKeys.length &&
-    leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key])
-  )
+function parseMetadata(raw: string, filename: string): CatalogMetadata {
+  try {
+    const data = JSON.parse(raw) as CatalogMetadata
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data
+  } catch (cause) {
+    throw new Error(`Invalid JSON in ${filename}`, { cause })
+  }
+  throw new Error(`Expected an object in ${filename}`)
+}
+
+function parseManifest(raw: string): Record<string, string> {
+  const { version, algorithm, files } = parseMetadata(raw, 'manifest.json')
+  if (version !== PACKAGE_VERSION) {
+    throw new Error(
+      `manifest.json version ${String(version)} does not match package ${PACKAGE_VERSION}`
+    )
+  }
+  if (
+    algorithm !== 'sha256' ||
+    !files ||
+    typeof files !== 'object' ||
+    !Object.hasOwn(files, 'context7.json') ||
+    !Object.entries(files).every(
+      ([path, digest]) => path.trim() && typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)
+    )
+  ) {
+    throw new Error('Invalid SHA-256 file list in manifest.json')
+  }
+  return files
+}
+
+async function checkCatalog(
+  source: SkillSource,
+  localFiles?: Record<string, string>
+): Promise<void> {
+  const version = parseMetadata(await source.readText('version.json'), 'version.json')
+  if (version.version !== PACKAGE_VERSION) {
+    const label = source.kind === 'http' ? 'Remote skill' : 'skill catalog'
+    throw new Error(
+      `${label} version ${String(version.version)} does not match package ${PACKAGE_VERSION}`
+    )
+  }
+  if (version.algorithm !== undefined && version.algorithm !== 'sha256') {
+    throw new Error('Invalid digest algorithm in version.json')
+  }
+
+  const files = parseManifest(await source.readText('manifest.json'))
+  if (localFiles && !isDeepStrictEqual(files, localFiles)) {
+    throw new Error('Remote skill digest does not match the packaged snapshot')
+  }
+  if (version.files !== undefined && !isDeepStrictEqual(version.files, files)) {
+    throw new Error(
+      localFiles
+        ? 'Remote version.json digest does not match the packaged snapshot'
+        : 'skill catalog digest does not match manifest.json'
+    )
+  }
 }
 
 function collectAllowedReferencePaths(context7: TigercatContext7): Set<string> {
@@ -236,21 +267,12 @@ export async function diagnoseTigercatMcp(
     }
   }
 
-  const catalogIssue = await readCatalogIssue(index.source)
-  if (catalogIssue) issues.push(catalogIssue)
-
-  let remoteVersion: string | undefined
-  if (index.source.kind === 'http') {
-    // version.json 由 Pages 部署时生成,属补充信息,不可达不算问题。
+  // 远程在读取正文前已校验。仓库 checkout 可以没有随包版本元数据。
+  if (index.source.kind === 'fs' && existsSync(join(index.root, 'version.json'))) {
     try {
-      const parsed = JSON.parse(await index.source.readText('version.json')) as {
-        version?: unknown
-      }
-      if (typeof parsed.version === 'string' && parsed.version) {
-        remoteVersion = parsed.version
-      }
-    } catch {
-      // ignore
+      await checkCatalog(index.source)
+    } catch (error) {
+      issues.push(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -262,32 +284,10 @@ export async function diagnoseTigercatMcp(
     aliasCount: index.aliasTargetsByNormalizedName.size,
     topicCount: index.topics.size,
     readableReferenceCount,
-    ...(remoteVersion ? { remoteVersion } : {}),
+    // checkCatalog requires the mirror to report exactly PACKAGE_VERSION.
+    ...(index.source.kind === 'http' ? { remoteVersion: PACKAGE_VERSION } : {}),
     issues
   }
-}
-
-async function readCatalogIssue(source: SkillSource): Promise<string | undefined> {
-  try {
-    const version = JSON.parse(await source.readText('version.json')) as {
-      version?: unknown
-      files?: Record<string, string>
-    }
-    if (version.version !== PACKAGE_VERSION) {
-      return `skill catalog version ${String(version.version)} does not match package ${PACKAGE_VERSION}`
-    }
-    if (version.files) {
-      const manifest = JSON.parse(await source.readText('manifest.json')) as {
-        files?: Record<string, string>
-      }
-      if (!sameDigest(version.files, manifest.files ?? {})) {
-        return 'skill catalog digest does not match manifest.json'
-      }
-    }
-  } catch {
-    return undefined
-  }
-  return undefined
 }
 
 export async function readReferenceSource(

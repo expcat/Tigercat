@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-53 条来源归入 12 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+52 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,15 +872,3 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D064 MCP 随包和镜像的两份元数据重复发布 404 个 SHA-256 摘要
-
-**来源**　T03-F03
-
-**公开面与调用方迁移**　破坏性。直接读取 `snapshot/version.json` 或 Pages `version.json` 的消费方须把 `files` 查询迁到相邻 `manifest.json.files`。`version`、`commit`、`algorithm` 与原有文件地址可继续使用。字段移除前由用户决定。
-
-**现状**　`scripts/write-mcp-manifest.mjs:16–54` 将同一份排序后的哈希对象写入两处，由 `scripts/sync-mcp-snapshot.mjs:11–22` 与 `.github/workflows/deploy.yml:68–77` 共用。复算了 404 个文件的 SHA-256，两份 `files` 的键和值与实物完全一致。`version.json` 51,234 B，`manifest.json` 51,218 B，前者多 `commit` 字段。
-
-**待选方案**　以 `manifest.json` 为唯一哈希清单，生成脚本只在 `version.json` 保存 `version/commit/algorithm`。新版 CLI/MCP doctor 对带版本元数据的包检查 `manifest.json` 可读、结构及版本相符。遇到旧版的完整 `version.files` 继续识别并校验。隔离包 `version.json` 由 51,234 B 降到 66 B。npm pack 同为 410 文件，从 255,968/1,226,304 B 压缩/解包降到 237,246/1,175,136 B。最终 doctor JS 的差额待构建核对。
-
-**收益与风险**　中，实测。隔离 pack 仅精简 `version.json`，减少 18,722 B 压缩、51,168 B 解包。该差额来自资源，已发货的入口 JS 没有参与对照修改。 Pages 对外链接 `version.json`，徽章当前只取 `.version`（`examples/mcp/index.html:282–285,321–330`）。`packages/mcp/src/index.ts:14` 暴露 `packagedSkillRoot`，包外脚本可直接读元数据。应在同一发布说明标出 `manifest.json` 及切换方式，再更新 writer 的两处产物和 doctor。旧 CLI 在无 `files` 时只比版本。纯仓库 `--root` 的诊断可无包元数据，远程则应继续拒绝版本、manifest 或正文摘要不符的镜像。

@@ -15,7 +15,12 @@ import { join, resolve } from 'node:path'
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { diagnoseTigercatMcp, getTigercatComponent, loadSkillIndex } from '@expcat/tigercat-mcp'
+import {
+  diagnoseTigercatMcp,
+  getTigercatComponent,
+  loadSkillIndex,
+  packagedSkillRoot
+} from '@expcat/tigercat-mcp'
 import { readReferenceSource } from '../../packages/mcp/src/skill-index'
 
 const execFileAsync = promisify(execFile)
@@ -235,12 +240,55 @@ describe('Tigercat MCP remote skill index', () => {
     expect((error as Error).message).toContain('--base-url')
   })
 
-  it('diagnoses remote sources and reports the deployed version', async () => {
+  it('ships digests only in manifest.json and still accepts a matching legacy mirror', async () => {
+    const snapshot = packagedSkillRoot()
+    const version = JSON.parse(await readFile(join(snapshot, 'version.json'), 'utf8'))
+    const manifest = JSON.parse(await readFile(join(snapshot, 'manifest.json'), 'utf8'))
+    expect(version).toEqual({
+      version: manifest.version,
+      commit: expect.any(String),
+      algorithm: 'sha256'
+    })
+    expect(manifest.files['context7.json']).toMatch(/^[a-f0-9]{64}$/)
+    expect((await diagnoseTigercatMcp()).ok).toBe(true)
+
+    skillServer.overrides.set('version.json', JSON.stringify({ ...version, files: manifest.files }))
+    try {
+      expect((await diagnoseTigercatMcp({ baseUrl })).remoteVersion).toBe(version.version)
+      skillServer.overrides.set('version.json', JSON.stringify({ ...version, files: {} }))
+      await expect(loadSkillIndex({ baseUrl })).rejects.toThrow(/version.json digest/)
+    } finally {
+      skillServer.overrides.delete('version.json')
+    }
+  })
+
+  it('rejects mismatched versions in both mirror metadata files', async () => {
     skillServer.overrides.set('version.json', JSON.stringify({ version: '9.9.9-test' }))
     try {
       await expect(diagnoseTigercatMcp({ baseUrl })).rejects.toThrow(/does not match package/)
+      skillServer.overrides.delete('version.json')
+      const manifest = JSON.parse(
+        await readFile(join(packagedSkillRoot(), 'manifest.json'), 'utf8')
+      )
+      skillServer.overrides.set(
+        'manifest.json',
+        JSON.stringify({ ...manifest, version: '9.9.9-test' })
+      )
+      await expect(loadSkillIndex({ baseUrl })).rejects.toThrow(/manifest.json/)
+      skillServer.overrides.set(
+        'manifest.json',
+        JSON.stringify({
+          ...manifest,
+          files: {
+            ...manifest.files,
+            'context7.json': '0'.repeat(64)
+          }
+        })
+      )
+      await expect(loadSkillIndex({ baseUrl })).rejects.toThrow(/Remote skill digest/)
     } finally {
       skillServer.overrides.delete('version.json')
+      skillServer.overrides.delete('manifest.json')
     }
   }, 15_000)
 

@@ -1,4 +1,6 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -27,6 +29,7 @@ import { runPlayground } from '@expcat/tigercat-cli/commands/playground'
 import { runGenerateTest, runGenerateDocTemplate } from '@expcat/tigercat-cli/commands/generate'
 import { rewriteSource } from '@expcat/tigercat-cli/commands/migrate'
 import { collectDoctorChecks } from '@expcat/tigercat-cli/commands/doctor'
+import { diagnoseTigercatMcp } from '@expcat/tigercat-mcp'
 
 function readWorkspaceCatalogValue(packageName: string): string | undefined {
   const workspaceYaml = readFileSync(resolve(process.cwd(), 'pnpm-workspace.yaml'), 'utf-8')
@@ -1340,25 +1343,80 @@ describe('CLI Doctor - catalogs and skill catalog', () => {
     expect(matrixOf(projectDir)?.status).toBe('pass')
   })
 
-  it('fails the skill catalog check when a hoisted install ships an older snapshot', () => {
+  function installCatalog(version: string) {
     const appDir = writeCatalogProject('hoisted-consumer/app', {
-      dependencies: { '@expcat/tigercat-mcp': '^2.0.0' }
+      dependencies: { '@expcat/tigercat-mcp': `^${version}` }
     })
     const mcpDir = join(testDir, 'hoisted-consumer', 'node_modules', '@expcat', 'tigercat-mcp')
     ensureDir(join(mcpDir, 'dist'))
     ensureDir(join(mcpDir, 'snapshot'))
     writeFileSafe(
       join(mcpDir, 'package.json'),
-      JSON.stringify({ name: '@expcat/tigercat-mcp', version: '2.0.0', main: './dist/index.js' })
+      JSON.stringify({ name: '@expcat/tigercat-mcp', version, main: './dist/index.js' })
     )
     writeFileSafe(join(mcpDir, 'dist', 'index.js'), 'export {}\n')
-    writeFileSafe(join(mcpDir, 'snapshot', 'version.json'), JSON.stringify({ version: '2.0.0' }))
+    const snapshot = join(mcpDir, 'snapshot')
+    writeFileSafe(join(snapshot, 'version.json'), JSON.stringify({ version }))
+    return { appDir, snapshot }
+  }
 
-    const catalog = collectDoctorChecks({ cwd: appDir, nodeVersion: '22.23.1', env: {} }).find(
+  function catalogOf(appDir: string) {
+    return collectDoctorChecks({ cwd: appDir, nodeVersion: '22.23.1', env: {} }).find(
       (check) => check.name === 'Skill catalog'
     )
+  }
 
+  it('fails the skill catalog check when a hoisted install ships an older snapshot', () => {
+    const { appDir } = installCatalog('2.0.0')
+    const catalog = catalogOf(appDir)
     expect(catalog?.status).toBe('fail')
     expect(catalog?.message).toContain('2.0.0')
+  })
+
+  it('requires a valid matching manifest in both doctors and checks legacy digests', async () => {
+    const { appDir, snapshot } = installCatalog(CLI_VERSION)
+    ensureDir(join(snapshot, 'skills/tigercat'))
+    writeFileSafe(join(snapshot, 'context7.json'), '{}')
+    writeFileSafe(join(snapshot, 'skills/tigercat/SKILL.md'), '# Skill')
+    const version = { version: CLI_VERSION, algorithm: 'sha256', commit: '' }
+    const files = {
+      'context7.json': createHash('sha256').update('{}').digest('hex'),
+      'skills/tigercat/SKILL.md': createHash('sha256').update('# Skill').digest('hex')
+    }
+    const manifest = { version: CLI_VERSION, algorithm: 'sha256', files }
+    const versionPath = join(snapshot, 'version.json')
+    const manifestPath = join(snapshot, 'manifest.json')
+    const check = async (valid: boolean) => {
+      const catalog = catalogOf(appDir)
+      const result = await diagnoseTigercatMcp(snapshot)
+      expect(catalog?.status, catalog?.message).toBe(valid ? 'pass' : 'fail')
+      expect(result.ok, result.issues.join('\n')).toBe(valid)
+    }
+
+    writeFileSafe(versionPath, JSON.stringify(version))
+    await check(false)
+    for (const invalid of [
+      '{',
+      JSON.stringify({ ...manifest, version: '2.0.0' }),
+      JSON.stringify({ ...manifest, algorithm: 'sha1' }),
+      JSON.stringify({ ...manifest, files: null }),
+      JSON.stringify({ ...manifest, files: [] }),
+      JSON.stringify({ ...manifest, files: {} }),
+      JSON.stringify({ ...manifest, files: { ...files, 'context7.json': 'invalid' } })
+    ]) {
+      writeFileSafe(manifestPath, invalid)
+      await check(false)
+    }
+    writeFileSafe(manifestPath, JSON.stringify(manifest))
+    await check(true)
+    writeFileSafe(versionPath, '{')
+    await check(false)
+    writeFileSafe(versionPath, JSON.stringify({ ...version, files }))
+    await check(true)
+    writeFileSafe(
+      versionPath,
+      JSON.stringify({ ...version, files: { ...files, 'context7.json': 'c'.repeat(64) } })
+    )
+    await check(false)
   })
 })

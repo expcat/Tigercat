@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { CLI_VERSION } from '../constants'
 import requiredCoreExports from '../required-core-exports.json' with { type: 'json' }
 import { logError, logInfo, logSuccess, logWarn } from '../utils/logger'
@@ -196,10 +197,12 @@ function createSkillCatalogCheck(cwd: string): DoctorCheck {
       message: 'No packaged skill catalog in this project.'
     }
   }
+  let metadataFile = 'version.json'
   try {
     const version = JSON.parse(readFileSync(versionPath, 'utf8')) as {
       version?: unknown
-      files?: Record<string, string>
+      algorithm?: unknown
+      files?: unknown
     }
     if (version.version !== CLI_VERSION) {
       return {
@@ -208,25 +211,33 @@ function createSkillCatalogCheck(cwd: string): DoctorCheck {
         message: `Skill catalog version ${String(version.version)} does not match CLI ${CLI_VERSION}.`
       }
     }
-    if (version.files) {
-      const manifestPath = join(dirname(versionPath), 'manifest.json')
-      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-        files?: Record<string, string>
-      }
-      const left = Object.keys(version.files).sort()
-      const right = Object.keys(manifest.files ?? {}).sort()
-      const mismatch =
-        left.length !== right.length ||
-        left.some(
-          (key, index) => key !== right[index] || version.files?.[key] !== manifest.files?.[key]
-        )
-      if (mismatch) {
-        return {
-          name: 'Skill catalog',
-          status: 'fail',
-          message: 'Skill catalog digest does not match manifest.json.'
-        }
-      }
+    if (version.algorithm !== undefined && version.algorithm !== 'sha256') {
+      throw new Error('Invalid digest algorithm.')
+    }
+    metadataFile = 'manifest.json'
+    const manifest = JSON.parse(readFileSync(join(dirname(versionPath), metadataFile), 'utf8')) as {
+      version?: unknown
+      algorithm?: unknown
+      files?: unknown
+    }
+    if (manifest.version !== version.version) {
+      throw new Error(`Version ${String(manifest.version)} does not match CLI ${CLI_VERSION}.`)
+    }
+    const { files } = manifest
+    if (
+      manifest.algorithm !== 'sha256' ||
+      !files ||
+      typeof files !== 'object' ||
+      !Object.hasOwn(files, 'context7.json') ||
+      !Object.entries(files).every(
+        ([path, digest]) =>
+          path.trim() && typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)
+      )
+    ) {
+      throw new Error('Invalid SHA-256 file manifest.')
+    }
+    if (version.files !== undefined && !isDeepStrictEqual(version.files, files)) {
+      throw new Error('Skill catalog digest does not match manifest.json.')
     }
     return {
       name: 'Skill catalog',
@@ -237,7 +248,7 @@ function createSkillCatalogCheck(cwd: string): DoctorCheck {
     return {
       name: 'Skill catalog',
       status: 'fail',
-      message: error instanceof Error ? error.message : String(error)
+      message: `${metadataFile}: ${error instanceof Error ? error.message : String(error)}`
     }
   }
 }

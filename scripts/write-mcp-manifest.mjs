@@ -42,11 +42,7 @@ const ordered = Object.fromEntries(
 )
 writeFileSync(
   join(dest, 'version.json'),
-  `${JSON.stringify(
-    { version, commit: process.env.GITHUB_SHA ?? '', algorithm: 'sha256', files: ordered },
-    null,
-    2
-  )}\n`
+  `${JSON.stringify({ version, commit: process.env.GITHUB_SHA ?? '', algorithm: 'sha256' }, null, 2)}\n`
 )
 writeFileSync(
   join(dest, 'manifest.json'),
