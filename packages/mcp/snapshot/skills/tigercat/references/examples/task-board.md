@@ -17,7 +17,7 @@ Runnable modules: `examples/example/vue3/src/examples/task-board/01/`, `examples
 
 Uses: `ConfigProvider`, `task-board drag utilities`.
 
-Note: 放下下标和指示线是同一个插入点，末尾是源数组长度。每列一个键盘停靠点，方向键在卡片之间移动。抓取时播报源列、目标列和位置，句子走 locale。卡片里的按钮自己处理 Enter / Space。列 id 记在元素上。过滤 / hiddenColumns 只改显示。WIP 和计数用源卡数。列拖按 id 映回源下标。无 onCardAdd 时 allowAddCard 插入 locale 标题。Vue `@card-add` 与 `:on-card-add` 都会进回调。`swimlanes` 是列内按 `swimlaneField` 分组。触摸取消结束当前手势，不发移动提案，下一次拖动提交自己的源卡，列体滚动随即恢复。
+Note: 放下下标和指示线是同一个插入点，末尾是源数组长度。每列一个键盘停靠点，方向键在卡片之间移动。抓取时播报源列、目标列和位置，句子走 locale。卡片里的按钮自己处理 Enter / Space。列 id 记在元素上。过滤 / hiddenColumns 只改显示。WIP 和计数用源卡数。列拖按 id 映回源下标。无 onCardAdd 时 allowAddCard 插入 locale 标题。Vue `@card-add` 与 `:on-card-add` 都会进回调。`swimlanes` 是列内按 `swimlaneField` 分组。触摸取消结束当前手势，不发移动提案，下一次拖动提交自己的源卡，列体滚动随即恢复。触摸放下只在本板自己的列提交，放到另一块看板的同 id 列、嵌套看板的列或空白处不发提案并清空落点指示。
 
 Vue: `<TaskBoard :columns="columns" />`
 

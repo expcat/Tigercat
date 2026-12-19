@@ -441,9 +441,18 @@ export function createTaskBoardDragController(
         const boardEl = callbacks.getBoardEl()
         const colEl = findColumnFromPoint(st.currentX, st.currentY, boardEl)
         const colId = taskBoardColumnIdOf(colEl)
-        if (colEl && colId != null) {
+        // Only this board's own columns accept the card; a sibling or nested
+        // board's column (even with the same id) or a blank point clears it.
+        if (
+          colEl &&
+          colId != null &&
+          boardEl?.contains(colEl) &&
+          (colEl.closest('[data-tiger-task-board]') ?? boardEl) === boardEl
+        ) {
           const dropIndex = getDropIndex(st.currentY, visibleCardRects(colEl))
           setDropTarget(colId, dropIndex)
+        } else {
+          setDropTarget(null, -1)
         }
       })
     },

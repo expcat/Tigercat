@@ -508,6 +508,47 @@ describe('TaskBoard (Vue)', () => {
       }
     )
 
+    it.each([
+      ['controlled', { columns }],
+      ['uncontrolled', { defaultColumns: columns }]
+    ])(
+      'touch drop on a same-id column of another board proposes nothing in %s mode',
+      async (_mode, props) => {
+        const frames = installFrameScheduler()
+        const a = render(TaskBoard, { props })
+        const b = render(TaskBoard, { props })
+        const elementFromPoint = vi
+          .spyOn(document, 'elementFromPoint')
+          .mockReturnValue(columnOf(b.container, 1))
+
+        const card = cardOf(a.container, 'c1')
+        card.dispatchEvent(touch('touchstart', 10, 10))
+        card.dispatchEvent(touch('touchmove', 150, 70))
+        frames.flush()
+        card.dispatchEvent(touch('touchend', 150, 70))
+
+        expect(a.emitted()['card-move']).toBeUndefined()
+        expect(a.emitted()['update:columns']).toBeUndefined()
+        expect(b.emitted()['card-move']).toBeUndefined()
+        expect(b.emitted()['update:columns']).toBeUndefined()
+
+        elementFromPoint.mockReturnValue(columnOf(a.container, 1))
+        card.dispatchEvent(touch('touchstart', 10, 10))
+        card.dispatchEvent(touch('touchmove', 150, 70))
+        frames.flush()
+        card.dispatchEvent(touch('touchend', 150, 70))
+
+        await waitFor(() => expect(a.emitted()['card-move']).toBeTruthy())
+        expect(a.emitted()['card-move']).toHaveLength(1)
+        expect(a.emitted()['card-move'][0][0]).toMatchObject({
+          cardId: 'c1',
+          fromColumnId: 'todo',
+          toColumnId: 'doing'
+        })
+        expect(b.emitted()['card-move']).toBeUndefined()
+      }
+    )
+
     it('touch drag reorders columns and touchcancel leaves the order untouched', async () => {
       const { container, emitted } = render(TaskBoard, { props: { defaultColumns: columns } })
       mockColumnRects(container)

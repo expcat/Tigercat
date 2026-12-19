@@ -995,6 +995,30 @@ Vue 与 React 的 TaskBoard 现在把活跃手势的 `touchcancel` 接入既有�
 
 本决策没有删除公开名。
 
+### D061 触摸放到另一块看板时来源看板不再收卡
+
+Vue 与 React 的 TaskBoard 现在只在本板自己的列上提交触摸放下。松手命中另一块看板的列（即使列 id 相同）、嵌套看板自己的列或空白处时，落点指示被清空，不发出移动提案。此前把卡触摸放到兄弟看板的同 id 列时，来源看板会提交一次到自己同 id 列的移动，决策复现里 A 板收到 `[a1, a, b, 0]` 一次，B 板没有任何事件。板内有效移动仍提交一次，公开 `findColumnFromPoint` 的签名与命中逻辑不变，每板列 id 绑定与 HTML5 拖放的 boardId / DataTransfer 校验不变，SSR 挂载前不触 DOM。
+
+消费方直接按事件写入，为旧行为加的松手坐标核对或跨板去重可以移除。意图列放在同一块 TaskBoard 内。确实要跨板移动时，在自定义交互里维护两块受控 `columns`，按各板身份自行提交。
+
+```diff
+- // 旧行为下板外松手也会提案，消费方曾记下松手坐标核对看板归属
+- const point = useRef({ x: 0, y: 0 })
+- <div onTouchEnd={(e) => (point.current = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY })}>
+-   <TaskBoard
+-     onCardMove={(event) => {
+-       const el = document.elementFromPoint(point.current.x, point.current.y)
+-       if (el?.closest('[data-tiger-task-board]') !== boardRef.current) return
+-       moveCard(event)
+-     }}
+-   />
+- </div>
++ // 板外放下不产生提案，直接按事件写入
++ <TaskBoard onCardMove={moveCard} />
+```
+
+本决策没有删除公开名。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

@@ -540,6 +540,57 @@ describe('TaskBoard (React)', () => {
       }
     )
 
+    it.each(['controlled', 'uncontrolled'] as const)(
+      'touch drop on a same-id column of another board proposes nothing in %s mode',
+      async (mode) => {
+        const frames = installFrameScheduler()
+        const onCardMoveA = vi.fn()
+        const onCardMoveB = vi.fn()
+        const onColumnsChangeA = vi.fn()
+        const a = render(
+          <TaskBoard
+            {...(mode === 'controlled'
+              ? { columns, onColumnsChange: onColumnsChangeA }
+              : { defaultColumns: columns })}
+            onCardMove={onCardMoveA}
+          />
+        )
+        const b = render(
+          <TaskBoard
+            {...(mode === 'controlled'
+              ? { columns, onColumnsChange: vi.fn() }
+              : { defaultColumns: columns })}
+            onCardMove={onCardMoveB}
+          />
+        )
+        const elementFromPoint = vi
+          .spyOn(document, 'elementFromPoint')
+          .mockReturnValue(columnOf(b.container, 1))
+
+        const card = cardOf(a.container, 'c1')
+        fireEvent.touchStart(card, { touches: [{ clientX: 10, clientY: 10 }] })
+        fireEvent.touchMove(card, { touches: [{ clientX: 150, clientY: 70 }] })
+        act(() => frames.flush())
+        fireEvent.touchEnd(card, { changedTouches: [{ clientX: 150, clientY: 70 }] })
+
+        expect(onCardMoveA).not.toHaveBeenCalled()
+        expect(onCardMoveB).not.toHaveBeenCalled()
+        expect(onColumnsChangeA).not.toHaveBeenCalled()
+
+        elementFromPoint.mockReturnValue(columnOf(a.container, 1))
+        fireEvent.touchStart(card, { touches: [{ clientX: 10, clientY: 10 }] })
+        fireEvent.touchMove(card, { touches: [{ clientX: 150, clientY: 70 }] })
+        act(() => frames.flush())
+        fireEvent.touchEnd(card, { changedTouches: [{ clientX: 150, clientY: 70 }] })
+
+        await waitFor(() => expect(onCardMoveA).toHaveBeenCalledTimes(1))
+        expect(onCardMoveA).toHaveBeenCalledWith(
+          expect.objectContaining({ cardId: 'c1', fromColumnId: 'todo', toColumnId: 'doing' })
+        )
+        expect(onCardMoveB).not.toHaveBeenCalled()
+      }
+    )
+
     it('touch drag reorders columns and touchcancel leaves the order untouched', async () => {
       const onColumnMove = vi.fn()
       const { container } = render(

@@ -94,6 +94,7 @@ function makeTouchEvent(x: number, y: number): TouchEvent {
 
 function makeBoardWithColumns() {
   const board = document.createElement('div')
+  board.setAttribute('data-tiger-task-board', '')
   const todo = document.createElement('div')
   const doing = document.createElement('div')
   todo.setAttribute('data-tiger-taskboard-column', '')
@@ -442,6 +443,98 @@ describe('createTaskBoardDragController', () => {
 
       elementFromPoint.mockRestore()
       vi.unstubAllGlobals()
+    })
+  })
+
+  // ---- Touch drop ownership (D061): only this board's own columns accept a card ----
+
+  describe('touch drop ownership', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+    let cleanup: (() => void)[] = []
+
+    afterEach(() => {
+      cleanup.forEach((fn) => fn())
+      cleanup = []
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+      document.body.innerHTML = ''
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+    })
+
+    function setupOwnBoard() {
+      const frames = installFrameScheduler()
+      const { board, todo, doing } = makeBoardWithColumns()
+      bindTaskBoardColumnId(todo, 'todo')
+      bindTaskBoardColumnId(doing, 'doing')
+      document.body.appendChild(board)
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+      const callbacks = createMockCallbacks({ getBoardEl: () => board })
+      const controller = createTaskBoardDragController(callbacks)
+      controller.init()
+      cleanup.push(() => controller.dispose())
+      return { frames, board, todo, doing, callbacks, controller }
+    }
+
+    function boardColumn(parent: HTMLElement, id: string): HTMLElement {
+      const root = document.createElement('div')
+      root.setAttribute('data-tiger-task-board', '')
+      const col = document.createElement('div')
+      col.setAttribute('data-tiger-taskboard-column', '')
+      bindTaskBoardColumnId(col, id)
+      root.appendChild(col)
+      parent.appendChild(root)
+      return col
+    }
+
+    it('touch drop on a same-id column of another board commits nothing, returning home commits once', () => {
+      const { frames, doing, callbacks, controller } = setupOwnBoard()
+      const foreign = boardColumn(document.body, 'doing')
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(foreign)
+
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+      expect(callbacks.lastSnap.drag).toBeNull()
+
+      elementFromPoint.mockReturnValue(doing)
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledTimes(1)
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledWith('c1', 'todo', 'doing', 1)
+    })
+
+    it('nested board columns and blank points clear the held drop target', () => {
+      const { frames, board, doing, callbacks, controller } = setupOwnBoard()
+      const nested = boardColumn(board, 'doing')
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(nested)
+
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+
+      // An own-column hit sets the target; a later blank point must clear it
+      // before release instead of keeping the stale target.
+      elementFromPoint.mockReturnValue(doing)
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBe('doing')
+      elementFromPoint.mockReturnValue(null)
+      controller.cardTouchMove(makeTouchEvent(300, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
     })
   })
 
