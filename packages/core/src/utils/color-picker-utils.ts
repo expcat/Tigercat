@@ -119,9 +119,6 @@ export const colorPickerChromeLabelClasses = 'block text-xs text-[var(--tiger-te
 
 export const DEFAULT_COLOR_PICKER_HSVA: HsvaColor = { h: 0, s: 100, v: 100, a: 1 }
 
-/** Shown beside an unparseable draft. Not a painted or submitted color. */
-export const COLOR_PICKER_INVALID_VALUE_TEXT = 'Enter a valid color.'
-
 /* ------------------------------------------------------------------ */
 /*  Color conversion utilities                                         */
 /* ------------------------------------------------------------------ */
@@ -280,11 +277,6 @@ export function hsvToRgb(h: number, s: number, v: number): RgbColor {
     g: Math.round((g + m) * 255),
     b: Math.round((b + m) * 255)
   }
-}
-
-export function hsvaToRgb(hsva: HsvaColor): ParsedColorParts {
-  const rgb = hsvToRgb(hsva.h, hsva.s, hsva.v)
-  return { ...rgb, a: clampUnit(hsva.a) }
 }
 
 export function formatColorString(

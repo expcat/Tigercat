@@ -8,12 +8,10 @@
  */
 
 import { classNames } from './class-names'
-import { getFieldMessageClasses } from './form-item-styles'
 import { hasRequiredRule } from './form-dependency-utils'
 import { cloneFormValues, getValueByPath, setValueByPath } from './form-validation'
 import type {
   FormConditions,
-  FormFieldCondition,
   FormLabelPosition,
   FormRule,
   FormRules,
@@ -61,10 +59,6 @@ export const schemaFormGroupDescriptionClasses =
 /** Frames nested fields under the heading. The heading stays outside this rule. */
 export const schemaFormNestedGroupClasses =
   'tiger-schema-form__nested flex min-w-0 flex-col gap-4 border-s border-[var(--tiger-border)] ps-3'
-export const schemaFormExtraClasses = classNames(
-  'tiger-schema-form__extra',
-  getFieldMessageClasses('md', 'hint')
-)
 export const schemaFormActionsClasses =
   'tiger-schema-form__actions flex items-center justify-end gap-3 pt-2'
 
@@ -459,15 +453,4 @@ export function overlaySchemaFormDirtyValues(
     next = setValueByPath(next, path, getValueByPath(current, path))
   }
   return next
-}
-
-export function mergeSchemaFormConditions(
-  schema: SchemaFormSchema | undefined,
-  overlay?: FormConditions
-): FormConditions | undefined {
-  return collectSchemaFormConditions(schema, overlay)
-}
-
-export function fieldConditionOf(field: SchemaFormField): FormFieldCondition | undefined {
-  return field.condition
 }

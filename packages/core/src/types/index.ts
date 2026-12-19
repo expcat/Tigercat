@@ -110,7 +110,20 @@ export * from './schema-form'
 export * from './task-board'
 
 // Image components
-export * from './image'
+export type {
+  ImageFit,
+  CropRect,
+  CropResult,
+  CropHandle,
+  ImageLightboxItem,
+  PreviewNavState,
+  ImageProps,
+  ImageViewerBaseProps,
+  ImagePreviewProps,
+  GalleryItem,
+  GalleryProps,
+  ImageCropperProps
+} from './image'
 export * from './inplace'
 export * from './copy-button'
 export * from './image-compare'

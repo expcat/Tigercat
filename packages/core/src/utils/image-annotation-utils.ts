@@ -326,15 +326,6 @@ export function getNextImageAnnotationTool(
   return tools[(index + 1) % tools.length] ?? 'select'
 }
 
-export function getPreviousImageAnnotationTool(
-  current: ImageAnnotationTool,
-  tools: ImageAnnotationTool[] = defaultImageAnnotationTools
-): ImageAnnotationTool {
-  const index = tools.indexOf(current)
-  if (index === -1) return tools[0] ?? 'select'
-  return tools[(index - 1 + tools.length) % tools.length] ?? 'select'
-}
-
 export function isImageAnnotationShapeTool(
   tool: ImageAnnotationTool
 ): tool is ImageAnnotationShape {
@@ -541,10 +532,4 @@ export function shouldCommitImageAnnotationPath(
   return (
     Math.max(...xs) - Math.min(...xs) >= minSize && Math.max(...ys) - Math.min(...ys) >= minSize
   )
-}
-
-export function clampImageAnnotationShapeIndex(index: number, count: number): number {
-  if (count <= 0) return -1
-  if (index >= 0 && index < count) return index
-  return 0
 }

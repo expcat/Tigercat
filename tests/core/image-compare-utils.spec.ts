@@ -19,7 +19,6 @@ import {
   getImageComparePositionFromPointer,
   getImageCompareRootClasses,
   getImageCompareRootStyle,
-  isImageCompareInteractiveTarget,
   isImageCompareVertical,
   resolveImageCompareAriaLabel,
   resolveImageCompareFit,
@@ -30,6 +29,7 @@ import {
 } from '@expcat/tigercat-core'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
+import { isImageCompareInteractiveTarget } from '../../packages/core/src/utils/image-compare-utils'
 
 describe('image-compare-utils', () => {
   describe('resolvers', () => {

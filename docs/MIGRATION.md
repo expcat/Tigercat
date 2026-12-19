@@ -2125,6 +2125,179 @@ function isMinuteOptionDisabledLocal(m: number, c: TimePickerConstraints, draft:
 
 已有面板数据时，从 `buildTimePickerColumns({ instanceId, draft, constraints: c, labels, periodLabels })` 返回的对应列读取选项的 `disabled`。面板只列出符合步长的选项，单独查询任意数值时用上面的函数。升级前请同时替换具名导入、命名空间读取和类型引用。
 
+### D001 C12-F03 三个 SchemaForm 子路径导出在仓内没有调用
+
+`@expcat/tigercat-core/schema-form` 移除了 `mergeSchemaFormConditions`、`fieldConditionOf` 和 `schemaFormExtraClasses`。Vue 和 React 的 SchemaForm 用法不变。
+
+```diff
+- import { mergeSchemaFormConditions, fieldConditionOf, schemaFormExtraClasses } from '@expcat/tigercat-core/schema-form'
++ import { collectSchemaFormConditions } from '@expcat/tigercat-core/schema-form'
++ import { classNames, getFieldMessageClasses } from '@expcat/tigercat-core'
+
+- const conditions = mergeSchemaFormConditions(schema, overlay)
+- const condition = fieldConditionOf(field)
+- const extra = schemaFormExtraClasses
++ const conditions = collectSchemaFormConditions(schema, overlay)
++ const condition = field.condition
++ const extra = classNames('tiger-schema-form__extra', getFieldMessageClasses('md', 'hint'))
+```
+
+同名条件仍以 `overlay` 为准，条件对象沿用原引用。没有条件时返回 `undefined`。按路径合并表单值的代码继续用原子路径的 `mergeSchemaFormValuesByPath`。
+
+### D001 C13-F07 四组工具有 11 个 Core 根导出没有仓内生产引用
+
+`@expcat/tigercat-core` 根入口移除了 ColorPicker、ColorSwatch、ImageAnnotation 和 Signature 的 11 个辅助导出。直接调用这些工具的应用按下面的写法迁移，两端组件用法不变。
+
+```diff
+- import { seedColorPickerHsva, parseColorInput, hsvaToRgb, normalizeColorSwatchValue, getColorSwatchOptionKey } from '@expcat/tigercat-core'
++ import { parseColorToHsva, formatHsva, hsvToRgb, type ColorFormat } from '@expcat/tigercat-core'
+
+- const seed = seedColorPickerHsva(value)
+- const text = parseColorInput(raw, format, showAlpha)
+- const rgba = hsvaToRgb(x)
+- const normalized = normalizeColorSwatchValue(v)
+- const key = getColorSwatchOptionKey(o)
++ const seed = parseColorToHsva(value)
++ function colorText(raw: string, format: ColorFormat = 'hex', showAlpha = false) {
++   const hsva = parseColorToHsva(raw)
++   return hsva ? formatHsva(hsva, format, showAlpha) : null
++ }
++ const text = colorText(raw, format, showAlpha)
++ const rgba = { ...hsvToRgb(x.h, x.s, x.v), a: Math.max(0, Math.min(1, x.a)) }
++ const normalized = v.trim().toLowerCase()
++ const key = `${o.groupIndex}-${o.index}-${o.value}`
+```
+
+空串和无效颜色仍返回 `null`。色块键使用选项原值，保留大小写和空白。
+
+```diff
+- import { getNextImageAnnotationTool, getPreviousImageAnnotationTool, clampImageAnnotationShapeIndex } from '@expcat/tigercat-core'
++ import { defaultImageAnnotationTools, type ImageAnnotationTool } from '@expcat/tigercat-core'
+
+- const next = getNextImageAnnotationTool(current, tools)
+- const prev = getPreviousImageAnnotationTool(current, tools)
+- const active = clampImageAnnotationShapeIndex(index, count)
++ function stepTool(current: ImageAnnotationTool, direction: 1 | -1, tools = defaultImageAnnotationTools) {
++   const i = tools.indexOf(current)
++   if (i === -1) return tools[0] ?? 'select'
++   return tools[(i + direction + tools.length) % tools.length] ?? 'select'
++ }
++ const next = stepTool(current, 1, tools)
++ const prev = stepTool(current, -1, tools)
++ const active = count <= 0 ? -1 : index >= 0 && index < count ? index : 0
+```
+
+工具列表首尾循环。当前工具缺失时取首项，空表回退到 `'select'`。索引越界时在非空列表中回到 0，范围内的小数保持原值。
+
+```diff
+- import { COLOR_PICKER_INVALID_VALUE_TEXT, SIGNATURE_DEFAULT_HEIGHT, SIGNATURE_INVALID_VALUE } from '@expcat/tigercat-core'
+- const colorError = COLOR_PICKER_INVALID_VALUE_TEXT
+- const height = SIGNATURE_DEFAULT_HEIGHT
+- const signatureError = SIGNATURE_INVALID_VALUE
++ const colorError = 'Enter a valid color.'
++ const height = 180
++ const signatureError = 'This signature can’t be shown.'
+```
+
+需要固定旧值时将这三个常量放在应用内。展示错误时优先读取当前语言的 `colorPicker.invalidValueText` 和 `signature.invalidValueText`。
+
+### D001 C14-F09 图片工具与类型有 16 个 Core 根导出退役候选
+
+`@expcat/tigercat-core` 根入口移除了 6 个图片工具、7 个样式别名和 3 个类型。使用 Vue 或 React 组件时保留原组件入口。自定义上传流程可在应用内保留旧的返回值、超限提示和读取错误。
+
+```diff
+- import { validateUploadFile, readFileAsDataUrl } from '@expcat/tigercat-core'
++ import { validateFileSize, formatBytes } from '@expcat/tigercat-core'
+
+- const error = validateUploadFile(file, maxSize)
++ const error = file && !validateFileSize(file, maxSize)
++   ? new Error(`File size exceeds maximum of ${formatBytes(maxSize)}`)
++   : null
+
+- const url = readFileAsDataUrl(selectedFile)
++ const url = new Promise<string>((resolve, reject) => {
++   const reader = new FileReader()
++   reader.onload = ev => resolve((ev.target?.result as string) ?? '')
++   reader.onerror = () => reject(reader.error ?? new Error('Failed to load file'))
++   reader.readAsDataURL(selectedFile)
++ })
+```
+
+没有文件或大小未超限时仍返回 `null`。在浏览器中读取文件，保留 `Promise<string>` 和原始 `reader.error`。
+
+ImageCompare 组件会自行判断手柄。自定义指针入口需要先排除手柄及其子节点，再从目标元素或文本节点的父元素向上查找交互控件。
+
+```diff
+- import { isImageCompareInteractiveTarget } from '@expcat/tigercat-core'
+- const interactive = isImageCompareInteractiveTarget(target, handle)
++ import { isImageCompareHandleTarget } from '@expcat/tigercat-core'
++ const selector = 'a, button, input, textarea, select, label, summary, [contenteditable], [role="button"], [role="link"], [role="slider"]'
++ function isInteractive(target: EventTarget | null, handle: EventTarget | null) {
++   if (isImageCompareHandleTarget(target, handle)) return false
++   const node = target as Node | null
++   const el = node?.nodeType === 1 ? (node as Element) : node?.parentElement
++   return !!el?.closest(selector)
++ }
++ const interactive = isInteractive(target, handle)
+```
+
+图片变换、非循环预览和裁剪宽高改用下列写法。预览的 `total` 传实际列表长度，外部输入先规范为非负整数。旧的宽高计算按最接近的 90° 倍数决定是否交换两边。`cropCanvas` 使用预览裁剪框的输出坐标，不能替代这个计算。
+
+```diff
+- import { calculateTransform, getPreviewNavState, cropOutputSize } from '@expcat/tigercat-core'
++ import { getLightboxNavState, normalizeRotation } from '@expcat/tigercat-core'
+
+- const transform = calculateTransform(scale, x, y)
+- const nav = getPreviewNavState(currentIndex, total)
+- const size = cropOutputSize(width, height, rotation)
++ const transform = `translate(${x}px, ${y}px) scale(${scale})`
++ const nav = getLightboxNavState(currentIndex, total, false)
++ const quarter = Math.round(normalizeRotation(rotation) / 90) % 4
++ const size = quarter === 1 || quarter === 3 ? { width: height, height: width } : { width, height }
+```
+
+七个样式别名可直接替换为相同的 ImagePreview 字符串。以下写法保留本地变量名。
+
+```diff
+  import {
+-   imageViewerBackdropClasses,
+-   imageViewerImgClasses,
+-   imageViewerToolbarClasses,
+-   imageViewerToolbarBtnClasses,
+-   imageViewerNavBtnClasses,
+-   imageViewerCloseBtnClasses,
+-   imageViewerCounterClasses
++   imagePreviewWrapperClasses as imageViewerBackdropClasses,
++   imagePreviewImgClasses as imageViewerImgClasses,
++   imagePreviewToolbarClasses as imageViewerToolbarClasses,
++   imagePreviewToolbarBtnClasses as imageViewerToolbarBtnClasses,
++   imagePreviewNavBtnClasses as imageViewerNavBtnClasses,
++   imagePreviewCloseBtnClasses as imageViewerCloseBtnClasses,
++   imagePreviewCounterClasses as imageViewerCounterClasses
+  } from '@expcat/tigercat-core'
+```
+
+仍保存旧触发配置时，在应用里保留两值联合。Image 组件用 `preview` 和 `zoomOnHover` 分别控制预览和悬停缩放。组件属性类型按框架选择一组导入。
+
+```diff
+- import type { ImagePreviewTrigger } from '@expcat/tigercat-core'
++ type ImagePreviewTrigger = 'click' | 'hover'
+
+  // React
+- import type { ImageGroupProps, CropUploadProps } from '@expcat/tigercat-core'
++ import type { ImageGroupProps } from '@expcat/tigercat-react/ImageGroup'
++ import type { CropUploadProps } from '@expcat/tigercat-react/CropUpload'
+
+  // Vue
+- import type { ImageGroupProps, CropUploadProps } from '@expcat/tigercat-core'
++ import type { VueImageGroupProps as ImageGroupProps } from '@expcat/tigercat-vue/ImageGroup'
++ import type { CropUploadProps } from '@expcat/tigercat-vue/CropUpload'
+```
+
+框架类型的字段范围与旧 Core 类型有差异。React 的 ImageGroup 还接受原生 div 属性和 `onOpenChange` 等回调。两端的 CropUpload 都接受各自的 `style`，React 还接受 `children`。Vue 的 `CropUploadProps` 与 `VueCropUploadProps` 同型，原来的 `onCropComplete`、`onError` 改在模板上绑定 `@crop-complete`、`@error`。
+
+跨框架模型只保留需要的共同字段，例如 `type GroupState = { preview?: boolean; open?: boolean; currentIndex?: number }` 和 `type UploadOptions = { accept?: string; disabled?: boolean; maxSize?: number }`。由各端绑定样式与回调。升级前一并替换具名导入、命名空间读取和类型引用。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

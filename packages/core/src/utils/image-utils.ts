@@ -290,14 +290,9 @@ export const imagePreviewChromeStyles = {
 export const imagePreviewCounterClasses =
   'text-sm text-white/80 mx-1 sm:mx-2 tabular-nums shrink-0 whitespace-nowrap'
 
-/** ImageViewer public class aliases of the ImagePreview chrome set. */
+/** ImageViewer aliases of the ImagePreview chrome set. */
 export const imageViewerBackdropClasses = imagePreviewWrapperClasses
 export const imageViewerImgClasses = imagePreviewImgClasses
-export const imageViewerToolbarClasses = imagePreviewToolbarClasses
-export const imageViewerToolbarBtnClasses = imagePreviewToolbarBtnClasses
-export const imageViewerNavBtnClasses = imagePreviewNavBtnClasses
-export const imageViewerCloseBtnClasses = imagePreviewCloseBtnClasses
-export const imageViewerCounterClasses = imagePreviewCounterClasses
 
 /**
  * SVG icon paths for ImagePreview / ImageViewer.

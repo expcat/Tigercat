@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-32 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+29 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -51,45 +51,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
   return result
 }
 ```
-
-#### C12-F03 · 三个 SchemaForm 子路径导出在仓内没有调用
-
-旧入口是 `@expcat/tigercat-core/schema-form`，若经用户决定后移除：`mergeSchemaFormConditions(schema, overlay)` 可改为同子路径 `collectSchemaFormConditions(schema, overlay)`。`fieldConditionOf(field)` 改为 `field.condition`。`schemaFormExtraClasses` 可用根入口 `classNames('tiger-schema-form__extra', getFieldMessageClasses('md', 'hint'))` 生成等值字符串。保留现有导出也可避免迁移。
-
-只有用户认可破坏性迁移时，删除这三个对外名字及各自无内部用途的定义、更新公共基线与迁移说明。合计 3 个公开名、13 行定义及 3 条 barrel 项，gzip 变化未测。保留仍在生产内部使用的 `mergeSchemaFormValuesByPath` 与其他符号。
-
-定位：`packages/core/src/utils/schema-form-utils.ts:64`、`packages/core/src/schema-form.ts:30`、`api-reports/public-api-baseline.json:5954`。
-
-#### C13-F07 · 四组工具有 11 个 Core 根导出没有仓内生产引用
-
-根入口 `@expcat/tigercat-core` 现可具名导入这些名字。移除将使仓外应用编译或运行失败，须先调查消费并由用户决定版本与迁移。没有证据证明外部无调用。
-
-如获批收回这些根名字，先把仍需测试的规则转为保留入口或源码级测试。不动 77 个有跨文件生产引用的函数及 23 个文件内活函数。旧调用迁移如下：`seedColorPickerHsva(v)` → `parseColorToHsva(v)`。`parseColorInput(v,f,a)` → 先 `parseColorToHsva(v)`，非空再 `formatHsva(hsva,f,a)`，参数缺省沿原函数。`normalizeColorSwatchValue(v)` → `v.trim().toLowerCase()`。`getColorSwatchOptionKey(o)` → `${o.groupIndex}-${o.index}-${o.value}`。`hsvaToRgb(x)` → `{...hsvToRgb(x.h,x.s,x.v),a:Math.max(0,Math.min(1,x.a))}`。两个工具前后遍历可在应用内按 `defaultImageAnnotationTools` 和原 `indexOf`、模运算保留首项及空表回退 `select`。索引夹取按原规则 `count<=0 ? -1 : index>=0 && index<count ? index : 0`。3 个常量分别迁为应用本地 `'Enter a valid color.'`、`180`、`'This signature can’t be shown.'`，展示文案优先使用 locale。最多收回 11 个名字。不估算包字节。
-
-定位：`packages/core/src/utils/index.ts:148,184–185,258`。
-
-#### C14-F09 · 图片工具与类型有 16 个 Core 根导出退役候选
-
-旧的 Core 根具名导入是真实发货契约。组件用法可迁移到相应框架入口。直接调用者按下述逐项迁移。先调查仓外并决定弃用期、目标版本及要移除的子集，由用户决定。
-
-从实际仓外消费最少的一组开始弃用，迁移表如下。一组最多涉及上述 16 个名字。纯类型为 0 JS B，七个别名原本指向仍使用的 class，闭包或 tarball 的实际差异需单入口对照。按迁移表保留被替代行为的测试，然后才清理批准退役的导出。
-
-定位：`packages/core/src/index.ts:12–13`。
-
-| 旧 Core 根导入                                                                                                                                     | 升级做法                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `validateUploadFile`                                                                                                                               | 文件非空时调用 `validateFileSize(file,maxSize)`，超限时由应用构造 Error。要维持旧默认措辞可用 `formatBytes`。                                                                                                                                                                                                        |
-| `readFileAsDataUrl`                                                                                                                                | 应用用 `FileReader.readAsDataURL` 及 load/error 路径，保留所需的 Promise 返回值与读取错误。                                                                                                                                                                                                                          |
-| `isImageCompareInteractiveTarget`                                                                                                                  | 普通组件继续让 ImageCompare 自己判定手柄。写自定义 pointer 入口时，用自己的交互选择器与 `closest`，保留手柄内子节点的优先级。                                                                                                                                                                                        |
-| `calculateTransform`                                                                                                                               | 如需要原 `translate(xpx, ypx) scale(s)` 格式，将该 CSS 字符串构造留在应用。                                                                                                                                                                                                                                          |
-| `getPreviewNavState`                                                                                                                               | 正常列表长度用 `getLightboxNavState(currentIndex,total,false)`，保留非循环首末规则。若调用方传非列表长度，先规范化该输入。                                                                                                                                                                                           |
-| `cropOutputSize`                                                                                                                                   | 需要原有几何时以 `normalizeRotation` 归一，四舍五入到最近 90°，第 1、3 象限交换宽高。`cropCanvas` 以自己的输出坐标约定工作，不能直接代替此宽高 helper。                                                                                                                                                              |
-| `imageViewerBackdropClasses`、`imageViewerImgClasses`                                                                                              | 对应换成 `imagePreviewWrapperClasses`、`imagePreviewImgClasses`。                                                                                                                                                                                                                                                    |
-| `imageViewerToolbarClasses`、`imageViewerToolbarBtnClasses`、`imageViewerNavBtnClasses`、`imageViewerCloseBtnClasses`、`imageViewerCounterClasses` | 对应换成 `imagePreviewToolbarClasses`、`imagePreviewToolbarBtnClasses`、`imagePreviewNavBtnClasses`、`imagePreviewCloseBtnClasses`、`imagePreviewCounterClasses`。                                                                                                                                                   |
-| `ImagePreviewTrigger`                                                                                                                              | 如应用仍保存旧的两值配置，可在应用保留 `'click' \| 'hover'` 联合类型。当前 Image 分别用 `preview` 与 `zoomOnHover` 开关。                                                                                                                                                                                            |
-| `ImageGroupProps`、`CropUploadProps`                                                                                                               | React 从 `@expcat/tigercat-react/ImageGroup` 和 `/CropUpload` 导入同名 props。Vue 从 `@expcat/tigercat-vue/ImageGroup` 导入 `VueImageGroupProps`，从 `/CropUpload` 导入 `CropUploadProps` 或 Vue 推断型 `VueCropUploadProps`。跨框架数据模型若只依赖旧的共同字段，保留该字段子集类型，并由框架各自绑定回调和 class。 |
-
-LIGHTBOX_SWIPE_THRESHOLD 留给 O115 复用，不在候选中。
 
 #### C15-F07 · FileManager 和 Upload 各有一个仅供现有测试调用的 Core 根导出
 

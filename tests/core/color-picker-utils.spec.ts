@@ -14,16 +14,18 @@ import {
   hsvToRgb,
   isColorPickerEmpty,
   isValidHex,
-  parseColorInput,
   parseColorParts,
   parseColorToHsva,
   resolveColorPickerDrag,
   rgbToHex,
   rgbToHex8,
   rgbToHsv,
-  seedColorPickerHsva,
   submittedColorPickerValue
 } from '@expcat/tigercat-core'
+import {
+  parseColorInput,
+  seedColorPickerHsva
+} from '../../packages/core/src/utils/color-picker-utils'
 
 describe('color-picker-utils — hexToRgb', () => {
   it('parses 6-digit hex with leading #', () => {

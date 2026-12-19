@@ -28,8 +28,6 @@ import {
   resolveCropperAvailableSize,
   CROP_HANDLES,
   clampScale,
-  calculateTransform,
-  getPreviewNavState,
   constrainCropRect,
   resizeCropRect,
   moveCropRect,
@@ -47,6 +45,7 @@ import {
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import type { CropRect } from '@expcat/tigercat-core'
+import { calculateTransform, getPreviewNavState } from '../../packages/core/src/utils/image-utils'
 
 describe('image-utils — preview and load state', () => {
   it('formats preview names from a locale template and fallback alt', () => {

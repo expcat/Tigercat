@@ -7,7 +7,6 @@ import { frFR } from '@expcat/tigercat-core/locales/fr-FR'
 import { describe, expect, it, vi } from 'vitest'
 import {
   basicLabel,
-  cropOutputSize,
   formatImageCompareValueText,
   generateQRMatrix,
   getWatermarkOverlayStyle,
@@ -17,6 +16,7 @@ import {
   resolveLightboxNavIndex,
   watermarkBaseStyles
 } from '@expcat/tigercat-core'
+import { cropOutputSize } from '../../packages/core/src/utils/image-utils'
 
 describe('W9 basic helpers', () => {
   it('loops a multi-image index and keeps a single image still', () => {

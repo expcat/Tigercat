@@ -29,7 +29,6 @@ export interface SignatureSession {
   pointerId: number | null
 }
 
-export const SIGNATURE_DEFAULT_HEIGHT = 180
 export const SIGNATURE_MIN_BACKING = 1
 
 export const signatureRootClasses = 'inline-flex w-full flex-col gap-2'
@@ -201,9 +200,6 @@ export function cancelSignatureStroke(session: SignatureSession): SignatureSessi
     pointerId: null
   }
 }
-
-/** Shown when an external signature string cannot be drawn. */
-export const SIGNATURE_INVALID_VALUE = 'This signature can’t be shown.'
 
 /**
  * External values are empty or a legal SVG the canvas can draw.

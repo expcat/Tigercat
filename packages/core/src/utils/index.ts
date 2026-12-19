@@ -268,8 +268,77 @@ export * from './tree-select-utils'
 export * from './rate-utils'
 export * from './segmented-utils'
 export * from './statistic-utils'
-export * from './color-picker-utils'
-export * from './color-swatch-utils'
+export {
+  colorPickerBaseClasses,
+  getColorPickerTriggerClasses,
+  colorPickerTriggerSwatchClasses,
+  colorPickerPanelClasses,
+  colorPickerInputClasses,
+  colorPickerSliderTrackClasses,
+  colorPickerHueTrackStyle,
+  colorPickerCheckerboardStyle,
+  colorPickerSvPlaneClasses,
+  colorPickerSvThumbClasses,
+  colorPickerPreviewClasses,
+  colorPickerValueClasses,
+  colorPickerFieldClasses,
+  COLOR_PICKER_PRESET_COLUMNS,
+  colorPickerClearButtonClasses,
+  colorPickerChromeLabelClasses,
+  DEFAULT_COLOR_PICKER_HSVA,
+  isColorPickerEmpty,
+  submittedColorPickerValue,
+  hexToRgb,
+  rgbToHex,
+  rgbToHex8,
+  rgbToHsv,
+  rgbToHsva,
+  hsvToRgb,
+  formatColorString,
+  formatHsva,
+  cssColorFromHsva,
+  isValidHex,
+  parseColorParts,
+  parseColorToHsva,
+  describeColorPickerValue,
+  resolveColorPickerDrag,
+  commitPresetColor,
+  hsvaFromSvPointer,
+  applyColorPickerHue,
+  applyColorPickerAlpha,
+  nudgeColorPickerSv,
+  getColorPickerSvPlaneStyle,
+  getColorPickerAlphaTrackStyle,
+  getColorPickerFormatLabel,
+  mergeHsvaHue
+} from './color-picker-utils'
+export type {
+  HsvColor,
+  HsvaColor,
+  RgbColor,
+  ParsedColorParts,
+  ColorPickerValueDescription,
+  ColorPickerDragPhase
+} from './color-picker-utils'
+export {
+  COLOR_SWATCH_CHECK_PATH,
+  defaultColorSwatchPalette,
+  createDefaultColorSwatchGroups,
+  colorSwatchBaseClasses,
+  colorSwatchGroupClasses,
+  colorSwatchGroupLabelClasses,
+  colorSwatchGridClasses,
+  getColorSwatchButtonClasses,
+  getColorSwatchCheckTone,
+  getColorSwatchCheckClasses,
+  normalizeColorSwatchGroups,
+  flattenColorSwatchGroups,
+  normalizeColorSwatchColumns,
+  isColorSwatchSelected,
+  getColorSwatchPaint,
+  getNextColorSwatchIndex
+} from './color-swatch-utils'
+export type { ColorSwatchCheckTone } from './color-swatch-utils'
 export * from './virtual-list-utils'
 export {
   appendCalendarEventCountLabel,
@@ -484,7 +553,62 @@ export * from './file-utils'
 export * from './file-manager-utils'
 
 // ImageAnnotation utilities (v1.6+)
-export * from './image-annotation-utils'
+export {
+  imageAnnotationContainerClasses,
+  imageAnnotationStageClasses,
+  imageAnnotationDrawingClasses,
+  IMAGE_ANNOTATION_MAX_STAGE_HEIGHT,
+  imageAnnotationImageClasses,
+  imageAnnotationOverlayClasses,
+  imageAnnotationReadonlyOverlayClasses,
+  imageAnnotationFrameClasses,
+  imageAnnotationOverlayPreserveAspectRatio,
+  imageAnnotationToolbarClasses,
+  imageAnnotationToolButtonClasses,
+  imageAnnotationDeleteButtonClasses,
+  imageAnnotationLabelClasses,
+  imageAnnotationShapeClasses,
+  defaultImageAnnotationTools,
+  IMAGE_ANNOTATION_FREEHAND_MIN_DISTANCE,
+  getImageAnnotationToolButtonClasses,
+  getImageAnnotationStrokeColor,
+  stepImageAnnotationShapeIndex,
+  createAnnotationFrameCoalescer,
+  clampImageAnnotationUnit,
+  clampImageAnnotationPoint,
+  getImageAnnotationPointFromClient,
+  normalizeImageAnnotationBox,
+  shouldCommitImageAnnotationBox,
+  createImageAnnotationBox,
+  createImageAnnotationPath,
+  isImageAnnotationPath,
+  isImageAnnotationPathClosed,
+  getImageAnnotationPathData,
+  getImageAnnotationCenter,
+  getImageAnnotationToolTypeLabel,
+  getImageAnnotationShapeAriaLabel,
+  isImageAnnotationShapeTool,
+  resolveImageAnnotationTool,
+  createImageAnnotationId,
+  getAnnotationDisplaySize,
+  getImageAnnotationStageStyle,
+  getImageAnnotationFrameStyle,
+  getImageAnnotationViewBox,
+  getImageAnnotationShapePaint,
+  isImageAnnotationShapeTarget,
+  startImageAnnotationDraw,
+  moveImageAnnotationDraw,
+  draftImageAnnotationFromDraw,
+  finishImageAnnotationDraw,
+  addImageAnnotationPolygonPoint,
+  commitImageAnnotationPolygon,
+  shouldCommitImageAnnotationPath
+} from './image-annotation-utils'
+export type {
+  ImageAnnotationLabels,
+  ImageAnnotationShapePaint,
+  ImageAnnotationDrawState
+} from './image-annotation-utils'
 
 // OrgChart utilities (v1.6+)
 export * from './org-chart-utils'
@@ -516,7 +640,15 @@ export * from './image-lightbox'
 export * from './form-wizard-utils'
 export * from './workflow-detail-shell-utils'
 export * from './table-toolbar-utils'
-export * from './crop-upload-utils'
+export {
+  cropUploadTriggerClasses,
+  cropUploadTriggerDisabledClasses,
+  fileFromCropResult,
+  withCropFile,
+  createCropUploadSession,
+  getCropUploadTriggerClasses
+} from './crop-upload-utils'
+export type { CropUploadSessionState, CropUploadSession } from './crop-upload-utils'
 
 // AspectRatio utilities (v2.1.0+)
 export * from './aspect-ratio-utils'
