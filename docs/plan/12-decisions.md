@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-55 条来源归入 14 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+54 条来源归入 13 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D062 ActivityFeed 日期组在服务端与浏览器跨日时 hydration 不匹配
-
-**来源**　C31-F04
-
-**公开面与调用方迁移**　缺省或无效 timeZone 下服务端日期组的首屏日界改变。迁移为两端显式传入同一有效 IANA 时区，例如 timeZone="Asia/Shanghai" 或 timeZone="UTC"。时间值使用带偏移的 ISO 或 epoch。需要本地日期者决定挂载后再切浏览器时区，并单独验证无偏移字符串及 DST。
-
-**现状**　双端 `groupByDate` 在首次渲染直接调用 Core `groupActivityByDate`。无效或缺省时区使 `resolveCallerTimeZone` 返回 null 后，`activityDateTitle` 使用宿主本地 `Date` 字段。 定位于 `packages/react/src/components/ActivityFeed.tsx:389`、`packages/vue/src/components/ActivityFeed.ts:545`、`packages/core/src/utils/w9-data.ts:1341`。
-
-**待选方案**　在 ActivityFeed 日期组入口统一约定首屏日期使用有效显式时区或稳定的 UTC，挂载后缺省才改用浏览器时区。无效的显式值使用确定性日期桶，行时钟照现行规则留空。Core 的公开 `groupActivityByDate(items, timeZone)` 调用默认语义可继续保留，范围限日期组接线。对已带偏移的 ISO、epoch 或 Date，以独立于宿主的年月日生成首屏标题。按冻结的输入预计消除 SSR 恢复路径，并保留无日期项、已有标题和组内顺序。
-
-**收益与风险**　中，实测。以同一条 ISO 活动复现两个框架的跨时区 hydration 修复和标题变动。 双端根和 `/ActivityFeed` 的 `groupByDate`、服务端 HTML 与 JavaScript 禁用场景、显式区域日期对象和 ISO 输入、深夜跨日和 DST、初始公告、组按钮与列表焦点。没有偏移量的日期时间字符串还会在 Date 解析时读取宿主时区，进入实现前单独核对接收契约。后续变更需同步时区 Props 文档与迁移，检查生成文档和 Demo。 `skills/tigercat/references/shared/props/activity-feed.md` · `packages/core/src/utils/date-utils.ts:960`
 
 ### D063 Comment 显式必填时仍发出缺少意见的动作事件
 

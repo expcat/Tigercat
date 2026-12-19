@@ -63,6 +63,7 @@ import {
   activityFeedTimelineStyle,
   getActivityFeedDotClasses
 } from '../../../core/src/internal/activity-feed-styles'
+import { activityDateGroupZone } from '../../../core/src/internal/activity-feed-dates'
 import { styleProp } from '../utils/style-prop'
 import { Timeline } from './Timeline'
 import { VirtualList } from './VirtualList'
@@ -547,16 +548,18 @@ export const ActivityFeed = defineComponent({
             ? h(
                 'div',
                 { 'data-tiger-activity-dates': '' },
-                groupActivityByDate(props.items, props.timeZone || documentTimeZone.value).map(
-                  (group) =>
-                    h('section', { key: group.title }, [
-                      h('h3', { 'data-activity-date': group.title }, group.title),
-                      ...group.items.map((item, index) => {
-                        const copy = resolveActivityCopy(item)
-                        const label = copy.title || copy.body
-                        return label ? h('p', { key: item.id ?? index }, label) : null
-                      })
-                    ])
+                groupActivityByDate(
+                  props.items,
+                  activityDateGroupZone(props.timeZone, documentTimeZone.value)
+                ).map((group) =>
+                  h('section', { key: group.title }, [
+                    h('h3', { 'data-activity-date': group.title }, group.title),
+                    ...group.items.map((item, index) => {
+                      const copy = resolveActivityCopy(item)
+                      const label = copy.title || copy.body
+                      return label ? h('p', { key: item.id ?? index }, label) : null
+                    })
+                  ])
                 )
               )
             : null,

@@ -8,11 +8,13 @@ import { waitFor } from '@testing-library/dom'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { resetDrawerLayers, resetOverlayZ } from '@expcat/tigercat-core'
 import { resolveAnchoredOverlayTarget } from '@expcat/tigercat-core'
+import { ActivityFeed as ReactActivityFeed } from '@expcat/tigercat-react/ActivityFeed'
 import { BarChart as ReactBarChart } from '@expcat/tigercat-react/BarChart'
 import { Button as ReactButton } from '@expcat/tigercat-react/Button'
 import { Calendar as ReactCalendar } from '@expcat/tigercat-react/Calendar'
 import { ConfigProvider as ReactConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { DatePicker as ReactDatePicker } from '@expcat/tigercat-react/DatePicker'
+import { ActivityFeed as VueActivityFeed } from '@expcat/tigercat-vue/ActivityFeed'
 import { BarChart as VueBarChart } from '@expcat/tigercat-vue/BarChart'
 import { Button as VueButton } from '@expcat/tigercat-vue/Button'
 import { Calendar as VueCalendar } from '@expcat/tigercat-vue/Calendar'
@@ -33,6 +35,27 @@ const vueChartData = [
   { x: 'Hydration', y: 24 },
   { x: 'Nuxt', y: 16 }
 ]
+
+const activityIso = '2024-05-02T20:00:00.000Z'
+const activityZoneDay = (timeZone: string): string => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date(activityIso))
+  const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? ''
+  return `${pick('year')}-${pick('month')}-${pick('day')}`
+}
+const createActivityVueApp = (timeZone?: string) =>
+  createSSRApp({
+    render: () =>
+      h(VueActivityFeed, {
+        groupByDate: true,
+        timeZone,
+        items: [{ id: 1, title: 'Evening', time: activityIso }]
+      })
+  })
 
 function stringifyLog(value: unknown): string {
   if (typeof value === 'string') return value
@@ -304,6 +327,110 @@ describe('SSR framework smoke coverage', () => {
     } finally {
       app.unmount()
       container.remove()
+    }
+  })
+
+  it('hydrates ActivityFeed date groups with host-independent first-render buckets', async () => {
+    const utcDay = activityZoneDay('UTC')
+    const browserDay = activityZoneDay(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    const reactTree = createElement(ReactActivityFeed, {
+      groupByDate: true,
+      items: [{ id: 1, title: 'Evening', time: activityIso }]
+    })
+    const reactContainer = document.createElement('div')
+    reactContainer.innerHTML = renderReactToString(reactTree)
+    const vueContainer = document.createElement('div')
+    vueContainer.innerHTML = await renderVueToString(createActivityVueApp())
+    document.body.append(reactContainer, vueContainer)
+    for (const container of [reactContainer, vueContainer]) {
+      expect(
+        container.querySelector('[data-activity-date]')?.getAttribute('data-activity-date')
+      ).toBe(utcDay)
+    }
+
+    const hydrationErrors: unknown[] = []
+    const vueApp = createActivityVueApp()
+    vueApp.config.warnHandler = (message) => hydrationErrors.push(message)
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      hydrationErrors.push(...args)
+    })
+    let reactRoot: ReturnType<typeof hydrateRoot> | undefined
+    let vueMounted = false
+    try {
+      reactRoot = await act(async () =>
+        hydrateRoot(reactContainer, reactTree, {
+          onRecoverableError: (error) => hydrationErrors.push(error)
+        })
+      )
+      vueApp.mount(vueContainer)
+      vueMounted = true
+      await nextTick()
+      expect(hydrationErrors.filter(isHydrationMismatch)).toEqual([])
+      await waitFor(() => {
+        for (const container of [reactContainer, vueContainer]) {
+          expect(
+            container.querySelector('[data-activity-date]')?.getAttribute('data-activity-date')
+          ).toBe(browserDay)
+        }
+      })
+    } finally {
+      if (reactRoot) await act(async () => reactRoot?.unmount())
+      if (vueMounted) vueApp.unmount()
+      spy.mockRestore()
+      reactContainer.remove()
+      vueContainer.remove()
+    }
+  })
+
+  it('keeps ActivityFeed date groups on deterministic UTC buckets for an invalid zone', async () => {
+    const utcDay = activityZoneDay('UTC')
+    const reactTree = createElement(ReactActivityFeed, {
+      groupByDate: true,
+      timeZone: 'Mars/Olympus',
+      items: [{ id: 1, title: 'Evening', time: activityIso }]
+    })
+    const reactContainer = document.createElement('div')
+    reactContainer.innerHTML = renderReactToString(reactTree)
+    const vueContainer = document.createElement('div')
+    vueContainer.innerHTML = await renderVueToString(createActivityVueApp('Mars/Olympus'))
+    document.body.append(reactContainer, vueContainer)
+    for (const container of [reactContainer, vueContainer]) {
+      expect(
+        container.querySelector('[data-activity-date]')?.getAttribute('data-activity-date')
+      ).toBe(utcDay)
+    }
+
+    const hydrationErrors: unknown[] = []
+    const vueApp = createActivityVueApp('Mars/Olympus')
+    vueApp.config.warnHandler = (message) => hydrationErrors.push(message)
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      hydrationErrors.push(...args)
+    })
+    let reactRoot: ReturnType<typeof hydrateRoot> | undefined
+    let vueMounted = false
+    try {
+      reactRoot = await act(async () =>
+        hydrateRoot(reactContainer, reactTree, {
+          onRecoverableError: (error) => hydrationErrors.push(error)
+        })
+      )
+      vueApp.mount(vueContainer)
+      vueMounted = true
+      await nextTick()
+      expect(hydrationErrors.filter(isHydrationMismatch)).toEqual([])
+      await waitFor(() => {
+        for (const container of [reactContainer, vueContainer]) {
+          expect(
+            container.querySelector('[data-activity-date]')?.getAttribute('data-activity-date')
+          ).toBe(utcDay)
+        }
+      })
+    } finally {
+      if (reactRoot) await act(async () => reactRoot?.unmount())
+      if (vueMounted) vueApp.unmount()
+      spy.mockRestore()
+      reactContainer.remove()
+      vueContainer.remove()
     }
   })
 })

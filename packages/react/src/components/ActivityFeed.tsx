@@ -50,6 +50,7 @@ import {
   activityFeedTimelineStyle,
   getActivityFeedDotClasses
 } from '../../../core/src/internal/activity-feed-styles'
+import { activityDateGroupZone } from '../../../core/src/internal/activity-feed-dates'
 import { Timeline } from './Timeline'
 import { VirtualList, type VirtualListHandle } from './VirtualList'
 import { Avatar } from './Avatar'
@@ -388,17 +389,19 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({
       </div>
       {groupByDate ? (
         <div data-tiger-activity-dates="">
-          {groupActivityByDate(items, timeZone || documentTimeZone).map((group) => (
-            <section key={group.title}>
-              <h3 data-activity-date={group.title}>{group.title}</h3>
-              {group.items.map((item, index) => {
-                const copy = resolveActivityCopy(item)
-                const label = copy.title || copy.body
-                if (!label) return null
-                return <p key={String(item.id ?? index)}>{label}</p>
-              })}
-            </section>
-          ))}
+          {groupActivityByDate(items, activityDateGroupZone(timeZone, documentTimeZone)).map(
+            (group) => (
+              <section key={group.title}>
+                <h3 data-activity-date={group.title}>{group.title}</h3>
+                {group.items.map((item, index) => {
+                  const copy = resolveActivityCopy(item)
+                  const label = copy.title || copy.body
+                  if (!label) return null
+                  return <p key={String(item.id ?? index)}>{label}</p>
+                })}
+              </section>
+            )
+          )}
         </div>
       ) : null}
       {groupByDate ? (

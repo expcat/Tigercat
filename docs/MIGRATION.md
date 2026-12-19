@@ -1019,6 +1019,37 @@ Vue 与 React 的 TaskBoard 现在只在本板自己的列上提交触摸放下�
 
 本决策没有删除公开名。
 
+### D062 ActivityFeed 日期组首屏日界不再随宿主时区漂移
+
+Vue 与 React ActivityFeed 的 `groupByDate` 日期组，首屏现在按有效显式 `timeZone` 分桶，缺省或无效时用稳定的 UTC。此前缺省或无效 `timeZone` 的首屏日期标题读取宿主本地 `Date` 字段，服务端与浏览器时区跨日时两端标题不同，hydration 不匹配。以 `2024-05-02T20:00:00.000Z` 为例，旧行为下上海宿主首屏标题是 `2024-05-03`，UTC 宿主是 `2024-05-02`，新行为缺省时两端首屏都是 `2024-05-02`。挂载后缺省时区仍照旧改用浏览器时区。无效显式时区恒用 UTC 日期桶，行时钟照现行规则留空。带偏移的 ISO、epoch 或 `Date` 输入的首屏标题不再依赖宿主。无日期项、已有标题和组内顺序不变，Core 公开 `groupActivityByDate(items, timeZone)` 的默认语义不变。
+
+```diff
+- <!-- Vue 旧调用，缺省时区，首屏日界随宿主 -->
+- <ActivityFeed :items="items" group-by-date />
++ <!-- Vue 新调用，显式传入有效 IANA 时区 -->
++ <ActivityFeed :items="items" group-by-date time-zone="Asia/Shanghai" />
+```
+
+```diff
+- // React 旧调用
+- <ActivityFeed items={items} groupByDate />
++ // React 新调用
++ <ActivityFeed items={items} groupByDate timeZone="Asia/Shanghai" />
+```
+
+需要跨服务端与浏览器稳定日期的调用方，两端显式传入同一有效 IANA 时区，例如 `timeZone="Asia/Shanghai"` 或 `timeZone="UTC"`，时间值用带偏移的 ISO 或 epoch 毫秒。
+
+```diff
+- // 无偏移本地字符串在 Date 解析时按宿主时区解释，瞬间本身随宿主
+- const items = [{ id: 'a', title: '部署完成', time: '2024-05-02T20:00:00' }]
++ // 带偏移的 ISO 或 epoch 让瞬间跨宿主确定
++ const items = [{ id: 'a', title: '部署完成', time: '2024-05-02T20:00:00.000Z' }]
+```
+
+需要本地日期的调用方可以保持缺省，由组件在挂载后改用浏览器时区，并单独验证无偏移字符串及 DST 边界。
+
+本决策没有删除公开名。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。
