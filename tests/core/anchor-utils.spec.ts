@@ -11,7 +11,6 @@ import {
   shouldHandleAnchorClick,
   replaceAnchorHash,
   scrollToAnchor,
-  findActiveAnchor,
   findActiveAnchorAtOffsetLine,
   findNearestAnchorToOffsetLine,
   createAnchorObserver,
@@ -23,6 +22,7 @@ import {
   getAnchorLinkClasses
 } from '@expcat/tigercat-core'
 import { MockIntersectionObserver } from '../utils/mock-observers'
+import { findActiveAnchor } from '../../packages/core/src/utils/anchor-utils'
 
 function hideScrollEnd(): () => void {
   const saved: Array<{ target: object; descriptor: PropertyDescriptor }> = []

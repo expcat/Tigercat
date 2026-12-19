@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   createPaginationIdleValidationScheduler,
-  defaultTotalText,
   formatPageAriaLabel,
   formatPaginationTotal,
   formatBadgeCountLabel,
@@ -17,6 +16,7 @@ import {
   normalizePaginationPageSize
 } from '@expcat/tigercat-core'
 import { getTimePickerOptionAriaLabel } from '../../packages/core/src/utils/timepicker-utils'
+import { defaultTotalText } from '../../packages/core/src/utils/pagination-utils'
 
 describe('pagination-utils', () => {
   afterEach(() => {

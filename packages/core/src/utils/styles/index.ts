@@ -83,7 +83,38 @@ export * from '../workflow-timeline-utils'
 export * from '../workflow-viewer-layout'
 export * from '../skeleton-utils'
 export * from '../progress-utils'
-export * from '../collapse-utils'
+export {
+  collapseBaseClasses,
+  collapseGhostClasses,
+  collapseBorderlessClasses,
+  collapsePanelBaseClasses,
+  collapseHeaderRowClasses,
+  collapsePanelHeaderBaseClasses,
+  collapsePanelHeaderActiveClasses,
+  collapsePanelHeaderDisabledClasses,
+  collapseExtraClasses,
+  collapsePanelContentWrapperClasses,
+  collapsePanelContentBaseClasses,
+  collapseIconBaseClasses,
+  collapseIconExpandedClasses,
+  collapseIconPositionClasses,
+  collapseHeaderTextClasses,
+  getCollapseContainerClasses,
+  getCollapsePanelClasses,
+  getCollapsePanelHeaderClasses,
+  getCollapseIconClasses,
+  collapseKeyOf,
+  isSameCollapseKey,
+  type NormalizeActiveKeysOptions,
+  normalizeActiveKeys,
+  isPanelActive,
+  type CollapseHeaderFocusAction,
+  type CollapseHeaderRecord,
+  getCollapseHeaderTarget,
+  type CollapseTransitionElement,
+  type CollapseTransitionController,
+  type CollapseTransitionControllerOptions
+} from '../collapse-utils'
 
 // Navigation components
 export {
@@ -161,7 +192,70 @@ export {
   focusFirstChildItem,
   getMenuPopupPlacement
 } from '../menu-utils'
-export * from '../tabs-utils'
+export {
+  type TabNavListStyle,
+  type TabIndicatorStyle,
+  type TabRecord,
+  TAB_PANE_COMPONENT_NAME,
+  tabsBaseClasses,
+  tabNavBaseClasses,
+  tabNavPositionClasses,
+  tabNavLineBorderClasses,
+  tabNavListBaseClasses,
+  tabNavListPositionClasses,
+  tabNavListCenteredClasses,
+  tabItemBaseClasses,
+  tabItemSizeClasses,
+  tabItemLineClasses,
+  tabItemLineActiveClasses,
+  tabIndicatorBaseClasses,
+  tabIndicatorPositionClasses,
+  tabItemCardClasses,
+  tabItemCardActiveClasses,
+  tabItemEditableCardClasses,
+  tabItemEditableCardActiveClasses,
+  tabItemPillsClasses,
+  tabItemPillsActiveClasses,
+  tabItemDisabledClasses,
+  tabCloseButtonClasses,
+  tabContentBaseClasses,
+  tabPaneBaseClasses,
+  tabPaneHiddenClasses,
+  tabAddButtonClasses,
+  normalizeTabKey,
+  formatTabKey,
+  parseTabKey,
+  isKeyActive,
+  findTabIndex,
+  getEnabledTabKeys,
+  getDefaultActiveKey,
+  resolveDisplayedActiveKey,
+  isIllegalTabKey,
+  getNextActiveKey,
+  getAdjacentEnabledKey,
+  getTabKeyboardDelta,
+  getTabSwipeDelta,
+  isSwipeBlockedByNestedScroll,
+  pickTablistNamingAttrs,
+  isTabPaneType,
+  isTabPaneChildProps,
+  readTabPaneKey,
+  getTabsContainerClasses,
+  getTabNavClasses,
+  getTabNavListClasses,
+  getTabNavListStyle,
+  getTabIndicatorClasses,
+  getTabIndicatorStyleFromBox,
+  measureTabIndicatorBox,
+  getTabItemClasses,
+  getTabContentClasses,
+  getTabPaneClasses,
+  type TabActivation,
+  tabActivationSelectsOnArrow,
+  splitOverflowTabKeys,
+  resolveTabListOverflow,
+  getTabAddButtonClasses
+} from '../tabs-utils'
 export * from '../breadcrumb-utils'
 export * from '../steps-utils'
 export * from '../dropdown-utils'
@@ -428,7 +522,42 @@ export type { ImageComparePointerRect, ImageCompareKeyboardOptions } from '../im
 
 // Other components
 export * from '../carousel-utils'
-export * from '../anchor-utils'
+export {
+  anchorBaseClasses,
+  anchorInkContainerVerticalClasses,
+  anchorInkContainerHorizontalClasses,
+  anchorInkActiveVerticalClasses,
+  anchorInkActiveHorizontalClasses,
+  anchorLinkListVerticalClasses,
+  anchorLinkListHorizontalClasses,
+  anchorNestedListClasses,
+  anchorLinkBaseClasses,
+  anchorLinkActiveClasses,
+  getAnchorWrapperClasses,
+  getAnchorInkContainerClasses,
+  getAnchorInkActiveClasses,
+  getAnchorLinkListClasses,
+  getAnchorLinkClasses,
+  getAnchorTargetElement,
+  getContainerScrollTop,
+  getElementOffsetTop,
+  resolveAnchorScrollContainer,
+  type AnchorClickLike,
+  shouldHandleAnchorClick,
+  resolveActiveAnchorHref,
+  replaceAnchorHash,
+  findAnchorLinkElement,
+  getAnchorInkStyle,
+  sortAnchorHrefsByDocumentOrder,
+  scrollToAnchor,
+  findActiveAnchorAtOffsetLine,
+  findNearestAnchorToOffsetLine,
+  type ProgrammaticScrollLock,
+  type ProgrammaticScrollLockOptions,
+  createProgrammaticScrollLock,
+  type AnchorObserverOptions,
+  createAnchorObserver
+} from '../anchor-utils'
 
 // Chart components
 export * from '../chart'

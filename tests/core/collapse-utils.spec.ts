@@ -1,13 +1,15 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
+  isPanelActive,
+  normalizeActiveKeys,
+  type CollapseTransitionElement
+} from '@expcat/tigercat-core'
+import {
   createCollapseTransitionController,
   getInitialCollapseContentStyle,
   getNextAccordionHeaderIndex,
-  isPanelActive,
-  normalizeActiveKeys,
-  togglePanelKey,
-  type CollapseTransitionElement
-} from '@expcat/tigercat-core'
+  togglePanelKey
+} from '../../packages/core/src/utils/collapse-utils'
 
 function createFrameScheduler() {
   let nextFrame = 1

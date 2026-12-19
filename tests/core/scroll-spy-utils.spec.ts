@@ -9,18 +9,20 @@ import {
   flattenScrollSpyItems,
   getEnabledScrollSpyItems,
   getInitialScrollSpyActiveKey,
-  getScrollSpyItemByHref,
   getScrollSpyItemByKey,
   getScrollSpyItemClasses,
   getScrollSpyKeyString,
   getScrollSpyListClasses,
   getScrollSpyRootClasses,
-  getScrollSpyTargetHrefs,
   activateScrollSpyClick,
   resolveScrollSpyContainer,
   scrollToScrollSpyItem,
   type ScrollSpyItem
 } from '@expcat/tigercat-core'
+import {
+  getScrollSpyItemByHref,
+  getScrollSpyTargetHrefs
+} from '../../packages/core/src/utils/scroll-spy-utils'
 
 const items: ScrollSpyItem[] = [
   { key: 'intro', href: '#intro', label: 'Intro' },

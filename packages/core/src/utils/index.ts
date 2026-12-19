@@ -67,7 +67,39 @@ export * from './tree-utils'
 export * from './tree-controller'
 export * from './menu-schema-utils'
 export * from './menu-controller'
-export * from './pagination-utils'
+export {
+  type PaginationIdleValidationSchedulerOptions,
+  type PaginationIdleValidationScheduler,
+  type PaginationPageToken,
+  toFiniteInteger,
+  normalizePaginationTotal,
+  normalizePaginationPageSize,
+  getPaginationJumperPage,
+  getValidatedPaginationJumperValue,
+  createPaginationIdleValidationScheduler,
+  getTotalPages,
+  getPageRange,
+  validateCurrentPage,
+  getPageNumbers,
+  PAGINATION_FULL_MODE_PAGE_THRESHOLD,
+  type PaginationDisplayMode,
+  resolvePaginationDisplayMode,
+  resolvePaginationAlign,
+  getPaginationContainerClasses,
+  getPaginationButtonBaseClasses,
+  getPaginationButtonActiveClasses,
+  paginationEllipsisPages,
+  clampPaginationJump,
+  type PaginationItemKind,
+  getPaginationEllipsisClasses,
+  getQuickJumperInputClasses,
+  getPageSizeSelectorClasses,
+  getSizeTextClasses,
+  getTotalTextClasses,
+  getQuickJumperPrefixClasses,
+  resolvePageSizeOptions,
+  getBuiltInPaginationContainerClasses
+} from './pagination-utils'
 export * from './popup-menu-utils'
 export {
   TYPEAHEAD_MATCH_ATTR,
@@ -75,7 +107,11 @@ export {
   markTypeaheadMatch,
   type TypeaheadHighlight
 } from './typeahead-highlight'
-export * from './section-scroll-utils'
+export {
+  type SectionScrollModel,
+  sectionScrollBehavior,
+  createSectionScrollModel
+} from './section-scroll-utils'
 export * from './navigation-menu-controller'
 export * from './container-utils'
 export { GRID_BREAKPOINT_ORDER, LAYOUT_GRID_CSS, readThemeBreakpointPx } from './layout-grid-styles'
@@ -261,7 +297,35 @@ export {
 export * from './spotlight-utils'
 
 // ScrollSpy utilities
-export * from './scroll-spy-utils'
+export {
+  type FlatScrollSpyItem,
+  type ScrollSpyObserverOptions,
+  scrollSpyRootClasses,
+  scrollSpyStickyClasses,
+  scrollSpyListVerticalClasses,
+  scrollSpyListHorizontalClasses,
+  scrollSpyNestedListClasses,
+  scrollSpyItemBaseClasses,
+  scrollSpyItemActiveClasses,
+  scrollSpyItemDisabledClasses,
+  getScrollSpyKeyString,
+  sameScrollSpyKey,
+  resolveScrollSpyOffset,
+  flattenScrollSpyItems,
+  getEnabledScrollSpyItems,
+  getScrollSpyItemByKey,
+  getInitialScrollSpyActiveKey,
+  getScrollSpyListClasses,
+  getScrollSpyRootClasses,
+  getScrollSpyRootStyle,
+  getScrollSpyItemClasses,
+  createScrollSpyPayload,
+  scrollToScrollSpyItem,
+  resolveScrollSpyContainer,
+  shouldActivateScrollSpyClick,
+  activateScrollSpyClick,
+  createScrollSpyObserver
+} from './scroll-spy-utils'
 
 // Transfer utilities
 export * from './transfer-utils'

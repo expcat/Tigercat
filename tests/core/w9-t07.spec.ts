@@ -10,14 +10,12 @@ import {
   measureNavigationIndicator,
   menuSchemaToMenuItems,
   nextAffixNotice,
-  nextTabOrder,
   nextTreeRangeSelection,
   orderSpotlightWithRecent,
   paginationEllipsisPages,
   popupMenuAccessibleName,
   resolveFloatButtonHref,
   resolvePopupMenuItemType,
-  resolveSectionActiveHref,
   sectionScrollBehavior,
   splitOverflowTabKeys,
   tabActivationSelectsOnArrow
@@ -28,6 +26,8 @@ import {
   isTypeaheadHighlight,
   typeaheadShortcutColumn
 } from '../../packages/core/src/utils/typeahead-highlight'
+import { nextTabOrder } from '../../packages/core/src/utils/tabs-utils'
+import { resolveSectionActiveHref } from '../../packages/core/src/utils/section-scroll-utils'
 
 describe('W9 T07 navigation', () => {
   it('E1 shares one popup item model', () => {

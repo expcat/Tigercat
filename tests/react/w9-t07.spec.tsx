@@ -13,7 +13,6 @@ import {
   nextTreeRangeSelection,
   orderSpotlightWithRecent,
   resolveFloatButtonHref,
-  resolveSectionActiveHref,
   splitOverflowTabKeys,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
@@ -40,6 +39,7 @@ import { Steps, StepsItem } from '@expcat/tigercat-react/Steps'
 import { TabPane, Tabs } from '@expcat/tigercat-react/Tabs'
 import { Tree } from '@expcat/tigercat-react/Tree'
 import { MockIntersectionObserver, MockResizeObserver } from '../utils/mock-observers'
+import { resolveSectionActiveHref } from '../../packages/core/src/utils/section-scroll-utils'
 
 describe('react W9 T07', () => {
   it('E5 E10 E13 E14 core helpers match vue', () => {

@@ -3520,6 +3520,278 @@ function initNavigationMenuRovingTabIndex(root: HTMLElement): HTMLElement | null
 
 前缀判定忽略大小写与首尾空白，查询为空或全空白时恒为 false。快捷键列空白输入返回 null。组件的缓冲匹配消费方继续用 `createTypeaheadHighlight`，它有超时、循环起点与跳过禁用项，不能直接替代无状态前缀判定。定制应用先替换两种调用和空结果处理，再去除旧 import 并升级。`TYPEAHEAD_MATCH_ATTR`、`markTypeaheadMatch` 与 `TypeaheadHighlight` 类型继续公开。
 
+### D001 C19-F16 Collapse、Tabs 与 Pagination 的七个 Core 根辅助函数
+
+`@expcat/tigercat-core` 根入口移除了 `togglePanelKey`、`getNextAccordionHeaderIndex`、`getInitialCollapseContentStyle`、`createCollapseTransitionController`、`nextTabOrder`、`defaultTotalText`、`formatPaginationLiveText`。Vue 和 React 应用按同一方式迁移，组件用法不变。`collapseLevelKeys`、`isPanelActive`、`getCollapseHeaderTarget`、`formatPaginationTotal`、`getPaginationLabels`、`formatPaginationPageIndicator` 与 `CollapseTransitionElement`、`CollapseTransitionController`、`CollapseTransitionControllerOptions` 三个类型继续从 Core 根导出。
+
+```diff
+- togglePanelKey(key, keys, accordion)
++ collapseLevelKeys(keys, key, accordion)
+- getNextAccordionHeaderIndex(headers, currentKey, action)
++ getCollapseHeaderTarget(headers, headers.findIndex((h) => !h.disabled && h.key === currentKey), action)
+- getInitialCollapseContentStyle(expanded)
++ { maxHeight: expanded ? 'none' : '0px', opacity: expanded ? '1' : '0' }
+- createCollapseTransitionController(element, options)
++ 应用内迁入 3.0.3 的控制器，见下
+- nextTabOrder(keys, from, to)
++ 调用端复制数组并以 splice 移动，见下
+- defaultTotalText(total, range)
++ formatPaginationTotal(getPaginationLabels().totalText, total, range)
+- formatPaginationLiveText(template, current, total)
++ formatPaginationPageIndicator(template, current, total)
+```
+
+`togglePanelKey` 的参数次序改变，单键 accordion 与全部非 accordion 分支等价。调用方传多键且关闭活动项时，旧 helper 保留其他键，`collapseLevelKeys` 返回空数组。需要旧分支的应用在应用层保留它，其余分支走 `collapseLevelKeys`。
+
+```ts
+import { collapseLevelKeys, isPanelActive } from '@expcat/tigercat-core'
+
+const next = isPanelActive(key, keys)
+  ? keys.filter((k) => String(k) !== String(key))
+  : collapseLevelKeys(keys, key, accordion)
+```
+
+`getNextAccordionHeaderIndex` 先求当前键在未禁用表头中的索引，再交给 `getCollapseHeaderTarget`。空集合或全部禁用返回 -1，缺键或禁用键取首个可用项，`next`/`prev` 环绕，`first`/`last` 取两端。`getInitialCollapseContentStyle` 内联上面的对象，每次返回新对象，键为 `maxHeight` 与 `opacity`。
+
+`createCollapseTransitionController` 没有等价的公开函数。组件用户让 `CollapsePanel` 负责显示与卸载。依赖原 DOM 动画的应用先把 3.0.3 的控制器迁入应用，再迁离旧导入。当前组件的卸载行为无法保留该独立动画语义，控制器需要单独的迁移窗口，可以在升级前完成迁入。下面的副本取自 3.0.3 的 `collapse-utils.ts`，只依赖公开出口，保留 `update`、`dispose`、尺寸观察、帧取消与 reduced motion。Tigercat 采用 MIT 许可（Copyright (c) 2025 Yizhe Wang），副本需保留许可声明。
+
+```ts
+import {
+  isBrowser,
+  observeSize,
+  prefersReducedMotion,
+  type CollapseTransitionController,
+  type CollapseTransitionControllerOptions,
+  type CollapseTransitionElement
+} from '@expcat/tigercat-core'
+
+function requestCollapseFrame(
+  callback: FrameRequestCallback,
+  requestFrame: typeof globalThis.requestAnimationFrame | undefined
+): number {
+  if (typeof requestFrame === 'function') {
+    return requestFrame(callback)
+  }
+
+  callback(0)
+  return 0
+}
+
+function cancelCollapseFrame(
+  frame: number,
+  cancelFrame: typeof globalThis.cancelAnimationFrame | undefined
+): void {
+  if (frame && typeof cancelFrame === 'function') {
+    cancelFrame(frame)
+  }
+}
+
+function setCollapsedStyle(element: CollapseTransitionElement): void {
+  element.style.overflow = 'hidden'
+  element.style.maxHeight = '0px'
+  element.style.opacity = '0'
+}
+
+function setExpandedStyle(element: CollapseTransitionElement): void {
+  element.style.overflow = 'hidden'
+  element.style.maxHeight = 'none'
+  element.style.opacity = '1'
+}
+
+function applyInitialStyle(element: CollapseTransitionElement, expanded: boolean): void {
+  if (expanded) {
+    setExpandedStyle(element)
+  } else {
+    setCollapsedStyle(element)
+  }
+}
+
+export function createCollapseTransitionController(
+  element: CollapseTransitionElement,
+  options: CollapseTransitionControllerOptions
+): CollapseTransitionController {
+  const requestFrame = options.requestAnimationFrame ?? globalThis.requestAnimationFrame
+  const cancelFrame = options.cancelAnimationFrame ?? globalThis.cancelAnimationFrame
+  const reducedMotion = () =>
+    options.prefersReducedMotion ? options.prefersReducedMotion() : prefersReducedMotion()
+  let frame = 0
+  let expanded = options.expanded
+  let stopResize: (() => void) | undefined
+
+  applyInitialStyle(element, expanded)
+
+  const clearFrame = () => {
+    cancelCollapseFrame(frame, cancelFrame)
+    frame = 0
+  }
+
+  const syncExpandedHeight = () => {
+    if (!expanded) return
+    if (element.style.maxHeight === 'none') return
+    element.style.maxHeight = `${element.scrollHeight}px`
+  }
+
+  const stopObserver = () => {
+    stopResize?.()
+    stopResize = undefined
+  }
+
+  const startObserver = () => {
+    if (!isBrowser()) return
+    stopObserver()
+    stopResize = observeSize(element as unknown as Element, () => {
+      syncExpandedHeight()
+    })
+  }
+
+  const handleTransitionEnd = (event: Event) => {
+    const transitionEvent = event as TransitionEvent
+    if ((event.target as unknown) !== element || transitionEvent.propertyName !== 'max-height') {
+      return
+    }
+
+    if (expanded) {
+      element.style.maxHeight = 'none'
+      stopObserver()
+    }
+  }
+
+  element.addEventListener('transitionend', handleTransitionEnd)
+  if (expanded) {
+    startObserver()
+  }
+
+  return {
+    update(nextExpanded: boolean) {
+      if (nextExpanded === expanded) return
+
+      clearFrame()
+      expanded = nextExpanded
+
+      if (reducedMotion()) {
+        stopObserver()
+        if (nextExpanded) {
+          setExpandedStyle(element)
+          startObserver()
+        } else {
+          setCollapsedStyle(element)
+        }
+        return
+      }
+
+      if (nextExpanded) {
+        element.style.overflow = 'hidden'
+        element.style.maxHeight = '0px'
+        element.style.opacity = '1'
+        startObserver()
+        frame = requestCollapseFrame(() => {
+          frame = 0
+          element.style.maxHeight = `${element.scrollHeight}px`
+        }, requestFrame)
+      } else {
+        stopObserver()
+        element.style.overflow = 'hidden'
+        element.style.maxHeight = `${element.scrollHeight}px`
+        element.style.opacity = '1'
+        frame = requestCollapseFrame(() => {
+          frame = 0
+          element.style.maxHeight = '0px'
+          element.style.opacity = '0'
+        }, requestFrame)
+      }
+    },
+    dispose() {
+      clearFrame()
+      stopObserver()
+      element.removeEventListener('transitionend', handleTransitionEnd)
+    }
+  }
+}
+```
+
+`nextTabOrder` 在调用端复制数组，用 `String` 匹配起止位置，缺项或同索引返回副本，否则以 `splice` 移除并插到原目标索引。依赖数字/字符串等价的消费者保留 `String` 比较。返回值是新数组，元素引用不变。
+
+```ts
+function nextTabOrder<K extends string | number>(keys: readonly K[], from: K, to: K): K[] {
+  const next = [...keys]
+  const fromIndex = next.findIndex((k) => String(k) === String(from))
+  const toIndex = next.findIndex((k) => String(k) === String(to))
+  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return next
+  const [moved] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, moved)
+  return next
+}
+```
+
+`defaultTotalText` 是同形委托，替换两个导入即保留默认语言与格式化。
+
+`formatPaginationLiveText` 仅在模板只含单个标准 `{current}`/`{total}` 且允许本地化时直接换成 `formatPaginationPageIndicator`。旧实现支持 `{page}` 别名、重复占位全部替换、数字按 `String` 显示。新格式只识别 `{current}` 与 `{total}`、只替换首次出现，传入 locale 时按 Intl 数字分组。需要旧显示的应用在调用端原样替换三类占位，再迁入新格式。
+
+```ts
+function formatPaginationLiveText(template: string, current: number, totalPages: number): string {
+  return template
+    .split('{current}')
+    .join(String(current))
+    .split('{total}')
+    .join(String(totalPages))
+    .split('{page}')
+    .join(String(current))
+}
+```
+
+### D001 C20-F09 滚动与锚点的六个 Core 根辅助函数
+
+`@expcat/tigercat-core` 根入口移除了 `findActiveAnchor`、`getScrollSpyTargetHrefs`、`getScrollSpyItemByHref`、`resolveSectionActiveHref`、`scrollAreaHasFocusable`、`resolveScrollSpySectionModel`。Vue 和 React 应用按同一方式迁移，组件用法不变。`findActiveAnchorAtOffsetLine`、`getContainerScrollTop`、`getAnchorTargetElement`、`getElementOffsetTop`、`getEnabledScrollSpyItems`、`flattenScrollSpyItems`、`createSectionScrollModel` 继续从 Core 根导出。
+
+```diff
+- findActiveAnchor(links, container, bounds, targetOffset)
++ findActiveAnchorAtOffsetLine(links, topForHref, getContainerScrollTop(container) + targetOffset + bounds)
+- getScrollSpyTargetHrefs(items)
++ getEnabledScrollSpyItems(items).map((item) => item.href)
+- getScrollSpyItemByHref(items, href)
++ flattenScrollSpyItems(items).find((item) => item.href === href)
+- resolveSectionActiveHref(controlled, detected)
++ controlled == null || controlled === '' ? detected : controlled
+- scrollAreaHasFocusable(root)
++ root?.querySelector('a[href],button,input,select,textarea,iframe,[tabindex]:not([tabindex="-1"])') != null
+- resolveScrollSpySectionModel(options)
++ createSectionScrollModel(options)
+```
+
+`findActiveAnchor` 有浏览器时用 `findActiveAnchorAtOffsetLine` 组合。`topForHref` 用 `getAnchorTargetElement(href)` 后取 `getElementOffsetTop(element, container)`，缺元素给 null。无浏览器保留 `links[0] ?? ''`，空链接返回空串。Anchor 观察器的最近距离策略会提前选中后一个标题，依赖最后越线语义的应用沿用本替代。
+
+```ts
+import {
+  findActiveAnchorAtOffsetLine,
+  getAnchorTargetElement,
+  getContainerScrollTop,
+  getElementOffsetTop,
+  isBrowser
+} from '@expcat/tigercat-core'
+
+function findActiveAnchor(
+  links: string[],
+  container: HTMLElement | Window,
+  bounds = 5,
+  targetOffset = 0
+): string {
+  if (links.length === 0) return ''
+  if (!isBrowser()) return links[0] ?? ''
+  const topForHref = (href: string) => {
+    const element = getAnchorTargetElement(href)
+    if (!element) return null
+    return getElementOffsetTop(element, container)
+  }
+  return findActiveAnchorAtOffsetLine(
+    links,
+    topForHref,
+    getContainerScrollTop(container) + targetOffset + bounds
+  )
+}
+```
+
+`getScrollSpyTargetHrefs` 保持递归、禁用与空 href 的过滤顺序。`getScrollSpyItemByHref` 保持首匹配与 `depth`，允许查到禁用项。`resolveSectionActiveHref` 保留非空控制值优先，空字符串回退到检测值。`scrollAreaHasFocusable` 沿用上面的选择器，保留 iframe 与简化匹配语义。`resolveScrollSpySectionModel` 同形委托 `createSectionScrollModel`，保留 `activeHref`、`scrollRoot`、`reducedMotion` 三个字段与容器、reduced motion 求值。
+
 ### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
 
 下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。

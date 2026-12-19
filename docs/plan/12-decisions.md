@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-23 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+21 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -51,39 +51,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
   return result
 }
 ```
-
-#### C19-F16 · 七个无仓内生产消费者的导航辅助函数仍从 Core 根发货
-
-以下旧调用都先从 `@expcat/tigercat-core` 具名导入，B00 根 ESM 与公开 API 基线均有对应名称。迁移后先替换消费端导入与行为测试，再在获准的破坏性版本收回对应导出。执行前由用户决定每个名称的去留。
-
-先按下表迁移旧调用，再仅收回用户批准的根导出，预计收回 1–7 个符号。原签名直接替换有语义差异时，消费端先做兼容并保留现有行为验证。
-
-定位：`tests/core/w9-t07.spec.ts:77`、`tests/core/pagination-utils.spec.ts:76–77`、`packages/react/src/components/Collapse.tsx:67`。
-
-| 旧调用                                                     | 替代调用与迁移                                                                                                                                                                                                                                                                             |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `togglePanelKey(key, keys, accordion)`                     | 采用 `collapseLevelKeys(keys, key, accordion)`，参数次序改变。正常单键 accordion 等价。若调用方传多键且关闭活动项，旧 helper 保留其他键。需要该行为时，用 `isPanelActive(key, keys)` 加 `keys.filter(k => String(k) !== String(key))` 在应用层保留旧分支，其余分支走 `collapseLevelKeys`。 |
-| `getNextAccordionHeaderIndex(headers, currentKey, action)` | 先求 `headers.findIndex(h => !h.disabled && h.key === currentKey)`，再调用 `getCollapseHeaderTarget(headers, index, action)`。保留空集合、禁用跳过、缺键时首个可用项和环绕。                                                                                                               |
-| `getInitialCollapseContentStyle(expanded)`                 | 需要公开的初始值时内联 `{ maxHeight: expanded ? 'none' : '0px', opacity: expanded ? '1' : '0' }`。                                                                                                                                                                                         |
-| `createCollapseTransitionController(el, options)`          | 组件用户让 `CollapsePanel` 负责显示/卸载。依赖原 DOM 动画的用户先在应用迁入 3.0.3 的控制器，保留 MIT 许可、`update`、`dispose`、观察、帧取消与 reduced motion，再迁离旧导入。当前组件的卸载行为无法保留该独立动画语义，控制器需要单独迁移窗口。                                            |
-| `nextTabOrder(keys, from, to)`                             | 在调用端复制数组，用 `String` 匹配起止位置，缺项或同索引返回副本，否则以 `splice` 移除并插到原目标索引。依赖同文数字/字符串等价的消费者保留 `String` 比较。                                                                                                                                |
-| `defaultTotalText(total, range)`                           | 用 `formatPaginationTotal(getPaginationLabels().totalText, total, range)`，替换两个导入，保留默认语言与格式化。                                                                                                                                                                            |
-| `formatPaginationLiveText(template, current, total)`       | 仅标准 `{current}`/`{total}` 且允许本地化时，用 `formatPaginationPageIndicator(template, current, total)`。旧 `{page}` 别名、重复占位与原 `String` 数字显示需要在调用端原样替换三类占位，再迁入新格式。                                                                                    |
-
-#### C20-F09 · 六个无仓内生产调用的滚动辅助函数从 Core 根发货
-
-六个旧调用都从 `@expcat/tigercat-core` 具名导入。迁移后才能收回用户逐名批准的导出。
-
-消费方先按下表换导入并跑等价断言。用户批准后再在破坏性版本移除对应根导出与仅为旧 API 存在的实现，最多收回 6 个名称。
-
-| 旧调用                                                             | 替代调用与迁移                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `findActiveAnchor(links, container, bounds = 5, targetOffset = 0)` | 有浏览器时用 `findActiveAnchorAtOffsetLine(links, topForHref, getContainerScrollTop(container) + targetOffset + bounds)`，`topForHref` 用 `getAnchorTargetElement(href)` 后取 `getElementOffsetTop(element, container)`，缺元素给 null。无浏览器保留 `links[0] ?? ''`。观察器的最近距离策略会提前选中后一个标题，依赖最后越线时沿用本替代。 |
-| `getScrollSpyTargetHrefs(items)`                                   | 用 `getEnabledScrollSpyItems(items).map(item => item.href)`，保持递归、禁用和空 href 过滤顺序。                                                                                                                                                                                                                                             |
-| `getScrollSpyItemByHref(items, href)`                              | 用 `flattenScrollSpyItems(items).find(item => item.href === href)`，保持首匹配、depth 和允许查到禁用项。                                                                                                                                                                                                                                    |
-| `resolveSectionActiveHref(controlled, detected)`                   | 调用处使用 `controlled == null \|\| controlled === '' ? detected : controlled`，保留非空控制值优先与空字符串回退。                                                                                                                                                                                                                          |
-| `scrollAreaHasFocusable(root)`                                     | 需要旧匹配时使命中 `root?.querySelector('a[href],button,input,select,textarea,iframe,[tabindex]:not([tabindex="-1"])') != null`，保留 iframe 与该函数的简化匹配语义。                                                                                                                                                                       |
-| `resolveScrollSpySectionModel(options)`                            | 换成同形 `createSectionScrollModel(options)`，保留三个字段、容器和 reduced motion 求值。                                                                                                                                                                                                                                                    |
 
 #### C21-F09 · 25 个缺少仓内跨文件生产调用的 Carousel 与 Marquee 名称从 Core 根发货
 
