@@ -13,7 +13,8 @@ import {
   downloadDataExport,
   resolveDataExportFilename,
   resolveDataExportColumns,
-  formatDataExportCellValue
+  formatDataExportCellValue,
+  sanitizeDataExportRows
 } from '@expcat/tigercat-core/utils/data-export'
 import type { TableColumn } from '@expcat/tigercat-core'
 
@@ -201,6 +202,70 @@ describe('export cell contract', () => {
       'xl/worksheets/sheet1.xml'
     )!
     expect(sheet).toContain('&apos;=cmd')
+  })
+})
+
+describe('sanitizeDataExportRows', () => {
+  it('rejects duplicate effective field keys before formatting', () => {
+    const formatter = vi.fn((value: unknown) => value)
+    const rows = [{ v: 1 }]
+    const shared: TableColumn[] = [
+      { key: 'before', dataKey: 'v', title: 'Before' },
+      { key: 'after', dataKey: 'v', title: 'After' }
+    ]
+    expect(() => sanitizeDataExportRows(shared, rows, formatter)).toThrow(
+      'Duplicate export field "v" (columns "before" and "after")'
+    )
+    expect(formatter).not.toHaveBeenCalled()
+
+    expect(() =>
+      sanitizeDataExportRows(
+        [
+          { key: 'v', title: 'A' },
+          { key: 'v', title: 'B' }
+        ],
+        rows
+      )
+    ).toThrow('Duplicate export field "v"')
+    expect(() =>
+      sanitizeDataExportRows(
+        [
+          { key: 'before', dataKey: 'v', title: 'A' },
+          { key: 'v', title: 'B' }
+        ],
+        rows
+      )
+    ).toThrow('Duplicate export field "v"')
+
+    const csv = exportDataToCsv(shared, rows, {
+      cellFormatter: (value, column) => `${column.key}:${value}`
+    })
+    expect(csv).toContain('Before,After')
+    expect(csv).toContain('before:1,after:1')
+  })
+
+  it('keeps distinct fields and removes hidden/render-only columns before the check', () => {
+    const aliasColumns: TableColumn[] = [
+      { key: 'before', dataKey: 'before', title: 'Before' },
+      { key: 'after', dataKey: 'after', title: 'After' }
+    ]
+    const rows = [{ v: 1 }, { v: 2 }].map((row) => ({ ...row, before: row.v, after: row.v }))
+    expect(
+      sanitizeDataExportRows(aliasColumns, rows, (value, column) => `${column.key}:${value}`)
+    ).toEqual([
+      { before: 'before:1', after: 'after:1' },
+      { before: 'before:2', after: 'after:2' }
+    ])
+
+    const mixed: TableColumn[] = [
+      { key: 'before', dataKey: 'v', title: 'Before' },
+      { key: 'after', dataKey: 'v', title: 'After' },
+      { key: 'ghost', title: 'Ghost', render: () => 'x' }
+    ]
+    const visible = resolveDataExportColumns(mixed, [{ v: 7 }], ['after'])
+    expect(
+      sanitizeDataExportRows(visible, [{ v: 7 }], (value, column) => `${column.key}:${value}`)
+    ).toEqual([{ v: 'before:7' }])
   })
 })
 

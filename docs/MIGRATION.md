@@ -923,6 +923,26 @@ React 和 Vue 的 `DataTableWithToolbar` 本地视图只按 `query.fields` 里�
 
 上面的 `committed` 是提交时保存的载荷，`filters` 与 `cityOptions` 是原有工具栏过滤和选项，受控 `value` 由父级随 `onFiltersChange`（Vue `@filters-change`）更新。条件也可以交给父级数据查询，在请求参数里带上保存的值。只移除部分字段时，其余键的已提交条件照常应用。依赖旧行为的页面在升级前把有效条件搬到 `filters` 或父级查询，再移除 `query`。
 
+### D057 自定义导出在两列共用 dataKey 时覆盖格式化值
+
+React 和 Vue 的 `DataExport` 准备 `customExport` 载荷时先校验实际导出列的字段键（`dataKey || key`）。两列共用同一字段键时不再静默用末列的格式化值覆盖先前列，而是抛出形如 `Duplicate export field "v" (columns "before" and "after")` 的错误，沿现有 `onError`（Vue `@error`）报告，`customExport` 不会被调用，busy 状态照常解锁。隐藏列和纯渲染列先被剔除，只有实际导出的列参与校验。载荷仍是每列一个字段，`cellFormatter` 调用契约不变。内置 xlsx、CSV、Markdown 与 Table 自带 CSV 不受影响，共用 `dataKey` 的两列仍各自写出格式化值。直接调用 Core `sanitizeDataExportRows` 的代码同样会在重复字段键时抛出 `Error`。
+
+确实要把同一来源值导出成两列的调用方，给两列各用独立字段并从原行复制原值。列 `key` 不同而 `dataKey` 相同也算重复。
+
+```diff
+  const columns = [
+-   { key: 'before', dataKey: 'v', title: 'Before' },
+-   { key: 'after', dataKey: 'v', title: 'After' }
++   { key: 'before', title: 'Before' },
++   { key: 'after', title: 'After' }
+  ]
+  const prefixFormatter = (value, column) => `${column.key}:${value}`
+- <DataExport columns={columns} dataSource={rows} cellFormatter={prefixFormatter} customExport={save} />
++ <DataExport columns={columns} dataSource={rows.map(row => ({ ...row, before: row.v, after: row.v }))} cellFormatter={prefixFormatter} customExport={save} />
+```
+
+迁移后两列分别读 `before`、`after`，各保住一个格式化值。Vue 对应 `:data-source="rows.map(row => ({ ...row, before: row.v, after: row.v }))"`。只用内置格式的调用方无需改动。本决策没有删除公开名。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

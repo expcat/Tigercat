@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-60 条来源归入 19 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+59 条来源归入 18 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -872,18 +872,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 **待选方案**　两端只在实际显示表格树时创建表体及相关 render 结果。Vue 内联标题复用已计算内容。以 1,000×4、单次表格构造推导至少避免 4,000 次不可见 cell render。真实更新次数、time/GC 和 O191 修复后的窗口大小另测，不把 Vue 标题的那一次与整表数量混加。
 
 **收益与风险**　高，估算。卡片窗口内仍按整页渲染隐藏表体，规模越大浪费越大。实测的是调用次数而非时间，节省须试作测量。 Vue slot、React column renderer、summary、受控 props、隐藏表中的副作用、SSR、响应式切换、卡片选择与可聚焦节点。不能在条件分支里改变 React hooks 调用顺序。真实可见表格时的渲染不能减少。
-
-### D057 自定义导出在两列共用 dataKey 时覆盖格式化值
-
-**来源**　C25-F07
-
-**公开面与调用方迁移**　破坏性。最小修复建议在准备自定义载荷时拒绝重复的有效字段键，沿现有 `onError` / `@error` 报告。旧调用若确实要写两列，给两列各用独立 `dataKey` 并从原行复制原值，如 `rows.map(row => ({ ...row, before: row.v, after: row.v }))`，两列分别读 `before`、`after`。内置格式原本可写出两列，仍可直接使用。上线前由用户决定从静默覆盖改为报错。
-
-**现状**　`sanitizeDataExportRows` 在每个列上调用 formatter 后写 `next[column.dataKey || column.key]`（`packages/core/src/utils/data-export-value.ts:157–174`），而内置按列取值并写每格（`packages/core/src/utils/data-export-value.ts:176–185`、`packages/core/src/utils/data-export-utils.ts:380–391`）。`dataExport` 探针用不同 key 为 before/after、共用字段 v，formatter 按列前缀返回。
-
-**待选方案**　在 Core 自定义载荷转换处以同一 `dataKey || key` 做一次必要的列校验，保留输出对象形状、单列多个格式和 formatter 调用契约。别名迁移后两列各保住一个值。对故意重复字段的下游负担未估计，不登记改成新载荷的收益。
-
-**收益与风险**　中，实测。双端内置 CSV 样本保有两个不同的格式化值，自定义路径只保有末列对应的一个值，输出可能在无错误提示的情况下失真。 Vue/React DataExport、`/utils/data-export` 公开 `sanitizeDataExportRows` 与共享 TableColumn、工具栏选中行导出示例、单按钮和多格式菜单、错误事件与 busy 解锁。注意列隐藏或 render-only 列先被剔除，仅检查实际导出列。Table 自带 CSV 无需采用拒绝规则。
 
 ### D058 导出等待首帧时 Vue 会使用后来替换的导出数据
 

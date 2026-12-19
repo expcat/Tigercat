@@ -150,12 +150,29 @@ export function resolveDataExportColumns<T>(
 /**
  * Cells a custom serializer receives: one field per export column.
  * `cellFormatter` runs first; text is neutralized.
+ *
+ * Throws when two export columns resolve to the same `dataKey || key` field,
+ * before any formatter runs. The built-in serializers keep both columns; only
+ * this custom payload rejects the collision. Hidden and render-only columns are
+ * removed by `resolveDataExportColumns` before this call, so they never collide.
  */
 export function sanitizeDataExportRows<T>(
   columns: TableColumn<T>[],
   data: T[],
   cellFormatter?: (value: unknown, column: TableColumn<T>, record: T) => unknown
 ): T[] {
+  const fieldOwners = new Map<string, TableColumn<T>>()
+  for (const column of columns) {
+    const field = column.dataKey || column.key
+    if (!field) continue
+    const owner = fieldOwners.get(field)
+    if (owner) {
+      throw new Error(
+        `Duplicate export field "${field}" (columns "${owner.key}" and "${column.key}")`
+      )
+    }
+    fieldOwners.set(field, column)
+  }
   return data.map((record) => {
     const source = record as Record<string, unknown>
     const next: Record<string, unknown> = {}
