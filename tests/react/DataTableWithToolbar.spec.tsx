@@ -970,10 +970,62 @@ describe('DataTableWithToolbar (React)', () => {
     expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled()
   })
 
-  it('enables pagination by default like Table', () => {
-    const rows = Array.from({ length: 12 }, (_, index) => ({ id: index, name: `R${index}` }))
-    render(<DataTableWithToolbar<RowData> columns={columns} dataSource={rows} />)
-    expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument()
+  it('resets default pagination once on local search from page two', async () => {
+    const rows = Array.from({ length: 30 }, (_, id) => ({
+      id,
+      name: id < 23 ? `Match ${id}` : `Other ${id}`
+    }))
+    const onPageChange = vi.fn()
+    render(
+      <DataTableWithToolbar
+        columns={columns}
+        dataSource={rows}
+        toolbar={{ search: true }}
+        onPageChange={onPageChange}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Match 10')).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox'), 'Match')
+    expect(screen.getByText('Match 0')).toBeInTheDocument()
+    expect(screen.queryByText('Match 10')).not.toBeInTheDocument()
+    expect(onPageChange.mock.calls).toEqual([
+      [{ current: 2, pageSize: 10 }],
+      [{ current: 1, pageSize: 10 }]
+    ])
+  })
+
+  it('keeps the first size selection across equivalent pagination props', async () => {
+    const sortFn = vi.fn(() => 0)
+    const props = {
+      columns: [{ key: 'name', title: 'Name', sortFn }],
+      defaultSort: { key: 'name', direction: 'asc' as const },
+      dataSource: Array.from({ length: 30 }, (_, id) => ({ id, name: `Row ${id}` })),
+      toolbar: { search: true },
+      onPageChange: vi.fn(),
+      onPageSizeChange: vi.fn()
+    }
+    const { rerender } = render(<DataTableWithToolbar {...props} />)
+
+    await userEvent.selectOptions(screen.getByLabelText('Items per page'), '20')
+    expect(props.onPageSizeChange).toHaveBeenCalledWith({ current: 1, pageSize: 20 })
+    expect(props.onPageChange).not.toHaveBeenCalled()
+    expect(sortFn).toHaveBeenCalled()
+    sortFn.mockClear()
+    rerender(<DataTableWithToolbar {...props} pagination={{}} />)
+    expect(sortFn).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Row 20')).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox'), 'R')
+    rerender(<DataTableWithToolbar {...props} pagination={{ pageSize: 10 }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(props.onPageChange.mock.calls).toEqual([
+      [{ current: 2, pageSize: 20 }],
+      [{ current: 1, pageSize: 20 }],
+      [{ current: 2, pageSize: 10 }]
+    ])
+    expect(props.onPageSizeChange).toHaveBeenCalledTimes(1)
   })
 
   it('puts id and style on the outer wrapper', () => {

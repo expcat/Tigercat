@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **DataTableWithToolbar 缺省分页与显式空配置一致（React、Vue，D055，破坏性变更）**：省略 `pagination` 时，以前第 2 页本地搜索后停在原页且不发回写，首次改每页条数误发翻页事件。现在与传 `{}` 一致，30 行数据第 2 页搜索后回第一页并回写一次 `{current:1,pageSize:10}`，首次 10→20 只发 size 事件，`false` 仍关闭分页，受控 `current` 与 remote 边界保持，等值新对象刷新不再触发行重排。三轮 Chromium 探针、10,665 项单测、四项覆盖率、special、a11y、生成物与 48 项体积检查通过，Core / Vue / React (full) 为 274,888 / 268,947 / 263,956 B，均在限额内。监听首个 pageSize 变化请改接 size 事件，见 [D055 迁移说明](docs/MIGRATION.md#d055-datatablewithtoolbar-省略分页配置与传空对象一致)。
 - **VirtualTable 默认 overscan 从 5 改为 2（Vue，D054，破坏性变更）**：Vue 省略 `overscan` 时，视口上下各预渲染 2 行，启用列虚拟化时左右各预渲染 2 列，与 React 一致。实测 200 px 视口、40 px 行高且无分页时，首屏挂载的数据行从 10 行减至 7 行，滚到 400 px 后从 15 行减至 9 行。两端 `Table` 的默认值仍为 5。要保留原范围，请按 [D054 迁移说明](docs/MIGRATION.md#d054-vue-virtualtable-的-overscan-默认值从-5-改为-2) 显式传入 `:overscan="5"`。
 - **Table 导出 CSV 时跳过无格式化器的预读（React、Vue，D053，破坏性变更）**：显示列均未设置 `cellFormatter` 时，Table 以前会先逐格读取并丢弃格式化结果，现在直接序列化导出范围内的原始记录。两端实测导出全部 1,000 行 × 40 列时，字段读取各从 80,000 次降至 40,000 次，稳定数据的 1,001 行 CSV 逐字节一致。依赖读取次数的 getter 可能改变导出值，见 [D053 迁移说明](docs/MIGRATION.md#d053-table-导出-csv-时跳过无格式化器的预读)。
 - **Table 固定布局优先使用受控列宽（React、Vue、Core，D052，破坏性变更）**：开启列锁定且两列各声明 80 px 时，原先只有表头样式跟随 `columnWidths`，实际列宽一直是 80 px。现在 `<col>`、表头、表体和列窗口使用同一宽度，锁列按实际边界吸附。两端在 Chromium、Firefox 和 WebKit 中实测，首列行内宽从 200 改到 60 px，撤销后恢复 80 px，表头和表体始终对齐。保留旧宽度的两种写法见 [D052 迁移说明](docs/MIGRATION.md#d052-table-固定布局优先使用受控列宽)。

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  DEFAULT_TABLE_PAGINATION,
   applyToolbarLocalView,
   canSubmitToolbarSearch,
   classNames,
@@ -122,11 +123,6 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
     style,
     ...(rest as Record<string, unknown>)
   })
-  const previousPageSizeRef = useRef(
-    pagination && typeof pagination === 'object'
-      ? (pagination.pageSize ?? pagination.defaultPageSize ?? 10)
-      : undefined
-  )
   const [searchValue, setSearchValue] = useControlledState({
     value: toolbar?.searchValue,
     defaultValue: toolbar?.defaultSearchValue ?? '',
@@ -181,12 +177,6 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
   const tableLabels = useMemo(() => getTableLabels(tableLocale, labels), [labels, tableLocale])
 
   useEffect(() => {
-    if (pagination && typeof pagination === 'object') {
-      previousPageSizeRef.current = pagination.pageSize ?? pagination.defaultPageSize ?? 10
-    }
-  }, [pagination])
-
-  useEffect(() => {
     setInternalFilters((prev) => seedToolbarFilterState(prev, toolbar?.filters))
   }, [toolbar?.filters])
 
@@ -223,24 +213,19 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
     internalSelectedKeys
   )
   const selectedCount = selectedKeys.length
-  const paginationConfig = pagination && typeof pagination === 'object' ? pagination : null
-  const pageControlled = paginationConfig?.current != null
-  const [uncontrolledPage, setUncontrolledPage] = useState(paginationConfig?.defaultCurrent ?? 1)
-  const pageSize =
-    paginationConfig?.pageSize ??
-    paginationConfig?.defaultPageSize ??
-    previousPageSizeRef.current ??
-    10
-  const pageCurrent = pageControlled ? (paginationConfig?.current ?? 1) : uncontrolledPage
-  const tablePagination =
-    pagination === false || !paginationConfig
-      ? pagination
-      : { ...paginationConfig, current: pageCurrent }
+  const paginationConfig = pagination || DEFAULT_TABLE_PAGINATION
+  const [uncontrolledPage, setUncontrolledPage] = useState(
+    paginationConfig.defaultCurrent ?? DEFAULT_TABLE_PAGINATION.defaultCurrent!
+  )
+  const uncontrolledSize = useRef(
+    paginationConfig.defaultPageSize ?? DEFAULT_TABLE_PAGINATION.defaultPageSize!
+  )
+  const pageCurrent = paginationConfig.current ?? uncontrolledPage
+  const tablePagination = pagination === false ? false : { ...pagination, current: pageCurrent }
   const resetPageToFirst = () => {
-    if (pagination === false || !paginationConfig) return
-    if (pageCurrent === 1) return
-    if (!pageControlled) setUncontrolledPage(1)
-    onPageChange?.({ current: 1, pageSize })
+    if (pagination === false || pageCurrent === 1) return
+    if (paginationConfig.current == null) setUncontrolledPage(1)
+    onPageChange?.({ current: 1, pageSize: paginationConfig.pageSize ?? uncontrolledSize.current })
   }
   const bulkLabel = toolbar?.bulkActionsLabel ?? tableLabels.selectedText
 
@@ -307,9 +292,12 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
   }
 
   const handleTablePageChange = (page: { current: number; pageSize: number }) => {
-    const result = resolveToolbarPageChange(page, previousPageSizeRef.current)
-    previousPageSizeRef.current = page.pageSize
-    if (!pageControlled) setUncontrolledPage(page.current)
+    const result = resolveToolbarPageChange(
+      page,
+      paginationConfig.pageSize ?? uncontrolledSize.current
+    )
+    if (paginationConfig.pageSize == null) uncontrolledSize.current = page.pageSize
+    if (paginationConfig.current == null) setUncontrolledPage(page.current)
     if (result.kind === 'size') onPageSizeChange?.(page)
     else onPageChange?.(page)
   }

@@ -891,6 +891,22 @@ Vue 的 `VirtualTable` 现在默认在视口上、下各预渲染 2 行，与 Re
 
 依赖原有预渲染范围的 Vue 页面请在升级前显式传入 `:overscan="5"`。已显式设置 `overscan` 的调用和组件子路径导入无需调整。两端的 `Table` 仍默认使用 5。
 
+### D055 DataTableWithToolbar 省略分页配置与传空对象一致
+
+React 和 Vue 的 `DataTableWithToolbar` 省略 `pagination` 时，行为与传 `{}` 一致，默认从第 1 页开始，每页 10 条。以前在第 2 页本地搜索可能停在原页，现在会回到第 1 页并回写一次 `{ current: 1, pageSize: 10 }`。远程搜索在提交时请求重置。
+
+点击表头排序或更改每页条数时，原页码仍有效就保留该页。首次更改每页条数时，原先误发的翻页事件改为条数变更事件。若原页码越界，分页器仍会另行通知页码修正。
+
+```diff
+- <DataTableWithToolbar {...props} onPageChange={handlePagination} />
++ <DataTableWithToolbar {...props} onPageChange={handlePage} onPageSizeChange={handleSize} />
+
+- <DataTableWithToolbar v-bind="props" @page-change="handlePagination" />
++ <DataTableWithToolbar v-bind="props" @page-change="handlePage" @page-size-change="handleSize" />
+```
+
+把首次更改每页条数的处理移到 `onPageSizeChange` 或 `@page-size-change`。搜索后需要保留原页时，传入受控的 `pagination.current`，由父级决定是否采纳回到第 1 页的请求。旧版本可先显式传入 React 的 `pagination={{}}` 或 Vue 的 `:pagination="{}"`。关闭分页仍传 `false`。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

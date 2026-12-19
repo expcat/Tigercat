@@ -182,6 +182,11 @@ export function useTableState(
   const dragLive = ref('')
   const previousSelectionCount = ref<number | null>(null)
 
+  // A fresh toolbar pagination object need not invalidate the row calculation.
+  const paginated = computed(() => paginationConfig.value !== null)
+  const remote = computed(() => paginationConfig.value?.remote)
+  const localProcessing = computed(() => paginationConfig.value?.localProcessing)
+  const total = computed(() => paginationConfig.value?.total)
   const view = computed(() =>
     resolveTableView({
       columns: props.columns,
@@ -194,7 +199,9 @@ export function useTableState(
       filterMode: props.filterMode,
       advancedFilterRules: props.advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES,
       groupBy: props.groupBy,
-      pagination: paginationMerged.value,
+      pagination: paginated.value
+        ? { remote: remote.value, localProcessing: localProcessing.value, total: total.value }
+        : false,
       currentPage: currentPage.value,
       currentPageSize: currentPageSize.value,
       rowKey: props.rowKey,

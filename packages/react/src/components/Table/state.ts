@@ -268,6 +268,10 @@ export function useTableState(input: UseTableStateInput): TableContext {
     [sourceData, rowKey, rowSelection]
   )
 
+  // The toolbar can supply a fresh pagination object without changing the rows.
+  // Keep display options on paginationConfig and key the view by its inputs.
+  const paginated = paginationConfig !== null
+  const { remote, localProcessing, total } = paginationConfig ?? {}
   const view = useMemo(
     () =>
       resolveTableView({
@@ -281,7 +285,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
         filterMode,
         advancedFilterRules: advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES,
         groupBy,
-        pagination: paginationMerged,
+        pagination: paginated ? { remote, localProcessing, total } : false,
         currentPage,
         currentPageSize,
         rowKey,
@@ -308,7 +312,10 @@ export function useTableState(input: UseTableStateInput): TableContext {
       filterMode,
       advancedFilterRules,
       groupBy,
-      paginationMerged,
+      paginated,
+      remote,
+      localProcessing,
+      total,
       currentPage,
       currentPageSize,
       rowKey,
@@ -665,7 +672,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
   }
 
   return {
-    paginationConfig: view.paginationConfig ?? paginationConfig,
+    paginationConfig,
     displayColumns: view.displayColumns,
     fixedColumnsInfo: view.fixedColumnsInfo,
     frozenColumnWidths,
