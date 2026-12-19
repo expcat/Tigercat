@@ -136,6 +136,35 @@ describe('VirtualTable (React)', () => {
     expect(String(selected[0])).toContain('tiger-row')
   })
 
+  it('keeps distinct fallback keys for repeated records in a scrolled card window', () => {
+    const repeated = { name: 'Repeated' }
+    const rows = Array.from({ length: 30 }, (_, id) =>
+      id === 2 || id === 8 || id === 9 ? repeated : { id, name: `Row ${id}` }
+    )
+    const props = {
+      columns: [{ key: 'name', title: 'Name' }],
+      dataSource: rows,
+      virtualHeight: 120,
+      virtualItemHeight: 40,
+      rowSelection: { showCheckbox: true },
+      onSelectionChange: vi.fn()
+    }
+    const { getByRole, container, rerender } = render(<VirtualTable {...props} />)
+    fireEvent.scroll(getByRole('table').parentElement!, { target: { scrollTop: 400 } })
+    const cards = { responsiveMode: 'card', cardViewport: true, cardItemHeight: 40 }
+    rerender(<VirtualTable {...props} {...cards} />)
+    expect(container.querySelector('[data-tiger-card-window]')).toHaveAttribute(
+      'data-tiger-card-window',
+      '8-15'
+    )
+    fireEvent.click(getByRole('checkbox', { name: 'Select row 9' }))
+    fireEvent.click(getByRole('checkbox', { name: 'Select row 10' }))
+    expect(props.onSelectionChange).toHaveBeenNthCalledWith(1, ['tiger-row:8'])
+    expect(props.onSelectionChange).toHaveBeenNthCalledWith(2, ['tiger-row:8', 'tiger-row:9'])
+    rerender(<VirtualTable {...props} />)
+    expect(getByRole('checkbox', { name: 'Select row 10' })).toBeChecked()
+  })
+
   it('scrollToIndex reveals a distant row', () => {
     const ref = React.createRef<{ scrollToIndex: (index: number) => void }>()
     const { container } = render(

@@ -36,6 +36,7 @@ Keyboard helpers read `event.key` only. Space is the `' '` key.
 - Navigation: current, selected, expanded, and disabled states must be exposed through ARIA or semantic markup.
 - Calendar and DatePicker make one attempt to focus the target day after a keyboard move across months. The grid derives its Tab stop from the enabled days. Later paging follows the browser's button focus behavior.
 - Tables and data views: headers, sorting, filtering, expanded rows, loading, and empty states must be perceivable.
+- Table selection labels count data rows from 1 on each page after filtering, sorting, and grouping. Group headers do not count. Switching to cards or moving the virtual window keeps the same number for the same page position. Use row keys for selection and expansion. `renderCard` receives the zero-based `dataSource` index.
 - Charts: provide a concise accessible name and keyboard access for interactive legends, tooltips, data points, export, zoom, or brush controls; color must not be the only information channel.
 - Advanced widgets: drag-and-drop, virtual scrolling, editors, and chat surfaces need keyboard paths or documented limitations.
 

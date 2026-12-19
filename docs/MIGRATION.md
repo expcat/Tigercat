@@ -814,6 +814,21 @@ Vue Tree 的 `update:loadedKeys` 现在与 React 的 `onLoadedKeysChange` 一致
 
 要立即接受移动，用上面的双向绑定。若要先校验或保存，保留 `:tree-data="items"` 并监听 `@update:tree-data="acceptTree"`，只在获准后将新数组赋给 `items`。有效拖放仍依次触发一次 `update:treeData(nextTree)` 和一次 `drop({ dragKey, dropKey, dropPosition, treeData: nextTree })`。两者提供同一份提议，收到 `drop` 时父级可能尚未接受。
 
+### D050 React Table 切换到卡片后按可见记录选择和展开
+
+虚拟表格滚动后切到卡片，React Table 以前会从当前页第一行开始取键和源下标。现在 `onSelectionChange` 和 `onExpandChange` 返回可见记录的键，`onRowClick`、`renderCard`、`cardClassName`、列渲染和展开内容收到该记录在 `dataSource` 中的下标。例如行键为 0 到 29、卡片窗口为 `[8, 15)` 时，选择首卡返回 `[8]`，此前返回 `[0]`。
+
+```diff
+  <Table virtual responsiveMode="card" cardItemHeight={40}
+-   onSelectionChange={keys => setSelectedKeys(correctCardKeys(keys))}
+-   renderCard={({ record, index }) => renderItem(record, correctCardIndex(index))}
++   onSelectionChange={setSelectedKeys}
++   renderCard={({ record, index }) => renderItem(record, index)}
+  />
+```
+
+原有 props 可继续使用。删除对键和源下标的偏移补偿，受控选择和展开直接回写回调给出的键。卡片单选和复选框的默认无障碍序号与表格一致，从当前页第一条数据算起，分组头不计数。上例首卡为 `Select row 9`，排序或翻页后也请用行键识别记录。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

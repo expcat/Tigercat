@@ -363,6 +363,58 @@ describe('Table', () => {
       expect(getByText('Less')).toBeInTheDocument()
     })
 
+    it('keeps page labels and source identities when a sorted virtual page switches to cards', () => {
+      const rows = Array.from({ length: 60 }, (_, i) => ({ id: `k${i}`, rank: i }))
+      const props = {
+        columns: [{ key: 'rank', title: 'Rank', sortable: true }],
+        dataSource: rows,
+        pagination: { current: 2, pageSize: 30 },
+        sort: { key: 'rank', direction: 'desc' as const },
+        responsiveMode: 'card' as const,
+        virtualHeight: 120,
+        virtualItemHeight: 40,
+        cardItemHeight: 40,
+        renderCard: vi.fn(() => null),
+        rowSelection: { type: 'radio' as const, selectedRowKeys: [] },
+        onSelectionChange: vi.fn(),
+        onRowClick: vi.fn(),
+        onExpandChange: vi.fn()
+      }
+      const { getByRole, getAllByRole, getByText, rerender } = render(
+        <Table {...props} virtual cardViewport={false} />
+      )
+      fireEvent.scroll(getByRole('table').parentElement!, { target: { scrollTop: 400 } })
+      const label = { name: 'Select row 9' }
+      expect(getByRole('radio', label).closest('tr')).toHaveTextContent('21')
+
+      const cards = (keys: string[]) => (
+        <Table
+          {...props}
+          cardViewport
+          rowSelection={{ ...props.rowSelection, selectedRowKeys: keys }}
+          expandable={{
+            expandedRowKeys: keys,
+            expandedRowRender: (row, index) => `Details ${row.id} at ${index}`
+          }}
+        />
+      )
+      rerender(cards([]))
+      fireEvent.click(getByText('21'))
+      expect(props.onRowClick).toHaveBeenCalledWith(rows[21], 21)
+      fireEvent.click(getByRole('radio', label))
+      expect(props.onSelectionChange).toHaveBeenCalledWith(['k21'])
+      fireEvent.click(getAllByRole('button', { name: 'Expand' })[0])
+      expect(props.onExpandChange).toHaveBeenCalledWith(['k21'], rows[21], true)
+      expect(getByRole('radio', label)).not.toBeChecked()
+
+      rerender(cards(['k21']))
+      expect(getByRole('radio', label)).toBeChecked()
+      expect(getByText('Details k21 at 21')).toBeInTheDocument()
+      expect(props.renderCard).toHaveBeenCalledWith(
+        expect.objectContaining({ record: rows[21], index: 21, selected: true, expanded: true })
+      )
+    })
+
     it('renders Empty and custom cards in card mode', () => {
       stubCardViewport(true)
       const empty = render(

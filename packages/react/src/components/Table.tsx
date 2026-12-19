@@ -706,6 +706,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     variable: false,
     count: ctx.paginatedData.length
   })
+  const cardStart = cardHeightWindow?.start ?? virtualWindow?.startIndex ?? 0
 
   const tableContent =
     showTableTree &&
@@ -830,20 +831,12 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
               ) : null}
               {ctx.paginatedData
                 .slice(
-                  cardHeightWindow
-                    ? cardHeightWindow.start
-                    : effectiveVirtual && virtualWindow
-                      ? virtualWindow.startIndex
-                      : 0,
-                  cardHeightWindow
-                    ? cardHeightWindow.end
-                    : effectiveVirtual && virtualWindow
-                      ? virtualWindow.endIndex + 1
-                      : ctx.paginatedData.length
+                  cardStart,
+                  cardHeightWindow?.end ??
+                    (virtualWindow ? virtualWindow.endIndex + 1 : ctx.paginatedData.length)
                 )
                 .map((record, offset) => {
-                  const index =
-                    (effectiveVirtual && virtualWindow ? virtualWindow.startIndex : 0) + offset
+                  const index = cardStart + offset
                   const sourceIndex = ctx.pageSourceIndices[index] ?? index
                   const key = ctx.pageRowKeys[index]
                   const isExpanded = ctx.expandedRowKeySet.has(tableRowKeyId(key))
@@ -886,7 +879,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                                 disabled={internalRowSelection.getCheckboxProps?.(record)?.disabled}
                                 aria-label={formatTableSelectRowAriaLabel(
                                   tableLabels.selectRowAriaLabel,
-                                  sourceIndex + 1,
+                                  index + 1,
                                   tableLocale?.locale
                                 )}
                                 onChange={() => ctx.handleSelectRow(key, true)}
@@ -898,7 +891,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                                 disabled={internalRowSelection.getCheckboxProps?.(record)?.disabled}
                                 aria-label={formatTableSelectRowAriaLabel(
                                   tableLabels.selectRowAriaLabel,
-                                  sourceIndex + 1,
+                                  index + 1,
                                   tableLocale?.locale
                                 )}
                                 onChange={(checked) => ctx.handleSelectRow(key, checked)}

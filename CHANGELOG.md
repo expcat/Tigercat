@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **Table 切换到卡片后按可见记录操作（React，D050，破坏性变更）**：虚拟表格滚动后切到卡片，以前会从当前页首行开始取键和源下标。现在选择和展开使用可见记录的键，点击和渲染回调使用对应的源下标，选框按页内数据行编号。调用方请移除偏移补偿。在 Chromium、Firefox 和 WebKit 中用 30 行数据滚动 400 px 后切换，首卡均为 `row-8`，选择键从 `0` 改为 `8`，选框名称从 `Select row 1` 改为 `Select row 9`，与 Vue 和表格模式一致。
 - **Tree 受控拖放等父级回写后再重排（Vue，D048，破坏性变更）**：传入 `treeData` 时，Vue 以前会立即显示拖放后的顺序，即使父级拒绝移动。现在与 React 一致，先发出 `update:treeData` 和 `drop` 各一次，按父级回写的数据渲染。Chromium 实测，延迟接受、拒绝、无监听及外部覆盖时，Vue 在 24 次拖放中提前换序的次数从 24 降至 0。立即接受仍在下一帧显示新顺序，可用 `v-model:tree-data`，见 [D048 迁移说明](docs/MIGRATION.md#d048-vue-tree-受控拖放等父级回写后再重排)。
 - **Tree 懒加载成功后报告完整的已加载键（Vue，D046，破坏性变更）**：`update:loadedKeys` 以前只把本次完成的键追加到父级值。现在先保留父级传入的键，再按完成顺序合并当前树已加载的键并去重，与 React 一致。Chromium 实测，`a`、`b` 分批或同批完成，父级延后只采纳第二次通知时，收到的数组从 `['b']` 变为 `['a', 'b']`。记录本次节点请用 `load(node, children)`，见 [D046 迁移说明](docs/MIGRATION.md#d046-vue-tree-每次懒加载成功都报告完整的已加载键)。
 - **Pagination 改变每页条数时不再重复通知翻页（React、Vue，D045，破坏性变更）**：受控 `current` 搭配内部 `pageSize` 时，尺寸事件已报告的页码修正不再触发 `change`。Chromium 实测共 100 条、第 10 页从每页 10 条改为 20 条时，同时监听两种事件的加载函数原先收到两次 `(5, 20)`，现在只收到一次。Vue 仍发出一次 `update:current(5)`。依赖翻页事件加载新尺寸数据的调用方请参阅 [D045 迁移说明](docs/MIGRATION.md#d045-pagination-改变每页条数时不再重复通知翻页)。
