@@ -16,7 +16,7 @@ import { Menu } from '@expcat/tigercat-vue/Menu'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import { menuCollapsedClasses } from '@expcat/tigercat-core'
+import { menuCollapsedClasses } from '../../packages/core/src/utils/menu-utils'
 
 describe('Layout Sections', () => {
   it('Layout merges props.className with attrs.class and forwards attrs', () => {

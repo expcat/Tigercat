@@ -7,7 +7,6 @@ import {
   createTypeaheadHighlight,
   findTypeaheadMatchIndex,
   isStepClickable,
-  isTypeaheadHighlight,
   measureNavigationIndicator,
   menuSchemaToMenuItems,
   nextAffixNotice,
@@ -21,11 +20,14 @@ import {
   resolveSectionActiveHref,
   sectionScrollBehavior,
   splitOverflowTabKeys,
-  tabActivationSelectsOnArrow,
-  typeaheadShortcutColumn
+  tabActivationSelectsOnArrow
 } from '@expcat/tigercat-core'
 import { getPageNumbers } from '@expcat/tigercat-core'
 import { getStepIconClasses } from '@expcat/tigercat-core'
+import {
+  isTypeaheadHighlight,
+  typeaheadShortcutColumn
+} from '../../packages/core/src/utils/typeahead-highlight'
 
 describe('W9 T07 navigation', () => {
   it('E1 shares one popup item model', () => {

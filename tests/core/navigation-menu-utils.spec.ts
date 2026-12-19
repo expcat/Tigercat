@@ -20,9 +20,9 @@ import {
   isNavigationMenuOpen,
   isNavigationMenuTriggerOpenKey,
   isNavigationMenuValueOpen,
-  resolveNavigationMenuOpenValue,
-  shouldSkipNavigationMenuOpenDelay
+  resolveNavigationMenuOpenValue
 } from '@expcat/tigercat-core'
+import { shouldSkipNavigationMenuOpenDelay } from '../../packages/core/src/utils/navigation-menu-utils'
 
 describe('navigation-menu-utils', () => {
   describe('open value', () => {

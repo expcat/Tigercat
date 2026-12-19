@@ -14,17 +14,19 @@ import {
   getInitialSubmenuHeightTransitionStyle,
   initRovingTabIndex,
   matchesMenuSearch,
-  menuBaseClasses,
   menuCollapsedIconClasses,
-  menuDarkThemeClasses,
   menuItemIconClasses,
-  menuLightThemeClasses,
   moveFocusInMenu,
   normalizeMenuSearchQuery,
   submenuHeightTransitionClasses,
   type MenuItem,
   type SubmenuHeightTransitionElement
 } from '@expcat/tigercat-core'
+import {
+  menuBaseClasses,
+  menuDarkThemeClasses,
+  menuLightThemeClasses
+} from '../../packages/core/src/utils/menu-utils'
 
 function createFrameScheduler() {
   let nextFrame = 1

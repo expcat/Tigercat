@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-29 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+23 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -51,50 +51,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
   return result
 }
 ```
-
-#### C15-F07 · FileManager 和 Upload 各有一个仅供现有测试调用的 Core 根导出
-
-应用的旧 Core 根导入 `sliceBreadcrumbPath(path, index)` 可替换为 `path.slice(0, index)`。`getUploadButtonClasses(disabled)` 可替换为从同一根导出调用 `resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })`。使用实际框架 Upload 的按钮继续走各端 Button。用户决定是否弃用和何时退役。
-
-按调用方调查决定先弃用还是保留。正式退役后可删两个透传实现和专属测试的 3 个断言场景，实际导航与按钮样式仍由现有组件测试保护。保留 `path.slice` 的负端点和越界截取语义以及 `resolveButtonClasses` 的 disabled 编排。
-
-定位：`packages/core/src/utils/file-manager-utils.ts:404–409`、`tests/core/file-manager-utils.spec.ts:382–389`、`packages/core/src/utils/upload-utils.ts:323–325`。
-
-#### C16-F08 · 弹层辅助函数
-
-只收 5 个零调用值。`drawerResizeAxis` 对物理 top/bottom 返回 height、left/right 返回 width，逻辑边先经过 `resolveDrawerPlacement`。`isModalSheetSwipeCloseGesture(g)` 改为 `g?.direction === "down"`。`sheetDragTransform` 在应用按轴用带 sign 的 `clampSheetDragDistance(distance)` 组装原 translate3d。`getPopconfirmCancelButtonClasses`、`getPopconfirmOkButtonClasses` 改用 sm/outline 取消和 sm/primary + danger 确认按钮，依赖精确字符串的应用先自管 class。其余 9 个同文件使用的值保留，`subscribeDrawerLayers` 另有层栈订阅用途，也保留。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:37,216`、`packages/core/src/utils/styles/index.ts:83–94,128`。
-
-#### C17-F04 · 收敛旧 ContextMenu 定位锚点的四个 Core 根导出
-
-撤去 `@expcat/tigercat-core` 根导出 `CONTEXT_MENU_POINT_SIZE`、`getContextMenuPointStyle`、`getContextMenuPointFromEvent`、`getContextMenuPointFromElement`，需用户决定后实施。
-
-旧 `getContextMenuPointFromEvent(event)` 换 `getContextMenuOpenPoint(event, null)`，旧 `getContextMenuPointFromElement(el)` 换 `getContextMenuOpenPoint(null, el)`，调用前仍验证参数存在。删除旧 CSS helper 与尺寸常量，把两个坐标读取留作私有或就地读取。支持虚拟参考的消费方用 `createContextMenuVirtualReference(point, contextElement)`，它不产生节点或 CSS。需要原来的 DOM 锚点需自留 fixed、`left/top`、1 px 宽高、0 px margin/padding/border 与 `pointer-events: none`，并用本地的 `1` 替换常量。虚拟参考不能保留实体盒尺寸及祖先 transform 对 fixed 元素的作用。
-
-定位：`tests/core/context-menu-utils.spec.ts:8,15–17,40,56,62,66–67`、`packages/core/src/utils/context-menu-utils.ts:66–83,140–185`、`packages/react/src/components/ContextMenu.tsx:420–426,476–490`。
-
-#### C18-F08 · Menu 样式片段
-
-只收 menuBaseClasses、menuLightThemeClasses、menuDarkThemeClasses、menuCollapsedClasses。迁移到 `getMenuClasses(mode, theme, collapsed)`。只消费某片段或依赖顺序的应用将 3.0.3 对应 class 抽成自己的常量。其余 13 个仅定义文件内使用的片段继续公开。
-
-定位：`packages/core/src/utils/menu-utils.ts:22–179,198–292`、`api-reports/public-api-baseline.json:3429–3458,4918–4926`。
-
-#### C18-F09 · 撤去 NavigationMenu 的三个未供组件使用的 Core 根工具
-
-为撤去 `shouldSkipNavigationMenuOpenDelay`、`initNavigationMenuRovingTabIndex` 与 `isNavigationMenuBarItem` 的 Core 根导出，执行前由用户决定。
-
-从根 import 迁出三名。旧 `shouldSkipNavigationMenuOpenDelay(last, now, duration)` 可本地写 `last > 0 && now - last < duration`，保留调用方输入的时钟。`initNavigationMenuRovingTabIndex(root)` 可先用保留的 `getNavigationMenuBarItems(root)` 取有效项，优先选首个 tabindex 为 0 的元素，其次取首项，给它设 0、其余设 −1，再返回该元素或 null。旧 `isNavigationMenuBarItem(el)` 改 `el.hasAttribute(NAVIGATION_MENU_BAR_ITEM_ATTR)`。组件的受控停靠状态不能代替仓外代码对任意 DOM 的就地初始化及返回项。依赖这个副作用的应用先替换调用，再删除 import 并升级。
-
-定位：`packages/core/src/utils/navigation-menu-utils.ts:117–125,151–159`、`tests/core/navigation-menu-utils.spec.ts:63–65`。
-
-#### C18-F10 · 收窄 typeahead 两个只供测试直接调用的 Core 根导出
-
-为停止公开 `isTypeaheadHighlight` 和 `typeaheadShortcutColumn`，执行前由用户决定。
-
-旧 `isTypeaheadHighlight(label, query)` 可本地先令 `needle = query.trim().toLocaleLowerCase()`，再求 `Boolean(needle) && label.trim().toLocaleLowerCase().startsWith(needle)`。旧 `typeaheadShortcutColumn(shortcut)` 可用 `shortcut?.trim() || null`。组件的缓冲匹配消费方继续用 `createTypeaheadHighlight`。它有超时、循环起点与跳过禁用项，不能直接替代无状态前缀判定。定制应用先替换两种调用和空结果处理，再去除旧 import 并升级。保留当前 matcher、dom marker 和已公开的匹配结果类型。
-
-定位：`packages/core/src/utils/typeahead-highlight.ts:43–53`、`tests/core/w9-t07.spec.ts:96–97`、`api-reports/public-api-baseline.json:3109,5514`。
 
 #### C19-F16 · 七个无仓内生产消费者的导航辅助函数仍从 Core 根发货
 

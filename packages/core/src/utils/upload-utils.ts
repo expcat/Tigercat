@@ -6,7 +6,6 @@ import type { UploadFile, UploadFileStatus, UploadRejectedFile } from '../types/
 import { classNames } from './class-names'
 import { isBrowser } from './env'
 import { formatBytes, getFileExtensionName } from './file-utils'
-import { resolveButtonClasses } from './button-utils'
 import { isNodeOfAnyRealm } from './node-realm'
 
 export type UploadStatusIconSize = 'sm' | 'lg'
@@ -314,15 +313,6 @@ export function validateFileSize(file: File, maxSize?: number): boolean {
  */
 export function formatFileSize(bytes: number): string {
   return formatBytes(bytes, { precision: 2 })
-}
-
-/**
- * Get upload button classes
- * @param disabled - Whether the button is disabled
- * @returns Complete button class string
- */
-export function getUploadButtonClasses(disabled: boolean): string {
-  return resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })
 }
 
 /**

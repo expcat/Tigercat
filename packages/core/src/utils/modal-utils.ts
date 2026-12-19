@@ -4,7 +4,6 @@
 
 import { classNames } from './class-names'
 import type { ModalSize } from '../types/modal'
-import type { SwipeGesture } from './gesture-utils'
 export { acquireOverlayZ, overlayZCeiling, overlayZOpenCount, resetOverlayZ } from './overlay-z'
 export {
   getFloatingArrowGeometry,
@@ -100,8 +99,4 @@ export function getModalContentClasses(
     mobileSheet && modalMobileSheetClasses,
     className
   )
-}
-
-export function isModalSheetSwipeCloseGesture(gesture: SwipeGesture | null | undefined): boolean {
-  return Boolean(gesture && gesture.direction === 'down')
 }

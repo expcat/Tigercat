@@ -398,16 +398,6 @@ export function resolveFileOpen(
   return { type: 'open', item }
 }
 
-/**
- * Compute breadcrumb path after clicking an ancestor segment.
- */
-export function sliceBreadcrumbPath(
-  currentPath: readonly (string | number)[],
-  index: number
-): (string | number)[] {
-  return currentPath.slice(0, index)
-}
-
 export function getParentFilePath(
   currentPath: readonly (string | number)[]
 ): (string | number)[] | null {

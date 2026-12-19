@@ -11,7 +11,6 @@ import {
   deriveFileManagerModel,
   toggleFileSelection,
   resolveFileOpen,
-  sliceBreadcrumbPath,
   buildFileBreadcrumb,
   reorderFileTreeAtPath,
   applyFileManagerReorder,
@@ -374,18 +373,6 @@ describe('file-manager-utils', () => {
     it('returns null for disabled item', () => {
       const result = resolveFileOpen(makeFile('x', { disabled: true }), [])
       expect(result).toBeNull()
-    })
-  })
-
-  // ─── sliceBreadcrumbPath ──────────────────────────────────
-
-  describe('sliceBreadcrumbPath', () => {
-    it('returns empty for index 0', () => {
-      expect(sliceBreadcrumbPath(['a', 'b', 'c'], 0)).toEqual([])
-    })
-
-    it('slices to index', () => {
-      expect(sliceBreadcrumbPath(['a', 'b', 'c'], 2)).toEqual(['a', 'b'])
     })
   })
 

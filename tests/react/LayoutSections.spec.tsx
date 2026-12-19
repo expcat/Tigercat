@@ -16,7 +16,7 @@ import { Menu } from '@expcat/tigercat-react/Menu'
 import { Button } from '@expcat/tigercat-react/Button'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import { menuCollapsedClasses } from '@expcat/tigercat-core'
+import { menuCollapsedClasses } from '../../packages/core/src/utils/menu-utils'
 
 describe('Layout Sections', () => {
   it('renders Layout with className and forwarded attrs', () => {

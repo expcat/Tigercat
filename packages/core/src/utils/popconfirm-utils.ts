@@ -136,43 +136,6 @@ export function getPopconfirmButtonBaseClasses(): string {
 }
 
 /**
- * Get popconfirm cancel button classes
- */
-export function getPopconfirmCancelButtonClasses(): string {
-  return classNames(
-    getPopconfirmButtonBaseClasses(),
-    'bg-[var(--tiger-surface)]',
-    'text-[var(--tiger-text)]',
-    'border',
-    'border-[var(--tiger-border)]',
-    'hover:bg-[var(--tiger-surface-muted)]',
-    'focus:ring-[var(--tiger-text-secondary)]'
-  )
-}
-
-/**
- * Get popconfirm confirm button classes
- */
-export function getPopconfirmOkButtonClasses(okType: 'primary' | 'danger'): string {
-  const typeClasses =
-    okType === 'danger'
-      ? classNames(
-          'bg-[var(--tiger-error)]',
-          'text-[var(--tiger-error-foreground)]',
-          'hover:bg-[var(--tiger-error-hover)]',
-          'focus:ring-[var(--tiger-error)]'
-        )
-      : classNames(
-          'bg-[var(--tiger-primary)]',
-          'text-[var(--tiger-primary-foreground)]',
-          'hover:bg-[var(--tiger-primary-hover)]',
-          'focus:ring-[var(--tiger-primary)]'
-        )
-
-  return classNames(getPopconfirmButtonBaseClasses(), typeClasses)
-}
-
-/**
  * Popconfirm icon SVG constants
  */
 export const popconfirmIconViewBox = '0 0 24 24'

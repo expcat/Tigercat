@@ -69,7 +69,12 @@ export * from './menu-schema-utils'
 export * from './menu-controller'
 export * from './pagination-utils'
 export * from './popup-menu-utils'
-export * from './typeahead-highlight'
+export {
+  TYPEAHEAD_MATCH_ATTR,
+  createTypeaheadHighlight,
+  markTypeaheadMatch,
+  type TypeaheadHighlight
+} from './typeahead-highlight'
 export * from './section-scroll-utils'
 export * from './navigation-menu-controller'
 export * from './container-utils'

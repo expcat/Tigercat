@@ -3365,6 +3365,161 @@ Vue 和 React 的 `WorkflowActionBar`（含 `WorkflowTimeline` 内建操作条�
 
 直接调用 Core 时，`shouldShowWorkflowActionCommentInput('comment', commentInput, true)` 从 `false` 变为 `true`。`getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: true })` 从 `null` 变为 `{ title: 'Comment', okType: 'primary', icon: 'info', commentPlaceholder: 'Comment required' }`。传入语言包时标题和占位文案分别使用 `actionComment` 和 `commentRequired`。未要求意见时两者仍返回 `false` 和 `null`。本决策没有删除公开名。
 
+### D001 C15-F07 FileManager 与 Upload 的两个 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了 `sliceBreadcrumbPath` 与 `getUploadButtonClasses`。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- sliceBreadcrumbPath(currentPath, index)
++ currentPath.slice(0, index)
+- getUploadButtonClasses(disabled)
++ resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })
+```
+
+面包屑截取保留 `Array.prototype.slice` 的端点语义，index 为负数时从尾部倒数，超出长度时返回整段，空路径返回空数组。`resolveButtonClasses` 仍从 Core 根导出，disabled 编排不变。实际使用框架 Upload 的按钮继续走各端 Button。
+
+### D001 C16-F08 五个弹层辅助 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了下列 5 个弹层辅助导出。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- drawerResizeAxis(placement)
++ const p = resolveDrawerPlacement(placement, direction)
++ p === 'top' || p === 'bottom' ? 'height' : 'width'
+- isModalSheetSwipeCloseGesture(gesture)
++ gesture?.direction === 'down'
+- sheetDragTransform(axis, distance, sign)
++ const offset = clampSheetDragDistance(distance) * sign
++ axis === 'x' ? `translate3d(${offset}px, 0, 0)` : `translate3d(0, ${offset}px, 0)`
+- getPopconfirmCancelButtonClasses()
++ resolveButtonClasses({ variant: 'outline', size: 'sm' })
+- getPopconfirmOkButtonClasses(okType)
++ resolveButtonClasses({ variant: okType, size: 'sm' })
+```
+
+`drawerResizeAxis` 只接受物理边，逻辑边 start/end 先经 `resolveDrawerPlacement` 换算，方向缺省为 ltr。`sheetDragTransform` 的 distance 先经 `clampSheetDragDistance` 收敛，非有限值与非正数都得到 0，再乘 sign 组装 translate3d。`resolveDrawerPlacement`、`clampSheetDragDistance` 与 `resolveButtonClasses` 仍从 Core 根导出。同文件其余弹层辅助值继续公开。
+
+**Popconfirm 按钮类名的差异**
+
+两个 Popconfirm 按钮类名函数的旧输出与 `resolveButtonClasses` 不等价。旧按钮用 text-xs、单层 border 与 `focus:ring`，取消按钮是 surface 底色，确认按钮按 okType 取 primary 或 danger 配色。`resolveButtonClasses` 输出 text-sm、border-2、`focus-visible:ring` 与 motion 类。依赖精确字符串的应用把 3.0.3 的旧字符串抽成本地常量。
+
+```ts
+const popconfirmCancelButtonClasses =
+  'px-3 py-1.5 text-xs font-medium rounded-[var(--tiger-radius-md)] transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 bg-[var(--tiger-surface)] text-[var(--tiger-text)] border border-[var(--tiger-border)] hover:bg-[var(--tiger-surface-muted)] focus:ring-[var(--tiger-text-secondary)]'
+
+const popconfirmOkPrimaryClasses =
+  'px-3 py-1.5 text-xs font-medium rounded-[var(--tiger-radius-md)] transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 bg-[var(--tiger-primary)] text-[var(--tiger-primary-foreground)] hover:bg-[var(--tiger-primary-hover)] focus:ring-[var(--tiger-primary)]'
+
+const popconfirmOkDangerClasses =
+  'px-3 py-1.5 text-xs font-medium rounded-[var(--tiger-radius-md)] transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 bg-[var(--tiger-error)] text-[var(--tiger-error-foreground)] hover:bg-[var(--tiger-error-hover)] focus:ring-[var(--tiger-error)]'
+```
+
+共享底座 `getPopconfirmButtonBaseClasses` 仍从 Core 根导出，自管 class 的应用也可以继续用它拼接。
+
+### D001 C17-F04 旧 ContextMenu 定位锚点的四个 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了 `CONTEXT_MENU_POINT_SIZE`、`getContextMenuPointStyle`、`getContextMenuPointFromEvent` 与 `getContextMenuPointFromElement`。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- CONTEXT_MENU_POINT_SIZE
++ 1
+- getContextMenuPointStyle(point)
++ 应用内 fixed 1px 样式对象，见下
+- getContextMenuPointFromEvent(event)
++ getContextMenuOpenPoint(event, null)
+- getContextMenuPointFromElement(element)
++ getContextMenuOpenPoint(null, element)
+```
+
+`getContextMenuOpenPoint` 仍从 Core 根导出，event 优先，其次读 fallbackElement 的左上角，两者都缺省时返回 `{ x: 0, y: 0 }`。调用前仍验证参数存在。需要实体 DOM 锚点的应用自留下面的样式对象，尺寸用本地的 `1`。
+
+```ts
+function contextMenuPointStyle(point: { x: number; y: number }): Record<string, string> {
+  return {
+    position: 'fixed',
+    left: `${point.x}px`,
+    top: `${point.y}px`,
+    width: '1px',
+    height: '1px',
+    margin: '0px',
+    padding: '0px',
+    border: '0px',
+    pointerEvents: 'none'
+  }
+}
+```
+
+支持虚拟参考的消费方用 `createContextMenuVirtualReference(point, contextElement)`，它不产生节点或 CSS。虚拟参考不能保留实体盒尺寸及祖先 transform 对 fixed 元素的作用。
+
+### D001 C18-F08 Menu 的四个样式片段常量
+
+`@expcat/tigercat-core` 根入口移除了 `menuBaseClasses`、`menuLightThemeClasses`、`menuDarkThemeClasses` 与 `menuCollapsedClasses`。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- menuBaseClasses
+- menuLightThemeClasses
+- menuDarkThemeClasses
+- menuCollapsedClasses
++ getMenuClasses(mode, theme, collapsed)
+```
+
+完整 Menu 容器类名改用 `getMenuClasses(mode, theme, collapsed)`，它仍从 Core 根导出，输出按 mode、theme、collapsed 组合原四个片段。只消费单个片段或依赖拼接顺序的应用把 3.0.3 的对应字符串抽成本地常量。
+
+```ts
+const menuBaseClasses =
+  'flex bg-[var(--tiger-surface)] text-[var(--tiger-text)] border-[var(--tiger-border)]/30'
+const menuLightThemeClasses = ''
+const menuDarkThemeClasses = 'dark'
+const menuCollapsedClasses = 'w-[64px] max-w-full shrink-0'
+```
+
+其余 Menu 样式片段、函数与类型继续公开。
+
+### D001 C18-F09 NavigationMenu 的三个 Core 根工具
+
+`@expcat/tigercat-core` 根入口移除了 `shouldSkipNavigationMenuOpenDelay`、`initNavigationMenuRovingTabIndex` 与 `isNavigationMenuBarItem`。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- shouldSkipNavigationMenuOpenDelay(lastOpenAt, now, skipDelayDuration)
++ lastOpenAt > 0 && now - lastOpenAt < skipDelayDuration
+- initNavigationMenuRovingTabIndex(root)
++ 应用内初始化，见下
+- isNavigationMenuBarItem(element)
++ element.hasAttribute(NAVIGATION_MENU_BAR_ITEM_ATTR)
+```
+
+跳过判定保留调用方传入的时钟，lastOpenAt 非正数时恒为 false，间隔恰好等于 skipDelayDuration 时为 false。`NAVIGATION_MENU_BAR_ITEM_ATTR` 与 `getNavigationMenuBarItems` 仍从 Core 根导出。组件的受控停靠状态不能代替仓外代码对任意 DOM 的就地初始化及返回项，依赖这个副作用的应用先替换调用，再删除 import 并升级。
+
+```ts
+import { getNavigationMenuBarItems } from '@expcat/tigercat-core'
+
+function initNavigationMenuRovingTabIndex(root: HTMLElement): HTMLElement | null {
+  const items = getNavigationMenuBarItems(root)
+  if (items.length === 0) return null
+  const active = items.find((el) => el.tabIndex === 0) ?? items[0]
+  items.forEach((el) => {
+    el.tabIndex = el === active ? 0 : -1
+  })
+  return active
+}
+```
+
+初始化优先选首个 tabIndex 为 0 的有效项，其次取首项，给它设 0、其余设 -1，返回该元素，空 menubar 返回 null。
+
+### D001 C18-F10 typeahead 的两个 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了 `isTypeaheadHighlight` 与 `typeaheadShortcutColumn`。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- isTypeaheadHighlight(label, query)
++ const needle = query.trim().toLocaleLowerCase()
++ Boolean(needle) && label.trim().toLocaleLowerCase().startsWith(needle)
+- typeaheadShortcutColumn(shortcut)
++ shortcut?.trim() || null
+```
+
+前缀判定忽略大小写与首尾空白，查询为空或全空白时恒为 false。快捷键列空白输入返回 null。组件的缓冲匹配消费方继续用 `createTypeaheadHighlight`，它有超时、循环起点与跳过禁用项，不能直接替代无状态前缀判定。定制应用先替换两种调用和空结果处理，再去除旧 import 并升级。`TYPEAHEAD_MATCH_ATTR`、`markTypeaheadMatch` 与 `TypeaheadHighlight` 类型继续公开。
+
 ### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
 
 下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。

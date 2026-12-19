@@ -8,7 +8,6 @@ import {
   formatFileSize,
   getDragAreaClasses,
   getPictureCardClasses,
-  getUploadButtonClasses,
   getUploadResumeKey,
   handleUploadDragLeave,
   handleUploadDragOver,
@@ -519,14 +518,6 @@ describe('upload-utils chrome tokens', () => {
     expect(classes).not.toContain('border-gray-300')
     expect(classes).not.toContain('bg-white')
     expect(classes).toContain('--tiger-border')
-  })
-
-  it('uses theme tokens on enabled upload button instead of hardcoded gray/white', () => {
-    const classes = getUploadButtonClasses(false)
-    expect(classes).not.toContain('bg-white')
-    expect(classes).not.toContain('border-gray-300')
-    expect(classes).toContain('--tiger-primary')
-    expect(classes).toContain('--tiger-focus-ring')
   })
 
   it('uses theme border token on picture-card ready and success chrome', () => {
