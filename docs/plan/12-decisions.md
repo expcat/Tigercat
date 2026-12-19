@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-46 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+43 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,38 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### K07-F07 · Core 根暴露 14 个无仓内生产调用的图表辅助符号
-
-旧调用为 `import { … } from '@expcat/tigercat-core'`，下表逐项给出迁移。是否回收公开面及发布时点由用户决定。
-
-取得决定后，在破坏性版本按使用情况收回获批的具名导出。无调用实体可直接删除。仓内仍需的测试与基准功能沿原源文件直读，避免增设公开兼容子路径。14 项为公开面收缩的上限，其中 7 项有直接表达式替代，可少约 35–40 行实体与注释。缓存与雷达回收若保留仓内用法只计导出，PNG 约 70 行只在决定停止包内 PNG 能力后才可能删除。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/package.json:21`。
-
-| 旧具名调用或值                                                                                           | 仓内证据                                                                                                           | 获批后的迁移                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chartYAxisOrientation(dir)`、`logicalChartPadding(padding, dir)`                                        | `a11y.ts:40–60`，B00 两函数各 0 次                                                                                 | 调用方计算 `rtl` 时为 `right`，其余为 `left`。保持 `normalizeChartPadding` 后仅在 `rtl` 交换左右。                                                                                        |
-| `chartAccessibleName(explicit, title, fallback)`、`chartTokenColorMix(space, base, amount)`              | `a11y.ts:62–69,99–101`，B00 各 0 次                                                                                | 调用方保留 `explicit?.trim() \|\| title?.trim() \|\| fallback`，按原次序生成 `color-mix(in <space>, <base> <amount>, var(--tiger-series-color))`。                                        |
-| `getScatterHoverSize(size)`、`DONUT_ENTRANCE_KEYFRAMES`                                                  | `color.ts:158–160,214–219`，前者 0 次，后者值为 `''`                                                               | 半径用 `size + 2`。需要旧值时可用空串，动画继续由实际 `DONUT_ENTRANCE_CLASS` 和 Tailwind keyframes 提供。                                                                                 |
-| `DEFAULT_DONUT_INNER_RADIUS_RATIO`                                                                       | `polar.ts:30`，`chart-layout.spec.ts:516–519` 作输入                                                               | 需要旧比例时在调用方显式指定 `0.6`。                                                                                                                                                      |
-| `clearChartAxisTickCache()`、`getChartAxisTickCacheSize()`、`clearPieArcCache()`、`getPieArcCacheSize()` | `axis.ts:91–97`、`path.ts:61–67`。`chart-utils.spec.ts:46–47,208,242,435,446`，B00 每种 clear 118 次、size 各 2 次 | 仓内测试直导源文件。外部若要验证返回几何，可测具体 tick/arc 输出并用独立进程隔离。共享缓存的清空和大小内省没有等价公开替代，依赖该能力时先保留旧版。                                      |
-| `getRadarPoints(data, options)`                                                                          | `path.ts:279–318`，B00 命中 4 次来自 `chart-utils.spec.ts:590–619`，另有 2 个基准。图表走 `layoutRadar`            | 外部若需要原一维数据的坐标和索引，保留旧实现，或以 `polarToCartesian` 重建相同角度、max 回退、原始索引及非法值过滤。组件使用的 `layoutRadar` 接收不同的系列与指标数据。                   |
-| `exportChartPng(svg, options)`、`downloadChartPng(svg, options)`                                         | `chart-export-utils.ts:68–119`，后者内部调前者。B00 分别 1 次，为 `browser-only-guards.spec.ts:65,96` 的 SSR 用例  | 需要 PNG 时，消费方先通过公开 `serializeChartSvg` 或 `getChartSvgDataUrl` 接到自己的 Canvas PNG 转码与下载，保留尺寸、scale、背景、文件名和失败语义。可改用 SVG 时用 `downloadChartSvg`。 |
-
-#### K08-F06 · 视口判定
-
-四个文件外仅测试的值进入候选。isMobile({width}) 改为有限宽度小于 768。isTablet({width}) 改为有限宽度在 [768, 1024) 内。无宽度均返回 false。getViewportWidth 先取有限显式宽度，再取 getWindow 注入的窗口，最后取浏览器窗口，SSR 无窗口时返回 undefined。TIGER_VIEWPORT_BREAKPOINTS 可在应用保留原表 xs 0、sm 640、md 768、lg 1024、xl 1280、xxl 1536、xxxl 1920。保留同文件签名使用的 ViewportQueryOptions。
-
-定位：`packages/core/src/utils/index.ts:214`、`api-reports/public-api-baseline.json:2658`。
-
-#### K09-F03 · Core 根发布两个仓内闲置的值数组和一个测试专用转调
-
-三个名称均属发货 Core 根的值导出。删改必须先获用户决定。
-
-获批后删除两个数组和转调。旧调用 `applyWorkflowFieldPermissionsFromStep(schema, step, mode)` 迁到同根的 `applyWorkflowFieldPermissions(schema, step?.fieldPermissions, mode, step?.kind)`，包括 `step` 缺省的情况。需要数组的代码从对应联合类型声明本地只读数组，保持状态顺序 `pending, active, approved, rejected, canceled, blocked` 和模式顺序 `initiate, approve, readonly`，可用 `as const satisfies readonly WorkflowTaskStatus[]` 或相应的 `WorkflowFieldPermissionMode` 校验。依赖旧导入和跨模块共享同一数组对象的外部代码可在迁移后升级。
-
-定位：`packages/core/src/utils/workflow-runtime.ts:41`、`packages/core/src/utils/workflow-field-permissions.ts:23`、`packages/core/src/utils/workflow-field-permissions.ts:164`。
 
 #### K10-F07 · Core 根仍公开七个组件未消费的表格与虚拟表 helper
 

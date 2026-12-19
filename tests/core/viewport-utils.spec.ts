@@ -8,7 +8,7 @@ import {
   isMobile,
   isTablet,
   TIGER_VIEWPORT_BREAKPOINTS
-} from '@expcat/tigercat-core'
+} from '../../packages/core/src/utils/viewport-utils'
 
 describe('viewport-utils', () => {
   it('uses explicit width for SSR-friendly checks', () => {

@@ -27,7 +27,6 @@ import { estimateChartTextWidth } from './text'
 
 export const PIE_OUTSIDE_RADIUS_RATIO = 0.72
 export const DEFAULT_PIE_START_ANGLE = -Math.PI / 2
-export const DEFAULT_DONUT_INNER_RADIUS_RATIO = 0.6
 /** Label offset 12 + text-xs (~12) + top-axis baseline. */
 export const DEFAULT_POLAR_CHART_PADDING = 36
 export const DEFAULT_GAUGE_START_ANGLE = -135

@@ -10,7 +10,6 @@ import {
   isNumericChartDomain,
   mapPointerToPlotPoint,
   resolveCartesianSeriesScales,
-  DEFAULT_DONUT_INNER_RADIUS_RATIO,
   PIE_OUTSIDE_RADIUS_RATIO,
   layoutAreaSeries,
   layoutBarRects,
@@ -575,10 +574,10 @@ describe('layoutPieSlices', () => {
       innerWidth: 200,
       innerHeight: 200,
       labelPosition: 'outside',
-      innerRadiusRatio: DEFAULT_DONUT_INNER_RADIUS_RATIO
+      innerRadiusRatio: 0.6
     })
     expect(radii.outerRadius).toBeCloseTo(100 * PIE_OUTSIDE_RADIUS_RATIO, 5)
-    expect(radii.innerRadius).toBeCloseTo(radii.outerRadius * DEFAULT_DONUT_INNER_RADIUS_RATIO, 5)
+    expect(radii.innerRadius).toBeCloseTo(radii.outerRadius * 0.6, 5)
     expect(radii.innerRadius).toBeLessThan(radii.outerRadius * 0.72)
   })
 })

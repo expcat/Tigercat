@@ -13,18 +13,11 @@ import type { SchemaFormField, SchemaFormGroup, SchemaFormSchema } from '../type
 import type {
   FieldPermission,
   WorkflowFieldPermissionMode,
-  WorkflowStepKind,
-  WorkflowTimelineStep
+  WorkflowStepKind
 } from '../types/workflow-timeline'
 import { cloneFormValues, getValueByPath, setValueByPath } from './form-validation'
 import { flattenSchemaFormFields } from './schema-form-utils'
 import { isFieldPermission } from './workflow-runtime'
-
-export const WORKFLOW_FIELD_PERMISSION_MODES: readonly WorkflowFieldPermissionMode[] = [
-  'initiate',
-  'approve',
-  'readonly'
-]
 
 export function isWorkflowFieldPermissionMode(
   value: unknown
@@ -159,17 +152,6 @@ export function applyWorkflowFieldPermissions(
     fields,
     groups
   }
-}
-
-/**
- * Convenience: use `step.fieldPermissions` as the map.
- */
-export function applyWorkflowFieldPermissionsFromStep(
-  schema: SchemaFormSchema | undefined,
-  step: Pick<WorkflowTimelineStep, 'fieldPermissions' | 'kind'> | undefined,
-  mode: WorkflowFieldPermissionMode | string
-): SchemaFormSchema {
-  return applyWorkflowFieldPermissions(schema, step?.fieldPermissions, mode, step?.kind)
 }
 
 /**

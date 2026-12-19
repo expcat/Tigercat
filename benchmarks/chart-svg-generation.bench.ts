@@ -4,9 +4,9 @@ import {
   createLinePath,
   createPieArcPath,
   createPolygonPath,
-  getPieArcs,
-  getRadarPoints
+  getPieArcs
 } from '@expcat/tigercat-core'
+import { getRadarPoints } from '../packages/core/src/utils/chart/path'
 
 function makePoints(count: number): Array<{ x: number; y: number }> {
   return Array.from({ length: count }, (_, index) => ({

@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyWorkflowFieldPermissions,
-  applyWorkflowFieldPermissionsFromStep,
   defaultWorkflowFieldPermission,
   isWorkflowFieldPermissionMode,
   listWorkflowEditableFieldNames,
@@ -118,7 +117,12 @@ describe('applyWorkflowFieldPermissions', () => {
       key: 'manager',
       fieldPermissions: approvePermissions
     }
-    const derived = applyWorkflowFieldPermissionsFromStep(schema, step, 'approve')
+    const derived = applyWorkflowFieldPermissions(
+      schema,
+      step.fieldPermissions,
+      'approve',
+      step.kind
+    )
     expect(flattenSchemaFormFields(derived).map((field) => field.name)).toEqual([
       'reason',
       'budget.code'

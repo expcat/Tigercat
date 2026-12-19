@@ -237,7 +237,7 @@ export * from './upload-controller'
 
 // Responsive utilities
 export * from './responsive'
-export * from './viewport-utils'
+export type { ViewportQueryOptions } from './viewport-utils'
 export * from './viewport-floating-utils'
 export * from './gesture-utils'
 
@@ -322,7 +322,15 @@ export * from './aspect-ratio-utils'
 export * from './masonry-utils'
 
 export * from './compose-classes'
-export * from './chart-export-utils'
+export {
+  sanitizeChartSvgTree,
+  chartExportBasename,
+  serializeChartSvg,
+  getChartSvgDataUrl,
+  downloadChartSvg,
+  downloadChartBlob
+} from './chart-export-utils'
+export type { ChartExportFormat, ChartDownloadOptions } from './chart-export-utils'
 export * from './workflow-field-permissions'
 
 export { resolveConfigDirection, resolveTigerConfig } from './config-provider-utils'

@@ -5,14 +5,10 @@ import {
   createLinearScale,
   createPointScale,
   createBandScale,
-  clearChartAxisTickCache,
-  clearPieArcCache,
   getChartAxisTicks,
   getChartAxisGeometry,
   getChartGridLines,
   getChartSeriesPaint,
-  getChartAxisTickCacheSize,
-  getPieArcCacheSize,
   getChartGridLineDasharray,
   getLinearChartTickValues,
   getNumberExtent,
@@ -20,7 +16,6 @@ import {
   polarToCartesian,
   createPieArcPath,
   getRadarAngles,
-  getRadarPoints,
   createPolygonPath,
   createPolygonRingPath,
   createCircleRingPath,
@@ -38,6 +33,15 @@ import {
   PIE_EMPHASIS_SHADOW,
   PIE_BASE_SHADOW
 } from '@expcat/tigercat-core'
+import {
+  clearChartAxisTickCache,
+  getChartAxisTickCacheSize
+} from '../../packages/core/src/utils/chart/axis'
+import {
+  clearPieArcCache,
+  getPieArcCacheSize,
+  getRadarPoints
+} from '../../packages/core/src/utils/chart/path'
 import { chartCanvasFocusStyles } from '../../packages/core/src/utils/chart/focus-styles'
 import { tigercatPlugin } from '../../packages/core/src/tailwind-plugin'
 

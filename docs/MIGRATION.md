@@ -614,6 +614,266 @@ export function signatureInkBounds(strokes: readonly SignatureStroke[], padding 
 
 请同时更新命名空间访问和 `typeof` 引用。`formErrorSummary`、`collapsedTagSummary` 以及 `FormErrorSummaryItem`、`TextFragment`、`CaretAnchor`、`CheckedStrategy`、`SignatureHistory` 仍从 Core 根入口导入。
 
+### D001 K07-F07 图表辅助符号
+
+`@expcat/tigercat-core` 根入口移除了以下 14 个图表辅助符号。它们在仓内没有跨文件生产调用，组件实际使用的计算仍留在包内。需要其中某个值的应用可把对应表达式放进本地模块，或改用下方仍公开的入口。
+
+```diff
+- import {
+-   chartYAxisOrientation, logicalChartPadding, chartAccessibleName, chartTokenColorMix,
+-   getScatterHoverSize, DONUT_ENTRANCE_KEYFRAMES, DEFAULT_DONUT_INNER_RADIUS_RATIO,
+-   clearChartAxisTickCache, getChartAxisTickCacheSize, clearPieArcCache, getPieArcCacheSize,
+-   getRadarPoints, exportChartPng, downloadChartPng
+- } from '@expcat/tigercat-core'
+```
+
+**方向、可访问名与颜色混合**
+
+`chartYAxisOrientation` 在 `rtl` 时返回 `right`，其余返回 `left`。`logicalChartPadding` 先用仍公开的 `normalizeChartPadding` 归一化，再仅在 `rtl` 交换左右。`chartAccessibleName` 按 explicit、title、fallback 的次序取第一个非空修剪值。`chartTokenColorMix` 生成第二色为 `--tiger-series-color` 的 `color-mix`。
+
+```ts
+import { normalizeChartPadding } from '@expcat/tigercat-core'
+
+export function chartYAxisOrientation(direction: 'ltr' | 'rtl'): 'left' | 'right' {
+  return direction === 'rtl' ? 'right' : 'left'
+}
+
+export function logicalChartPadding(
+  padding: Parameters<typeof normalizeChartPadding>[0],
+  direction: 'ltr' | 'rtl'
+) {
+  const resolved = normalizeChartPadding(padding)
+  if (direction !== 'rtl') return resolved
+  return { top: resolved.top, right: resolved.left, bottom: resolved.bottom, left: resolved.right }
+}
+
+export function chartAccessibleName(
+  explicit: string | undefined,
+  title: string | undefined,
+  fallback: string
+): string {
+  return explicit?.trim() || title?.trim() || fallback
+}
+
+export function chartTokenColorMix(space: 'oklab' | 'oklch', base: string, amount: string): string {
+  return `color-mix(in ${space}, ${base} ${amount}, var(--tiger-series-color))`
+}
+```
+
+**散点悬停尺寸与甜甜圈常量**
+
+`getScatterHoverSize` 等于 `size + 2`。`DONUT_ENTRANCE_KEYFRAMES` 的旧值是空串，入场动画仍由公开的 `DONUT_ENTRANCE_CLASS` 与 Tailwind keyframes 提供。`DEFAULT_DONUT_INNER_RADIUS_RATIO` 的旧比例是 `0.6`，需要时在调用方显式指定。
+
+```ts
+export function getScatterHoverSize(baseSize: number): number {
+  return baseSize + 2
+}
+export const DONUT_ENTRANCE_KEYFRAMES = ''
+export const DEFAULT_DONUT_INNER_RADIUS_RATIO = 0.6
+```
+
+**缓存清空与大小内省**
+
+`clearChartAxisTickCache`、`getChartAxisTickCacheSize`、`clearPieArcCache`、`getPieArcCacheSize` 没有等价的公开替代，共享缓存的清空和大小内省不再从根入口提供。外部若要验证返回几何，可测具体的 tick 或 arc 输出，并用独立进程隔离缓存状态。依赖该内省能力的应用先保留旧版本。
+
+**雷达坐标**
+
+`getRadarPoints` 接收一维 `{ value }` 数据并返回坐标与原始索引。组件使用的 `layoutRadar` 接收不同的系列与指标数据，不能直接替换。需要原行为的应用保留旧实现，或用仍公开的 `polarToCartesian` 与 `scanFiniteExtent` 重建相同角度、max 回退、原始索引及非法值过滤。
+
+```ts
+import { polarToCartesian, scanFiniteExtent } from '@expcat/tigercat-core'
+
+export function getRadarPoints<T extends { value: number }>(
+  data: T[],
+  options: {
+    cx: number
+    cy: number
+    radius: number
+    startAngle?: number
+    maxValue?: number
+    angles?: number[]
+  }
+) {
+  if (data.length === 0) return []
+  const startAngle = options.startAngle ?? -Math.PI / 2
+  const finiteExtent = scanFiniteExtent(data.map((datum) => datum.value))
+  const maxValue = Math.max(0, options.maxValue ?? finiteExtent?.max ?? 0)
+  const resolvedMax = maxValue > 0 ? maxValue : 1
+  const count = options.angles && options.angles.length > 0 ? options.angles.length : data.length
+  const step = (Math.PI * 2) / count
+  const points: Array<{
+    data: T
+    value: number
+    angle: number
+    radius: number
+    x: number
+    y: number
+    index: number
+  }> = []
+  data.forEach((datum, index) => {
+    if (!Number.isFinite(datum.value) || datum.value < 0) return
+    const radius = options.radius * (datum.value / resolvedMax)
+    const angle = options.angles?.[index] ?? startAngle + step * index
+    const point = polarToCartesian(options.cx, options.cy, radius, angle)
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return
+    points.push({ data: datum, value: datum.value, angle, radius, x: point.x, y: point.y, index })
+  })
+  return points
+}
+```
+
+**PNG 导出与下载**
+
+`exportChartPng` 与 `downloadChartPng` 不再从根入口提供。需要 PNG 的消费方先用仍公开的 `serializeChartSvg` 或 `getChartSvgDataUrl` 接到自己的 Canvas 转码与下载，保留尺寸、scale、背景、文件名和失败语义。可改用 SVG 时用仍公开的 `downloadChartSvg`。下方本地实现经 Chromium 核对，输出字节、像素、下载文件名与失败消息与旧版一致。
+
+```ts
+import {
+  getChartSvgDataUrl,
+  chartExportBasename,
+  downloadChartBlob,
+  isBrowser,
+  type ChartDownloadOptions
+} from '@expcat/tigercat-core'
+
+function resolveSvgLength(svg: SVGSVGElement, attribute: 'width' | 'height'): number {
+  const raw = svg.getAttribute(attribute)
+  if (!raw) return 0
+  const parsed = Number.parseFloat(raw)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('Failed to load chart SVG image'))
+    image.src = src
+  })
+}
+
+export async function exportChartPng(
+  svg: SVGSVGElement,
+  options: ChartDownloadOptions = {}
+): Promise<Blob> {
+  if (!isBrowser()) throw new Error('Chart PNG export is only available in the browser')
+  const width = resolveSvgLength(svg, 'width') || svg.viewBox.baseVal.width
+  const height = resolveSvgLength(svg, 'height') || svg.viewBox.baseVal.height
+  if (!width || !height) throw new Error('Chart SVG needs width/height or viewBox for PNG export')
+  const scale = Math.max(1, options.scale ?? 1)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(width * scale)
+  canvas.height = Math.ceil(height * scale)
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas 2D context is unavailable')
+  if (options.backgroundColor) {
+    context.fillStyle = options.backgroundColor
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  const image = await loadImage(getChartSvgDataUrl(svg))
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob)
+      else reject(new Error('Failed to export chart PNG'))
+    }, 'image/png')
+  })
+}
+
+export async function downloadChartPng(
+  svg: SVGSVGElement,
+  options: ChartDownloadOptions = {}
+): Promise<void> {
+  if (!isBrowser()) return
+  const blob = await exportChartPng(svg, options)
+  downloadChartBlob(blob, chartExportBasename(options.filename, 'png'))
+}
+```
+
+请同时更新命名空间访问和 `typeof` 引用。`normalizeChartPadding`、`polarToCartesian`、`scanFiniteExtent`、`serializeChartSvg`、`getChartSvgDataUrl`、`downloadChartSvg`、`downloadChartBlob`、`chartExportBasename`、`DONUT_ENTRANCE_CLASS` 以及 `RadarPoint`、`ChartExportFormat`、`ChartDownloadOptions` 仍从 Core 根入口导入。
+
+### D001 K08-F06 视口判定
+
+`@expcat/tigercat-core` 根入口移除了 `isMobile`、`isTablet`、`getViewportWidth` 与 `TIGER_VIEWPORT_BREAKPOINTS` 四个值。类型 `ViewportQueryOptions` 仍从根入口导出。需要这些判定的应用可把下方表达式放进本地模块。
+
+```diff
+- import { isMobile, isTablet, getViewportWidth, TIGER_VIEWPORT_BREAKPOINTS } from '@expcat/tigercat-core'
+import { isMobile, isTablet, getViewportWidth, TIGER_VIEWPORT_BREAKPOINTS } from './viewport'
+```
+
+判定改为有限宽度。`isMobile` 在宽度有限且小于 768 时为 true，`isTablet` 在宽度有限且落在 [768, 1024) 时为 true，无宽度均返回 false。`getViewportWidth` 先取有限的显式宽度，再取 `getWindow` 注入的窗口，最后取浏览器窗口，SSR 无窗口时返回 undefined。
+
+```ts
+import { isBrowser, type ViewportQueryOptions } from '@expcat/tigercat-core'
+
+export const TIGER_VIEWPORT_BREAKPOINTS = {
+  xs: 0,
+  sm: 640,
+  md: 768,
+  lg: 1024,
+  xl: 1280,
+  xxl: 1536,
+  xxxl: 1920
+} as const
+
+export function getViewportWidth(options: ViewportQueryOptions = {}): number | undefined {
+  if (Number.isFinite(options.width)) return options.width
+  const viewportWindow = options.getWindow?.() ?? (isBrowser() ? window : undefined)
+  return viewportWindow?.innerWidth
+}
+
+export function isMobile(options: ViewportQueryOptions = {}): boolean {
+  const width = getViewportWidth(options)
+  return Number.isFinite(width) && width < TIGER_VIEWPORT_BREAKPOINTS.md
+}
+
+export function isTablet(options: ViewportQueryOptions = {}): boolean {
+  const width = getViewportWidth(options)
+  return (
+    Number.isFinite(width) &&
+    width >= TIGER_VIEWPORT_BREAKPOINTS.md &&
+    width < TIGER_VIEWPORT_BREAKPOINTS.lg
+  )
+}
+```
+
+**一处边界差异。** 旧 `isMobile` 只检查宽度不等于 undefined，注入窗口宽度为 `-Infinity` 时返回 true。上面的有限宽度判定在同一输入返回 false。其余输入（含 `Infinity`、`NaN`、负有限宽度、显式宽度优先于注入窗口）两者一致。依赖 `-Infinity` 判为移动端的应用需自行保留旧表达式。
+
+请同时更新命名空间访问。`ViewportQueryOptions` 仍从 Core 根入口导入。
+
+### D001 K09-F03 工作流值数组与步骤转调
+
+`@expcat/tigercat-core` 根入口移除了 `WORKFLOW_TASK_STATUSES`、`WORKFLOW_FIELD_PERMISSION_MODES` 两个值数组和 `applyWorkflowFieldPermissionsFromStep` 转调。
+
+```diff
+- import { applyWorkflowFieldPermissionsFromStep } from '@expcat/tigercat-core'
+- const derived = applyWorkflowFieldPermissionsFromStep(schema, step, mode)
+import { applyWorkflowFieldPermissions } from '@expcat/tigercat-core'
+const derived = applyWorkflowFieldPermissions(schema, step?.fieldPermissions, mode, step?.kind)
+```
+
+`applyWorkflowFieldPermissions` 仍从根入口导出。转调只是把 `step.fieldPermissions` 与 `step.kind` 展开传入，包括 `step` 缺省的情况。需要两个数组的应用从对应联合类型声明本地只读数组，保持状态顺序 `pending, active, approved, rejected, canceled, blocked` 与模式顺序 `initiate, approve, readonly`。
+
+```ts
+import type { WorkflowTaskStatus, WorkflowFieldPermissionMode } from '@expcat/tigercat-core'
+
+export const WORKFLOW_TASK_STATUSES = [
+  'pending',
+  'active',
+  'approved',
+  'rejected',
+  'canceled',
+  'blocked'
+] as const satisfies readonly WorkflowTaskStatus[]
+
+export const WORKFLOW_FIELD_PERMISSION_MODES = [
+  'initiate',
+  'approve',
+  'readonly'
+] as const satisfies readonly WorkflowFieldPermissionMode[]
+```
+
+本地数组是新对象，与旧版不是同一引用。依赖旧导入或跨模块共享同一数组对象的外部代码可在迁移后升级。请同时更新命名空间访问。`applyWorkflowFieldPermissions`、`WorkflowTaskStatus`、`WorkflowFieldPermissionMode` 仍从 Core 根入口导入。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

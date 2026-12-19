@@ -154,11 +154,6 @@ export function getScatterHoverShadow(): string {
   return 'drop-shadow(0 0 var(--tiger-chart-scatter-halo-radius,4px) var(--tiger-series-color))'
 }
 
-/** Compute the hovered size for a scatter point. */
-export function getScatterHoverSize(baseSize: number): number {
-  return baseSize + 2
-}
-
 export const SCATTER_ENTRANCE_CLASS = 'tiger-scatter-entrance motion-reduce:animate-none'
 export const LINE_DRAW_CLASS = 'tiger-line-animated motion-reduce:animate-none'
 export const AREA_DRAW_CLASS = 'tiger-area-animated motion-reduce:animate-none'
@@ -211,9 +206,4 @@ export const cartesianChartAnimationBaseStyles = {
   }
 } as const
 
-/**
- * CSS animation keyframes and class for the donut entrance animation.
- * The plugin owns the keyframes; components must not inject `<style>`.
- */
-export const DONUT_ENTRANCE_KEYFRAMES = ''
 export const DONUT_ENTRANCE_CLASS = 'tiger-donut-entrance motion-reduce:animate-none'

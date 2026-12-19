@@ -38,15 +38,6 @@ export const WORKFLOW_FIELD_PERMISSIONS: readonly FieldPermission[] = [
   'hidden'
 ]
 
-export const WORKFLOW_TASK_STATUSES: readonly WorkflowTaskStatus[] = [
-  'pending',
-  'active',
-  'approved',
-  'rejected',
-  'canceled',
-  'blocked'
-]
-
 export const DEFAULT_WORKFLOW_BUTTONS: WorkflowButtonConfig[] = [
   { action: 'approve', enabled: true, placement: 'bar' },
   { action: 'reject', enabled: true, placement: 'bar', commentRequired: true },

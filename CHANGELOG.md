@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- **收窄 Core 根的图表、视口与工作流导出（Core，D001.04，破坏性变更）**：根入口移除 K07-F07 的 14 个图表辅助符号、K08-F06 的 4 个视口判定值、K09-F03 的 2 个工作流值数组与 1 个步骤转调，保留名与原出口不变，`ViewportQueryOptions` 类型保留。应用可按迁移说明改用本地表达式（[图表](docs/MIGRATION.md#d001-k07-f07-图表辅助符号)、[视口](docs/MIGRATION.md#d001-k08-f06-视口判定)、[工作流](docs/MIGRATION.md#d001-k09-f03-工作流值数组与步骤转调)）。逐名重放 3.0.3、基点与改后包并经 Chromium 核对，迁移行为与旧行为一致，唯一差异是注入窗口宽度 `-Infinity` 时旧 `isMobile` 为 true、批准的有限宽度判定为 false。两个本地工作流数组与旧版值相同、对象身份不同。Core full gzip 从 272,817 B 降至 271,953 B，48 项体积预算均通过。仓外消费等待人工验收。
 - **收窄 W9 表单函数导出（Core，D001.03，破坏性变更）**：根入口移除 K06-F05 的 22 个函数，保留 `formErrorSummary`、`collapsedTagSummary`、五个关联类型及全部子路径。应用可按[迁移说明](docs/MIGRATION.md#d001-k06-f05-w9-表单函数)改用本地函数，复用 `moveTransferItems` 和 `parseMentions`。逐名对照 3.0.3 和改前包，92 组输入结果一致。Core full gzip 从 273,753 B 降至 272,817 B，48 项体积预算均通过。仓外消费等待人工验收。
 - **收窄 Core 根入口的焦点与浮层函数（Core，D001.02，破坏性变更）**：移除 K05-F09 的 7 个函数，保留关联类型及全部子路径。应用可改用 `focusMenuItem`、`createAriaIdScope` 和本地处理器。沿用 3.0.3 关闭顺序和指针监听范围时，请按[迁移说明](docs/MIGRATION.md#d001-k05-f09-core-根入口的七个焦点和浮层函数)保留本地 Escape 栈并只监听宿主文档。逐项对照发货包和改前包通过。Core full gzip 从 274,583 B 降至 273,753 B，48 项体积预算均通过。仓外依赖等待人工验收。
 - **收窄 Core 根导出（Core，D001.01，破坏性变更）**：移除逻辑边、渲染值判定、图片地址映射、行内主题读写和按组件名选择过渡的 8 个导出。应用可改用本地表达式、CSS 变量和过渡预设。修改过渡表的调用方需共享同一份本地映射，见 [D001 迁移说明](docs/MIGRATION.md#d001-未编号的公开名)。实测 Core full gzip 从 274,988 B 降至 274,583 B，Vue、React 的 full 体积及 Core 子路径导出不变。仓外依赖等待人工验收。

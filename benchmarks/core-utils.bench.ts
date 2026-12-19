@@ -11,7 +11,6 @@ import {
   createPieArcPath,
   getNumberExtent,
   getRadarAngles,
-  getRadarPoints,
   createLinePath,
   createAreaPath,
   createPolygonPath,
@@ -30,6 +29,7 @@ import {
   type SunburstChartDatum,
   type ChartInteractionState
 } from '@expcat/tigercat-core'
+import { getRadarPoints } from '../packages/core/src/utils/chart/path'
 
 describe('classNames', () => {
   bench('simple strings', () => {

@@ -3,9 +3,6 @@
  * Direction comes from ConfigProvider or the page, never a chart-local prop.
  */
 
-import type { ChartPadding } from '../../types/chart'
-import { normalizeChartPadding } from './scale'
-
 export type ChartWritingDirection = 'ltr' | 'rtl'
 
 export const CHART_SVG_ROLE = 'group'
@@ -36,38 +33,6 @@ export function resolveChartWritingDirection(
   return value === 'rtl' ? 'rtl' : 'ltr'
 }
 
-/** Y axis sits on the block's inline-start edge. */
-export function chartYAxisOrientation(direction: ChartWritingDirection): 'left' | 'right' {
-  return direction === 'rtl' ? 'right' : 'left'
-}
-
-/**
- * Swap the physical gutters so the larger start padding follows inline-start.
- * Callers pass the result to both the canvas and the scales.
- */
-export function logicalChartPadding(
-  padding: ChartPadding | undefined,
-  direction: ChartWritingDirection
-): { top: number; right: number; bottom: number; left: number } {
-  const resolved = normalizeChartPadding(padding)
-  if (direction !== 'rtl') return resolved
-  return {
-    top: resolved.top,
-    right: resolved.left,
-    bottom: resolved.bottom,
-    left: resolved.right
-  }
-}
-
-export function chartAccessibleName(
-  explicit: string | undefined,
-  title: string | undefined,
-  fallback: string
-): string {
-  const named = explicit?.trim() || title?.trim()
-  return named || fallback
-}
-
 export function isChartPlotEmpty(rect: { width: number; height: number }): boolean {
   return !(rect.width > 0) || !(rect.height > 0)
 }
@@ -90,14 +55,6 @@ export function chartHoverShadowStyle(
     filter: chartHoverShadowFilter(),
     ...(animationDelay ? { animationDelay } : {})
   }
-}
-
-/**
- * `color-mix` whose second color is `--tiger-series-color`.
- * `base` is a fixed token (`var(--tiger-surface)`), never series data.
- */
-export function chartTokenColorMix(space: 'oklab' | 'oklch', base: string, amount: string): string {
-  return `color-mix(in ${space}, ${base} ${amount}, var(${CHART_SERIES_COLOR_PROPERTY}))`
 }
 
 export function chartTooltipLines(content: string): string[] {
