@@ -5,7 +5,7 @@
 
 import type { CalendarMode, WeekStartsOn } from '../types/calendar'
 import { isCalendarMonthDisabled } from './calendar-utils'
-import { addDays, addMonths, addYears, formatDate, isSameDay, toCalendarDate } from './date-utils'
+import { addDays, addMonths, addYears, formatDate, toCalendarDate } from './date-utils'
 
 export interface CalendarPanelView {
   viewYear: number
@@ -281,10 +281,6 @@ export function getCalendarMonthKeyAction(
     default:
       return { kind: 'none' }
   }
-}
-
-export function isSameCalendarDay(a: Date | null, b: Date | null): boolean {
-  return isSameDay(a, b)
 }
 
 export function chunkDaysIntoWeeks(days: readonly Date[]): Date[][] {

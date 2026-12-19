@@ -1491,6 +1491,164 @@ const activeIndex =
 const activeIndex = getPickerNavigationIndex(options, current, key)
 ```
 
+### D001 C11-F09 14 个 Core 根导出在仓内没有引用
+
+`@expcat/tigercat-core` 根入口移除了下列 14 个日历、日期和时间辅助导出。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+```diff
+- isSameCalendarDay(a, b)
++ isSameDay(a, b)
+- calendarGridClasses
++ 'grid grid-cols-7'
+- calendarUnitSegments(value, unit)
++ readSegments(value, unit)
+- calendarUnitFromSegments(s, unit)
++ buildSegments(s, unit)
+- toggleCalendarUnitValue(values, next)
++ values.includes(next) ? values.filter(x => x !== next) : [...values, next]
+- shiftCalendarMonth(y, m, delta)
++ const d = new Date(y, m + delta, 1)
++ const shifted = { year: d.getFullYear(), month: d.getMonth() }
+- isDatePickerRangeComplete(v)
++ v[0] != null && v[1] != null
+- datePickerBaseClasses
++ 'relative inline-block w-full'
+- formatTimeDisplay(h, m, s, format, showSeconds)
++ formatTimeDisplayWithLocale(h, m, s, format, showSeconds)
+- getCurrentTime(showSeconds)
++ const now = new Date()
++ formatTime(now.getHours(), now.getMinutes(), now.getSeconds(), showSeconds)
+- isTimePickerRangeComplete(value)
++ Boolean(value && value[0] && value[1])
+- mobileSelectColumnCount(format, showSeconds)
++ visibleTimePickerColumns(format, showSeconds).length as 2 | 3 | 4
+- resolveTimePickerNow(now, constraints)
++ readNow(now, constraints)
+- getTimePickerPeriodButtonClasses(selected)
++ getTimePickerItemClasses(selected, false)
+```
+
+从 Core 根入口导入替代函数。月份偏移的输入和返回值都从 0 起算。时间显示沿用默认参数，省略最后的 locale 可保留英文 AM/PM。时间区间要排除空字符串，需要类型收窄时在应用内声明谓词。
+
+```ts
+import type { TimePickerRangeTuple } from '@expcat/tigercat-core'
+
+function hasBothTimes(value: TimePickerRangeTuple | null): value is [string, string] {
+  return Boolean(value && value[0] && value[1])
+}
+```
+
+**读写日期分段**
+
+在应用内保留下列转换。读取时按本地时间拆分，带偏移的日期时间先换算到本地。解析失败得到五个空字符串。写回时，年份不是正整数或时间戳无效会返回 `null`，其余沿用 `new Date` 的进位规则。例如 2024 年 2 月 30 日写回为 `2024-03-01`，直接读取 `2024-02-30` 则得到空段。
+
+```ts
+import {
+  isCalendarUnitValue,
+  padTwo,
+  toCalendarDate,
+  type CalendarSegments,
+  type CalendarUnit
+} from '@expcat/tigercat-core'
+
+function parseCalendarUnitLocal(value: string, unit: CalendarUnit): Date | null {
+  if (!isCalendarUnitValue(value, unit)) return null
+  if (unit === 'date') return toCalendarDate(value)
+  if (unit === 'datetime') {
+    const date = new Date(value.length === 16 ? `${value}:00` : value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+  const year = Number(value.slice(0, 4))
+  if (unit === 'year') return new Date(year, 0, 1)
+  if (unit === 'month') return new Date(year, Number(value.slice(5)) - 1, 1)
+  if (unit === 'quarter') return new Date(year, (Number(value.slice(6)) - 1) * 3, 1)
+  // ISO 周的第一周包含 1 月 4 日，取该周的周一。
+  const monday = new Date(Date.UTC(year, 0, 4))
+  const week = Number(value.slice(6))
+  monday.setUTCDate(5 - (monday.getUTCDay() || 7) + (week - 1) * 7)
+  return new Date(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate())
+}
+
+function readSegments(value: string, unit: CalendarUnit): CalendarSegments {
+  const date = parseCalendarUnitLocal(value, unit)
+  if (!date) return { year: '', month: '', day: '', hour: '', minute: '' }
+  return {
+    year: String(date.getFullYear()),
+    month: padTwo(date.getMonth() + 1),
+    day: padTwo(date.getDate()),
+    hour: padTwo(date.getHours()),
+    minute: padTwo(date.getMinutes())
+  }
+}
+
+function formatCalendarUnitLocal(date: Date, unit: CalendarUnit): string {
+  const y = date.getFullYear()
+  const m = date.getMonth()
+  const d = date.getDate()
+  if (unit === 'year') return String(y)
+  if (unit === 'month') return `${y}-${padTwo(m + 1)}`
+  if (unit === 'quarter') return `${y}-Q${Math.floor(m / 3) + 1}`
+  if (unit === 'week') {
+    const thursday = new Date(Date.UTC(y, m, d))
+    thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7))
+    const year = thursday.getUTCFullYear()
+    const days = (thursday.getTime() - Date.UTC(year, 0, 1)) / 86400000
+    return `${year}-W${padTwo(Math.ceil((days + 1) / 7))}`
+  }
+  const day = `${y}-${padTwo(m + 1)}-${padTwo(d)}`
+  return unit === 'datetime'
+    ? `${day}T${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`
+    : day
+}
+
+function buildSegments(s: Partial<CalendarSegments>, unit: CalendarUnit): string | null {
+  const year = Number(s.year)
+  const month = Number(s.month || '1')
+  const day = Number(s.day || '1')
+  const hour = Number(s.hour || '0')
+  const minute = Number(s.minute || '0')
+  if (!Number.isInteger(year) || year < 1) return null
+  const date = new Date(year, (month || 1) - 1, day || 1, hour, minute)
+  return Number.isNaN(date.getTime()) ? null : formatCalendarUnitLocal(date, unit)
+}
+```
+
+**读取或提交当前时间**
+
+只需提交时使用 `commitTimePickerNow(range, now ?? new Date(), constraints)`。如果对齐后的时间超出范围或被 `disabledTime` 禁用，提交会被拒绝，返回 `{ close: false, error: 'That time is not available.' }`。
+
+需要原来的 `{ text, parts, aligned }` 和开发告警时，在应用内保留以下函数。它只做步长对齐，不检查禁用时间。隐藏秒时仍要比较秒值，例如 08:15:07 对齐为 08:15:00 时，虽然显示文本相同，`aligned` 仍为 `false`。
+
+```ts
+import {
+  alignTimeToStep as alignTimeToStepLocal,
+  devWarn,
+  formatTime,
+  type TimePickerConstraints
+} from '@expcat/tigercat-core'
+
+function readNow(now: Date | undefined, constraints: TimePickerConstraints) {
+  const clock = now ?? new Date()
+  const hours = clock.getHours()
+  const minutes = clock.getMinutes()
+  const seconds = clock.getSeconds()
+  const parts = alignTimeToStepLocal({ hours, minutes, seconds }, constraints)
+  const aligned = parts.hours === hours && parts.minutes === minutes && parts.seconds === seconds
+  const display = () =>
+    formatTime(parts.hours, parts.minutes, parts.seconds, constraints.showSeconds)
+  if (!aligned) {
+    const original = formatTime(hours, minutes, seconds, constraints.showSeconds)
+    devWarn(
+      'TimePicker.now',
+      `Clock time ${original} is not on the configured step; using ${display()}.`
+    )
+  }
+  return { text: display(), parts, aligned }
+}
+```
+
+升级前请同时替换具名导入、命名空间访问和对应的类型引用。仍依赖旧入口的应用可先固定在 3.x。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

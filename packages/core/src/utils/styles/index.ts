@@ -38,7 +38,6 @@ export {
   timePickerColumnHeaderClasses,
   timePickerColumnListClasses,
   getTimePickerItemClasses,
-  getTimePickerPeriodButtonClasses,
   timePickerFooterClasses,
   timePickerFooterButtonClasses,
   focusTimePickerOption,

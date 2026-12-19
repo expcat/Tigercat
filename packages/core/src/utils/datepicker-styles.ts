@@ -4,8 +4,6 @@
 
 import { classNames } from './class-names'
 
-export const datePickerBaseClasses = 'relative inline-block w-full'
-
 export const datePickerPanelClasses = classNames(
   'bg-[var(--tiger-surface)]',
   'border border-[var(--tiger-border)]',

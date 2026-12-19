@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-34 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+33 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -51,31 +51,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
   return result
 }
 ```
-
-#### C11-F09 · 14 个 Core 根导出在仓内没有引用
-
-变更候选。旧入口均为 `@expcat/tigercat-core` 具名导入。下表给出逐项迁移。先由用户决定是否收窄根入口及目标版本，外部仍需原行为的应用可在升级前固定在 3.x。
-
-删除已批准的零引用声明或到根的显式再导出。可直接替代的 API 写准确等价式，只有 legacy 行为的迁移由应用保有该小段适配。变更前后的旧调用与迁移如下。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:36–40`、`packages/core/src/utils/styles/index.ts:28–47`。
-
-| 旧符号及位置                                                                                            | 升级前迁移                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isSameCalendarDay(a,b)`，`packages/core/src/utils/calendar-controller.ts:286`                          | `isSameDay(a,b)`。                                                                                                                                                                                                                                                                                              |
-| `calendarGridClasses`，`packages/core/src/utils/calendar-utils.ts:46`                                   | 样式使用 `'grid grid-cols-7'`。                                                                                                                                                                                                                                                                                 |
-| `calendarUnitSegments(value,unit)`，`packages/core/src/utils/date-utils.ts:1031`                        | 用本地 `parseCalendarUnitLocal(value,unit)`（D001），有效时用本地年、月、日、时、分。其中年用 `String`，其他四段补两位。无效时返回五段空字符串。                                                                                                                                                                |
-| `calendarUnitFromSegments(s,unit)`，`packages/core/src/utils/date-utils.ts:1043`                        | 本地 `buildSegments(s,unit)` 沿用 `new Date(Number(s.year), (Number(s.month \|\| '1') \|\| 1)-1, Number(s.day \|\| '1') \|\| 1, Number(s.hour \|\| '0'), Number(s.minute \|\| '0'))`，整数年份小于 1、非整数或时间戳无效返回 `null`，其余接 `formatCalendarUnitLocal(date,unit)`。保留 Date 的进位语义。        |
-| `toggleCalendarUnitValue(values,next)`，`packages/core/src/utils/date-utils.ts:1058`                    | `values.includes(next) ? values.filter(x => x !== next) : [...values,next]`。                                                                                                                                                                                                                                   |
-| `shiftCalendarMonth(y,m,delta)`，`packages/core/src/utils/date-utils.ts:1062`                           | `const d = new Date(y,m+delta,1)`，返回 `{year:d.getFullYear(),month:d.getMonth()}`，月从 0 起。                                                                                                                                                                                                                |
-| `isDatePickerRangeComplete(v)`，`packages/core/src/utils/datepicker-controller.ts:34`                   | `v[0] != null && v[1] != null`。                                                                                                                                                                                                                                                                                |
-| `datePickerBaseClasses`，`packages/core/src/utils/datepicker-styles.ts:7`                               | 样式使用 `'relative inline-block w-full'`。                                                                                                                                                                                                                                                                     |
-| `formatTimeDisplay(h,m,s=0,format='24',showSeconds=false)`，`packages/core/src/utils/time-utils.ts:196` | `formatTimeDisplayWithLocale(h,m,s,format,showSeconds)`，locale 留空以保留英文周期标签。                                                                                                                                                                                                                        |
-| `getCurrentTime(showSeconds=false)`，`packages/core/src/utils/time-utils.ts:352`                        | `const d = new Date()` 后调用 `formatTime(d.getHours(),d.getMinutes(),d.getSeconds(),showSeconds)`。                                                                                                                                                                                                            |
-| `isTimePickerRangeComplete(value)`，`packages/core/src/utils/timepicker-controller.ts:137`              | `Boolean(value && value[0] && value[1])`，需要类型收窄时在应用声明成 `value is [string,string]`。                                                                                                                                                                                                               |
-| `mobileSelectColumnCount(format,seconds)`，`packages/core/src/utils/timepicker-controller.ts:608`       | `visibleTimePickerColumns(format,seconds).length as 2 \| 3 \| 4`。                                                                                                                                                                                                                                              |
-| `resolveTimePickerNow(now,constraints)`，`packages/core/src/utils/timepicker-controller.ts:707`         | 仅需要提交时用 `commitTimePickerNow(range,now ?? new Date(),constraints)`，它还验证禁用时间。需要原 `{text,parts,aligned}` 时，以 `now ?? new Date()` 取本地时分秒，调用 N001 的 `alignTimeToStepLocal(parts,constraints)` 构造格式化文本及三段是否都未改变的布尔值。依赖开发告警的应用在本地保留 legacy 告警。 |
-| `getTimePickerPeriodButtonClasses(selected)`，`packages/core/src/utils/timepicker-utils.ts:167`         | `getTimePickerItemClasses(selected,false)`。                                                                                                                                                                                                                                                                    |
 
 #### C11-F11 · 33 个 Core 根导出的唯一直接外部消费来自测试
 

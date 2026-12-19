@@ -31,10 +31,6 @@ export function coerceDatePickerRange(raw: unknown): DatePickerRangeTuple | null
   return [start, end]
 }
 
-export function isDatePickerRangeComplete(value: DatePickerRangeTuple): boolean {
-  return value[0] != null && value[1] != null
-}
-
 export function isDatePickerValueEmpty(
   range: boolean,
   value: Date | null | DatePickerRangeTuple

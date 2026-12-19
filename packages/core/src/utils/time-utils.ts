@@ -184,25 +184,6 @@ export function to24HourFormat(hours: number, period: 'AM' | 'PM'): number {
   }
 }
 
-/**
- * Format time for display based on format preference
- * @param hours - Hours (0-23)
- * @param minutes - Minutes (0-59)
- * @param seconds - Seconds (0-59), defaults to 0
- * @param format - '12' or '24' hour format
- * @param showSeconds - Whether to show seconds
- * @returns Formatted display string
- */
-export function formatTimeDisplay(
-  hours: number,
-  minutes: number,
-  seconds: number = 0,
-  format: TimeFormat = '24',
-  showSeconds: boolean = false
-): string {
-  return formatTimeDisplayWithLocale(hours, minutes, seconds, format, showSeconds)
-}
-
 export function getTimePeriodLabels(locale?: string): {
   am: string
   pm: string
@@ -342,14 +323,4 @@ export function generateMinutes(step: number = 1): number[] {
  */
 export function generateSeconds(step: number = 1): number[] {
   return generateTimeSlots(step, 60)
-}
-
-/**
- * Get current time as formatted string
- * @param showSeconds - Whether to include seconds
- * @returns Current time string
- */
-export function getCurrentTime(showSeconds: boolean = false): string {
-  const now = new Date()
-  return formatTime(now.getHours(), now.getMinutes(), now.getSeconds(), showSeconds)
 }
