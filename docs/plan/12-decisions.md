@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-40 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+36 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -11,34 +11,6 @@
 **选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
 
 **收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### C04-F04 · 容器 CSS 生成器
-
-候选只有 `containerBreakpointCss()`。现有输出含无名容器的六条规则，消费者升级前将完整输出保存为自己的样式。`tigerContainer`、`CONTAINER_BREAKPOINT_NAMES`、`ContainerBreakpointName` 用于同文件生成或映射，保留具名出口。
-
-定位：`packages/core/src/utils/container-breakpoints.ts:8-29`、`packages/core/src/utils/index.ts:338`、`api-reports/public-api-baseline.json:848`。
-
-#### C04-F05 · 响应式网格宽度
-
-候选四名。`resolveResponsiveAlign(value,width)` 改为 `resolveResponsiveValue(value ?? "top", width, "top")`，justify 的默认值为 start。`readThemeBreakpointMap` 无自定义根时换 `readThemeBreakpointMinWidths()`，自定义根读取原 CSS 变量并回退 token。`resolveActiveGridBreakpoint` 在应用保留 xs 至 2xl 顺序、每项覆盖值与最后匹配项规则。`readThemeBreakpointPx` 在定义文件供断点表调用，保留。
-
-定位：`packages/core/src/utils/grid.ts:80`、`packages/core/src/utils/styles/index.ts:52`、`packages/core/src/utils/index.ts:37`。
-
-#### C05-F06 · Core 根导出三个仓内没有调用的布局辅助函数
-
-从 `@expcat/tigercat-core` 删除 `descriptionsTitleDomId`、`resolveListRowKey`、`isCornerResizeHandle` 会使现有导入失败，外部调用者未知。替换旧 `descriptionsTitleDomId(scopeId)` 为 `'tiger-descriptions-title-' + scopeId.replace(/:/g, '')`。旧 `resolveListRowKey(item, rowKey, index)` 替换为先计算 `typeof rowKey === 'function' ? rowKey(item, index) : item[rowKey]`，再 `raw ?? index`。旧 `isCornerResizeHandle(handle)` 替换为 `['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(handle)`。原导入和函数本身无法保留，迁移要更新消费方代码。执行前由用户决定。
-
-仅在用户确认后删除这三个函数定义，使 barrel 不再导出它们。保留 barrel 和其他导出。实现主体和 corner Set 在源文件共占 22 行（含括号和空行），该数字不是产物节省。不要把 `resolveListRowKey` 机械替换进现有双端 List：其函数式 key 返回 nullish 时会回退 index，而组件当前相关分支可能不同，须另行证明兼容。消费方使用替代式后重新生成受影响的 API 基线及文档。
-
-定位：`packages/core/src/utils/descriptions-utils.ts:56`、`packages/core/src/utils/list-utils.ts:138`、`packages/core/src/utils/resizable-utils.ts:70`。
-
-#### C07-F05 · 四个 Core 公开 helper 在仓内无生产调用
-
-旧调用可从 `@expcat/tigercat-core` 导入 getInputNumberStatusClasses、getInputNumberFocusRingColor、normalizeNumberKeyboardValue、getNumberKeyboardAction。删除后必须迁移。前两者的消费方须保留需要的 status→Tailwind class 映射。normalize 可替换为 `value == null ? '' : String(value)`。action 可按 key.type 对 delete、confirm 分支返回对应值，其余返回 input。外部消费未知，应先确认并由用户决定是否移除。
-
-仅在外部用量确认及用户同意后，移除这四个定义及专属测试。保留仍供 wrapper 使用的状态映射、NumberKeyboardAction 类型和混合测试的其余断言，按生成规则重建 API baseline。预计维护代码减少 17 行。tree-shaking 本可能已去掉未引用符号，节省字节待独立打包对照。
-
-定位：`packages/core/src/utils/input-number-utils.ts:55`、`packages/core/src/utils/input-number-utils.ts:59`、`packages/core/src/utils/number-keyboard-utils.ts:83`。
 
 #### C08-F10 · 六个 Core 公开 helper 在仓内无生产调用
 

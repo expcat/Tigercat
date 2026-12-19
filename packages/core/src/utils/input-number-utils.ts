@@ -52,17 +52,6 @@ const WRAPPER_STATUS_CLASSES: Record<InputStatus, string> = {
   warning: 'border-[var(--tiger-warning)]'
 }
 
-export function getInputNumberStatusClasses(status: InputStatus = 'default'): string {
-  return WRAPPER_STATUS_CLASSES[status]
-}
-
-export function getInputNumberFocusRingColor(status: InputStatus = 'default'): string {
-  if (status === 'error') return 'ring-[var(--tiger-error)]'
-  if (status === 'success') return 'ring-[var(--tiger-success)]'
-  if (status === 'warning') return 'ring-[var(--tiger-warning)]'
-  return 'ring-[var(--tiger-focus-ring)]'
-}
-
 const WRAPPER_SIZE_CLASSES: Record<ComponentSize, string> = {
   sm: 'h-8',
   md: 'h-10',

@@ -67,17 +67,6 @@ export const RESIZE_HANDLE_HIT_SIZE = 24
 
 export const defaultResizeHandles: ResizeHandlePosition[] = ['right', 'bottom', 'bottom-right']
 
-const CORNER_HANDLES = new Set<ResizeHandlePosition>([
-  'top-left',
-  'top-right',
-  'bottom-left',
-  'bottom-right'
-])
-
-export function isCornerResizeHandle(handle: ResizeHandlePosition): boolean {
-  return CORNER_HANDLES.has(handle)
-}
-
 export function resolveVisibleResizeHandles(
   handles: ResizeHandlePosition[] | undefined,
   axis: ResizeAxis

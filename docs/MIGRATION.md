@@ -1155,6 +1155,228 @@ export function watermarkOverlayCoversHost(overlay: HTMLElement): boolean {
 
 判定读取 computed style 的 display、visibility、opacity、backgroundImage、width、height。透明度低于 0.05 视为不覆盖。背景图依次取 computed 值、`--tiger-watermark-image` 的 url 回退与内联样式。宽高为 0 时仅在 inset 拉伸为 0 的情况下继续。`renderWatermarkCanvas` 与 `renderWatermarkDataUrl` 的同步、异步与回退契约不同，仍从根入口导出，不并入此变更。
 
+### D001 C04-F04 容器 CSS 生成器
+
+根入口移除了 `containerBreakpointCss`，定义保留在源文件，仓内测试已源文件直读。`tigerContainer`、`CONTAINER_BREAKPOINT_NAMES`、`ContainerBreakpointName` 仍从根入口导出。
+
+该函数输出无名容器的六条 `@container` 规则，没有同契约的替代导出。消费者升级前把完整输出保存为自己的样式，替换原调用。
+
+```diff
+- import { containerBreakpointCss } from '@expcat/tigercat-core'
+- const css = containerBreakpointCss()
++ const css = CONTAINER_BREAKPOINT_CSS
+```
+
+`CONTAINER_BREAKPOINT_CSS` 是升级前保存的完整输出，当前内容如下。
+
+```css
+.tiger-container {
+  container-type: inline-size;
+}
+@container (min-width: 0px) {
+  .tiger-container-xs {
+    --tiger-container-bp: xs;
+  }
+}
+@container (min-width: 640px) {
+  .tiger-container-sm {
+    --tiger-container-bp: sm;
+  }
+}
+@container (min-width: 768px) {
+  .tiger-container-md {
+    --tiger-container-bp: md;
+  }
+}
+@container (min-width: 1024px) {
+  .tiger-container-lg {
+    --tiger-container-bp: lg;
+  }
+}
+@container (min-width: 1280px) {
+  .tiger-container-xl {
+    --tiger-container-bp: xl;
+  }
+}
+@container (min-width: 1536px) {
+  .tiger-container-2xl {
+    --tiger-container-bp: 2xl;
+  }
+}
+```
+
+### D001 C04-F05 响应式网格宽度
+
+根入口移除了 `resolveResponsiveAlign`、`resolveResponsiveJustify`、`readThemeBreakpointMap`、`resolveActiveGridBreakpoint` 四个具名导出。`resolveResponsiveAlign` 与 `resolveResponsiveJustify` 仓内零调用且无测试，定义一并删除。`readThemeBreakpointMap` 与 `resolveActiveGridBreakpoint` 定义保留在源文件，前者仍供保留的 `readThemeBreakpointPx` 调用，后者的仓内测试改为源文件直读。`readThemeBreakpointPx`、`resolveResponsiveValue`、`readThemeBreakpointMinWidths`、`GRID_BREAKPOINT_ORDER`、`RESPONSIVE_BREAKPOINT_FALLBACK_PX` 仍从根入口导出。
+
+对齐与主轴分布改用仍从根入口导出的 `resolveResponsiveValue`，默认值分别为 top 与 start。
+
+```diff
+- import { resolveResponsiveAlign, resolveResponsiveJustify } from '@expcat/tigercat-core'
+- const a = resolveResponsiveAlign(align, width)
+- const j = resolveResponsiveJustify(justify, width)
++ import { resolveResponsiveValue } from '@expcat/tigercat-core'
++ const a = resolveResponsiveValue(align ?? 'top', width, 'top')
++ const j = resolveResponsiveValue(justify ?? 'start', width, 'start')
+```
+
+null 与 undefined 回退默认值，空字符串与其余字符串原样返回，响应式映射按宽度解析。这与旧函数对空值、字符串与映射的处理一致。
+
+断点表读取分两种情况。无自定义根时改用仍从根入口导出的 `readThemeBreakpointMinWidths()`。
+
+```diff
+- import { readThemeBreakpointMap } from '@expcat/tigercat-core'
+- const px = readThemeBreakpointMap()
++ import { readThemeBreakpointMinWidths } from '@expcat/tigercat-core'
++ const px = readThemeBreakpointMinWidths()
+```
+
+两者都读 `document.documentElement` 的 `--tiger-breakpoint-*` 并回退 token 表，键序同为 xs 至 2xl。`readThemeBreakpointMinWidths` 不接受根参数，自定义根（含 null）需迁为应用内读取器，读原 CSS 变量并回退 token。
+
+```ts
+import {
+  GRID_BREAKPOINT_ORDER,
+  RESPONSIVE_BREAKPOINT_FALLBACK_PX,
+  THEME_CSS_VARS,
+  type Breakpoint
+} from '@expcat/tigercat-core'
+
+const BP_VAR: Record<Breakpoint, string> = {
+  xs: THEME_CSS_VARS.breakpointXs,
+  sm: THEME_CSS_VARS.breakpointSm,
+  md: THEME_CSS_VARS.breakpointMd,
+  lg: THEME_CSS_VARS.breakpointLg,
+  xl: THEME_CSS_VARS.breakpointXl,
+  '2xl': THEME_CSS_VARS.breakpoint2xl
+}
+
+export function readThemeBreakpointMap(root: HTMLElement | null): Record<Breakpoint, number> {
+  const map = {} as Record<Breakpoint, number>
+  for (const bp of GRID_BREAKPOINT_ORDER) {
+    const fallback = RESPONSIVE_BREAKPOINT_FALLBACK_PX[bp]
+    if (!root) {
+      map[bp] = fallback
+      continue
+    }
+    const raw = getComputedStyle(root).getPropertyValue(BP_VAR[bp]).trim()
+    const n = Number.parseFloat(raw)
+    map[bp] = Number.isFinite(n) ? n : fallback
+  }
+  return map
+}
+```
+
+活动断点判定迁为应用内函数，保留 xs 至 2xl 顺序、每项覆盖值与最后匹配项规则。
+
+```ts
+import {
+  GRID_BREAKPOINT_ORDER,
+  RESPONSIVE_BREAKPOINT_FALLBACK_PX,
+  type Breakpoint
+} from '@expcat/tigercat-core'
+
+export function resolveActiveGridBreakpoint(
+  width: number,
+  px: Partial<Record<Breakpoint, number>> = {}
+): Breakpoint {
+  let active: Breakpoint = 'xs'
+  for (const bp of GRID_BREAKPOINT_ORDER) {
+    const min = px[bp] ?? RESPONSIVE_BREAKPOINT_FALLBACK_PX[bp]
+    if (width >= min) active = bp
+  }
+  return active
+}
+```
+
+宽度从 xs 起逐项比较，取最后一个满足 `width >= min` 的断点。每项可用 px 覆盖，未覆盖项回退 token 表。
+
+### D001 C05-F06 三个仓内无调用的布局辅助函数
+
+根入口移除了 `descriptionsTitleDomId`、`resolveListRowKey`、`isCornerResizeHandle` 三个具名导出，定义一并删除，原导入会失败。外部调用者未知，迁为应用内等价小函数，以下实现已按当前源码逐字核对空值与回退行为。
+
+```diff
+- import { descriptionsTitleDomId, resolveListRowKey, isCornerResizeHandle } from '@expcat/tigercat-core'
++ import { descriptionsTitleDomId, resolveListRowKey, isCornerResizeHandle } from './layout-helpers'
+```
+
+```ts
+import type { ResizeHandlePosition } from '@expcat/tigercat-core'
+
+export function descriptionsTitleDomId(scopeId: string): string {
+  return 'tiger-descriptions-title-' + scopeId.replace(/:/g, '')
+}
+
+export function resolveListRowKey(
+  item: Record<string, unknown>,
+  rowKey: string | ((item: Record<string, unknown>, index: number) => string | number),
+  index: number
+): string | number {
+  const raw = typeof rowKey === 'function' ? rowKey(item, index) : item[rowKey]
+  return (raw ?? index) as string | number
+}
+
+export function isCornerResizeHandle(handle: ResizeHandlePosition): boolean {
+  return ['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(handle)
+}
+```
+
+`descriptionsTitleDomId` 去掉 scopeId 中的冒号再拼接前缀。`resolveListRowKey` 先按函数或字段名取原始 key，原始值为 null 或 undefined 时回退 index，0 与空字符串不回退。`isCornerResizeHandle` 只对四个角返回 true，边与其余值返回 false。
+
+### D001 C07-F05 四个仓内无生产调用的 Core helper
+
+根入口移除了 `getInputNumberStatusClasses`、`getInputNumberFocusRingColor`、`normalizeNumberKeyboardValue`、`getNumberKeyboardAction` 四个具名导出，定义与专属测试一并删除。仍供 wrapper 使用的状态映射、`NumberKeyboardAction` 类型与混合测试的其余断言保留。外部消费未知，迁为应用内等价小函数。
+
+```diff
+- import {
+-   getInputNumberStatusClasses,
+-   getInputNumberFocusRingColor,
+-   normalizeNumberKeyboardValue,
+-   getNumberKeyboardAction
+- } from '@expcat/tigercat-core'
++ import {
++   getInputNumberStatusClasses,
++   getInputNumberFocusRingColor,
++   normalizeNumberKeyboardValue,
++   getNumberKeyboardAction
++ } from './input-number-helpers'
+```
+
+前两者的消费方保留需要的 status 到 Tailwind class 映射。
+
+```ts
+import type { InputStatus, NumberKeyboardKey, NumberKeyboardAction } from '@expcat/tigercat-core'
+
+const STATUS_BORDER: Record<InputStatus, string> = {
+  default: 'border-[var(--tiger-border)]',
+  error: 'border-[var(--tiger-error)]',
+  success: 'border-[var(--tiger-success)]',
+  warning: 'border-[var(--tiger-warning)]'
+}
+
+export function getInputNumberStatusClasses(status: InputStatus = 'default'): string {
+  return STATUS_BORDER[status]
+}
+
+export function getInputNumberFocusRingColor(status: InputStatus = 'default'): string {
+  if (status === 'error') return 'ring-[var(--tiger-error)]'
+  if (status === 'success') return 'ring-[var(--tiger-success)]'
+  if (status === 'warning') return 'ring-[var(--tiger-warning)]'
+  return 'ring-[var(--tiger-focus-ring)]'
+}
+
+export function normalizeNumberKeyboardValue(value: unknown): string {
+  return value == null ? '' : String(value)
+}
+
+export function getNumberKeyboardAction(key: NumberKeyboardKey): NumberKeyboardAction {
+  if (key.type === 'delete') return 'delete'
+  if (key.type === 'confirm') return 'confirm'
+  return 'input'
+}
+```
+
+`getInputNumberStatusClasses` 与 `getInputNumberFocusRingColor` 的默认参数为 default，undefined 走默认值，null 与未知 status 分别返回 undefined 与默认聚焦环色。`normalizeNumberKeyboardValue` 把 null 与 undefined 归空字符串，其余 `String(value)`。`getNumberKeyboardAction` 按 key.type 对 delete、confirm 返回对应值，其余返回 input。
+
 ### D003 命名覆盖徽标在两端统一默认对辅助技术隐藏
 
 Vue 的覆盖徽标（`standalone={false}`）现在默认对辅助技术隐藏，与 React 一致：徽标元素带 `aria-hidden="true"`，传给它的 `aria-label` 与 `aria-labelledby` 不落到徽标上，计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次。此前 Vue 对带 `aria-label` 或 `aria-labelledby` 的覆盖徽标保留名称并暴露给辅助技术，React 已默认隐藏。React 的默认行为不变，变化只在 Vue。显式 `aria-hidden` 的 `true` 与 `false` 两端照旧，其中 `false` 会在输出 sr-only 计数的同时暴露带调用方名称的徽标。

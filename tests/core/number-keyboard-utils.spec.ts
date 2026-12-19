@@ -3,13 +3,11 @@ import {
   applyNumberKeyboardInput,
   applyNumberKeyboardKey,
   deleteNumberKeyboardValue,
-  getNumberKeyboardAction,
   getNumberKeyboardKeyClasses,
   getNumberKeyboardKeys,
   getNumberKeyboardMaxLength,
   getNumberKeyboardPrecision,
   moveNumberKeyboardIndex,
-  normalizeNumberKeyboardValue,
   postNumberKeyboardValue,
   sanitizeNumberKeyboardValue,
   resolveNumberKeyboardPhysicalKey
@@ -24,12 +22,6 @@ const labels = {
 }
 
 describe('number-keyboard-utils', () => {
-  it('normalizes empty values to an empty string', () => {
-    expect(normalizeNumberKeyboardValue(undefined)).toBe('')
-    expect(normalizeNumberKeyboardValue(null)).toBe('')
-    expect(normalizeNumberKeyboardValue(123)).toBe('123')
-  })
-
   it('uppercases id-card values', () => {
     expect(postNumberKeyboardValue('110101x', 'id-card')).toBe('110101X')
   })
@@ -167,7 +159,6 @@ describe('number-keyboard-utils', () => {
   it('resolves confirm classes without the regular key fill', () => {
     const confirm = getNumberKeyboardKeys({ labels }).find((key) => key.type === 'confirm')!
     const digit = getNumberKeyboardKeys({ labels }).find((key) => key.type === 'digit')!
-    expect(getNumberKeyboardAction(confirm)).toBe('confirm')
     expect(getNumberKeyboardKeyClasses(confirm)).toContain('bg-[var(--tiger-primary')
     expect(getNumberKeyboardKeyClasses(confirm)).not.toContain('bg-[var(--tiger-surface-muted')
     expect(getNumberKeyboardKeyClasses(digit)).toContain('bg-[var(--tiger-surface-muted')

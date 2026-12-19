@@ -52,12 +52,6 @@ export const descriptionsVerticalContentClasses = 'text-[var(--tiger-text)]'
 
 export const descriptionsCaptionClasses = 'text-start text-lg font-semibold mb-4'
 
-/** Same id contract for Vue `useId` and React `useId`. */
-export function descriptionsTitleDomId(scopeId: string): string {
-  const safe = scopeId.replace(/:/g, '')
-  return `tiger-descriptions-title-${safe}`
-}
-
 export function getDescriptionsClasses(size: ComponentSize, bordered: boolean): string {
   return [
     descriptionsBaseClasses,

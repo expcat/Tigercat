@@ -8,9 +8,9 @@ import {
   hasGutter,
   LAYOUT_GRID_CSS,
   resetDevWarnCache,
-  resolveActiveGridBreakpoint,
   resolveGutter
 } from '@expcat/tigercat-core'
+import { resolveActiveGridBreakpoint } from '../../packages/core/src/utils/layout-grid-styles'
 
 describe('grid gutter css variable helpers', () => {
   it('detects numeric and tuple gutters', () => {

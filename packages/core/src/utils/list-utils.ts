@@ -135,15 +135,6 @@ export function resolveListGridColumnCount(
   return clampGridColumns(resolved) ?? 1
 }
 
-export function resolveListRowKey(
-  item: Record<string, unknown>,
-  rowKey: string | ((item: Record<string, unknown>, index: number) => string | number),
-  index: number
-): string | number {
-  const raw = typeof rowKey === 'function' ? rowKey(item, index) : item[rowKey]
-  return (raw ?? index) as string | number
-}
-
 export function getListGridColumnClass(columnCount: number): string {
   return GRID_COLUMNS[clampGridColumns(columnCount) ?? 1] ?? GRID_COLUMNS[1]
 }

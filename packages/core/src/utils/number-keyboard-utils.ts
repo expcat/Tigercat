@@ -80,10 +80,6 @@ export const numberKeyboardConfirmKeyClasses = classNames(KEY_LAYOUT, CONFIRM_TO
 export const NUMBER_KEYBOARD_INVALID_VALUE_TEXT =
   'This value does not match the keyboard mode and was cleared.'
 
-export function normalizeNumberKeyboardValue(value: unknown): string {
-  return value === null || value === undefined ? '' : String(value)
-}
-
 function escapeNumberKeyboardSeparator(separator: string): string {
   return separator.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -238,12 +234,6 @@ export function deleteNumberKeyboardValue(
   options: NumberKeyboardInputOptions = {}
 ): string {
   return sanitizeNumberKeyboardValue(value, mode, options).slice(0, -1)
-}
-
-export function getNumberKeyboardAction(key: NumberKeyboardKey): NumberKeyboardAction {
-  if (key.type === 'delete') return 'delete'
-  if (key.type === 'confirm') return 'confirm'
-  return 'input'
 }
 
 export function applyNumberKeyboardKey(

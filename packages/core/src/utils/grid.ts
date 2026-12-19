@@ -77,22 +77,6 @@ export function resolveResponsiveGutter(
   return resolveGutter(gutter)
 }
 
-export function resolveResponsiveAlign(
-  align: Align | Partial<Record<Breakpoint, Align>> | undefined,
-  width: number
-): Align {
-  if (!align || typeof align === 'string') return align ?? 'top'
-  return resolveResponsiveValue(align, width, 'top')
-}
-
-export function resolveResponsiveJustify(
-  justify: Justify | Partial<Record<Breakpoint, Justify>> | undefined,
-  width: number
-): Justify {
-  if (!justify || typeof justify === 'string') return justify ?? 'start'
-  return resolveResponsiveValue(justify, width, 'start')
-}
-
 export function hasGutter(gutter: GutterSize | undefined | null): boolean {
   const { x, y } = resolveGutter(gutter)
   return x > 0 || y > 0

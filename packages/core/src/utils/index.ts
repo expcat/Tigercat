@@ -50,7 +50,7 @@ export * from './typeahead-highlight'
 export * from './section-scroll-utils'
 export * from './navigation-menu-controller'
 export * from './container-utils'
-export * from './layout-grid-styles'
+export { GRID_BREAKPOINT_ORDER, LAYOUT_GRID_CSS, readThemeBreakpointPx } from './layout-grid-styles'
 
 // Motion utilities (animation + transition, consolidated)
 export * from './motion'
@@ -414,11 +414,7 @@ export { partAttrs, stateAttrs, COMPONENT_PARTS } from './part-state'
 export type { PartAttrMap, StateAttrMap, ComponentPartName } from './part-state'
 export type { RovingFocus, RovingFocusOptions, RovingItem, RovingOrientation } from './roving-focus'
 export type { DismissLayer, DismissLayerOptions } from './dismiss-layer'
-export {
-  containerBreakpointCss,
-  tigerContainer,
-  CONTAINER_BREAKPOINT_NAMES
-} from './container-breakpoints'
+export { tigerContainer, CONTAINER_BREAKPOINT_NAMES } from './container-breakpoints'
 export type { ContainerBreakpointName } from './container-breakpoints'
 export { chartStatusChannel, STATUS_CHANNELS, CHART_PALETTE_COUNT } from './status-channel'
 export type { StatusChannel } from './status-channel'
