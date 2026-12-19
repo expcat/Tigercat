@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-71 条来源归入 30 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+70 条来源归入 29 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -848,18 +848,6 @@ function legacyStickyStyle(key, info, kind = 'body') {
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D044 Pagination 未配置快速跳转校验时双端采用不同默认值
-
-**来源**　C19-F14
-
-**公开面与调用方迁移**　破坏性。建议统一为显式启用，Vue 原调用 `<Pagination show-quick-jumper />` 的输入会在停顿后被夹紧。需要保留旧体验的消费方先改成 `<Pagination show-quick-jumper :quick-jumper-validation="{}" />`，原预算可用 `{ delay: 120, timeout: 250 }` 具名保留，再随版本切换。React 保持可用的 `<Pagination showQuickJumper quickJumperValidation={{}} />`。执行前由用户决定默认行为。
-
-**现状**　React `packages/react/src/components/Pagination.tsx:184–197,245–260` 在未给配置时不创建调度器，Vue `packages/vue/src/components/Pagination.ts:328–342,433–446` 在未给配置时也创建，Core `packages/core/src/utils/pagination-utils.ts:81–140` 的默认 delay 为 120 ms、timeout 为 250 ms，idle 机制可延后回调。在 Chromium 中，100 条、每页 10 条、填 `99` 后等待 450 ms，默认 React 输入仍 `99`，Vue 已变 `10`，两端页面均仍为 1 且无 change。
-
-**待选方案**　Vue 在 prop 缺省时和 React 一样不启用调度器，有配置才创建。取消逻辑、blur/Enter 提交、夹紧目标页和空值按现状设计保留。在未配置的组件中键入无需创建延时任务。不把 120 ms 等待当作性能节省。
-
-**收益与风险**　中，实测。同一输入的编辑行为现在跨两端不同。统一后未请求输入中途改写的 Vue 路径每次输入少一次调度，提交仍归一化。 Vue 根和 Pagination 子路径，以及 List 接线、快速跳转示例、`packages/core/src/types/pagination.ts:85–94`、生成的分页 Props 与 i18n。移除、替换配置和组件卸载时取消前一任务，验证组合输入、有无 native idle 的平台、渲染与事件的初始值。文档中指明新默认与保留旧行为的写法。
 
 ### D045 受控页码配合内部 pageSize 时，一次尺寸更改发两条 Pagination 事件
 

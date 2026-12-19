@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, onTestFinished, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { h } from 'vue'
@@ -176,14 +176,18 @@ describe('List', () => {
     expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
   })
 
-  it('renders dataSource as-is and derives page count from total in remote mode', () => {
+  it('renders dataSource as-is and derives page count from total in remote mode', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     // Server-side pagination: dataSource holds only the current page (page 2 of 48 items)
     const pageTwoItems = Array.from({ length: 10 }, (_, i) => ({
       key: i + 11,
       title: `Item ${i + 11}`
     }))
 
-    render(List, {
+    const { emitted } = render(List, {
       props: {
         dataSource: pageTwoItems,
         pagination: { remote: true, current: 2, pageSize: 10, total: 48 }
@@ -196,8 +200,15 @@ describe('List', () => {
     // More than 3 pages: page-number buttons plus quick jumper
     expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Page 5' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Go to')).toBeInTheDocument()
     expect(screen.getByText('Total 48 items')).toBeInTheDocument()
+
+    const jumper = screen.getByLabelText('Go to')
+    await fireEvent.update(jumper, '99')
+    await vi.advanceTimersByTimeAsync(450)
+    expect(jumper).toHaveValue('99')
+    expect(emitted()['page-change']).toBeUndefined()
+    await fireEvent.keyDown(jumper, { key: 'Enter' })
+    expect(emitted()['page-change']).toEqual([[{ current: 5, pageSize: 10 }]])
   })
 
   it('keeps client-side slicing when remote is not set (regression)', () => {

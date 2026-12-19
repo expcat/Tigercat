@@ -767,6 +767,17 @@ Vue Menu 现在与 React 一样，搜索 `items` 时临时展开命中项的祖�
 
 若需要用户从 More 选择该标签，请像上面这样启用它，标签栏也会允许选择。若只需执行独立操作，请保留 `disabled`，把操作移到单独的按钮中，按需在按钮回调里更新 `activeKey`。
 
+### D044 Pagination 快速跳转默认只在提交时校验
+
+Vue 的快速跳转框现在与 React 一样，默认保留正在编辑的内容，按 Enter 或失焦时才把页码限制在有效范围内并提交。例如共 10 页时，输入 `99` 后停顿，原先 Vue 会把输入改为 `10`，现在会保留 `99`。两种情况下都要提交才会跳到第 10 页。
+
+```diff
+- <Pagination :total="100" show-quick-jumper />
++ <Pagination :total="100" show-quick-jumper :quick-jumper-validation="{}" />
+```
+
+需要保留 Vue 旧行为的页面可在升级前按上例传入空对象，等同于 `{ delay: 120, timeout: 250 }`（单位为毫秒）。已有配置和 React 调用无需修改。List 和 Table 的内置分页只转发 `showQuickJumper` 来控制显示，不转发 `quickJumperValidation`，因此 Vue 的内置跳页框也会保留输入直到提交。
+
 ### 点外关闭同时监听页面里的同源 iframe
 
 - **变化**　Core `createDismissLayer` 与两端所有点外关闭的浮层，`pointerdown` / `click` 的监听文档在模块 `document`、层所在文档与各自顶层文档之外，再加入顶层文档内各同源 iframe 的文档，嵌套递归。Core 公开的 `collectOverlayListenerDocuments(nodes, options)` 新增可选的 `options.includeFrames`，默认关闭，不传时结果与此前相同。只有点外关闭的调用方传入。Escape 的登记文档不变。

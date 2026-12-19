@@ -13,7 +13,7 @@ description: Compact generated Tigercat Navigation props reference
 
 `packages/core/src/types/pagination.ts` · `PaginationProps` · 4/24 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: `size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默认开并跟随 Table `size`；List 默认关。
+Note: `size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默认开并跟随 Table `size`，List 默认关。快速跳转默认保留输入，按 Enter 或失焦才提交并限制页码范围。List 和 Table 内置分页也沿用此规则。要在停顿后修正输入，给 Pagination 传 `:quick-jumper-validation="{}"`（Vue）或 `quickJumperValidation={{}}`（React）。默认等待 120 ms（`delay`），支持 `requestIdleCallback` 时再等浏览器空闲，最多再等 250 ms（`timeout`）。修正输入不会翻页。
 
 | Prop        | Type      | Default | Notes                                     |
 | ----------- | --------- | ------- | ----------------------------------------- |
@@ -28,7 +28,7 @@ Note: `size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默�
 - `defaultPageSize?`: `number`; default `10`. Default page size (for uncontrolled mode)
 - `pageSizeOptions?`: `PaginationPageSizeOptionItem[]`; default `[10, 20, 50, 100]`. Available page size options
 - `showQuickJumper?`: `boolean`; default `false`. Whether to show quick jumper (input for page number)
-- `quickJumperValidation?`: `PaginationQuickJumperValidationOptions`; default `-`. Quick jumper delayed validation timing.
+- `quickJumperValidation?`: `PaginationQuickJumperValidationOptions`; default `undefined`. Clamp on Enter or blur. Pass {} to also clamp after a pause without changing pages.
 - `showSizeChanger?`: `boolean`; default `false`. Whether to show page size selector
 - `showTotal?`: `boolean`; default `true`. Whether to show total count
 - `totalText?`: `(total: number, range: [number, number]) => string`; default `-`. Custom total text renderer

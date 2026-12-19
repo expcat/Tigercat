@@ -158,11 +158,30 @@ describe('Pagination', () => {
     expect(input.value).toBe('')
   })
 
-  it('normalizes quick jumper input after idle validation', async () => {
+  it('leaves the quick jumper unscheduled until submit by default', async () => {
     vi.useFakeTimers()
-
-    render(Pagination, {
+    const { emitted } = render(Pagination, {
       props: { total: 100, pageSize: 10, showQuickJumper: true }
+    })
+    const input = screen.getByLabelText('Go to')
+    const timers = vi.getTimerCount()
+    await fireEvent.update(input, '99')
+    expect(vi.getTimerCount()).toBe(timers)
+    await vi.advanceTimersByTimeAsync(450)
+    expect(input).toHaveValue('99')
+    expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+    expect(emitted().change).toBeUndefined()
+
+    await fireEvent.blur(input)
+    expect(input).toHaveValue('')
+    expect(emitted()['update:current']).toEqual([[10]])
+    expect(emitted().change).toEqual([[10, 10]])
+  })
+
+  it('normalizes quick jumper input after idle validation with empty options', async () => {
+    vi.useFakeTimers()
+    const { emitted } = render(Pagination, {
+      props: { total: 100, pageSize: 10, showQuickJumper: true, quickJumperValidation: {} }
     })
 
     const input = screen.getByLabelText('Go to') as HTMLInputElement
@@ -174,6 +193,33 @@ describe('Pagination', () => {
     await nextTick()
 
     expect(input.value).toBe('10')
+    expect(emitted().change).toBeUndefined()
+  })
+
+  it('cancels pending validation when options change or the jumper unmounts', async () => {
+    vi.useFakeTimers()
+    const { rerender, unmount } = render(Pagination, {
+      props: { total: 100, showQuickJumper: true, quickJumperValidation: { delay: 50 } }
+    })
+    const input = screen.getByLabelText('Go to')
+    await fireEvent.update(input, '99')
+    await rerender({ quickJumperValidation: { delay: 80 } })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(input).toHaveValue('99')
+
+    await fireEvent.update(input, '98')
+    await rerender({ quickJumperValidation: undefined })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(input).toHaveValue('98')
+    await fireEvent.update(input, '97')
+    await vi.advanceTimersByTimeAsync(450)
+    expect(input).toHaveValue('97')
+
+    await rerender({ quickJumperValidation: {} })
+    await fireEvent.update(input, '96')
+    expect(vi.getTimerCount()).toBe(1)
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('loads pagination locale lazily', async () => {

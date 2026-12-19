@@ -326,20 +326,22 @@ export const Pagination = defineComponent({
 
     // Quick jumper input value
     const quickJumperValue = ref<string>('')
-    let quickJumperValidationScheduler: PaginationIdleValidationScheduler =
-      createPaginationIdleValidationScheduler(props.quickJumperValidation)
+    let quickJumperScheduler: PaginationIdleValidationScheduler | undefined
 
     watch(
       () => props.quickJumperValidation,
       (options) => {
-        quickJumperValidationScheduler.cancel()
-        quickJumperValidationScheduler = createPaginationIdleValidationScheduler(options)
-      }
+        quickJumperScheduler?.cancel()
+        quickJumperScheduler = options
+          ? createPaginationIdleValidationScheduler(options)
+          : undefined
+      },
+      { immediate: true }
     )
 
     onBeforeUnmount(() => {
       disposed = true
-      quickJumperValidationScheduler.cancel()
+      quickJumperScheduler?.cancel()
     })
 
     // Computed current page (controlled or uncontrolled)
@@ -432,7 +434,7 @@ export const Pagination = defineComponent({
 
     // Handle quick jumper submit
     const handleQuickJumperSubmit = () => {
-      quickJumperValidationScheduler.cancel()
+      quickJumperScheduler?.cancel()
       const page = getPaginationJumperPage(quickJumperValue.value, totalPages.value)
       if (page !== null) {
         handlePageChange(page)
@@ -442,7 +444,7 @@ export const Pagination = defineComponent({
 
     const handleQuickJumperInput = (value: string) => {
       quickJumperValue.value = value
-      quickJumperValidationScheduler.schedule(() => {
+      quickJumperScheduler?.schedule(() => {
         quickJumperValue.value = getValidatedPaginationJumperValue(value, totalPages.value)
       })
     }

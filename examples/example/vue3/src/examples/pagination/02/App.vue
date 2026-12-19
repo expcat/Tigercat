@@ -16,7 +16,7 @@ import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
     <div>
       <p class="mb-1 text-sm text-gray-500">zh-TW</p>
       <ConfigProvider :locale="zhTW">
-        <Pagination :total="96" show-quick-jumper />
+        <Pagination :total="96" show-quick-jumper :quick-jumper-validation="{}" />
       </ConfigProvider>
     </div>
   </div>
