@@ -61,6 +61,7 @@ import type {
   PopupMenuCheckChange,
   PopupMenuItem
 } from '@expcat/tigercat-core'
+import { restoreDropdownFocus } from '../../../core/src/internal/dropdown-focus'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-trigger'
 
@@ -421,7 +422,7 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
       }
     })
 
-    const setVisible = (visible: boolean) => {
+    const setVisible = (visible: boolean, escape = false) => {
       if (props.disabled && visible) return
 
       if (visible && !currentVisible.value) {
@@ -439,7 +440,12 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
       hoverController.cancel()
       if (!skipRestore.value) {
         skipRestore.value = true
-        restoreFocus(previousActiveElement.value)
+        restoreDropdownFocus(
+          restoreFocus,
+          previousActiveElement.value,
+          escape ? floatingRef.value : null,
+          triggerRef.value
+        )
       }
       previousActiveElement.value = null
       skipRestore.value = false
@@ -529,7 +535,7 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
           event.preventDefault()
           event.stopPropagation()
           skipRestore.value = false
-          setVisible(false)
+          setVisible(false, event.key === 'Escape')
           return
         }
       }
@@ -564,9 +570,9 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
       containerRef,
       dismissOnOutside: true,
       dismissOnEscape: true,
-      onDismiss: () => {
+      onDismiss: (reason) => {
         skipRestore.value = false
-        setVisible(false)
+        setVisible(false, reason === 'escape')
       }
     })
 

@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
-| O130 | W2   | 双端 | 初始打开的 Dropdown 在 Escape 后丢失焦点                                           | C17-F01 | 初始打开的 Dropdown 按 Escape 归还真实触发器焦点。                                                                               |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O132 | W2   | 双端 | Vue ContextMenu 配置式子菜单悬停展开后方向键无法进入                               | C17-F03 | 悬停打开的配置子菜单可按方向键进入，焦点落在可用项。                                                                             |
 | O133 | W2   | 双端 | iframe 内触发的 ContextMenu 关闭后将焦点归还 iframe 元素                           | C17-F05 | iframe 内触发的右键菜单关闭后焦点回到原触发元素。                                                                                |
@@ -85,14 +84,6 @@
 - **收益（估算依据）**　每端 2 个重复场景可收口，合计减少 4 次测试组件装载、4 次 userEvent 点击及对应的等待。尚未测量时长差。
 - **消费方与回归**　保留双端自定义 title/content（ReactNode 与 Vue slot）、锚定 Portal、hover/focus/manual、controlled/open 回调、嵌套层、Escape 与点击外部的焦点区别、各自的 axe 调用和独立 a11y 套件。Core 的 token/箭头两项及 E2E 的浏览器行为保持各自原来的验证层。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/Popover.spec.tsx tests/vue/Popover.spec.ts tests/core/popover-utils.spec.ts`、`pnpm test:a11y`、`pnpm test:coverage:report`。
-
-### O130 初始打开的 Dropdown 在 Escape 后丢失焦点
-
-- **现状**　C01 用真实键盘在两端分别测过两条路径。设置 `defaultOpen`、聚焦菜单项后按 Escape，菜单关闭且焦点变为 `BODY`。 定位于 `packages/react/src/components/SplitButton.tsx:174–184`、`packages/vue/src/components/SplitButton.ts:223`、`packages/react/src/components/Dropdown.tsx:182–191,219–234`。
-- **实施**　仅在 Escape 关闭且焦点来自菜单时，已有焦点记录缺失则回落到当前已连接且可聚焦的触发元素。保留已有记录的优先级和滚动保护。收益以两端各一个焦点结果衡量。
-- **收益（实测依据）**　两端 SplitButton 的初始打开路径都能恢复键盘使用者的操作位置，修复目标为两个已复现的失败场景。
-- **消费方与回归**　SplitButton、AppShell 经 Tabs、DataExport、WorkflowTimeline 与直接使用的 Dropdown。确认 Tab 的焦点移交、点击外部、悬停重开保护及自定义触发元素继续按原路径处理。
-- **本地验证**　`pnpm test:group:navigation`、`pnpm exec playwright test e2e/picker-focus.spec.ts`。
 
 ### O131 合并 Dropdown 重复验证默认关闭与禁用点击的用例
 

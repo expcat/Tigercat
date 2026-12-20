@@ -35,6 +35,7 @@ import {
   type PopupMenuCheckChange,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
+import { restoreDropdownFocus } from '../../../core/src/internal/dropdown-focus'
 import { PopupMenuList } from './popup-menu-items'
 import { useControlledState } from '../hooks/useControlledState'
 import { renderOverlayPortal, useAnchoredOverlay } from '../utils/overlay'
@@ -217,7 +218,7 @@ export const Dropdown = forwardRef<HTMLElement, DropdownProps>(function Dropdown
   const hoverController = hoverControllerRef.current
 
   const setVisible = useCallback(
-    (next: boolean) => {
+    (next: boolean, escape = false) => {
       if (disabled && next) return
       if (next && !visible) {
         previousActiveElementRef.current = triggerRef.current
@@ -227,7 +228,12 @@ export const Dropdown = forwardRef<HTMLElement, DropdownProps>(function Dropdown
         hoverController.cancel()
         if (!skipRestoreRef.current) {
           skipRestoreRef.current = true
-          restoreFocus(previousActiveElementRef.current)
+          restoreDropdownFocus(
+            restoreFocus,
+            previousActiveElementRef.current,
+            escape ? floatingRef.current : null,
+            triggerRef.current
+          )
         }
         previousActiveElementRef.current = null
         skipRestoreRef.current = false
@@ -324,10 +330,10 @@ export const Dropdown = forwardRef<HTMLElement, DropdownProps>(function Dropdown
     containerRef,
     dismissOnOutside: true,
     dismissOnEscape: true,
-    onDismiss: () => {
+    onDismiss: (reason) => {
       skipRestoreRef.current = false
       openIntentRef.current = 'menu'
-      setVisible(false)
+      setVisible(false, reason === 'escape')
     }
   })
 

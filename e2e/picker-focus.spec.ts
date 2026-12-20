@@ -175,7 +175,7 @@ for (const { framework, baseUrl } of exampleApps) {
         (name) => `import { ${name} } from '@expcat/tigercat-${framework.toLowerCase()}/${name}'`
       )
       .join('\n')
-    const splitButton = `<SplitButton>Save<DropdownMenu><DropdownItem>Draft</DropdownItem><DropdownItem>Publish</DropdownItem></DropdownMenu></SplitButton><button>After save</button><button>Last action</button>`
+    const splitButton = `<SplitButton defaultOpen>Save<DropdownMenu><DropdownItem>Draft</DropdownItem><DropdownItem>Publish</DropdownItem></DropdownMenu></SplitButton><button>After save</button><button>Last action</button>`
     await moduleRoot.getByTestId('demo-edit-source').click()
     for (const nested of [false, true]) {
       const content = nested
@@ -193,6 +193,14 @@ for (const { framework, baseUrl } of exampleApps) {
       await expect(scope).toBeVisible()
       const trigger = scope.locator('[data-split-button-trigger]')
       const menu = preview.getByRole('menu')
+      const draft = menu.getByRole('menuitem', { name: 'Draft', exact: true })
+      await expect(draft).toBeVisible()
+      await draft.focus()
+      await expect(draft).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(menu).toHaveCount(0)
+      await expect(trigger).toBeFocused()
+
       for (const [key, label] of [
         ['ArrowDown', 'Draft'],
         ['ArrowUp', 'Publish']

@@ -15,6 +15,7 @@ import {
   focusFirstMenuItem,
   focusFirstMenuItemWhenVisible
 } from '@expcat/tigercat-core'
+import { restoreDropdownFocus } from '../../packages/core/src/internal/dropdown-focus'
 import { createAdoptedElement } from '../utils/foreign-node'
 
 describe('focus-utils', () => {
@@ -245,6 +246,17 @@ describe('focus-utils', () => {
       const restored = restoreFocus(savedFocus)
       expect(restored).toBe(true)
       expect(document.activeElement).toBe(trigger)
+    })
+
+    it('leaves outside focus in place when Escape dismisses an initially open dropdown', () => {
+      const trigger = createElement()
+      const menu = createElement('div')
+      const outside = createElement()
+      outside.focus()
+
+      restoreDropdownFocus(restoreFocus, null, menu, trigger)
+
+      expect(document.activeElement).toBe(outside)
     })
 
     it('handles dropdown focus pattern', () => {
