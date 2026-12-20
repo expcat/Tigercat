@@ -266,7 +266,7 @@ export const FRAMEWORK_COMPONENTS = {
   }
 }
 
-export const PUBLIC_PROPS_TYPE_EXCEPTIONS = new Map()
+export const PUBLIC_PROPS_TYPE_EXCEPTIONS = new Map([['vue:WaterfallChart', 'WaterfallChartProps']])
 
 // 别名经 MCP normalizeName 归一化后按子串匹配任务文本;中文别名须 ≥2 字且避免
 // 过泛词(如 选择器/提示/步骤/编辑器),否则会在无关任务里误命中组件。

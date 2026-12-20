@@ -163,7 +163,7 @@ export const orgChartNodeSubtitleClasses =
 
 export const orgChartLinkClasses = 'fill-none stroke-[var(--tiger-border)] stroke-2'
 
-export function normalizeOrgChartData(data: OrgChartNode | OrgChartNode[]): OrgChartNode[] {
+function normalizeOrgChartData(data: OrgChartNode | OrgChartNode[]): OrgChartNode[] {
   return Array.isArray(data) ? data : [data]
 }
 
@@ -180,7 +180,7 @@ export function getOrgChartNodeAriaLabel(node: OrgChartNode): string {
   return parts.join(', ')
 }
 
-export function getOrgChartLinkPath(
+function getOrgChartLinkPath(
   link: Omit<OrgChartLayoutLink, 'path'>,
   orientation: OrgChartDirection = 'vertical'
 ): string {
@@ -303,8 +303,6 @@ export function computeOrgChartLayout(
     depth: maxDepth + 1
   }
 }
-
-export const layoutOrgChart = computeOrgChartLayout
 
 export function nextOrgChartNodeIndex<
   T extends Pick<OrgChartLayoutNode, 'id' | 'parentId' | 'depth' | 'x' | 'y'>

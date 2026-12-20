@@ -12,7 +12,6 @@ import { calculateVirtualRange } from './virtual-list-utils'
 import { splitPinnedColumns, tableRowKeyId } from './table-utils'
 import { dateInTimeZone, formatMonthYear } from './date-utils'
 import { resolveCallerTimeZone } from './caller-clock'
-import { downsampleSeriesData } from './chart-shared'
 import { devWarn } from './dev-warn'
 import { formatW9Label, getW9DataLabels } from './i18n/w9/data-labels'
 
@@ -402,16 +401,6 @@ export function isLegendHidden(hiddenKeys: readonly string[], key: string): bool
   return hiddenKeys.includes(key)
 }
 
-/** Domain stays on the full series. Hidden keys only affect drawing. */
-export function domainExtentIncludingHidden(values: readonly number[]): {
-  min: number
-  max: number
-} {
-  const finite = values.filter((value) => Number.isFinite(value))
-  if (finite.length === 0) return { min: 0, max: 0 }
-  return { min: Math.min(...finite), max: Math.max(...finite) }
-}
-
 export interface BarSeriesInput {
   key: string
   data: readonly { x: string | number; y: number }[]
@@ -517,14 +506,6 @@ export function brushDomain(
   const max = Math.max(next.min, next.max)
   if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) return current
   return { min, max }
-}
-
-export function chartSeriesForHitTest<T>(
-  data: readonly T[],
-  threshold: number,
-  getValue: (item: T, index: number) => number
-): T[] {
-  return downsampleSeriesData(data, threshold, getValue).map((point) => point.item)
 }
 
 export interface StructuredTooltipRow {

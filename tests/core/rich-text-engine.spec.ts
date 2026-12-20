@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   builtinRichTextEngine,
   createBuiltinRichTextEngine,
-  defaultToolbar,
+  createDefaultRichTextToolbar,
+  getRichTextEditorLabels,
   richTextHtmlToMode,
   richTextModeToHtml,
   type RichTextEngineMountContext,
@@ -24,7 +25,7 @@ function makeContext(overrides: Partial<RichTextEngineMountContext> = {}): {
     readOnly: false,
     disabled: false,
     placeholder: undefined,
-    toolbar: defaultToolbar,
+    toolbar: createDefaultRichTextToolbar(getRichTextEditorLabels()),
     notifyChange(html) {
       changes.push(html)
     },

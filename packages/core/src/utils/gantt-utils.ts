@@ -148,12 +148,7 @@ export interface GanttTaskDateOverlayEntry {
   baseEnd?: GanttDateValue
 }
 
-export function ganttPxToMs(
-  deltaX: number,
-  minMs: number,
-  maxMs: number,
-  timelineWidth: number
-): number {
+function ganttPxToMs(deltaX: number, minMs: number, maxMs: number, timelineWidth: number): number {
   if (!(timelineWidth > 0) || !Number.isFinite(timelineWidth) || !Number.isFinite(deltaX)) return 0
   const rangeMs = maxMs - minMs
   if (!Number.isFinite(rangeMs) || rangeMs <= 0) return 0
@@ -183,7 +178,7 @@ export function clampGanttDragDeltaX(
   return Math.min(maxDelta, Math.max(minDelta, deltaX))
 }
 
-export function shiftGanttTaskDates(
+function shiftGanttTaskDates(
   task: GanttTask,
   deltaMs: number,
   options: ShiftGanttTaskDatesOptions = {}
@@ -249,27 +244,7 @@ export function moveGanttTaskByPx(
   return shiftGanttTaskDates(task, deltaMs, { minMs: range.minMs, maxMs: range.maxMs })
 }
 
-export function applyGanttTaskDateOverlay(
-  data: GanttTask[],
-  overlay?: ReadonlyMap<string | number, GanttTaskDateOverlayEntry> | null
-): GanttTask[] {
-  if (!overlay || overlay.size === 0) return data
-  return data.map((task) => {
-    const entry = overlay.get(task.id)
-    if (!entry) return task
-    if (
-      entry.baseStart !== undefined &&
-      entry.baseEnd !== undefined &&
-      (!ganttDateValuesEqual(task.start, entry.baseStart) ||
-        !ganttDateValuesEqual(task.end, entry.baseEnd))
-    ) {
-      return task
-    }
-    return { ...task, start: entry.start, end: entry.end }
-  })
-}
-
-export function getGanttDependencyPath(dependency: Omit<GanttLayoutDependency, 'path'>): string {
+function getGanttDependencyPath(dependency: Omit<GanttLayoutDependency, 'path'>): string {
   if (dependency.targetX >= dependency.sourceX) {
     const midX = dependency.sourceX + Math.max(16, (dependency.targetX - dependency.sourceX) / 2)
     return `M ${dependency.sourceX} ${dependency.sourceY} L ${midX} ${dependency.sourceY} L ${midX} ${dependency.targetY} L ${dependency.targetX} ${dependency.targetY}`
@@ -437,7 +412,7 @@ export function computeGanttLayout(
   }
 }
 
-export function createGanttTimelineTicks(
+function createGanttTimelineTicks(
   minMs: number,
   maxMs: number,
   timelineWidth: number,
@@ -480,7 +455,7 @@ export function createGanttTimelineTicks(
   return ticks
 }
 
-export function formatGanttDate(date: Date, scale: GanttScale): string {
+function formatGanttDate(date: Date, scale: GanttScale): string {
   const year = date.getFullYear()
   const month = `${date.getMonth() + 1}`.padStart(2, '0')
   const day = `${date.getDate()}`.padStart(2, '0')
@@ -560,5 +535,3 @@ function preserveGanttDateValue(original: GanttDateValue, next: Date): GanttDate
   if (typeof original === 'number') return next.getTime()
   return next
 }
-
-export const layoutGantt = computeGanttLayout

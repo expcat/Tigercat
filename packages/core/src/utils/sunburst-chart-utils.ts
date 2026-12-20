@@ -236,10 +236,3 @@ export function layoutSunburst(
   layoutLevel(sized, DEFAULT_SUNBURST_START_ANGLE, DEFAULT_SUNBURST_END_ANGLE, 0, null, palette[0])
   return arcs
 }
-
-export function computeSunburstArcs(
-  data: SunburstChartDatum[],
-  opts: LayoutSunburstOptions
-): SunburstArc[] {
-  return layoutSunburst(data, opts)
-}

@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeOrgChartLayout,
-  getOrgChartLinkPath,
   getOrgChartNodeAriaLabel,
   getOrgChartNodeClipId,
   getOrgChartNodeMarkerGeometry,
   nextOrgChartNodeIndex,
-  normalizeOrgChartData,
   orgChartNodeLabelClasses,
   orgChartNodeRectClasses,
   orgChartNodeStrokeClasses,
@@ -34,9 +32,12 @@ const orgData: OrgChartNode = {
 }
 
 describe('org-chart-utils', () => {
-  it('normalizes single root data into an array', () => {
-    expect(normalizeOrgChartData(orgData)).toEqual([orgData])
-    expect(normalizeOrgChartData([orgData])).toEqual([orgData])
+  it('lays out a single root and a one-element forest identically', () => {
+    const tree = computeOrgChartLayout(orgData)
+    const forest = computeOrgChartLayout([orgData])
+    expect(tree.nodes[0].node).toBe(orgData)
+    expect(forest.nodes[0].node).toBe(orgData)
+    expect(forest).toEqual(tree)
   })
 
   it('lays out parent nodes centered over their descendants', () => {
@@ -141,16 +142,13 @@ describe('org-chart-utils', () => {
   })
 
   it('builds stable curved link paths', () => {
-    expect(
-      getOrgChartLinkPath({
-        sourceId: 'a',
-        targetId: 'b',
-        sourceX: 50,
-        sourceY: 40,
-        targetX: 150,
-        targetY: 100
-      })
-    ).toBe('M 50 40 C 50 70, 150 70, 150 100')
+    const { links } = computeOrgChartLayout(orgData, {
+      nodeWidth: 100,
+      nodeHeight: 40,
+      levelGap: 60,
+      siblingGap: 20
+    })
+    expect(links[0].path).toBe('M 140 40 C 140 70, 50 70, 50 100')
   })
 
   it('combines node text for accessible labels', () => {

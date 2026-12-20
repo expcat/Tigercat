@@ -15,8 +15,8 @@ import {
   createAreaPath,
   createPolygonPath,
   getFixedVirtualRange,
-  computeTreeMapNodes,
-  computeSunburstArcs,
+  layoutTreeMap,
+  layoutSunburst,
   createGaugeArcPath,
   createGaugeNeedlePath,
   valueToGaugeAngle,
@@ -251,16 +251,16 @@ describe('TreeMap Layout', () => {
   const medium = generateTreeMapData(500, 2)
   const large = generateTreeMapData(2000, 3)
 
-  bench('computeTreeMapNodes (50 leaves, flat)', () => {
-    computeTreeMapNodes(small, { width: 800, height: 600 })
+  bench('layoutTreeMap (50 leaves, flat)', () => {
+    layoutTreeMap(small, { width: 800, height: 600 })
   })
 
-  bench('computeTreeMapNodes (500 leaves, 2-level)', () => {
-    computeTreeMapNodes(medium, { width: 800, height: 600 })
+  bench('layoutTreeMap (500 leaves, 2-level)', () => {
+    layoutTreeMap(medium, { width: 800, height: 600 })
   })
 
-  bench('computeTreeMapNodes (2000 leaves, 3-level)', () => {
-    computeTreeMapNodes(large, { width: 1200, height: 900 })
+  bench('layoutTreeMap (2000 leaves, 3-level)', () => {
+    layoutTreeMap(large, { width: 1200, height: 900 })
   })
 })
 
@@ -269,16 +269,16 @@ describe('Sunburst Layout', () => {
   const medium = generateSunburstData(200, 3)
   const large = generateSunburstData(1000, 4)
 
-  bench('computeSunburstArcs (30 leaves, 2-level)', () => {
-    computeSunburstArcs(small, { cx: 200, cy: 200, innerRadius: 40, outerRadius: 180 })
+  bench('layoutSunburst (30 leaves, 2-level)', () => {
+    layoutSunburst(small, { cx: 200, cy: 200, innerRadius: 40, outerRadius: 180 })
   })
 
-  bench('computeSunburstArcs (200 leaves, 3-level)', () => {
-    computeSunburstArcs(medium, { cx: 300, cy: 300, innerRadius: 50, outerRadius: 250 })
+  bench('layoutSunburst (200 leaves, 3-level)', () => {
+    layoutSunburst(medium, { cx: 300, cy: 300, innerRadius: 50, outerRadius: 250 })
   })
 
-  bench('computeSunburstArcs (1000 leaves, 4-level)', () => {
-    computeSunburstArcs(large, { cx: 400, cy: 400, innerRadius: 60, outerRadius: 350 })
+  bench('layoutSunburst (1000 leaves, 4-level)', () => {
+    layoutSunburst(large, { cx: 400, cy: 400, innerRadius: 60, outerRadius: 350 })
   })
 })
 

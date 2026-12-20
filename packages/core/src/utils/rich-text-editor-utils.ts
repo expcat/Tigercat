@@ -128,10 +128,6 @@ export function createDefaultRichTextToolbar(
   ]
 }
 
-export const defaultToolbar: ToolbarItem[] = createDefaultRichTextToolbar(
-  {} as Required<TigerLocaleRichTextEditor>
-)
-
 // ─── Tailwind class constants ─────────────────────────────────────
 
 /** Container fill: optional `--tiger-rte-bg`, then registered `--tiger-surface`. */

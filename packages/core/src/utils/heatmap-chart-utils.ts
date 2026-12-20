@@ -207,10 +207,6 @@ export function chartLabelFill(fill: string): string {
   return luminance > 0.55 ? '#111827' : '#f9fafb'
 }
 
-export function heatmapLabelFill(fill: string): string {
-  return chartLabelFill(fill)
-}
-
 export function resolveHeatmapRenderMode(
   cellCount: number,
   options: {
@@ -472,14 +468,6 @@ export function layoutHeatmap(
     minVal,
     maxVal
   }
-}
-
-/** Cells projection of `layoutHeatmap`. */
-export function computeHeatmapCells(
-  data: HeatmapChartDatum[],
-  opts: LayoutHeatmapOptions
-): HeatmapCell[] {
-  return layoutHeatmap(data, opts).cells
 }
 
 export interface PaintHeatmapCanvasOptions {

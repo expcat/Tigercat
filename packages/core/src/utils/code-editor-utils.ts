@@ -34,9 +34,6 @@ export const codeEditorScrollerClasses = 'relative min-h-0 flex-1 overflow-auto'
 export const codeEditorTextareaClasses =
   'absolute inset-0 w-full h-full resize-none outline-none bg-transparent text-transparent caret-[var(--tiger-text)] p-3 font-mono text-sm leading-[1.625rem] overflow-hidden placeholder:text-[var(--tiger-text-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--tiger-primary)]'
 
-export const codeEditorHighlightClasses =
-  'p-3 font-mono text-sm leading-[1.625rem] pointer-events-none'
-
 export const codeEditorLineNumberClasses =
   'sticky start-0 z-[1] box-border select-none self-stretch text-end pe-3 ps-2 border-e min-w-[3rem] text-[var(--tiger-text-secondary)] bg-[var(--tiger-surface-muted)] border-[var(--tiger-border)]'
 

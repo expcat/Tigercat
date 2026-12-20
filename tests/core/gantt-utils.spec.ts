@@ -1,15 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  applyGanttTaskDateOverlay,
   computeGanttLayout,
-  createGanttTimelineTicks,
-  formatGanttDate,
-  getGanttDependencyPath,
+  ganttDateValuesEqual,
   getGanttTaskAriaLabel,
-  ganttPxToMs,
   moveGanttTaskByPx,
-  normalizeGanttDate,
-  shiftGanttTaskDates
+  normalizeGanttDate
 } from '@expcat/tigercat-core'
 import type { GanttTask } from '@expcat/tigercat-core'
 
@@ -86,26 +81,24 @@ describe('gantt-utils', () => {
   })
 
   it('builds stable dependency paths', () => {
-    expect(
-      getGanttDependencyPath({
-        sourceId: 'a',
-        targetId: 'b',
-        sourceX: 120,
-        sourceY: 30,
-        targetX: 200,
-        targetY: 70
-      })
-    ).toBe('M 120 30 L 160 30 L 160 70 L 200 70')
+    const { dependencies } = computeGanttLayout(
+      [
+        { id: 'a', label: 'A', start: 0, end: 20 },
+        { id: 'b', label: 'B', start: 100, end: 120, dependencies: ['a'] }
+      ],
+      { width: 220, taskLabelWidth: 100, timelineHeight: 10, rowHeight: 40 }
+    )
+    expect(dependencies[0].path).toBe('M 120 30 L 160 30 L 160 70 L 200 70')
   })
 
   it('creates timeline ticks for the selected scale', () => {
-    const ticks = createGanttTimelineTicks(
-      normalizeGanttDate('2026-01-01'),
-      normalizeGanttDate('2026-03-15'),
-      600,
-      100,
-      'month'
-    )
+    const { ticks } = computeGanttLayout(tasks, {
+      minDate: '2026-01-01',
+      maxDate: '2026-03-15',
+      width: 700,
+      taskLabelWidth: 100,
+      scale: 'month'
+    })
 
     expect(ticks.map((tick) => tick.label)).toEqual(['2026-01', '2026-02', '2026-03'])
   })
@@ -125,7 +118,11 @@ describe('gantt-utils', () => {
 
   it('formats accessible task labels', () => {
     expect(getGanttTaskAriaLabel(tasks[0])).toBe('Design, 2026-01-01 – 2026-01-05, 50%')
-    expect(formatGanttDate(new Date('2026-02-03'), 'day')).toBe('2026-02-03')
+    const { ticks } = computeGanttLayout(
+      [{ ...tasks[0], start: '2026-02-03', end: '2026-02-03' }],
+      { scale: 'day' }
+    )
+    expect(ticks[0].label).toBe('2026-02-03')
   })
 
   it('skips invalid dates instead of painting a bar at now', () => {
@@ -136,21 +133,28 @@ describe('gantt-utils', () => {
     )
 
     expect(layout.tasks).toEqual([])
+    expect(layout.ticks).toEqual([])
     warn.mockRestore()
-
-    const ticks = createGanttTimelineTicks(Number.NaN, Number.POSITIVE_INFINITY, 100, 0, 'day')
-    expect(ticks.every((tick) => Number.isFinite(tick.x))).toBe(true)
   })
 
-  it('maps pixel deltas to the timeline range', () => {
-    expect(ganttPxToMs(10, 0, 100, 50)).toBe(20)
-    expect(ganttPxToMs(10, 0, 100, 0)).toBe(0)
-    expect(ganttPxToMs(10, 50, 50, 100)).toBe(0)
-    expect(ganttPxToMs(Number.NaN, 0, 100, 50)).toBe(0)
+  // Ten pixels per day for the January drag cases.
+  const range = {
+    minMs: normalizeGanttDate('2026-01-01'),
+    maxMs: normalizeGanttDate('2026-01-31'),
+    timelineWidth: 300
+  }
+
+  it('maps pixel deltas to the timeline range and ignores invalid moves', () => {
+    expect(moveGanttTaskByPx(tasks[0], 10, { ...range, timelineWidth: 50 }).start).toBe(
+      '2026-01-07'
+    )
+    expect(moveGanttTaskByPx(tasks[0], 10, { ...range, timelineWidth: 0 })).toEqual(tasks[0])
+    expect(moveGanttTaskByPx(tasks[0], 10, { ...range, maxMs: range.minMs })).toEqual(tasks[0])
+    expect(moveGanttTaskByPx(tasks[0], Number.NaN, range)).toEqual(tasks[0])
   })
 
   it('shifts YYYY-MM-DD tasks by whole local days and keeps duration', () => {
-    const next = shiftGanttTaskDates(tasks[0], DAY_MS)
+    const next = moveGanttTaskByPx(tasks[0], 10, range)
     expect(next.start).toBe('2026-01-02')
     expect(next.end).toBe('2026-01-06')
     expect(next.id).toBe('design')
@@ -161,9 +165,10 @@ describe('gantt-utils', () => {
   it('preserves Date and number value kinds when shifting', () => {
     const startDate = new Date(2026, 0, 1, 9, 30)
     const endDate = new Date(2026, 0, 5, 9, 30)
-    const fromDate = shiftGanttTaskDates(
+    const fromDate = moveGanttTaskByPx(
       { id: 'dated', label: 'Dated', start: startDate, end: endDate },
-      DAY_MS
+      10,
+      range
     )
     expect(fromDate.start).toBeInstanceOf(Date)
     expect((fromDate.start as Date).getDate()).toBe(2)
@@ -172,9 +177,10 @@ describe('gantt-utils', () => {
 
     const startMs = new Date(2026, 0, 1).getTime()
     const endMs = new Date(2026, 0, 5).getTime()
-    const fromNumber = shiftGanttTaskDates(
+    const fromNumber = moveGanttTaskByPx(
       { id: 'ms', label: 'Ms', start: startMs, end: endMs },
-      DAY_MS
+      10,
+      range
     )
     expect(typeof fromNumber.start).toBe('number')
     expect(fromNumber.start).toBe(new Date(2026, 0, 2).getTime())
@@ -188,13 +194,11 @@ describe('gantt-utils', () => {
       start: '2026-01-01',
       end: '2026-01-05'
     }
-    const minMs = normalizeGanttDate('2026-01-01')
-    const maxMs = normalizeGanttDate('2026-01-31')
-    const left = shiftGanttTaskDates(task, -10 * DAY_MS, { minMs, maxMs })
+    const left = moveGanttTaskByPx(task, -100, range)
     expect(left.start).toBe('2026-01-01')
     expect(left.end).toBe('2026-01-05')
 
-    const right = shiftGanttTaskDates(task, 40 * DAY_MS, { minMs, maxMs })
+    const right = moveGanttTaskByPx(task, 400, range)
     expect(right.start).toBe('2026-01-27')
     expect(right.end).toBe('2026-01-31')
 
@@ -204,7 +208,7 @@ describe('gantt-utils', () => {
       start: '2026-01-01',
       end: '2026-03-01'
     }
-    const pinned = shiftGanttTaskDates(long, 10 * DAY_MS, { minMs, maxMs })
+    const pinned = moveGanttTaskByPx(long, 100, range)
     expect(pinned.start).toBe('2026-01-01')
     expect(normalizeGanttDate(pinned.end) - normalizeGanttDate(pinned.start)).toBe(
       normalizeGanttDate(long.end) - normalizeGanttDate(long.start)
@@ -212,7 +216,7 @@ describe('gantt-utils', () => {
   })
 
   it('snaps zero and sub-day deltas to the same calendar day', () => {
-    const next = shiftGanttTaskDates(tasks[0], 0.4 * DAY_MS)
+    const next = moveGanttTaskByPx(tasks[0], 4, range)
     expect(next.start).toBe('2026-01-01')
     expect(next.end).toBe('2026-01-05')
 
@@ -227,24 +231,11 @@ describe('gantt-utils', () => {
     expect(moved.end).toBe('2026-01-05')
   })
 
-  it('applies a date overlay only while incoming dates still match the base', () => {
-    const overlay = new Map([
-      [
-        'design',
-        {
-          start: '2026-01-02',
-          end: '2026-01-06',
-          baseStart: '2026-01-01',
-          baseEnd: '2026-01-05'
-        }
-      ]
-    ])
-    expect(applyGanttTaskDateOverlay(tasks, overlay)[0].start).toBe('2026-01-02')
-    expect(
-      applyGanttTaskDateOverlay(
-        [{ ...tasks[0], start: '2026-01-08', end: '2026-01-12' }],
-        overlay
-      )[0].start
-    ).toBe('2026-01-08')
+  it('recognizes matching base dates and changes to either task date', () => {
+    const { start, end } = tasks[0]
+    expect(ganttDateValuesEqual(start, new Date(2026, 0, 1))).toBe(true)
+    expect(ganttDateValuesEqual(end, normalizeGanttDate('2026-01-05'))).toBe(true)
+    expect(ganttDateValuesEqual(start, '2026-01-08')).toBe(false)
+    expect(ganttDateValuesEqual(end, '2026-01-12')).toBe(false)
   })
 })

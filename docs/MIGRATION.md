@@ -4299,6 +4299,156 @@ function legacyStickyStyle(
 
 同名列同时出现在两侧时仍优先用 `start`，未固定的列返回 `undefined`。空行和空列数组在模块级分别冻结并复用，二者保持不同引用。依赖 Tailwind 扫描的应用请把完整的类名字面量写在扫描范围内。
 
+### D001 C26-F11 Core 两个图表 helper 与 Vue Waterfall 类型别名可回收
+
+Core 根入口移除了 `chartSeriesForHitTest` 和 `domainExtentIncludingHidden`。Vue 根入口和 `@expcat/tigercat-vue/WaterfallChart` 子路径都移除了 `VueWaterfallChartProps`。两处仍导出 `WaterfallChart` 和 `WaterfallChartProps`。
+
+```diff
+- import { chartSeriesForHitTest, domainExtentIncludingHidden } from '@expcat/tigercat-core'
++ import { downsampleSeriesData } from '@expcat/tigercat-core'
+
+- const points = chartSeriesForHitTest(data, threshold, getValue)
++ const points = downsampleSeriesData(data, threshold, getValue).map(({ item }) => item)
+
+- const domain = domainExtentIncludingHidden(values)
++ const domain = values.reduce<{ min: number; max: number } | null>(
++   (acc, x) => !Number.isFinite(x) ? acc
++     : acc ? { min: Math.min(acc.min, x), max: Math.max(acc.max, x) }
++       : { min: x, max: x },
++   null
++ ) ?? { min: 0, max: 0 }
+
+- import type { VueWaterfallChartProps as WaterfallInstanceProps } from '@expcat/tigercat-vue'
++ type WaterfallInstanceProps =
++   InstanceType<typeof import('@expcat/tigercat-vue/WaterfallChart').WaterfallChart>['$props']
+```
+
+采样时沿用原来的 `getValue(item, index)`，取出的 `item` 保留原对象引用。计算范围时传入包含隐藏系列的完整数列，跳过非有限值，保留正负零，不扩展相等的上下界。旧函数把有限值展开为参数，超大数组可能触发 `RangeError`。上面的归约写法不受调用参数个数限制。
+
+原来从 Vue 子路径导入别名的代码也用上面的实例类型，保留 `class`、`style` 等 Vue 属性。
+
+### D001 C27-F08 Core 根可收敛五个有同等入口的图表别名或薄包装
+
+Core 根入口移除了五个图表函数。Vue 和 React 使用的布局函数、填色函数及相关类型继续公开。
+
+```diff
+- import { computeFunnelSegments, computeHeatmapCells, heatmapLabelFill, computeSunburstArcs, computeTreeMapNodes } from '@expcat/tigercat-core'
++ import { layoutFunnel, layoutHeatmap, chartLabelFill, layoutSunburst, layoutTreeMap } from '@expcat/tigercat-core'
+
+- const segments = computeFunnelSegments(data, options)
++ const segments = layoutFunnel(data, options)
+- const cells = computeHeatmapCells(data, options)
++ const cells = layoutHeatmap(data, options).cells
+- const color = heatmapLabelFill(fill)
++ const color = chartLabelFill(fill)
+- const arcs = computeSunburstArcs(data, options)
++ const arcs = layoutSunburst(data, options)
+- const nodes = computeTreeMapNodes(data, options)
++ const nodes = layoutTreeMap(data, options)
+```
+
+同步替换具名导入、再导出和模块对象上的旧属性。`computeHeatmapCells` 原来直接返回数组，`layoutHeatmap` 要取 `.cells`。数值、几何和标签颜色保持不变。旧漏斗入口与 `layoutFunnel` 原为同一个函数，现在只保留 `layoutFunnel`。其余四个包装与目标函数是不同对象，依赖函数身份、`.name` 或调用栈的缓存、断言和日志需相应调整。
+
+### D001 C28-F09 甘特与组织图
+
+Core 根入口移除了两个布局别名和八个辅助函数。`moveGanttTaskByPx`、`ganttDateValuesEqual` 和原有类型仍可导入。建议在升级前先迁移拖动换算与日期平移，下面的公开替代入口在 3.0.3 已可用。
+
+```diff
+- import { layoutGantt, layoutOrgChart, normalizeOrgChartData, getGanttDependencyPath, getOrgChartLinkPath, createGanttTimelineTicks, formatGanttDate } from '@expcat/tigercat-core'
++ import { computeGanttLayout, computeOrgChartLayout } from '@expcat/tigercat-core'
+
+- const gantt = layoutGantt(tasks, options)
++ const gantt = computeGanttLayout(tasks, options)
+- const org = layoutOrgChart(data, orgOptions)
++ const org = computeOrgChartLayout(data, orgOptions)
+- const roots = normalizeOrgChartData(data)
++ const roots = Array.isArray(data) ? data : [data]
+- const dependencyPath = getGanttDependencyPath(dependency)
++ const dependencyPath = gantt.dependencies[i].path
+- const linkPath = getOrgChartLinkPath(link, orientation)
++ const linkPath = org.links[j].path
+- const ticks = createGanttTimelineTicks(minMs, maxMs, timelineWidth, timelineX, scale, formatter, weekStartsOn)
++ const ticks = gantt.ticks
+- const label = formatGanttDate(date, scale)
++ const label = gantt.ticks[k].label
+```
+
+`i`、`j` 和 `k` 分别指布局中对应的依赖、连线和刻度。按起止节点或日期选取实际存在的条目。`orgOptions.orientation` 决定连线方向。甘特图按任务和布局选项计算时间范围、宽度和刻度，使用 `scale`、`weekStartsOn`，自定义格式传 `dateFormatter`。要取旧默认格式时请省略自定义格式。空任务没有刻度。对任意孤立坐标或日期直接求路径、生成刻度或格式化，布局无法覆盖全部调用，请保留旧版本或在应用中维护原规则。
+
+```diff
+- import { ganttPxToMs, shiftGanttTaskDates, applyGanttTaskDateOverlay } from '@expcat/tigercat-core'
++ import { moveGanttTaskByPx } from '@expcat/tigercat-core'
+
+- const deltaMs = ganttPxToMs(deltaX, minMs, maxMs, timelineWidth)
+- const moved = shiftGanttTaskDates(task, deltaMs, { minMs, maxMs })
++ const moved = moveGanttTaskByPx(task, deltaX, { minMs, maxMs, timelineWidth })
+
+- const displayed = applyGanttTaskDateOverlay(tasks, overlay)
++ // React
++ <Gantt draggable data={tasks} onDataChange={setTasks} />
++ // Vue
++ <Gantt draggable :data="tasks" @update:data="tasks = $event" />
+```
+
+拖动可把 `computeGanttLayout` 的结果直接作为第三个参数。React 和 Vue 都应把组件给出的下一份任务数组写回。只有像素换算需求时，在应用中保留原公式。
+
+```ts
+const span = maxMs - minMs
+const deltaMs =
+  timelineWidth > 0 &&
+  Number.isFinite(timelineWidth) &&
+  Number.isFinite(deltaX) &&
+  Number.isFinite(span) &&
+  span > 0
+    ? deltaX * (span / timelineWidth)
+    : 0
+```
+
+已有毫秒位移的调用方可在应用中保留原平移逻辑。非有限位移按零处理，用 `Math.round(deltaMs / 86400000)` 取整，按当地日历日通过 `Date.setDate` 平移。夹到上下界时保留平移后的时长，超长任务从下界开始。保留 `YYYY-MM-DD`、时间戳和 `Date` 的值类型，其他可解析字符串在实际平移后返回 `Date`。无效日期只浅拷贝任务，零日位移时复制有效的 `Date` 对象。
+
+独立维护日期覆盖表的调用方可把下面的函数放到应用中，用 `applyDates(tasks, overlay)` 替代 `applyGanttTaskDateOverlay(tasks, overlay)`。空表返回原数组，非空表按原始 id 匹配。仅在两个基准日期都存在时检查过期，任一变化就跳过该条。
+
+```ts
+import {
+  ganttDateValuesEqual,
+  type GanttTask,
+  type GanttTaskDateOverlayEntry
+} from '@expcat/tigercat-core'
+
+function applyDates(
+  tasks: GanttTask[],
+  overlay?: ReadonlyMap<string | number, GanttTaskDateOverlayEntry> | null
+): GanttTask[] {
+  if (!overlay?.size) return tasks
+  return tasks.map((task) => {
+    const entry = overlay.get(task.id)
+    if (!entry) return task
+    const stale =
+      entry.baseStart !== undefined &&
+      entry.baseEnd !== undefined &&
+      (!ganttDateValuesEqual(task.start, entry.baseStart) ||
+        !ganttDateValuesEqual(task.end, entry.baseEnd))
+    return stale ? task : { ...task, start: entry.start, end: entry.end }
+  })
+}
+```
+
+### D001 C29-F07 两个无仓内生产调用的公开编辑器导出可迁移后删除
+
+Core 根入口移除了 `defaultToolbar` 和 `codeEditorHighlightClasses`。直接使用 Vue 或 React 编辑器默认配置时，省略 `toolbar` 即可使用默认工具栏，代码高亮沿用组件样式。
+
+```diff
+- import { defaultToolbar, codeEditorHighlightClasses } from '@expcat/tigercat-core'
++ import { createDefaultRichTextToolbar, getRichTextEditorLabels } from '@expcat/tigercat-core'
+
+- const toolbar = defaultToolbar
++ const toolbar = createDefaultRichTextToolbar(getRichTextEditorLabels(locale))
+- const highlightClasses = codeEditorHighlightClasses
++ const highlightClasses = 'p-3 font-mono text-sm leading-[1.625rem] pointer-events-none'
+```
+
+`locale` 传应用现有的语言对象。工厂按语言生成实际标签和提示，每次新建数组，不会自动保留旧的空标签和共享可变数组。需要稳定引用时在应用中保存一次结果，依赖空标签或自定义标签时自行配置对应条目。自制高亮 DOM 的应用请将完整类名常量放在 Tailwind 扫描范围内。
+
 ### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
 
 下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。

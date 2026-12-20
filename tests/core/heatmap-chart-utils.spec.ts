@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  computeHeatmapCells,
   getHeatmapCellIndexAtPoint,
   layoutHeatmap,
   nextHeatmapCellIndex,
@@ -24,7 +23,7 @@ describe('heatmap chart utils', () => {
   })
 
   it('finds the heatmap cell at a canvas point', () => {
-    const cells = computeHeatmapCells(
+    const { cells } = layoutHeatmap(
       [
         { x: 'Mon', y: 'AM', value: 1 },
         { x: 'Tue', y: 'PM', value: 2 }

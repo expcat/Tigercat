@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  defaultToolbar,
+  getRichTextEditorLabels,
   createDefaultRichTextToolbar,
   mapToolbarAction,
   isInlineFormat,
@@ -18,11 +18,11 @@ import {
 import type { ToolbarItem } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 
-// ─── defaultToolbar ───────────────────────────────────────────────
+describe('createDefaultRichTextToolbar', () => {
+  const toolbar = createDefaultRichTextToolbar(getRichTextEditorLabels(zhCN))
 
-describe('defaultToolbar', () => {
   it('has expected buttons', () => {
-    const names = getToolbarButtons(defaultToolbar).map((b) => b.name)
+    const names = getToolbarButtons(toolbar).map((b) => b.name)
     expect(names).toContain('bold')
     expect(names).toContain('italic')
     expect(names).toContain('underline')
@@ -35,14 +35,11 @@ describe('defaultToolbar', () => {
   })
 
   it('includes image and separators', () => {
-    expect(getToolbarButtons(defaultToolbar).some((btn) => btn.name === 'image')).toBe(true)
-    expect(defaultToolbar.some((item) => 'type' in item && item.type === 'separator')).toBe(true)
+    expect(getToolbarButtons(toolbar).some((btn) => btn.name === 'image')).toBe(true)
+    expect(toolbar.some((item) => 'type' in item && item.type === 'separator')).toBe(true)
   })
 
-  it('createDefaultRichTextToolbar uses locale labels for Bold / Italic', () => {
-    const toolbar = createDefaultRichTextToolbar(
-      zhCN.richTextEditor as Parameters<typeof createDefaultRichTextToolbar>[0]
-    )
+  it('uses locale labels for Bold / Italic', () => {
     const buttons = getToolbarButtons(toolbar)
     const bold = buttons.find((btn) => btn.name === 'bold')
     const italic = buttons.find((btn) => btn.name === 'italic')

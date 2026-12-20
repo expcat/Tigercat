@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-16 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+12 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -51,63 +51,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
   return result
 }
 ```
-
-#### C26-F11 · Core 两个图表 helper 与 Vue Waterfall 类型别名可回收
-
-原 Core 根的具名函数和 Vue 根/Waterfall 子路径的具名类型均发货，先迁移外部 import，获批后再收回。
-
-用户批准后移除获批的两段 Core 包装和一个框架类型别名与其根再导出。迁移分别如下，保留原始返回对象值、索引采样、Waterfall 公开组件及标准 Props。
-
-定位：`packages/core/src/utils/w9-data.ts:428–435,544–550`、`packages/core/src/utils/table-controller.ts:583`、`packages/vue/src/components/WaterfallChart.ts:18`。
-
-| 旧调用                                                                            | 迁移                                                                                                                                                                                                                                                           |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chartSeriesForHitTest(data, threshold, getValue)`                                | `downsampleSeriesData(data, threshold, getValue).map(({ item }) => item)`，由 Core 用具名导入。                                                                                                                                                                |
-| `domainExtentIncludingHidden(values)`                                             | `values.reduce<{ min: number; max: number } \| null>((acc, x) => !Number.isFinite(x) ? acc : acc ? { min: Math.min(acc.min, x), max: Math.max(acc.max, x) } : { min: x, max: x }, null) ?? { min: 0, max: 0 }`。保留正负零、非有限处理、零回退与不填充的边界。 |
-| `import type { VueWaterfallChartProps } from '@expcat/tigercat-vue'` 或对应子路径 | `type WaterfallInstanceProps = InstanceType<typeof import('@expcat/tigercat-vue/WaterfallChart').WaterfallChart>['$props']`。                                                                                                                                  |
-
-#### C27-F08 · Core 根可收敛五个有同等入口的图表别名或薄包装
-
-由用户决定执行和迁移版本。
-
-保留 `layoutFunnel`、`layoutHeatmap`、`chartLabelFill`、`layoutSunburst`、`layoutTreeMap` 及现有类型，获准后按下表迁移 spec、基准和下游具名导入，再移除旧名字。四段薄包装删除后减少导出面与维护位置，对组件单项闭包的体积影响待同口径对比。
-
-定位：`packages/core/src/utils/funnel-chart-utils.ts:70,173`、`packages/core/src/utils/heatmap-chart-utils.ts:199–212,478–483`、`packages/core/src/utils/sunburst-chart-utils.ts:240–245`。
-
-下表的旧入口均从 `@expcat/tigercat-core` 具名导入。新入口从同一包根导入。移除后旧模块导入、公开声明与用旧名访问 namespace 的行为消失。函数包装的对象身份、反射得到的 `.name`、栈帧随调用切换，原数值和几何可保持。
-
-| 旧调用                                 | 替换与迁移步骤                                                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `computeFunnelSegments(data, options)` | 把导入改名为 `layoutFunnel`，替换调用和 Core spec。当前两个名字的值同一，可在实现中以 `layoutFunnel` 唯一公开入口保留原函数体。 |
-| `computeHeatmapCells(data, options)`   | 改导入 `layoutHeatmap`，在原消费点读返回的 `.cells`。旧函数直接返回数组。                                                       |
-| `heatmapLabelFill(fill)`               | 改导入 `chartLabelFill`，保持 hex、相对 OKLCH、回落值。                                                                         |
-| `computeSunburstArcs(data, options)`   | 改导入 `layoutSunburst`，替换等价 spec 和基准标签及调用，保留基准输入规模。                                                     |
-| `computeTreeMapNodes(data, options)`   | 改导入 `layoutTreeMap`，同样先更新 spec 与基准再删包装。                                                                        |
-
-#### C28-F09 · 甘特与组织图
-
-候选为 2 个零使用别名与 8 个文件外仅测试的名字。15 个仅定义文件内使用的类型、常量与 helper 保留。ganttPxToMs、shiftGanttTaskDates 已在 `CHANGELOG.md:1090` 向外说明，应提供迁移期。moveGanttTaskByPx 继续公开。
-
-定位：`packages/core/src/index.ts:12–13`、`packages/core/src/index.ts:12`。
-
-- 零使用引用 2 个，只有定义、发布或登记证据。`layoutGantt`（`gantt-utils.ts:564`）、`layoutOrgChart`（`org-chart-utils.ts:307`）。
-- 文件外仅有测试使用 8 个。`ganttPxToMs`、`shiftGanttTaskDates`、`applyGanttTaskDateOverlay`、`getGanttDependencyPath`、`createGanttTimelineTicks`、`formatGanttDate`（`gantt-utils.ts:151,186,252,272,440,483`）。`normalizeOrgChartData`、`getOrgChartLinkPath`（`org-chart-utils.ts:166,183`）。其中像素换算与日期平移在历史变更日志有外部说明，overlay 在定义文件内也无调用。 `tests/core/gantt-utils.spec.ts` · `tests/core/org-chart-utils.spec.ts` · `CHANGELOG.md:1090`
-- `import { layoutGantt, layoutOrgChart } from '@expcat/tigercat-core'` 可直接换为同包 `computeGanttLayout, computeOrgChartLayout`，或用具名导入别名保持本地名称。
-- 有任务数据时，`createGanttTimelineTicks/formatGanttDate` 迁到 `computeGanttLayout(...).ticks`，`getGanttDependencyPath/getOrgChartLinkPath` 读取布局的 `dependencies/links` 条目，`normalizeOrgChartData(data)` 迁到 `Array.isArray(data) ? data : [data]`。外部对任意孤立坐标或日期直接取得路径、刻度或格式时，布局输出不能覆盖所有调用形态，需保留旧版本或自行维护现有规则。
-- 拖动有像素位移与时间轴范围时用 `moveGanttTaskByPx` 替换组合调用 `ganttPxToMs/shiftGanttTaskDates`。仅转换或已有毫秒位移的 Core 调用方可把对应纯逻辑留在应用，保留非法域返回 0、当地日历日取整、边界及值类型。图表调用方用 React `onDataChange`、Vue `update:data` 将下一数组写回，替代 `applyGanttTaskDateOverlay`。独立 overlay 若依赖空 map 返回原数组、原始 id 匹配和双 base 日期过期判断，应在应用维护同一规则，利用仍公开的 `ganttDateValuesEqual`。 `packages/core/src/utils/gantt-utils.ts:137` · `packages/core/src/types/gantt.ts:56`
-
-#### C29-F07 · 两个无仓内生产调用的公开编辑器导出可迁移后删除
-
-两个均为已发布的 Core 根具名值，执行前由用户决定是否、何时移除。
-
-逐项迁移后，只删除获批准的名称。
-
-定位：`packages/core/src/utils/rich-text-editor-utils.ts:131`、`packages/core/src/utils/code-editor-utils.ts:37`、`packages/core/src/utils/index.ts:232`。
-
-| 旧调用                                                               | 替代方式与迁移                                                                                                                                                                                                                                                                                    |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import { defaultToolbar } from '@expcat/tigercat-core'`             | 使用组件默认 toolbar，或 `createDefaultRichTextToolbar(getRichTextEditorLabels(locale))` 再做自定义，其中 `locale` 是现有语言对象。需要数组恒等的消费方在本地保存一次结果。工厂会给出实际标签，旧空标签和旧共享可变数组的行为不会自动保留。依赖自定义/空标签者把所需条目移入自己的 toolbar 配置。 |
-| `import { codeEditorHighlightClasses } from '@expcat/tigercat-core'` | 默认编辑器直接使用现有样式。用于自制 DOM 时先把原值 `p-3 font-mono text-sm leading-[1.625rem] pointer-events-none` 迁到本地常量，Tailwind 扫描纳入原有应用源码。                                                                                                                                  |
 
 ### D002 11 个语言子路径同时发布同一对象的 default 和具名导出
 
