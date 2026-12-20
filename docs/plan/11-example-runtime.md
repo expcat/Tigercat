@@ -22,6 +22,7 @@
 | O270 | W4   | Demo | 离线编译检查与 Worker 接受的模块输出不同               | T04-F06 | 离线与 Worker 对同一份编译输出接受或拒绝一致。                                                                                    |
 | O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。                                                                         |
 | O278 | W4   | Demo | 组合原语 Demo 的预览视口持续增高                       | I01-F07 | 没有任何交互时，两端 use-chart-interaction/02 的预览 iframe 高度在内容稳定后保持不变，悬停打开的 tooltip 在指针移开之前保持打开。 |
+| O303 | W4   | Demo | 示例沙箱里点「导出 Excel」解析不到 data-export 资源    | I01-F32 | 两端生产预览点「导出 Excel」下载 report.xlsx，内容与直接消费构建产物的下载一致。                                                  |
 
 ## 实施与验证
 
@@ -90,6 +91,14 @@
 - **收益（实测依据）**　示例站里这个 Demo 的高度稳定，悬停 tooltip 在指针移开之前保持打开，Playwright 的 hover 类操作可用。未测耗时。
 - **消费方与回归**　两端 DemoBlock、其他使用 `responsive` 的图表 Demo（Line、Area、Bar 等）、O265 的高度测量、`ChartCanvas` 的响应式尺寸与 `onResolvedSizeChange`。短窗口的面板限高、固定视口与 Toast 空间沿用 O265 的回归面。
 - **本地验证**　`pnpm exec vitest run tests/react/ChartSubComponents.spec.tsx tests/vue/ChartSubComponents.spec.ts tests/core/playground-sandbox.spec.ts`、`pnpm exec playwright test e2e/playground.spec.ts --project=chromium`。
+
+### O303 示例沙箱里点「导出 Excel」解析不到 data-export 资源
+
+- **现状**　D001.16 验证（2026-12-20，报告 `.local/review/2026-12-11/log/D001.16-verify.md`）在两端生产预览的 data-export 路由点第二组「导出 Excel」，界面显示「导出失败」，没有下载。基点 `bef2a33c8` 与当时的工作区相同：Vue 与 React 都在 Vite 预加载阶段抛 TypeError，沙箱里的 blob 模块不能解析 `/Tigercat/vue/assets/data-export-*.js` 或 `/Tigercat/react/assets/data-export-*.js`，序列化没有执行。两端示例分别从 `examples/example/vue3/src/examples/data-export/01/App.vue:3`、`examples/example/react/src/examples/data-export/01/App.tsx:2` 导入 DataExport。组件在点击时动态导入 `@expcat/tigercat-core/utils/data-export`（Vue `packages/vue/src/components/DataExport.ts:34`，React `packages/react/src/components/DataExport.tsx:37`）。生产示例的 Vite `base` 是 `/Tigercat/vue/` 与 `/Tigercat/react/`（`examples/example/vue3/vite.config.ts:56`，`examples/example/react/vite.config.ts:68`）。沙箱把宿主取到的模块内联成 blob 时，只改写以 `./`、`../` 或 `http(s):` 开头的说明符（`examples/example/shared/playground/sandbox.ts:257`），以 `/` 开头的绝对资源路径留在 blob 模块里。同一份示例源码放到普通 Vite 里直接消费各框架构建产物和三份 Core 产物时，六份 `report.xlsx` 都是 3658 字节且逐字节一致，含两行姓名，并排除了隐藏列。库的导出本身可用，失败只出现在示例沙箱的生产预览。来源是该验证报告的范围外发现，用户于 2026-12-20 批准登记。
+- **实施**　让生产预览在内联模块时能解析站点 `base` 下的绝对资源，至少覆盖 DataExport 这次动态导入，使点击「导出 Excel」执行序列化并下载文件。不改 DataExport 的公开回调、列过滤和 xlsx 内容。直接消费构建产物的 Vite 路径保持 3658 字节、两行姓名、排除隐藏列。若改写范围扩大到其他绝对路径，写明还会内联哪些动态 chunk，并确认开发模式仍是实时读取。
+- **收益（实测依据）**　示例站 data-export 页的 Excel 导出从显示「导出失败」变为可下载。未测耗时。
+- **消费方与回归**　两端 DemoBlock、sandbox 的 import map 与 blob 内联（O266、O268、O270）、生产构建里变成绝对 URL 的其他动态导入、CSV 与 Markdown 导出，以及开发模式预览。O265 的高度测量不在本任务。
+- **本地验证**　`pnpm exec vitest run tests/core/playground-sandbox.spec.ts`。两端生产预览点「导出 Excel」得到 `report.xlsx`，并与直接消费构建产物的下载对照。`pnpm exec playwright test e2e/playground.spec.ts --project=chromium`。
 
 ## 测试空档与折并
 
