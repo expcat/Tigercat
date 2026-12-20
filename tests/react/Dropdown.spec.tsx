@@ -716,10 +716,12 @@ describe('Dropdown', () => {
   })
 
   it('keeps schema submenu keyboard navigation in its own layer', () => {
+    const onKeyDown = vi.fn()
     render(
       <Dropdown
         defaultOpen
         portal={false}
+        onKeyDown={onKeyDown}
         items={[
           { key: 'first', label: 'First' },
           {
@@ -742,6 +744,17 @@ describe('Dropdown', () => {
     const mail = screen.getByRole('menuitem', { name: 'Mail' })
     const link = screen.getByRole('menuitem', { name: 'Link' })
     expect(mail).toHaveFocus()
+
+    fireEvent.keyDown(mail, { key: 'f' })
+    expect(mail).toHaveFocus()
+    expect(onKeyDown).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'f', defaultPrevented: false })
+    )
+    const first = screen.getByRole('menuitem', { name: 'First' })
+    first.focus()
+    fireEvent.keyDown(first, { key: 'l' })
+    expect(screen.getByRole('menuitem', { name: 'Last' })).toHaveFocus()
+    mail.focus()
 
     fireEvent.keyDown(mail, { key: 'ArrowDown' })
     expect(link).toHaveFocus()

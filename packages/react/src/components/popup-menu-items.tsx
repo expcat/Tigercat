@@ -17,6 +17,7 @@ import {
   popupMenuItemRole,
   resolvePopupMenuItemType,
   isHTMLElement,
+  isTextEditingTarget,
   type PopupMenuCheckChange,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
@@ -31,22 +32,28 @@ export interface PopupMenuListProps {
 }
 
 export function PopupMenuList({ items, onCheck, onSelect, onClose }: PopupMenuListProps) {
-  const listRef = useRef<HTMLDivElement>(null)
   const typeaheadRef = useRef(createTypeaheadHighlight())
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented) return
-    const nodes = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>('[data-tiger-popup-item]') ?? []
-    )
-    const labels = nodes.map((node) => node.textContent ?? '')
+    if (event.defaultPrevented || isTextEditingTarget(event.target)) return
+    const menu = event.currentTarget.closest<HTMLElement>('[role="menu"]')
     const current = isHTMLElement(event.target) ? event.target : null
+    if (current && current.closest('[role="menu"]') !== menu) return
+
+    // With both items and a declarative ContextMenuMenu, the list has no menu ancestor.
+    const nodes = menu
+      ? getMenuItems(menu)
+      : Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>('[data-tiger-popup-item]')
+        ).filter(
+          (node) =>
+            !node.closest('[role="menu"]') && !node.matches(':disabled, [aria-disabled="true"]')
+        )
     const from = current ? Math.max(0, nodes.indexOf(current)) : 0
     const hit = typeaheadRef.current.push(
       event.key,
-      labels,
-      from,
-      nodes.map((node) => node.matches(':disabled, [aria-disabled="true"]'))
+      nodes.map((node) => node.textContent ?? ''),
+      from
     )
     if (hit && hit.index >= 0) {
       event.preventDefault()
@@ -56,7 +63,6 @@ export function PopupMenuList({ items, onCheck, onSelect, onClose }: PopupMenuLi
       return
     }
 
-    const menu = listRef.current?.closest<HTMLElement>('[role="menu"]')
     if (menu && handleMenuNavigation(menu, event.nativeEvent)) {
       event.preventDefault()
       event.stopPropagation()
@@ -78,7 +84,7 @@ export function PopupMenuList({ items, onCheck, onSelect, onClose }: PopupMenuLi
   }
 
   return (
-    <div ref={listRef} role="none" onKeyDown={handleKeyDown}>
+    <div role="none" onKeyDown={handleKeyDown}>
       {items.map((item) => (
         <PopupMenuNode
           key={item.key}

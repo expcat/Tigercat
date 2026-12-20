@@ -50,8 +50,6 @@ import {
   POPUP_MENU_SUBMENU_SURFACE_CLASSES,
   nextPopupMenuCheck,
   getNavLabels,
-  createTypeaheadHighlight,
-  markTypeaheadMatch,
   type PopupMenuItem,
   type PopupMenuCheckChange,
   handleMenuNavigation,
@@ -62,6 +60,7 @@ import {
   type FloatingPlacement
 } from '@expcat/tigercat-core'
 import { captureContextMenuFocus } from '../../../core/src/internal/context-menu-focus'
+import { usePopupMenuTypeahead } from '../utils/use-popup-menu-typeahead'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
@@ -378,7 +377,10 @@ export const ContextMenuSub = /* @__PURE__ */ defineComponent({
       }
     }
 
+    const handleTypeahead = usePopupMenuTypeahead()
     const handlePopupKeyDown = (event: KeyboardEvent) => {
+      // Inline declarative submenus previously delegated typeahead to the root.
+      if (!portalEnabled.value && handleTypeahead(event)) return
       if (popupRef.value) {
         handleMenuNavigation(popupRef.value, event)
       }
@@ -552,6 +554,7 @@ const ContextMenuPopupBranch = /* @__PURE__ */ defineComponent({
     const tigerConfig = useTigerConfig()
     const openKey = ref<string | number | null>(null)
     const submenuRef = ref<HTMLElement | null>(null)
+    const handleTypeahead = usePopupMenuTypeahead({ openKey })
 
     return (): VNode[] =>
       props.entries.map((item) => {
@@ -639,6 +642,7 @@ const ContextMenuPopupBranch = /* @__PURE__ */ defineComponent({
                           trigger?.focus()
                           return
                         }
+                        if (handleTypeahead(event)) return
                         if (handleMenuNavigation(event.currentTarget as HTMLElement, event)) {
                           event.stopPropagation()
                         }
@@ -848,7 +852,7 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
       openAt(getContextMenuOpenPoint(null, triggerRef.value))
     }
 
-    const typeahead = createTypeaheadHighlight()
+    const handleTypeahead = usePopupMenuTypeahead()
 
     const handleMenuKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') {
@@ -856,21 +860,7 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
         return
       }
       if (!floatingRef.value) return
-      const nodes = Array.from(
-        floatingRef.value.querySelectorAll<HTMLElement>('[role^="menuitem"]')
-      )
-      const highlight = typeahead.push(
-        event.key,
-        nodes.map((node) => node.textContent ?? ''),
-        -1,
-        nodes.map((node) => node.getAttribute('aria-disabled') === 'true')
-      )
-      if (highlight && highlight.index >= 0) {
-        event.preventDefault()
-        markTypeaheadMatch(nodes, highlight.index)
-        nodes[highlight.index]?.focus()
-        return
-      }
+      if (handleTypeahead(event)) return
       handleMenuNavigation(floatingRef.value, event)
     }
 

@@ -34,8 +34,6 @@ import {
   nextPopupMenuCheck,
   getContextMenuSubKeys,
   getContextMenuSubPlacement,
-  createTypeaheadHighlight,
-  markTypeaheadMatch,
   getNavLabels,
   DROPDOWN_CHEVRON_PATH,
   DROPDOWN_ENTER_CLASS,
@@ -62,6 +60,7 @@ import type {
   PopupMenuItem
 } from '@expcat/tigercat-core'
 import { restoreDropdownFocus } from '../../../core/src/internal/dropdown-focus'
+import { usePopupMenuTypeahead } from '../utils/use-popup-menu-typeahead'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-trigger'
 
@@ -516,7 +515,7 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
       }
     }
 
-    const typeahead = createTypeaheadHighlight()
+    const handleTypeahead = usePopupMenuTypeahead({ stopPropagation: true })
 
     const handleMenuKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') {
@@ -540,22 +539,7 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
         }
       }
       if (!floatingRef.value) return
-      const nodes = Array.from(
-        floatingRef.value.querySelectorAll<HTMLElement>('[role^="menuitem"]')
-      )
-      const highlight = typeahead.push(
-        event.key,
-        nodes.map((node) => node.textContent ?? ''),
-        -1,
-        nodes.map((node) => node.getAttribute('aria-disabled') === 'true')
-      )
-      if (highlight && highlight.index >= 0) {
-        event.preventDefault()
-        event.stopPropagation()
-        markTypeaheadMatch(nodes, highlight.index)
-        nodes[highlight.index]?.focus()
-        return
-      }
+      if (handleTypeahead(event)) return
       handleMenuNavigation(floatingRef.value, event)
     }
 

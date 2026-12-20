@@ -416,6 +416,15 @@ describe('ContextMenu', () => {
       const link = screen.getByRole('menuitem', { name: 'Link' })
       await waitFor(() => expect(mail).toHaveFocus())
 
+      const first = screen.getByRole('menuitem', { name: 'First' })
+      first.focus()
+      await fireEvent.keyDown(first, { key: 'l' })
+      expect(screen.getByRole('menuitem', { name: 'Last' })).toHaveFocus()
+      mail.focus()
+      await fireEvent.keyDown(mail, { key: 'l' })
+      expect(link).toHaveFocus()
+      mail.focus()
+
       await fireEvent.keyDown(mail, { key: 'ArrowDown' })
       expect(link).toHaveFocus()
       await fireEvent.keyDown(link, { key: 'ArrowUp' })
