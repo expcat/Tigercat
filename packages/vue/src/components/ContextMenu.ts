@@ -551,16 +551,6 @@ const ContextMenuPopupBranch = /* @__PURE__ */ defineComponent({
     const tigerConfig = useTigerConfig()
     const openKey = ref<string | number | null>(null)
     const submenuRef = ref<HTMLElement | null>(null)
-    const focusSubmenuOnOpen = ref(false)
-
-    watch(openKey, () => {
-      if (!focusSubmenuOnOpen.value) return
-      focusSubmenuOnOpen.value = false
-      nextTick(() => {
-        const menu = submenuRef.value
-        if (menu) focusFirstMenuItem(menu)
-      })
-    })
 
     return (): VNode[] =>
       props.entries.map((item) => {
@@ -580,8 +570,16 @@ const ContextMenuPopupBranch = /* @__PURE__ */ defineComponent({
           let trigger: HTMLElement | null = null
           const openSubmenu = (focusChild: boolean) => {
             if (item.disabled) return
-            if (focusChild) focusSubmenuOnOpen.value = true
-            openKey.value = item.key
+            const key = item.key
+            openKey.value = key
+            if (!focusChild) return
+
+            const focusChildItem = () => {
+              const menu = submenuRef.value
+              if (openKey.value === key && menu) focusFirstMenuItem(menu)
+            }
+            if (expanded && submenuRef.value) focusChildItem()
+            else nextTick(focusChildItem)
           }
           return h(
             'div',
@@ -927,12 +925,16 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
       let menuNode: VNode | null = null
 
       if (props.items && props.items.length > 0 && !menuNode) {
-        menuNode = h(ContextMenuMenu, {}, () =>
-          h(ContextMenuPopupBranch, {
-            entries: props.items ?? [],
-            onCheck: (change: PopupMenuCheckChange) => emit('check', change),
-            onClose: handleItemClick
-          })
+        // Clipping inline submenus scrolls the menu on focus and retriggers hover on close.
+        menuNode = h(
+          ContextMenuMenu,
+          { className: 'has-[[data-tiger-popup-submenu]]:overflow-visible' },
+          () =>
+            h(ContextMenuPopupBranch, {
+              entries: props.items ?? [],
+              onCheck: (change: PopupMenuCheckChange) => emit('check', change),
+              onClose: handleItemClick
+            })
         )
       }
 

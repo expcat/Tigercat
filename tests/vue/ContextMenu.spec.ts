@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
 import { defineComponent, h, nextTick, ref } from 'vue'
+import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import {
   ContextMenu,
   ContextMenuItem,
@@ -391,13 +392,68 @@ describe('ContextMenu', () => {
       expect(screen.queryByRole('menuitem', { name: 'Mail' })).not.toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument()
 
-      await fireEvent.keyDown(more, { key: 'ArrowRight' })
+      await fireEvent.mouseEnter(more.parentElement!)
       const reopenedMail = screen.getByRole('menuitem', { name: 'Mail' })
-      await waitFor(() => expect(reopenedMail).toHaveFocus())
+      expect(more).toHaveFocus()
+      await fireEvent.keyDown(more, { key: 'ArrowRight' })
+      expect(reopenedMail).toHaveFocus()
       await fireEvent.keyDown(reopenedMail, { key: 'Escape' })
       expect(more).toHaveAttribute('aria-expanded', 'false')
       expect(more).toHaveFocus()
       expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument()
+    })
+
+    it('enters a hovered submenu with ArrowLeft in RTL and skips disabled items', async () => {
+      const items = [
+        { key: 'copy', label: 'Copy' },
+        {
+          key: 'tools',
+          label: 'Tools',
+          children: [
+            { key: 'disabled', label: 'Disabled', disabled: true },
+            { key: 'mail', label: 'Mail' }
+          ]
+        }
+      ]
+      render(ConfigProvider, {
+        props: { dir: 'rtl' },
+        slots: { default: () => h(ContextMenu, { defaultOpen: true, items }) }
+      })
+
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Copy' })).toHaveFocus())
+      const tools = screen.getByRole('menuitem', { name: 'Tools' })
+      await fireEvent.mouseEnter(tools.parentElement!)
+      expect(tools).toHaveAttribute('aria-expanded', 'true')
+      tools.focus()
+      await fireEvent.keyDown(tools, { key: 'ArrowLeft' })
+      const mail = screen.getByRole('menuitem', { name: 'Mail' })
+      expect(mail).toHaveFocus()
+      await fireEvent.keyDown(mail, { key: 'ArrowRight' })
+      expect(tools).toHaveFocus()
+      expect(tools).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('discards a pending keyboard focus request when a sibling opens before mount', async () => {
+      render(ContextMenu, {
+        props: {
+          defaultOpen: true,
+          items: [
+            { key: 'tools', label: 'Tools', children: [{ key: 'mail', label: 'Mail' }] },
+            { key: 'share', label: 'Share', children: [{ key: 'link', label: 'Link' }] }
+          ]
+        }
+      })
+      const tools = screen.getByRole('menuitem', { name: 'Tools' })
+      const share = screen.getByRole('menuitem', { name: 'Share' })
+      await waitFor(() => expect(tools).toHaveFocus())
+
+      await Promise.all([
+        fireEvent.keyDown(tools, { key: 'ArrowRight' }),
+        fireEvent.mouseEnter(share.parentElement!)
+      ])
+      expect(tools).toHaveAttribute('aria-expanded', 'false')
+      expect(share).toHaveAttribute('aria-expanded', 'true')
+      expect(tools).toHaveFocus()
     })
 
     it('opens a More submenu with click or ArrowRight', async () => {
