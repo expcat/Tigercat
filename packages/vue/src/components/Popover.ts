@@ -1,4 +1,4 @@
-import { defineComponent, computed, h, onBeforeUnmount, PropType, ref, useId, watch } from 'vue'
+import { defineComponent, computed, h, PropType, ref, useId, watch } from 'vue'
 import { useTooltipDelayGroup } from '../utils/tooltip-delay'
 import { usePopup } from '../utils/use-popup'
 import { renderVueOverlayTeleport } from '../utils/overlay'
@@ -93,12 +93,17 @@ export const Popover = defineComponent({
       onShown: () => delayGroup?.noteOpen()
     })
 
-    const onScroll = () => {
-      if (props.closeOnScroll && currentVisible.value) setVisible(false)
-    }
     if (typeof window !== 'undefined') {
-      window.addEventListener('scroll', onScroll, true)
-      onBeforeUnmount(() => window.removeEventListener('scroll', onScroll, true))
+      watch(
+        () => props.closeOnScroll && currentVisible.value,
+        (enabled, _previous, onCleanup) => {
+          if (!enabled) return
+          const onScroll = () => setVisible(false)
+          window.addEventListener('scroll', onScroll, true)
+          onCleanup(() => window.removeEventListener('scroll', onScroll, true))
+        },
+        { immediate: true, flush: 'sync' }
+      )
     }
 
     watch(
