@@ -2,7 +2,8 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, expect, it } from 'vitest'
+import { setImmediate as nextTurn } from 'node:timers/promises'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildPrintLayoutCss,
   getPrintLayoutClasses,
@@ -56,6 +57,70 @@ describe('print-layout-utils', () => {
     expect(getPrintLayoutClasses()).not.toContain('--tiger-print-ink')
   })
 
+  function stubFramePrint(doc: Document, print: () => void): void {
+    const append = doc.body.appendChild.bind(doc.body)
+    doc.body.appendChild = (node) => {
+      const result = append(node)
+      const win = doc.querySelector('iframe')?.contentWindow
+      if (win) win.print = print
+      return result
+    }
+  }
+
+  it('waits only for loadable stylesheets when printing from a same-origin iframe', async () => {
+    const source = document.body.appendChild(document.createElement('iframe'))
+    try {
+      const doc = source.contentDocument!
+      const root = doc.body.appendChild(doc.createElement('div'))
+      // happy-dom leaves alternate stylesheets pending so we can control their events.
+      doc.head.innerHTML = `
+        <link rel="alternate stylesheet" title="A" href="data:text/css,a{}">
+        <link rel="alternate stylesheet" title="B" href="data:text/css,b{}" type="TEXT/CSS; charset=utf-8">
+        <link rel="alternate stylesheet" title="C" href="data:text/css,c{}" disabled>
+        <link rel="stylesheet">
+        <link rel="stylesheet" href="http://[">
+        <link rel="alternate stylesheet" title="D" type="text/less" href="data:text/less,d{}">`
+      // happy-dom shares constructors across windows. Give only the caller a different one.
+      vi.stubGlobal('HTMLLinkElement', class extends HTMLLinkElement {})
+      const print = vi.fn()
+      stubFramePrint(doc, print)
+
+      printPrintLayoutRoot(root)
+      expect(print).not.toHaveBeenCalled()
+      const frame = doc.querySelector('iframe')!
+      const links = frame.contentDocument!.querySelectorAll('link')
+      expect(links[2].hasAttribute('disabled')).toBe(true)
+      links[0].dispatchEvent(new Event('load'))
+      await nextTurn()
+      expect(print).not.toHaveBeenCalled()
+      links[1].dispatchEvent(new Event('error'))
+      await nextTurn()
+      expect(print).toHaveBeenCalledOnce()
+      frame.contentWindow!.dispatchEvent(new Event('afterprint'))
+      expect(frame.isConnected).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+      source.remove()
+    }
+  })
+
+  it('prints synchronously and cleans up on failure with only a disabled stylesheet', () => {
+    const source = document.body.appendChild(document.createElement('iframe'))
+    try {
+      const doc = source.contentDocument!
+      doc.head.innerHTML = '<link rel="stylesheet" href="data:text/css,body{}" disabled>'
+      const print = vi.fn(() => {
+        throw new Error('Print failed')
+      })
+      stubFramePrint(doc, print)
+      printPrintLayoutRoot(doc.body.appendChild(doc.createElement('div')))
+      expect(print).toHaveBeenCalledOnce()
+      expect(doc.querySelector('[data-tiger-print-frame]')).toBeNull()
+    } finally {
+      source.remove()
+    }
+  })
+
   it('printPrintLayoutRoot copies consuming styles and root match state into the frame', () => {
     document.documentElement.className = 'dark'
     const consumer = document.createElement('style')
@@ -72,7 +137,7 @@ describe('print-layout-utils', () => {
     Node.prototype.appendChild = function <T extends Node>(this: Node, node: T): T {
       const result = originalAppend.call(this, node)
       if (node instanceof HTMLIFrameElement && node.hasAttribute('data-tiger-print-frame')) {
-        const win = node.contentWindow
+        const win = node.contentDocument?.defaultView
         if (win) {
           win.print = () => {
             const frame = node.contentDocument

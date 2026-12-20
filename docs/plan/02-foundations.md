@@ -22,7 +22,6 @@
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
 | O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较      | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                        |
 | O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待               | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                       |
-| O077 | W2   | 双端 | 同源 iframe 内的打印根会在外部样式加载前触发打印   | C04-F01 | 目标文档样式完成后才调用 print，保留失败与清理路径。                                             |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线          | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                  |
 | O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住            | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。 |
 
@@ -123,14 +122,6 @@
 - **消费方与回归**　React 的样式剥离、Vue 的节点移除并不相同，均需保留。现有 image 失败回退、旧请求失效、Vue 响应式数组与两端 a11y 断言不能被 Core 测试替代，React ref/children 和 SSR 合约也需保留。`BASELINE.md:5522` 中 watermark-utils 的 statements/functions/branches/lines 为 71.49%/80%/49.41%/75.13%，不是删代码依据。总体 branch 76.59%，阈值 76%，见 `BASELINE.md:5005`。测试调整后的覆盖率尚未测。
 - **本地验证**　`pnpm exec vitest run tests/react/Watermark.spec.tsx tests/vue/Watermark.spec.ts tests/core/watermark-utils.spec.ts`、`pnpm test:a11y`、`pnpm test:coverage:report`。
 
-### O077 同源 iframe 内的打印根会在外部样式加载前触发打印
-
-- **现状**　`packages/core/src/utils/print-layout-utils.ts:150` 用根节点的 ownerDocument 建打印 iframe。:183 克隆该文档样式节点，:185 却用执行代码所在 realm 的全局 `HTMLLinkElement` 判断，:265-275 在未收集到待加载资源时立即打印。两个场景各有 2 个请求等待。 复核补充（2026-12-14）：O281 实现报告确认，PrintLayout 根经 React Portal 渲染在同源 iframe 文档里时同样命中这一处（React 的 Portal 在目标文档创建节点，`<link>` 副本通不过应用 realm 的 `HTMLLinkElement`），探针要包含这条入口。
-- **实施**　在 Core 以克隆节点本身的标签类型或其所属文档 realm 识别 link，维持既有 load/error 等待、图片等待和 afterprint 清理。不引入第二套打印实现。修正一个条件、覆盖两框架共用路径。没有可证明的字节或耗时节省。 复核补充（2026-12-10）：零覆盖的分支保留，是否存在其他缺陷不能仅凭覆盖率判断。
-- **收益（实测依据）**　影响通过 Vue 或 React PrintLayout 的公开 `print()` 打印位于同源子文档中的内容，且该文档使用外部样式表时的打印结果。主文档路径作了对照。尚未量化实际消费者数量，不能据此推算性能或体积收益。
-- **消费方与回归**　两端 PrintLayout 与其 `PrintPageBreak` 子路径共享此实现。保留主文档、SSR 空根、`<style>`、constructed stylesheets、CSS 自定义属性、延迟图片、资源错误及 afterprint 清理契约。需要真实浏览器的跨 realm 回归。相关示例在 examples/example/vue3/src/examples/print-layout/ 与 examples/example/react/src/examples/print-layout/。不改变导出和生成物。
-- **本地验证**　`pnpm exec vitest run tests/core/print-layout-utils.spec.ts tests/vue/PrintLayout.spec.ts tests/react/PrintLayout.spec.tsx`、`pnpm test:group:advanced`。
-
 ### O078 AppShell 测试没有触发侧栏和页签的状态接线
 
 - **现状**　`tests/react/AppShell.spec.tsx:12` 和 `tests/vue/AppShell.spec.ts:11` 各有 5 条，其中只有 3 条渲染 AppShell，检查页面、活动 panel 与 extras，均不点击侧栏按钮或切换页签。`packages/react/src/components/AppShell.tsx:77`、:105 和 `packages/vue/src/components/AppShell.ts:47`、:106 分别处理页签和侧栏。B00 覆盖映射对应处理语句为 0 次，`BASELINE.md:5543` 的 React statements/functions/branches/lines 分别为 61.11%/60.00%/85.71%/68.75%，`BASELINE.md:5762` 的 Vue 为 77.50%/85.71%/82.14%/78.78%。
@@ -190,4 +181,4 @@ Gauge 的私有 easeOutCubic 与 `packages/core/src/utils/statistic-utils.ts:59�
 - **V-C04-01 · D004**　D004 的 Vue 不传值但监听事件的外部消费者数量及意图未知。若必须维持现有事件驱动契约，应保留当前行为并在双端文档中明确差异，而不是直接改变默认。受控与非受控切换也需在实现后单测。 **复核（2026-12-10）**　仓内事实已核对。Vue 不传值但监听更新的外部用法及意图未知。用户需提供可访问下游并决定是否保留事件驱动契约；定案后再实现并测试受控与非受控切换、双端行为和迁移说明。 **复核（2026-12-15）**　用户已批准。仓内两端 AppShell 与 layout/03 示例均显式传 `collapsed`，没有 Vue 省略 `collapsed` 且带 `collapsible` 的调用。happy-dom 与三轮 Chromium 实测省略时自行切换，显式布尔值只发事件，受控后去掉 `collapsed` 保留最后一次受控值，`collapsedWidth="0px"` 的 `inert` / `aria-hidden` / `tabindex`、内层 Menu、SSR 初值与 Vue hydration 均符合双端契约。显式 `:collapsed="false"` 与 `v-model:collapsed` 迁移路径已执行。仓外 Vue 省略 `collapsed` 且监听事件的调用按迁移说明迁移。
 - **V-C04-02 · D001**　D001 中容器断点 CSS 生成器和响应式断点辅助函数是潜在破坏性清理，仓库搜索无法证明外部没有消费者。先查授权可访问的下游，若存在使用方需迁移或保留。对两项不推算 bundle 降幅。 **复核（2026-12-10）**　仓内事实已核对。容器断点 CSS 生成器和网格响应断点辅助函数均是 D001 中的公开候选；仓内调用不代表外部无消费者。须由用户提供可访问下游并决定保留或迁移；未作选择前不删除，也不推算 gzip。
 - **V-C04-03 · O001**　AppShell 默认不传 tabs 时仍静态加载 Tabs 链。要提出拆分方案，先在真实应用比较动态加载、tab 首次出现、SSR/hydration 和 bundle 差异。当前测量没有前后修改版，无法声称可减掉哪一部分 gzip。 **复核（2026-12-10）**　仓内事实已核对。两端 AppShell 静态依赖 Tabs，未传 tabs 不能证明打包器剔除该链。比较动态加载、首次展示、SSR/hydration 与 bundle 需要用户提供真实应用及负载；此前不登记可节省 gzip。
-- **V-C04-04 · O077**　`print-layout-utils.ts` 除 O077 外，B00 未覆盖的语句包括空根或缺失 frame、body attrs、外链 load/error、constructed stylesheet 与不可读异常、lazy 图片、祖先 CSS 变量及 print 失败/资源 Promise 分支。现有 `tests/core/print-layout-utils.spec.ts:59` 只覆盖内联样式和 afterprint。覆盖不足本身不证明这些路径可删除，也未逐项证实其他缺陷。 **复核（2026-12-10）**　已验证。B00 原始 statementMap 确认缺失 frame、body 属性、外链事件、constructed stylesheet、lazy 图片、CSS 变量和 print/Promise 分支均有零命中；现有测试使用内联样式及 afterprint。零覆盖不能证明可删除。
+- **V-C04-04 · O077**　`print-layout-utils.ts` 除 O077 外，B00 未覆盖的语句包括空根或缺失 frame、body attrs、外链 load/error、constructed stylesheet 与不可读异常、lazy 图片、祖先 CSS 变量及 print 失败/资源 Promise 分支。现有 `tests/core/print-layout-utils.spec.ts:59` 只覆盖内联样式和 afterprint。覆盖不足本身不证明这些路径可删除，也未逐项证实其他缺陷。 **复核（2026-12-10）**　已验证。B00 原始 statementMap 确认缺失 frame、body 属性、外链事件、constructed stylesheet、lazy 图片、CSS 变量和 print/Promise 分支均有零命中；现有测试使用内联样式及 afterprint。零覆盖不能证明可删除。 **复核（2026-12-21）**　已验证。Chromium 中在主文档和同源 iframe 核对了根节点与文档属性、祖先 CSS 变量、内联和构造样式表、外链成功与失败、禁用样式表及延迟图片。常规组和加禁用表组各 261 次，均无提前打印或残留框。另以 SSR 和浏览器探针验证空根、缺少打印文档或窗口、资源 Promise 拒绝以及打印抛错时的处理。
