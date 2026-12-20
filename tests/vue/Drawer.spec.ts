@@ -177,6 +177,38 @@ describe('Drawer', () => {
     expect(separator).toHaveAttribute('aria-valuemax', '110')
   })
 
+  it('stops consuming resize moves after pointer cancellation or unmount', async () => {
+    const { unmount } = renderWithProps(Drawer, {
+      open: true,
+      resizable: true,
+      width: 320,
+      fullscreenOnMobile: false
+    })
+    const dialog = screen.getByRole('dialog')
+    Object.defineProperty(dialog, 'offsetWidth', { configurable: true, value: 320 })
+    const separator = screen.getByRole('separator')
+    const down = { button: 0, pointerId: 1, clientX: 800 }
+
+    await fireEvent.pointerDown(separator, down)
+    await fireEvent.pointerMove(window, { pointerId: 1, clientX: 780 })
+    await fireEvent.pointerCancel(window, { pointerId: 1 })
+    await fireEvent.pointerMove(window, { pointerId: 1, clientX: 730 })
+    expect(dialog).toHaveStyle({ width: '340px' })
+    expect(separator).toHaveAttribute('aria-valuenow', '340')
+
+    // Once the panel is gone, a coordinate read reveals a stale drag listener.
+    const move = new PointerEvent('pointermove', { pointerId: 1 })
+    const readX = vi.fn(() => 780)
+    Object.defineProperty(move, 'clientX', { get: readX })
+    await fireEvent.pointerDown(separator, down)
+    await fireEvent(window, move)
+    expect(dialog).toHaveStyle({ width: '360px' })
+    unmount()
+    readX.mockClear()
+    await fireEvent(window, move)
+    expect(readX).not.toHaveBeenCalled()
+  })
+
   it('uses official locale objects for the close button', async () => {
     render({
       components: { ConfigProvider, Drawer },

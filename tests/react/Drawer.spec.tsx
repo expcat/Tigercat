@@ -93,6 +93,33 @@ describe('Drawer', () => {
     expect(separator).toHaveAttribute('aria-valuemax', '110')
   })
 
+  it('stops consuming resize moves after pointer cancellation or unmount', () => {
+    const { unmount } = render(<Drawer open resizable width={320} fullscreenOnMobile={false} />)
+    const dialog = screen.getByRole('dialog')
+    Object.defineProperty(dialog, 'offsetWidth', { configurable: true, value: 320 })
+    const separator = screen.getByRole('separator')
+    const down = { button: 0, pointerId: 1, clientX: 800 }
+
+    fireEvent.pointerDown(separator, down)
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 780 })
+    fireEvent.pointerCancel(window, { pointerId: 1 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 730 })
+    expect(dialog).toHaveStyle({ width: '340px' })
+    expect(separator).toHaveAttribute('aria-valuenow', '340')
+
+    // Once the panel is gone, a coordinate read reveals a stale drag listener.
+    const move = new PointerEvent('pointermove', { pointerId: 1 })
+    const readX = vi.fn(() => 780)
+    Object.defineProperty(move, 'clientX', { get: readX })
+    fireEvent.pointerDown(separator, down)
+    fireEvent(window, move)
+    expect(dialog).toHaveStyle({ width: '360px' })
+    unmount()
+    readX.mockClear()
+    fireEvent(window, move)
+    expect(readX).not.toHaveBeenCalled()
+  })
+
   it('resizes to the new viewport limit during an active drag', () => {
     const previousWidth = window.innerWidth
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 500 })

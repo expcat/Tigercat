@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                                               | 来源    | 可观察验收                                                                                                                       |
 | ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
-| O126 | W2   | 双端 | Drawer 取消缩放或卸载时留下指针监听                                                | C16-F04 | 取消缩放或卸载后，后续指针不能继续改变宽度。                                                                                     |
 | O127 | W2   | 双端 | Vue Popover 在关闭或禁用滚动关闭时仍处理每次捕获 scroll                            | C16-F05 | 关闭或禁用 closeOnScroll 的实例不监听，打开后仍能关闭。                                                                          |
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O129 | W2   | 双端 | 两端 Drawer 的其他实例开关后，已打开的面板仍显示旧遮罩与推开位置                   | C16-F07 | 其它实例开关会同步更新已打开 Drawer 的 push 和遮罩。                                                                             |
@@ -80,14 +79,6 @@
 | `focusElement` 和 `restoreFocus` 的空值返回         | 各把 null/undefined 合为一个 case，保留两种输入。保留真实 focus/restore、`preventScroll`、不可聚焦和抛错覆盖。 `tests/core/focus-utils.spec.ts:105` · `tests/core/focus-utils.spec.ts:181`                                                                                                                                          |
 | `focusFirst` 找到首个有效候选并返回它               | 三个成功 case 收为对 `[null, undefined, first, second]` 同时断言返回值和 `document.activeElement`。无有效候选和空数组合为一例，保留两个输入。 `tests/core/focus-utils.spec.ts:143`                                                                                                                                                  |
 | Modal 移入/还原焦点，菜单首项获焦                   | 删两个直接组合 helper 的模拟流程。Core 仍断言原语，双端真实 Modal 的关闭和卸载还原捕获接线回归，真实菜单及 Core 的 DOM 顺序、隐藏子菜单、环绕、晚挂载用例捕获菜单后退。 `tests/core/focus-utils.spec.ts:218` · `tests/react/Modal.spec.tsx:397` · `tests/vue/Modal.spec.ts:459` · `tests/react/overlay-outlet-dismiss.spec.tsx:180` |
-
-### O126 Drawer 取消缩放或卸载时留下指针监听
-
-- **现状**　React `packages/react/src/components/Drawer.tsx:559–582`、Vue `packages/vue/src/components/Drawer.ts:762–786` 都向 window 添加 move 与 up，唯一清理在自己的 up 回调，没有取消或卸载清理。Chromium 固定右侧 Drawer 初始 320 px，分隔条 x=800 按下、x=780 移动至 340 px 并反映在 aria-valuenow。合成 `pointercancel` 后再移动至 x=730，两端仍变为 390 px。
-- **实施**　为每个实例保留当前缩放会话的同一个释放函数，正常结束、当前指针取消、关闭或卸载均收口。保留已显示的最后有效宽高和每端现有 clamp，不消费取消后的移动。同一场景在取消或卸载后少 2 个残留监听与后续无效更新。
-- **收益（实测依据）**　两端各复现 `pointercancel` 后继续改宽及卸载后两个全局监听仍在。
-- **消费方与回归**　Drawer 根与子路径、两端 resizable 示例及分隔条的 aria-valuenow、viewport 上限与键盘调宽。若复用 Core 文档会话，需验证它的 Escape 预防默认行为和选择锁与现行 Drawer 相容。保留无拖动时的 Escape、关闭和焦点，保持 SSR 守卫。
-- **本地验证**　`pnpm test:group:feedback`。
 
 ### O127 Vue Popover 在关闭或禁用滚动关闭时仍处理每次捕获 scroll
 
