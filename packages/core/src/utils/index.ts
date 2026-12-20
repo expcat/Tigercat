@@ -833,40 +833,18 @@ export * from './rich-text-engine'
 
 // VirtualTable utilities (v0.8.0+)
 export {
-  DEFAULT_VIRTUAL_COLUMN_WIDTH,
-  EMPTY_VIRTUAL_TABLE_ROWS,
-  EMPTY_VIRTUAL_TABLE_COLUMNS,
   virtualTableContainerClasses,
-  virtualTableHeaderClasses,
-  virtualTableHeaderCellClasses,
   virtualTableRowClasses,
   virtualTableRowHoverClasses,
-  virtualTableRowFocusClasses,
   virtualTableRowStripedClasses,
   virtualTableRowSelectedClasses,
   virtualTableFixedCellSelectedClasses,
-  virtualTableCellClasses,
   virtualTableBorderedClasses,
-  virtualTableEmptyClasses,
-  virtualTableLoadingClasses,
   calculateVirtualColumnRange,
   getVirtualTableColumnWidths,
-  resolveVirtualTableWidth,
   resolveVirtualTableColumnVirtualization,
-  scrollTopToRevealVirtualTableRow,
   resolveVirtualTableRowIdentity,
-  resolveVirtualTableRowIdentities,
-  nextEnabledRowIndex,
-  getVirtualRowKey,
-  resolveVirtualTableSelectedKeys,
-  isVirtualTableCellControlTarget,
-  getNextVirtualTableSelection,
-  getVirtualTableContainerClasses,
-  getVirtualTableRowClasses,
-  getVirtualTableFixedCellStyle,
-  getVirtualTableFixedCellClasses,
-  getVirtualTableFixedHeaderCellClasses,
-  getVirtualTableFixedColumnPosition
+  isVirtualTableCellControlTarget
 } from './virtual-table-utils'
 export type {
   VirtualColumnRange,
@@ -1052,7 +1030,6 @@ export { tigerContainer, CONTAINER_BREAKPOINT_NAMES } from './container-breakpoi
 export type { ContainerBreakpointName } from './container-breakpoints'
 export { chartStatusChannel, STATUS_CHANNELS, CHART_PALETTE_COUNT } from './status-channel'
 export type { StatusChannel } from './status-channel'
-export { createExportStream, printExchangeTokens } from './data-export-exchange'
 export type { ExportStreamOptions, PrintExchangeTokens } from './data-export-exchange'
 export { toggleInplace } from './inplace-utils'
 export type { InplaceState, InplaceAction, InplaceActionType } from './inplace-utils'

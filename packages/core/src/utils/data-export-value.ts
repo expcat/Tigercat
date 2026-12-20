@@ -10,7 +10,6 @@ import type { TableColumn } from '../types/table'
 import { getTableColumnDataKey } from './table-column-field'
 import { isBrowser } from './env'
 
-export const DATA_EXPORT_FORMATS: readonly DataExportFormat[] = ['xlsx', 'markdown', 'csv']
 export const DEFAULT_DATA_EXPORT_FORMATS: readonly DataExportFormat[] = ['xlsx', 'csv', 'markdown']
 /** Hard cap on header + body cells. Exports above this are rejected. */
 export const DATA_EXPORT_MAX_CELLS = 100_000

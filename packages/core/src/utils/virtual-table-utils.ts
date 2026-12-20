@@ -13,40 +13,24 @@ import {
   getFixedColumnOffsets,
   getFixedColumnPosition,
   getFixedColumnStyle,
-  getNextTableSelectAllKeys,
   getTableFixedCellClasses,
   getTableFixedHeaderCellClasses,
   parseWidthToPx,
   readTableRowKeyValue,
-  tableHeaderBackgroundClasses,
   tableRowKeyId,
   TABLE_FIXED_CELL_Z_INDEX,
   TABLE_FIXED_HEADER_Z_INDEX
 } from './table-utils'
 
-/** Fallback column width (px) when a column has no resolvable `width`. */
-export const DEFAULT_VIRTUAL_COLUMN_WIDTH = 150
-
-export const EMPTY_VIRTUAL_TABLE_ROWS: readonly never[] = Object.freeze([])
-export const EMPTY_VIRTUAL_TABLE_COLUMNS: readonly never[] = Object.freeze([])
-
 // ─── Tailwind class constants ─────────────────────────────────────
 
 export const virtualTableContainerClasses = `tiger-virtual-table relative overflow-auto border border-[var(--tiger-border)]/30 rounded-[var(--tiger-radius-md)] bg-[var(--tiger-table-bg,var(--tiger-surface))]`
-
-export const virtualTableHeaderClasses = `${tableHeaderBackgroundClasses} sticky top-0 z-20 [&_th]:border-b [&_th]:border-[var(--tiger-border)]/30`
-
-export const virtualTableHeaderCellClasses =
-  'px-4 py-3 text-start text-xs font-semibold uppercase tracking-wider text-[var(--tiger-text-secondary)] overflow-hidden'
 
 export const virtualTableRowClasses =
   'group tiger-motion-aware [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-[var(--tiger-border)]/30'
 
 export const virtualTableRowHoverClasses =
   'hover:bg-[var(--tiger-table-hover-bg,var(--tiger-outline-bg-hover))]'
-
-export const virtualTableRowFocusClasses =
-  'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tiger-focus-ring)]/40'
 
 export const virtualTableRowStripedClasses =
   'bg-[var(--tiger-table-stripe-bg,var(--tiger-surface-muted))]/50'
@@ -64,17 +48,8 @@ export const virtualTableRowSelectedClasses = 'bg-[var(--tiger-primary)]/5'
 export const virtualTableFixedCellSelectedClasses =
   'bg-[color-mix(in_srgb,var(--tiger-primary)_5%,var(--tiger-table-bg,var(--tiger-surface)))]'
 
-export const virtualTableCellClasses =
-  'px-4 py-0 text-sm text-[var(--tiger-text)] whitespace-nowrap'
-
 export const virtualTableBorderedClasses =
   '[&_td]:border-r [&_th]:border-r [&_td:last-child]:border-r-0 [&_th:last-child]:border-r-0'
-
-export const virtualTableEmptyClasses =
-  'absolute inset-0 flex items-center justify-center py-12 text-sm text-[var(--tiger-text-secondary)]'
-
-export const virtualTableLoadingClasses =
-  'absolute inset-0 flex items-center justify-center bg-[var(--tiger-table-bg,var(--tiger-surface))]/60 z-20'
 
 /** Visible column window for horizontal (column) virtualization. */
 export interface VirtualColumnRange {
@@ -165,18 +140,6 @@ export function getVirtualTableColumnWidths<T>(
   })
 }
 
-export function resolveVirtualTableWidth(width: unknown): number | 'auto' {
-  if (width === 'auto' || width === undefined || width === null) return 'auto'
-  if (typeof width === 'number' && Number.isFinite(width) && width > 0) return width
-  if (typeof width === 'string' && width.trim() !== '' && width !== 'auto') {
-    devWarn(
-      'VirtualTable.width',
-      `VirtualTable width must be a number or "auto"; received "${width}"`
-    )
-  }
-  return 'auto'
-}
-
 export function resolveVirtualTableColumnVirtualization(input: {
   virtualizeColumns?: boolean
   hasFixedColumns: boolean
@@ -203,32 +166,6 @@ export function resolveVirtualTableColumnVirtualization(input: {
     return { active: false, viewportWidth: 0 }
   }
   return { active: true, viewportWidth: viewport }
-}
-
-/**
- * Scroll so row `index` sits in the band below the sticky header.
- * A row already inside that band does not move `scrollTop`.
- */
-export function scrollTopToRevealVirtualTableRow(input: {
-  scrollTop: number
-  viewportHeight: number
-  headerHeight: number
-  index: number
-  itemHeight: number
-}): number {
-  const scrollTop = Number.isFinite(input.scrollTop) ? Math.max(0, input.scrollTop) : 0
-  const viewport = Number.isFinite(input.viewportHeight) ? Math.max(0, input.viewportHeight) : 0
-  const header = Number.isFinite(input.headerHeight) ? Math.max(0, input.headerHeight) : 0
-  const itemHeight =
-    Number.isFinite(input.itemHeight) && input.itemHeight > 0 ? input.itemHeight : 0
-  const offset = Math.max(0, input.index) * itemHeight
-  const visibleTop = scrollTop + header
-  const visibleBottom = scrollTop + viewport
-  const itemEnd = offset + itemHeight
-  if (itemHeight === 0 || viewport === 0) return scrollTop
-  if (offset >= visibleTop && itemEnd <= visibleBottom) return scrollTop
-  if (offset < visibleTop) return Math.max(0, offset - header)
-  return Math.max(0, itemEnd - viewport)
 }
 
 export interface VirtualTableRowIdentity {
@@ -268,32 +205,6 @@ export function resolveVirtualTableRowIdentity<T>(
   return { key: fallback, domKey: fallback }
 }
 
-/** Resolve every row once. `getRowKey` and `rowKey` share this function. */
-export function resolveVirtualTableRowIdentities<T>(
-  rows: readonly T[],
-  rowKey?: keyof T | ((row: T, index: number) => string | number),
-  getRowKey?: (row: T, index: number) => string | number
-): VirtualTableRowIdentity[] {
-  const used = new Set<string>()
-  const resolver = getRowKey ?? rowKey
-  return rows.map((row, index) => resolveVirtualTableRowIdentity(row, index, resolver, used))
-}
-
-/** Next row that is not disabled. Stays put when every row is disabled. */
-export function nextEnabledRowIndex(
-  count: number,
-  from: number,
-  isDisabled: (index: number) => boolean
-): number {
-  if (count <= 0) return 0
-  const start = ((from % count) + count) % count
-  for (let step = 0; step < count; step++) {
-    const index = (start + step) % count
-    if (!isDisabled(index)) return index
-  }
-  return start
-}
-
 /**
  * Get the row key for a virtual table data item.
  * Defaults to `id`. A missing id returns the `tiger-row:<index>` fallback,
@@ -307,30 +218,9 @@ export function getVirtualRowKey<T>(
   return resolveVirtualTableRowIdentity(row, index, rowKey).domKey
 }
 
-export function resolveVirtualTableSelectedKeys(selectedRowKeys: unknown): (string | number)[] {
-  if (selectedRowKeys === undefined) return []
-  if (Array.isArray(selectedRowKeys)) return selectedRowKeys
-  devWarn(
-    'VirtualTable.rowSelection.selectedRowKeys',
-    'selectedRowKeys must be an array; treating as []'
-  )
-  return []
-}
-
 export function isVirtualTableCellControlTarget(target: EventTarget | null): boolean {
   if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('button, a, input, select, textarea, [role="button"]'))
-}
-
-export function getNextVirtualTableSelection(input: {
-  type?: 'checkbox' | 'radio'
-  selectedKeys: (string | number)[]
-  key: string | number
-}): (string | number)[] {
-  const id = tableRowKeyId(input.key)
-  const selected = input.selectedKeys.some((key) => tableRowKeyId(key) === id)
-  if (input.type === 'radio') return [input.key]
-  return getNextTableSelectAllKeys(input.selectedKeys, [input.key], !selected)
 }
 
 // ─── Class generators ─────────────────────────────────────────────

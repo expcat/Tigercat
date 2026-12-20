@@ -4116,6 +4116,189 @@ const makeCache = (rowKey) => {
 
 类与 z-index 的五个常量都是固定字面量，直接按 diff 替换。扫描 Tailwind class 的消费方请在应用自己的文件里声明完整字面量。`tableExportButtonClasses` 同样是固定字符串，迁移后为应用常量。
 
+### D001 C25-F11 Core 再导出 26 个无仓内生产路径消费的回收候选
+
+`@expcat/tigercat-core` 根入口移除了 22 个 VirtualTable 工具和常量，以及 `printExchangeTokens`、`createExportStream`。`@expcat/tigercat-core/utils/data-export` 子路径移除了 `exportData` 和 `DATA_EXPORT_FORMATS`。Vue 和 React 组件的用法不变。直接导入、转导出或用模块对象读取这些名字的应用按下列方式迁移。
+
+#### 数据导出、打印与分块
+
+已知格式直接调用同一子路径的序列化函数。运行时才确定格式时，用下方的 `serialize` 保留未知格式的开发警告与异常。
+
+```diff
+- import { exportData, DATA_EXPORT_FORMATS } from '@expcat/tigercat-core/utils/data-export'
+- import { printExchangeTokens, createExportStream } from '@expcat/tigercat-core'
++ import { exportDataToXlsx, exportDataToCsv, exportDataToMarkdown } from '@expcat/tigercat-core/utils/data-export'
++ import { devWarn, type DataExportFormat, type DataExportOptions, type PrintExchangeTokens, type TableColumn } from '@expcat/tigercat-core'
+
+- exportData(cols, rows, fmt, opt)
++ serialize(cols, rows, fmt, opt)
+- const formats = DATA_EXPORT_FORMATS
++ const formats: readonly DataExportFormat[] = ['xlsx', 'markdown', 'csv']
+- const printTokens = printExchangeTokens
++ const printTokens: PrintExchangeTokens = { marginMm: 16, pageBreak: 'auto' }
+- createExportStream(rows, { chunkSize })
++ chunks(rows, chunkSize)
+```
+
+```ts
+function serialize<T>(
+  cols: TableColumn<T>[],
+  rows: T[],
+  fmt: DataExportFormat,
+  opt?: DataExportOptions<T>
+) {
+  if (fmt === 'xlsx') return exportDataToXlsx(cols, rows, opt)
+  if (fmt === 'csv') return exportDataToCsv(cols, rows, opt)
+  if (fmt === 'markdown') return exportDataToMarkdown(cols, rows, opt)
+  devWarn('DataExport.format', `Unknown export format "${String(fmt)}"`)
+  throw new Error('Unknown export format: ' + String(fmt))
+}
+
+function* chunks<T>(rows: Iterable<T>, size: number): Generator<T[], void, void> {
+  if (!Number.isInteger(size) || size <= 0) throw new Error('chunkSize must be a positive integer')
+  let part: T[] = []
+  for (const row of rows) {
+    part.push(row)
+    if (part.length !== size) continue
+    yield part
+    part = []
+  }
+  if (part.length) yield part
+}
+```
+
+把 `formats` 和 `printTokens` 放在应用的共享模块中，各初始化一次，打印参数仍可写。`DEFAULT_DATA_EXPORT_FORMATS` 把 CSV 排在 Markdown 前，顺序与旧枚举不同。`chunks` 首次迭代时校验大小，最后一块可以不足一整块，行对象沿用原引用。
+
+#### 虚拟表宽度、行键与选择
+
+以下保留的函数、类型和样式常量均从 `@expcat/tigercat-core` 根入口导入。每批行共用一个新的 `Set`，解析单行 DOM 键时直接读 `domKey`。
+
+```diff
+- const widthPx = resolveVirtualTableWidth(width)
++ const widthPx = tableWidth(width)
+- const top = scrollTopToRevealVirtualTableRow(input)
++ const top = revealScrollTop(input)
+- const identities = resolveVirtualTableRowIdentities(rows, rowKey, getRowKey)
++ const used = new Set<string>()
++ const identities = rows.map((row, i) => resolveVirtualTableRowIdentity(row, i, getRowKey ?? rowKey, used))
+- const next = nextEnabledRowIndex(count, from, isDisabled)
++ const next = firstEnabled(count, from, isDisabled)
+- const domKey = getVirtualRowKey(row, i, rowKey)
++ const domKey = resolveVirtualTableRowIdentity(row, i, rowKey).domKey
+- const keys = resolveVirtualTableSelectedKeys(value)
++ const keys = selectedRowKeys(value)
+- const selection = getNextVirtualTableSelection({ type, selectedKeys, key })
++ const selection = type === 'radio' ? [key] : getNextTableSelectAllKeys(
++   selectedKeys, [key], !selectedKeys.some(item => tableRowKeyId(item) === tableRowKeyId(key))
++ )
+```
+
+```ts
+function tableWidth(width: unknown): number | 'auto' {
+  if (typeof width === 'string' && width.trim() !== '' && width !== 'auto') {
+    devWarn(
+      'VirtualTable.width',
+      `VirtualTable width must be a number or "auto"; received "${width}"`
+    )
+  }
+  return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : 'auto'
+}
+
+function selectedRowKeys(value: unknown): (string | number)[] {
+  if (value !== undefined && !Array.isArray(value)) {
+    devWarn(
+      'VirtualTable.rowSelection.selectedRowKeys',
+      'selectedRowKeys must be an array; treating as []'
+    )
+  }
+  return Array.isArray(value) ? value : []
+}
+
+function revealScrollTop(input: {
+  scrollTop: number
+  viewportHeight: number
+  headerHeight: number
+  itemHeight: number
+  index: number
+}) {
+  const pixels = (value: number) => (Number.isFinite(value) ? Math.max(0, value) : 0)
+  const top = pixels(input.scrollTop)
+  const viewport = pixels(input.viewportHeight)
+  const header = pixels(input.headerHeight)
+  const height = pixels(input.itemHeight)
+  if (!height || !viewport) return top
+  const start = Math.max(0, input.index) * height
+  const end = start + height
+  if (start >= top + header && end <= top + viewport) return top
+  if (start < top + header) return Math.max(0, start - header)
+  return Math.max(0, end - viewport)
+}
+
+function firstEnabled(count: number, from: number, isDisabled: (index: number) => boolean) {
+  if (count <= 0) return 0
+  const start = ((from % count) + count) % count
+  for (let step = 0; step < count; step++) {
+    const index = (start + step) % count
+    if (!isDisabled(index)) return index
+  }
+  return start
+}
+```
+
+`selectedRowKeys` 对数组返回原引用，其余输入每次新建空数组。保留上面的 `devWarn` 调用可沿用开发环境的提示和去重规则。行已完整显示在吸顶表头下方时保持滚动位置。全部行禁用时，`firstEnabled` 返回环绕后的起点。
+
+#### 虚拟表样式和常量
+
+```diff
+- getVirtualTableContainerClasses(bordered, className)
++ [virtualTableContainerClasses, bordered && virtualTableBorderedClasses, className].filter(Boolean).join(' ')
+- getVirtualTableRowClasses(i, striped, selected)
++ [virtualTableRowClasses, virtualTableRowHoverClasses, striped && i % 2 === 1 && virtualTableRowStripedClasses, selected && virtualTableRowSelectedClasses].filter(Boolean).join(' ')
+- getVirtualTableFixedCellStyle(key, info, kind)
++ legacyStickyStyle(key, info, kind)
+- getVirtualTableFixedCellClasses(o)
++ getTableFixedCellClasses({
++   ...o, view: 'virtual-table', stripedActive: o.striped && o.rowIndex % 2 === 1,
++   hoverable: o.hoverable ?? true, selectedClassName: virtualTableFixedCellSelectedClasses
++ })
+- getVirtualTableFixedHeaderCellClasses(column, fixedInfo, stickyHeader)
++ getTableFixedHeaderCellClasses({ view: 'virtual-table', column, fixedInfo, stickyHeader })
+- getVirtualTableFixedColumnPosition(column, fixedInfo)
++ getFixedColumnPosition(column, fixedInfo)
+- DEFAULT_VIRTUAL_COLUMN_WIDTH
++ 150
+- const emptyRows = EMPTY_VIRTUAL_TABLE_ROWS
++ const emptyRows: readonly never[] = Object.freeze([])
+- const emptyColumns = EMPTY_VIRTUAL_TABLE_COLUMNS
++ const emptyColumns: readonly never[] = Object.freeze([])
+- virtualTableHeaderClasses
++ [tableHeaderBackgroundClasses, 'sticky top-0 z-20 [&_th]:border-b [&_th]:border-[var(--tiger-border)]/30'].join(' ')
+- virtualTableHeaderCellClasses
++ 'px-4 py-3 text-start text-xs font-semibold uppercase tracking-wider text-[var(--tiger-text-secondary)] overflow-hidden'
+- virtualTableRowFocusClasses
++ 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tiger-focus-ring)]/40'
+- virtualTableCellClasses
++ 'px-4 py-0 text-sm text-[var(--tiger-text)] whitespace-nowrap'
+- virtualTableEmptyClasses
++ 'absolute inset-0 flex items-center justify-center py-12 text-sm text-[var(--tiger-text-secondary)]'
+- virtualTableLoadingClasses
++ 'absolute inset-0 flex items-center justify-center bg-[var(--tiger-table-bg,var(--tiger-surface))]/60 z-20'
+```
+
+```ts
+function legacyStickyStyle(
+  key: string,
+  info: VirtualTableFixedInfo,
+  kind: 'header' | 'body' = 'body'
+) {
+  const fixed = key in info.startOffsets ? 'start' : key in info.endOffsets ? 'end' : undefined
+  const zIndex = kind === 'header' ? TABLE_FIXED_HEADER_Z_INDEX : TABLE_FIXED_CELL_Z_INDEX
+  return fixed ? getFixedColumnStyle({ key, fixed }, info, zIndex) : undefined
+}
+```
+
+同名列同时出现在两侧时仍优先用 `start`，未固定的列返回 `undefined`。空行和空列数组在模块级分别冻结并复用，二者保持不同引用。依赖 Tailwind 扫描的应用请把完整的类名字面量写在扫描范围内。
+
 ### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
 
 下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。

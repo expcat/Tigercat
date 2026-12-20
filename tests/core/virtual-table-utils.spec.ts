@@ -4,12 +4,6 @@ import { resolve } from 'node:path'
 import {
   calculateVirtualRange,
   calculateVirtualColumnRange,
-  getVirtualRowKey,
-  getVirtualTableContainerClasses,
-  getVirtualTableFixedCellClasses,
-  getVirtualTableFixedHeaderCellClasses,
-  getVirtualTableFixedColumnPosition,
-  getVirtualTableRowClasses,
   virtualTableContainerClasses,
   virtualTableBorderedClasses,
   virtualTableRowClasses,
@@ -19,7 +13,15 @@ import {
   virtualTableFixedCellSelectedClasses,
   type TableColumn
 } from '@expcat/tigercat-core'
-import { getVirtualTableFixedInfo } from '../../packages/core/src/utils/virtual-table-utils'
+import {
+  getVirtualRowKey,
+  getVirtualTableContainerClasses,
+  getVirtualTableFixedCellClasses,
+  getVirtualTableFixedColumnPosition,
+  getVirtualTableFixedHeaderCellClasses,
+  getVirtualTableFixedInfo,
+  getVirtualTableRowClasses
+} from '../../packages/core/src/utils/virtual-table-utils'
 
 describe('virtual-table-utils', () => {
   // ─── calculateVirtualRange ────────────────────────────────

@@ -6,7 +6,6 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   crc32,
   buildStoredZip,
-  exportData,
   exportDataToCsv,
   exportDataToMarkdown,
   exportDataToXlsx,
@@ -17,6 +16,7 @@ import {
   sanitizeDataExportRows
 } from '@expcat/tigercat-core/utils/data-export'
 import type { TableColumn } from '@expcat/tigercat-core'
+import { exportData } from '../../packages/core/src/utils/data-export-utils'
 
 const columns: TableColumn[] = [
   { key: 'name', title: 'Name' },

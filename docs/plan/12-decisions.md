@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-17 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+16 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -49,93 +49,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
     siblings = match.children ?? []
   }
   return result
-}
-```
-
-#### C25-F11 · Core 再导出 26 个无仓内生产路径消费的回收候选
-
-22 个来自 VirtualTable 工具、2 个来自 exchange 工具，原来从 Core 根导入。2 个从 `@expcat/tigercat-core/utils/data-export` 导入。移除会使 JS 具名导入和 API 提取失败。先核实仓外用户，依下列迁移表达式逐个批准。保留只在定义文件内使用的名称。基线只登记。
-
-先迁移现有根调用与子路径调用，按获批名字收回公开出口。26 个候选的替代表达式如下。使用 Core 保留出口的调用保持同一 TS/JS 输入。常量如消费方扫描 Tailwind classes，请在应用自己的文件里声明完整字面量。
-
-定位：`packages/core/src/index.ts:12`、`packages/core/src/utils/index.ts:248,289,346–347`、`packages/core/package.json:113–116`。
-
-| 旧具名导出                                                               | 等价迁移表达式或调用                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `exportData(cols, rows, fmt, opt)`                                       | 按 fmt 调留在同子路径的 `exportDataToXlsx(cols, rows, opt)`、`exportDataToCsv(cols, rows, opt)`、`exportDataToMarkdown(cols, rows, opt)`。动态输入在未知 fmt 分支保持抛出 `new Error('Unknown export format: ' + String(fmt))`，如需要同时保留 devWarn。 |
-| `DATA_EXPORT_FORMATS`                                                    | `const formats: readonly DataExportFormat[] = ['xlsx', 'markdown', 'csv']`，保留旧枚举顺序。                                                                                                                                                             |
-| `printExchangeTokens`                                                    | `const printTokens: PrintExchangeTokens = { marginMm: 16, pageBreak: 'auto' }`，保留对象身份和可写属性类型。                                                                                                                                             |
-| `createExportStream(rows, { chunkSize })`                                | 用下方 `chunks(rows, chunkSize)` 保留迭代器、尾块与非法大小报错。                                                                                                                                                                                        |
-| `resolveVirtualTableWidth(width)`                                        | `typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : 'auto'`。若需开发诊断，在非空且不等于 `'auto'` 的字符串沿用 `devWarn('VirtualTable.width', ...)`。                                                                           |
-| `scrollTopToRevealVirtualTableRow(input)`                                | 用下方 `revealScrollTop(input)`，保留 sticky header 下方的可见带。                                                                                                                                                                                       |
-| `resolveVirtualTableRowIdentities(rows, rowKey, getRowKey)`              | `const used = new Set<string>(); rows.map((row, i) => resolveVirtualTableRowIdentity(row, i, getRowKey ?? rowKey, used))`，保留原共享集合。                                                                                                              |
-| `nextEnabledRowIndex(count, from, isDisabled)`                           | 用下方 `firstEnabled(count, from, isDisabled)`，环绕并回退起点。                                                                                                                                                                                         |
-| `getVirtualRowKey(row, i, rowKey)`                                       | `resolveVirtualTableRowIdentity(row, i, rowKey).domKey`。                                                                                                                                                                                                |
-| `resolveVirtualTableSelectedKeys(value)`                                 | `Array.isArray(value) ? value : []`，在 `value !== undefined && !Array.isArray(value)` 时可继续发原开发诊断。                                                                                                                                            |
-| `getNextVirtualTableSelection({ type, selectedKeys, key })`              | `type === 'radio' ? [key] : getNextTableSelectAllKeys(selectedKeys, [key], !selectedKeys.some(item => tableRowKeyId(item) === tableRowKeyId(key)))`。                                                                                                    |
-| `getVirtualTableContainerClasses(bordered, className)`                   | `[virtualTableContainerClasses, bordered && virtualTableBorderedClasses, className].filter(Boolean).join(' ')`。                                                                                                                                         |
-| `getVirtualTableRowClasses(i, striped, selected)`                        | `[virtualTableRowClasses, virtualTableRowHoverClasses, striped && i % 2 === 1 && virtualTableRowStripedClasses, selected && virtualTableRowSelectedClasses].filter(Boolean).join(' ')`。                                                                 |
-| `getVirtualTableFixedCellStyle(key, info, kind = 'body')`                | 用下方 `legacyStickyStyle(key, info, kind)`，保留两侧出现同名时 start 优先。                                                                                                                                                                             |
-| `getVirtualTableFixedCellClasses(o)`                                     | `getTableFixedCellClasses({ ...o, view:'virtual-table', stripedActive:o.striped && o.rowIndex % 2 === 1, hoverable:o.hoverable ?? true, selectedClassName:virtualTableFixedCellSelectedClasses })`。                                                     |
-| `getVirtualTableFixedHeaderCellClasses(column, fixedInfo, stickyHeader)` | `getTableFixedHeaderCellClasses({ view:'virtual-table', column, fixedInfo, stickyHeader })`。                                                                                                                                                            |
-| `getVirtualTableFixedColumnPosition(column, fixedInfo)`                  | `getFixedColumnPosition(column, fixedInfo)`。                                                                                                                                                                                                            |
-| `DEFAULT_VIRTUAL_COLUMN_WIDTH`                                           | `150`。                                                                                                                                                                                                                                                  |
-| `EMPTY_VIRTUAL_TABLE_ROWS`                                               | `const emptyRows: readonly never[] = Object.freeze([])`。                                                                                                                                                                                                |
-| `EMPTY_VIRTUAL_TABLE_COLUMNS`                                            | `const emptyColumns: readonly never[] = Object.freeze([])`，与 rows 各自保有身份。                                                                                                                                                                       |
-| `virtualTableHeaderClasses`                                              | `[tableHeaderBackgroundClasses, 'sticky top-0 z-20 [&_th]:border-b [&_th]:border-[var(--tiger-border)]/30'].join(' ')`。                                                                                                                                 |
-| `virtualTableHeaderCellClasses`                                          | `'px-4 py-3 text-start text-xs font-semibold uppercase tracking-wider text-[var(--tiger-text-secondary)] overflow-hidden'`。                                                                                                                             |
-| `virtualTableRowFocusClasses`                                            | `'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tiger-focus-ring)]/40'`。                                                                                                                                         |
-| `virtualTableCellClasses`                                                | `'px-4 py-0 text-sm text-[var(--tiger-text)] whitespace-nowrap'`。                                                                                                                                                                                       |
-| `virtualTableEmptyClasses`                                               | `'absolute inset-0 flex items-center justify-center py-12 text-sm text-[var(--tiger-text-secondary)]'`。                                                                                                                                                 |
-| `virtualTableLoadingClasses`                                             | `'absolute inset-0 flex items-center justify-center bg-[var(--tiger-table-bg,var(--tiger-surface))]/60 z-20'`。                                                                                                                                          |
-
-```js
-import {
-  getFixedColumnStyle,
-  TABLE_FIXED_CELL_Z_INDEX,
-  TABLE_FIXED_HEADER_Z_INDEX
-} from '@expcat/tigercat-core'
-
-function* chunks(rows, size) {
-  if (!Number.isInteger(size) || size <= 0) throw new Error('chunkSize must be a positive integer')
-  let part = []
-  for (const row of rows) {
-    part.push(row)
-    if (part.length !== size) continue
-    yield part
-    part = []
-  }
-  if (part.length) yield part
-}
-
-function revealScrollTop(input) {
-  const pixels = (value) => (Number.isFinite(value) ? Math.max(0, value) : 0)
-  const top = pixels(input.scrollTop)
-  const viewport = pixels(input.viewportHeight)
-  const header = pixels(input.headerHeight)
-  const height = pixels(input.itemHeight)
-  if (!height || !viewport) return top
-  const start = Math.max(0, input.index) * height
-  const end = start + height
-  if (start >= top + header && end <= top + viewport) return top
-  if (start < top + header) return Math.max(0, start - header)
-  return Math.max(0, end - viewport)
-}
-
-function firstEnabled(count, from, isDisabled) {
-  if (count <= 0) return 0
-  const start = ((from % count) + count) % count
-  for (let step = 0; step < count; step++) {
-    const index = (start + step) % count
-    if (!isDisabled(index)) return index
-  }
-  return start
-}
-
-function legacyStickyStyle(key, info, kind = 'body') {
-  const fixed = key in info.startOffsets ? 'start' : key in info.endOffsets ? 'end' : undefined
-  const zIndex = kind === 'header' ? TABLE_FIXED_HEADER_Z_INDEX : TABLE_FIXED_CELL_Z_INDEX
-  return fixed ? getFixedColumnStyle({ key, fixed }, info, zIndex) : undefined
 }
 ```
 

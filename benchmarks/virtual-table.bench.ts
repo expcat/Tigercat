@@ -2,14 +2,16 @@ import { bench, describe, expect, vi } from 'vitest'
 import {
   calculateVirtualRange,
   getTableVirtualWindow,
-  getVirtualTableContainerClasses,
-  getVirtualTableRowClasses,
-  getVirtualRowKey,
-  getVirtualTableFixedCellStyle,
   getFixedColumnOffsets,
   type TableColumn
 } from '@expcat/tigercat-core'
-import { getVirtualTableFixedInfo } from '../packages/core/src/utils/virtual-table-utils'
+import {
+  getVirtualRowKey,
+  getVirtualTableContainerClasses,
+  getVirtualTableFixedCellStyle,
+  getVirtualTableFixedInfo,
+  getVirtualTableRowClasses
+} from '../packages/core/src/utils/virtual-table-utils'
 
 // ─── Data generators ──────────────────────────────────────────────
 
