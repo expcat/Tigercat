@@ -702,7 +702,6 @@ export function useCascaderController(props: CascaderProps) {
     emptyCopy,
     showClear,
     clearAriaLabel: selectLabels.clearAriaLabel,
-    searchPlaceholder: selectLabels.searchPlaceholder,
     doneText: selectLabels.doneText,
     backText: cascaderLabels.backText,
     levelLabel: cascaderLabels.levelLabel,

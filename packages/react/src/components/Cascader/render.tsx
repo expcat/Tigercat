@@ -6,8 +6,6 @@ import {
   cascaderDoneButtonClasses,
   cascaderEmptyStateClasses,
   cascaderListboxClasses,
-  cascaderSearchInputClasses,
-  cascaderSearchWrapClasses,
   getCascaderColumnClasses,
   getCascaderColumnStyle,
   getCascaderOptionClasses,
@@ -122,23 +120,6 @@ function renderSearchRow(ctx: Ctx, item: CascaderFlattenedOption, index: number)
 }
 
 export function renderCascaderPanel(ctx: Ctx) {
-  const hasSearchChrome = ctx.searchable && ctx.isOpen
-  const searchChrome = hasSearchChrome ? null : ctx.searchable ? (
-    <div className={cascaderSearchWrapClasses}>
-      <input
-        ref={ctx.searchInputRef}
-        type="text"
-        className={cascaderSearchInputClasses}
-        value={ctx.searchQuery}
-        placeholder={ctx.searchPlaceholder}
-        aria-label={ctx.searchPlaceholder}
-        onChange={(event) => ctx.updateSearchValue(event.target.value)}
-        onKeyDown={ctx.handleTriggerKeyDown}
-        onBlur={ctx.handleFocusOut}
-      />
-    </div>
-  ) : null
-
   let body: React.ReactNode
   if (ctx.isSearchMode) {
     if (ctx.searchResults.length === 0) {
@@ -227,7 +208,6 @@ export function renderCascaderPanel(ctx: Ctx) {
 
   return (
     <>
-      {searchChrome}
       {body}
       <div className={cascaderDoneActionClasses}>
         <button

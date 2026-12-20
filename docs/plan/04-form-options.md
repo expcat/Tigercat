@@ -33,7 +33,6 @@
 | O099 | W2   | 双端  | TreeSelect 多选标签逐键重扫树，React 父级更新还会重复求值      | C10-F04 | 多选标签只遍历一次，重复键、空名和异步标签仍正确。                                                                             |
 | O100 | W2   | 双端  | Transfer 渲染时重复分割同一栏的已选项                          | C10-F05 | 同一栏选择集合只分割一次，两端移动结果相同。                                                                                   |
 | O101 | W2   | 双端  | Cascader 搜索扁平化随 React 挂载和双端配置身份重做             | C10-F06 | 真实配置变化才重建 Cascader 扁平索引，懒加载与搜索有效。                                                                       |
-| O102 | W2   | 双端  | React Cascader 从不渲染面板内的第二个搜索框                    | C10-F07 | 去掉 React 不可达的第二搜索框，面板搜索/键盘仍可用。                                                                           |
 | O103 | W2   | 双端  | TreeSelect 为判断是否有节点在挂载时遍历整树                    | C10-F10 | 挂载空/非空树时不为判空全树遍历。                                                                                              |
 | O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                        |
 | O105 | W2   | 双端  | Calendar 在每个日期格重扫全部事件                              | C11-F01 | 同一月的事件按日期准备一次，格内顺序与时区一致。                                                                               |
@@ -207,14 +206,6 @@
 - **收益（实测依据）**　4,210 节点输入的扁平化单次约 3 ms，稳定引用下连续查询已复用。
 - **消费方与回归**　两端根及 `/Cascader`，受控搜索、配置对象中的自定义 `filter`/`limit`、异步加载和显式叶节点。官方搜索例的稳定布尔配置与 options 已有复用，见 `examples/example/react/src/examples/cascader/02/App.tsx:4,30–31` 与 `examples/example/vue3/src/examples/cascader/02/App.vue:6,27`。Vue 保留深响应式跟踪，React 父调用重复创建 options 时仍会失效。
 - **本地验证**　`pnpm exec vitest run tests/core/cascader-utils.spec.ts tests/react/Cascader.spec.tsx tests/vue/Cascader.spec.ts`。
-
-### O102 React Cascader 从不渲染面板内的第二个搜索框
-
-- **现状**　`packages/react/src/components/Cascader.tsx:70–87` 在 `searchable && isOpen` 时渲染真正的 trigger input。`packages/react/src/components/Cascader.tsx:111–124` 是 `renderCascaderPanel` 唯一调用点，只在 `isOpen` 为真时执行。
-- **实施**　删面板中的条件、JSX、两个类名 import 和该 controller 字段，保持当前触发器和 ref。仅以 esbuild `onLoad` 在内存覆盖 React 两个文件，源码具名消费者 23,416→22,980 B，gzip 8,901→8,813 B。输入、external 和压缩口径见文件末尾。本值不推算 Core 或 npm tarball 的变化。
-- **收益（实测依据）**　去掉约 20 行 React 内部代码。内存源码对照的单组件消费者减少 436 B 原始 JS、88 B gzip。
-- **消费方与回归**　React 根与 `/Cascader`，实际输入的键盘、滚动、IME、空搜索 aria-controls、禁用、SSR 和标签。现有 `tests/react/Cascader.spec.tsx:341–348` 只断言 trigger 是 input，实现时在同一用例补面板内没有第二个搜索框的断言，`tests/react/Cascader.spec.tsx:321–328` 覆盖打开态 axe。
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/Cascader.spec.tsx`。
 
 ### O103 TreeSelect 为判断是否有节点在挂载时遍历整树
 

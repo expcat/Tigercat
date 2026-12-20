@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **移除 Cascader 面板内不可达的搜索框（React，O102）**：搜索框仍位于触发器。根入口和 `/Cascader` 子路径的搜索、键盘选择与焦点回归均通过。正式构建后仅打包 Cascader 时，两个入口的 gzip 体积分别减少 84 B 和 92 B。
+
 - **收窄图表、甘特图、组织图与编辑器导出（Core、Vue，D001.17，破坏性变更）**：Core 根入口移除 19 个值，Vue 根入口和 WaterfallChart 子路径移除 `VueWaterfallChartProps`。旧具名导入将失败，请按[迁移说明](docs/MIGRATION.md#d001-c26-f11-core-两个图表-helper-与-vue-waterfall-类型别名可回收)改用布局结果、`moveGanttTaskByPx`、实例 `$props` 和本地化工具栏。独立路径和日期计算需自行保留，工具栏工厂按语言生成新数组。实测 Vue 和 React 默认编辑器与甘特图拖动回写保持一致，Core 全量 gzip 从 265,779 B 降至 265,521 B。仓外消费及迁移窗口等待人工验收。
 
 - **收窄 VirtualTable 与数据导出工具（Core，D001.16，破坏性变更）**：Core 根入口移除 22 个 VirtualTable 值及 `printExchangeTokens`、`createExportStream`，`@expcat/tigercat-core/utils/data-export` 移除 `exportData`、`DATA_EXPORT_FORMATS`。旧具名导入将失败，请按 [C25-F11 迁移说明](docs/MIGRATION.md#d001-c25-f11-core-再导出-26-个无仓内生产路径消费的回收候选) 替换。Vue 和 React 组件用法不变。开发和生产环境各 332 组迁移调用与 3.0.3 和改动前结果一致。Core 全量 gzip 从 266,597 B 降至 265,779 B。仓外消费排查与迁移等待人工验收。

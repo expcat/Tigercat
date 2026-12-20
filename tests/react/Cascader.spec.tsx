@@ -345,6 +345,9 @@ describe('Cascader', () => {
     )
     await user.click(getByRole('combobox'))
     expect(getByRole('combobox').tagName).toBe('INPUT')
+    const panel = getByRole('listbox').closest('[data-tiger-cascader-dropdown]')
+    expect(panel).toBeInTheDocument()
+    expect(panel?.querySelector('input')).toBeNull()
   })
 
   it('drops an in-flight lazy load when options are replaced', async () => {
