@@ -54,7 +54,7 @@ export const FullscreenButton = forwardRef<HTMLButtonElement, FullscreenButtonPr
         className={classNames(fullscreenButtonClasses, className)}
         aria-label={label}
         aria-pressed={fullscreen.isFullscreen}
-        disabled={!fullscreen.supported}
+        disabled={!fullscreen.supported || props.disabled}
         onClick={(event) => {
           void fullscreen.toggle()
           props.onClick?.(event)

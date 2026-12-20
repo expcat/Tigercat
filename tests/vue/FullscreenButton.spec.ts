@@ -38,6 +38,25 @@ describe('FullscreenButton (Vue)', () => {
     expect(onChange.mock.calls.length).toBe(before)
   })
 
+  it('respects caller disabled even when fullscreen is supported', async () => {
+    const request = vi.fn().mockResolvedValue(undefined)
+    document.documentElement.requestFullscreen = request
+    const onClick = vi.fn()
+    try {
+      // The bare template attribute arrives as an empty string, the stricter
+      // form of the native boolean attribute.
+      render(FullscreenButton, { attrs: { disabled: '', onClick } })
+      await nextTick()
+      const button = screen.getByRole('button', { name: 'Enter fullscreen' })
+      expect(button).toBeDisabled()
+      await fireEvent.click(button)
+      expect(request).not.toHaveBeenCalled()
+      expect(onClick).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
+    }
+  })
+
   it('syncs the pressed state and next request when the target changes during fullscreen', async () => {
     const targetA = document.createElement('div')
     const targetB = document.createElement('div')

@@ -21,6 +21,22 @@ describe('FullscreenButton (React)', () => {
     expect(html).not.toMatch(/\sdisabled(?:=|\s|>)/)
   })
 
+  it('respects caller disabled even when fullscreen is supported', () => {
+    const request = vi.fn().mockResolvedValue(undefined)
+    document.documentElement.requestFullscreen = request
+    const onClick = vi.fn()
+    try {
+      render(<FullscreenButton disabled onClick={onClick} />)
+      const button = screen.getByRole('button', { name: 'Enter fullscreen' })
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+      expect(request).not.toHaveBeenCalled()
+      expect(onClick).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
+    }
+  })
+
   it('syncs the pressed state and next request when the target changes during fullscreen', () => {
     const targetA = document.createElement('div')
     const targetB = document.createElement('div')

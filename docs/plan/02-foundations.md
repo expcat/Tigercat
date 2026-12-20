@@ -19,7 +19,6 @@
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言             | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                                            |
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
-| O064 | W2   | 双端 | FullscreenButton 覆盖调用方的 disabled             | C01-F01 | 外部 disabled 的全屏按钮不可点击也不触发请求。                                                   |
 | O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                                                          |
 | O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档      | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                                                   |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
@@ -107,14 +106,6 @@
 | Pagination 总数、Table 查找、ColorPicker 三项、Common 结束文字、QRCode 四项与 Timeline 待定，以及 Select 8 项、Cascader 和 TreeSelect 各 4 项有定义（223–258、276–282、293–307 行） | 现有叶遍历查每个非英文包缺键。将 27 条既有路径对 en-US 做一次集中断言，覆盖英文单独漏键与 13 包同时删键。现有 en-US／zh-CN 的 Select 和 ColorPicker 具体文案仍保留。 |
 | Select 混入 `levelLabel`、`backText`、`expandAriaLabel`、`collapseAriaLabel`（245–248 行）                                                                                          | 保留四项禁止语义，对包括 en-US 在内的每个包检查。这个断言也能捕获所有包同时误加和显式 `undefined`。                                                                  |
 | 日期包 id 不符或日期键缺少（309–314 行与日期专用 spec）                                                                                                                             | 沿 O020 保留 id 校验，把日期专用的 18 个键、非空和六个 `OK` 例外放到正式包矩阵一次执行。单独保留真实 getter 对裸日期 preset、顶层 id 优先及局部覆盖的行为。          |
-
-### O064 FullscreenButton 覆盖调用方的 disabled
-
-- **现状**　`packages/react/src/components/FullscreenButton.tsx:49` 先展开原生属性再写入 `disabled={!supported}`。 `packages/vue/src/components/FullscreenButton.ts:82` 展开 attrs 后也仅按 `supported` 写入禁用值。
-- **实施**　合并能力状态与调用方禁用状态，处理 Vue 原生布尔属性的表达。预计两端各修正一处属性赋值，不声称包体或耗时下降。
-- **收益（实测依据）**　避免明确禁用的按钮仍触发点击及全屏请求，未估算性能收益。
-- **消费方与回归**　消费方是两端公开组件及其原生按钮属性。需要保留不支持全屏时的禁用、未禁用时操作、SSR 和无障碍属性。以前依赖禁用按钮仍响应点击的代码会观察到行为改变。
-- **本地验证**　`pnpm exec vitest run tests/react/FullscreenButton.spec.tsx tests/vue/FullscreenButton.spec.ts`。
 
 ### O065 Vue CopyButton 未遵守调用方取消点击
 
