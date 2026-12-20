@@ -128,7 +128,7 @@ export interface TreeSelectProps {
    */
   loadData?: TreeLoadDataFn
   /**
-   * Custom node filter. Default matches label (case-insensitive).
+   * Pure node predicate. Results may be reused. Defaults to a case-insensitive label match.
    */
   filterFn?: TreeFilterFn
   /**

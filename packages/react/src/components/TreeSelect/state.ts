@@ -7,7 +7,9 @@ import {
   countTreeNodes,
   createLoadGuard,
   decideAfterBranchLoad,
+  filterTreeNodes,
   gateBranchLoad,
+  getAutoExpandKeys,
   getEmptyLabels,
   getFirstVisibleChildKey,
   getPickerComboboxAria,
@@ -25,6 +27,7 @@ import {
   getFixedVirtualRange,
   getTreeSelectVirtualItemHeight,
   getTreeSelectVisibleIndex,
+  getVisibleTreeItems,
   isImeCompositionEvent,
   isSelectTypeaheadCharacter,
   isTreeNodeExpandable,
@@ -35,7 +38,6 @@ import {
   normalizeTreeSelectValue,
   rememberTreeSelectLabel,
   resolveTreeSelectListHeight,
-  resolveTreeSelectVisibleItems,
   sameTreeKey,
   serializeTreeSelectFormValues,
   shouldApplyTreeSelectDefaultExpandAll,
@@ -51,6 +53,7 @@ import {
   type TreeSelectValue,
   type VisibleTreeItem
 } from '@expcat/tigercat-core'
+import { resolveTreeSelectSearch } from '../../../../core/src/internal/tree-select-search'
 import type { VirtualListHandle } from '../VirtualList'
 import { useControlledState } from '../../hooks/useControlledState'
 import { useTigerConfig } from '../tiger-config'
@@ -60,6 +63,7 @@ import type { TreeSelectProps } from './types'
 
 const EMPTY_TREE_DATA: TreeNode[] = []
 const EMPTY_MULTIPLE_VALUE: (string | number)[] = []
+const treeSearchUtils = { filterTreeNodes, getAutoExpandKeys, getVisibleTreeItems }
 
 export function useTreeSelectController(props: TreeSelectProps) {
   const {
@@ -237,19 +241,17 @@ export function useTreeSelectController(props: TreeSelectProps) {
     [multiple, selected]
   )
 
-  const visibleItems = useMemo(
-    () =>
-      resolveTreeSelectVisibleItems({
-        treeData,
-        expandedKeys: expandedSet,
-        searchQuery,
-        filterFn
-      }),
-    [expandedSet, filterFn, searchQuery, treeData]
+  const getVisibleItems = useMemo(
+    () => resolveTreeSelectSearch(treeSearchUtils, treeData, searchQuery, filterFn),
+    [treeData, searchQuery, filterFn]
   )
+  const visibleItems = useMemo(() => getVisibleItems(expandedSet), [getVisibleItems, expandedSet])
 
+  const wasOpen = useRef(false)
   useEffect(() => {
-    if (!isOpen) return
+    const alreadyOpen = wasOpen.current
+    wasOpen.current = isOpen
+    if (!isOpen || !alreadyOpen) return
     setActiveKey((current) => {
       if (visibleItems.some((item) => sameTreeKey(item.key, current))) return current
       return visibleItems.find((item) => !item.node.disabled)?.key
@@ -500,13 +502,11 @@ export function useTreeSelectController(props: TreeSelectProps) {
       defaultExpandAll: false,
       expandedKeys: expandedSet
     })
-    setExpanded(nextExpanded)
-    const visible = resolveTreeSelectVisibleItems({
-      treeData,
-      expandedKeys: expandedKeys === undefined ? nextExpanded : expandedSet,
-      searchQuery,
-      filterFn
-    })
+    // Opening only adds ancestors. Keep the current set when nothing was added.
+    const next = nextExpanded.size === expandedSet.size ? expandedSet : nextExpanded
+    setExpanded(next)
+    const visible =
+      expandedKeys === undefined && next !== expandedSet ? getVisibleItems(next) : visibleItems
     const index = getTreeSelectVisibleIndex(visible, selected)
     setActiveKey(visible[index]?.key ?? visible[0]?.key)
     if (searchable) searchInputRef.current?.focus()

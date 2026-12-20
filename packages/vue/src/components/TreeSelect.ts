@@ -25,6 +25,8 @@ import {
   commitTreeSelectNode,
   countTreeNodes,
   createLoadGuard,
+  filterTreeNodes,
+  getAutoExpandKeys,
   getEmptyLabels,
   getFirstVisibleChildKey,
   getPickerComboboxAria,
@@ -49,6 +51,7 @@ import {
   getFixedVirtualRange,
   getTreeSelectVirtualItemHeight,
   getTreeSelectVisibleIndex,
+  getVisibleTreeItems,
   isImeCompositionEvent,
   isSelectTypeaheadCharacter,
   isTreeNodeExpandable,
@@ -59,7 +62,6 @@ import {
   normalizeTreeSelectValue,
   rememberTreeSelectLabel,
   sameTreeKey,
-  resolveTreeSelectVisibleItems,
   runShakeAnimation,
   selectChevronWrapClasses,
   selectChromeIconClasses,
@@ -105,6 +107,7 @@ import {
   chevronRightSolidIcon20PathD,
   closeSolidIcon20PathD
 } from '@expcat/tigercat-core/icons/picker'
+import { resolveTreeSelectSearch } from '../../../core/src/internal/tree-select-search'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { VirtualList, type VirtualListHandle } from './VirtualList'
@@ -112,6 +115,8 @@ import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overla
 import { isHydrationMount } from '../utils/overlay-outlet'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+
+const treeSearchUtils = { filterTreeNodes, getAutoExpandKeys, getVisibleTreeItems }
 
 function iconVNode(path: string, className: string) {
   return h(
@@ -298,14 +303,10 @@ export const TreeSelect = defineComponent({
       props.expandedKeys ? new Set(props.expandedKeys) : localExpanded.value
     )
     const selectedKeys = computed(() => getTreeSelectSelectedKeys(selected.value, props.multiple))
-    const resolveVisibleItems = () =>
-      resolveTreeSelectVisibleItems({
-        treeData: treeData.value,
-        expandedKeys: expandedSet.value,
-        searchQuery: searchQuery.value,
-        filterFn: props.filterFn
-      })
-    const visibleItems = computed(resolveVisibleItems)
+    const getVisibleItems = computed(() =>
+      resolveTreeSelectSearch(treeSearchUtils, treeData.value, searchQuery.value, props.filterFn)
+    )
+    const visibleItems = computed(() => getVisibleItems.value(expandedSet.value))
     const placeholderText = computed(() => props.placeholder ?? selectLabels.value.placeholder)
     const displayText = computed(() =>
       isTreeSelectValueEmpty(selected.value, props.multiple)
@@ -713,10 +714,12 @@ export const TreeSelect = defineComponent({
           defaultExpandAll: false,
           expandedKeys: expandedSet.value
         })
-        if (initial) localExpanded.value = next
-        else setExpanded(next)
+        // Opening only adds ancestors. Still notify when the set is unchanged.
+        const expanded = next.size === expandedSet.value.size ? expandedSet.value : next
+        if (initial) localExpanded.value = expanded
+        else setExpanded(expanded)
       }
-      const visible = initial ? visibleItems.value : resolveVisibleItems()
+      const visible = visibleItems.value
       const index = getTreeSelectVisibleIndex(visible, selected.value)
       activeKey.value = visible[index]?.key ?? visible[0]?.key
     }
@@ -737,10 +740,10 @@ export const TreeSelect = defineComponent({
       })
     })
 
-    watch([visibleItems, isOpen], () => {
-      if (!isOpen.value) return
-      if (visibleItems.value.some((item) => sameTreeKey(item.key, activeKey.value))) return
-      activeKey.value = visibleItems.value.find((item) => !item.node.disabled)?.key
+    watch([visibleItems, isOpen], ([items, open], [, wasOpen]) => {
+      if (!open || !wasOpen) return
+      if (items.some((item) => sameTreeKey(item.key, activeKey.value))) return
+      activeKey.value = items.find((item) => !item.node.disabled)?.key
     })
     watch(isOpen, (open, previous) => {
       if (!open || previous) return

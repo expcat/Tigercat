@@ -97,6 +97,36 @@ describe('TreeSelect', () => {
     expect(onChange).toHaveBeenCalledWith('a')
   })
 
+  it('shares one search across typeahead, selected expansion and reopening', () => {
+    const filterFn = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    const onSearch = vi.fn()
+    const onExpand = vi.fn()
+    const { getByRole } = render(
+      <TreeSelect
+        treeData={treeData}
+        defaultValue="apple"
+        searchable
+        filterFn={filterFn}
+        onSearch={onSearch}
+        onExpand={onExpand}
+      />
+    )
+    fireEvent.keyDown(getByRole('combobox'), { key: 'F' })
+    const input = getByRole('combobox')
+    expect(input).toHaveFocus()
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Apple' }).id
+    )
+    expect(filterFn).toHaveBeenCalledTimes(4)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    fireEvent.click(getByRole('combobox'))
+    expect(getByRole('combobox')).toHaveValue('F')
+    expect(filterFn).toHaveBeenCalledTimes(4)
+    expect(onSearch.mock.calls).toEqual([['F']])
+    expect(onExpand.mock.calls).toEqual([[['fruits']], [['fruits']]])
+  })
+
   it('keeps an active visible node after narrowing the search', () => {
     const onChange = vi.fn()
     const nodes = [

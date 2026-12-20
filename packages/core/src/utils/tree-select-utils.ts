@@ -2,6 +2,7 @@ import type { ComponentSize } from '../types/base'
 import type { InputStatus } from '../types/input'
 import type { TreeCheckStrategy, TreeFilterFn, TreeNode } from '../types/tree'
 import type { TreeSelectValue } from '../types/tree-select'
+import { resolveTreeSelectSearch } from '../internal/tree-select-search'
 import { classNames } from './class-names'
 import { getPopupListOptionActiveClasses, popupListOptionActiveClasses } from './interaction-styles'
 import {
@@ -315,21 +316,21 @@ export function getTreeSelectVisibleIndex(
   return items.findIndex((item) => sameTreeKey(item.key, value))
 }
 
+const treeSearchUtils = { filterTreeNodes, getAutoExpandKeys, getVisibleTreeItems }
+
 export function resolveTreeSelectVisibleItems(options: {
   treeData: TreeNode[]
   expandedKeys: Iterable<string | number>
   searchQuery: string
   filterFn?: TreeFilterFn
 }): VisibleTreeItem[] {
-  if (!options.searchQuery) {
-    return getVisibleTreeItems(options.treeData, options.expandedKeys, undefined)
-  }
-  const matched = filterTreeNodes(options.treeData, options.searchQuery, options.filterFn)
-  const expanded = new Set<string | number>([
-    ...options.expandedKeys,
-    ...getAutoExpandKeys(options.treeData, matched)
-  ])
-  return getVisibleTreeItems(options.treeData, expanded, matched)
+  const getItems = resolveTreeSelectSearch(
+    treeSearchUtils,
+    options.treeData,
+    options.searchQuery,
+    options.filterFn
+  )
+  return getItems(options.expandedKeys)
 }
 
 export function countTreeNodes(treeData: TreeNode[]): number {

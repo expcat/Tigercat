@@ -2800,6 +2800,22 @@ React 和 Vue 的 Spotlight 只在查询归一化后为空时按 `recentIds` 排
 
 Vue 可用 `computed` 派生同样的 `searchItems`，再传给 `:items`。依赖截断结果的调用方应按 `item.key` 检查预期命令，并用传入顺序明确需要的同分优先级。
 
+### D026 TreeSelect 打开和展开时复用查询结果
+
+React 和 Vue 的 TreeSelect 在树数据、查询和 `filterFn` 不变时复用匹配结果和搜索所需的自动展开路径。首次键入打开时，列表和活动项共用这次匹配。预填 `defaultSearchValue` 后点击打开也可复用已有结果。展开通知仍会发出，受控展开仍以父级传入的 `expandedKeys` 为准。
+
+```diff
+- <TreeSelect searchable filterFn={(query, node) => { report(query); return matches(query, node) }} />
++ <TreeSelect searchable filterFn={matches} onSearch={report} />
+```
+
+```diff
+- <TreeSelect searchable :filter-fn="reportAndMatch" />
++ <TreeSelect searchable :filter-fn="matches" @update:search-value="report" />
+```
+
+只返回匹配布尔值的 `filterFn` 可原样保留。把埋点、请求等副作用移到查询事件，避免依赖谓词的调用次数。应用主动设置 `searchValue` 时，在写入处或外部查询状态的监听器中记录变更。
+
 ### D027 TreeSelect 初始打开时初始化展开、活动项和焦点
 
 Vue 的 `defaultOpen` 和初始 `open=true` 现在会展开由组件管理的已选路径，并优先将可见的已选项设为活动项。启用 `searchable` 时，已打开的组件在挂载后尝试聚焦搜索框。React 打开时也按当轮实际展开的列表选择活动项。

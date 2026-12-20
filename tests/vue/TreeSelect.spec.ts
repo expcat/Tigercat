@@ -95,6 +95,40 @@ describe('TreeSelect', () => {
     expect(emitted()['update:modelValue']).toEqual([['a']])
   })
 
+  it('reuses a prefilled search without resetting navigation on late expansion', async () => {
+    const filterFn = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    const { getByRole, rerender, emitted } = render(TreeSelect, {
+      props: {
+        treeData,
+        searchable: true,
+        defaultSearchValue: 'F',
+        defaultValue: 'apple',
+        expandedKeys: [],
+        filterFn
+      }
+    })
+    expect(filterFn).toHaveBeenCalledTimes(4)
+    await fireEvent.click(getByRole('combobox'))
+    const input = getByRole('combobox')
+    const parent = getByRole('treeitem', { name: /Fruits/ })
+    expect(parent).toHaveAttribute('aria-expanded', 'false')
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Apple' }).id
+    )
+    await fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await rerender({ expandedKeys: ['fruits'] })
+    expect(parent).toHaveAttribute('aria-expanded', 'true')
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Banana' }).id
+    )
+    expect(filterFn).toHaveBeenCalledTimes(4)
+    expect(emitted()['update:searchValue']).toBeUndefined()
+    expect(emitted()['update:expandedKeys']).toEqual([[['fruits']]])
+    expect(emitted()['expand']).toEqual([[['fruits']]])
+  })
+
   it('keeps an active visible node after narrowing the search', async () => {
     const { container, getByRole, rerender, emitted } = render(TreeSelect, {
       props: {
