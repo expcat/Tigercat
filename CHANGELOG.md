@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复 Divider 空 Fragment 的分隔线语义（React，O070）**：空 Fragment、布尔值及仅含空白的组合现在与无标签分隔线一样，作为装饰线从无障碍树中隐藏。数字 0、有效文本和元素仍可作为标签。水平和竖直共 28 组样本中，服务端渲染和 Chromium 水合后的误判均从 10 组降至 0 组。
+
 - **修复 Alert 首绘后打开时缺失的状态区域（双端，O069）**：首屏关闭的 info、success 和 warning Alert 在首次绘制后打开时，只要有内容就会提供 `role="status"` 和 `aria-live="polite"`。在 Chromium 中，React 和 Vue 各连续打开 3 次 info Alert，DOM 和无障碍树符合预期的次数从 0/6 提升到 6/6。首屏持续可见的静态内容和空容器保持原有行为。
 
 - **修复同源 iframe 目标的全屏切换（双端，O066）**：`FullscreenButton` 和 `useFullscreen` 按本次操作的目标所属文档判断全屏状态、监听变化并退出。Chromium 实测，目标延迟就绪且与原状态相反时，8 条路径从连续点击 3 次无效恢复为首击生效。切回默认目标后，4 条路径均能在原生退出后再次进入和退出全屏。

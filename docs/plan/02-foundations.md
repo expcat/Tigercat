@@ -20,7 +20,6 @@
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
-| O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线   | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。                                                |
 | O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar      | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。                                               |
 | O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较      | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                        |
 | O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                   | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。                                       |
@@ -111,14 +110,6 @@
 - **收益（估算依据）**　预计少 2 个测试用例，耗时收益不可从单次观测可靠外推。
 - **消费方与回归**　测试维护者受影响。不得删除两端各自的表单、无障碍、SSR 或交互覆盖。全仓 V8 分支基线 76.59%、门槛 76%，删除后应检查真实覆盖变化。
 - **本地验证**　`pnpm exec vitest run tests/react/Button.spec.tsx tests/vue/Button.spec.ts`、`pnpm test:coverage:report`。
-
-### O070 React Divider 的空 Fragment 被当成有标签的分隔线
-
-- **现状**　`packages/core/src/utils/divider.ts:157-161` 遇到非数组对象即判有标签。React `packages/react/src/components/Divider.tsx:31,53-69` 直接传 children。
-- **实施**　在 React 端判断标签前递归摊平 Fragment，像 React 渲染一样忽略 null 和布尔值，再沿用 Core 的字符串空白规则。保留数字 0、有效文本和真实元素作为标签。只改 React 判断，不合并 Vue/React VNode 处理。具体减少或增加的源码行数未测。
-- **收益（实测依据）**　React 常见的条件 JSX 包在 Fragment 中时，可生成空标签的 separator。Vue 对等空 Fragment 是隐藏的装饰线。
-- **消费方与回归**　React 条件 children、嵌套 Fragment、具名分隔线、水平/竖直、渐变和调用方样式。Vue 行为作为对照保留。自定义组件是否最终渲染空值无法静态判断，不把任意组件展开执行。保留双端 ARIA、axe、SSR 和现有示例。
-- **本地验证**　`pnpm exec vitest run tests/react/Divider.spec.tsx tests/vue/Divider.spec.ts`。
 
 ### O071 React AvatarGroup 无法计入 memo 包装的 Avatar
 
