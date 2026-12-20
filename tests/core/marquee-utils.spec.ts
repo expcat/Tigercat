@@ -9,11 +9,6 @@ import {
   DEFAULT_MARQUEE_GAP_PX,
   DEFAULT_MARQUEE_REPEAT,
   MAX_MARQUEE_REPEAT,
-  MARQUEE_COPIES_VAR,
-  MARQUEE_COPY_INDEX_VAR,
-  MARQUEE_DURATION_VAR,
-  MARQUEE_GAP_VAR,
-  MARQUEE_INLINE_SIGN_VAR,
   marqueeBaseStyles,
   getMarqueeCloneAttributes,
   getMarqueeContentClasses,
@@ -24,6 +19,19 @@ import {
   getMarqueeTrackStyle,
   isMarqueeFocusInside,
   isMarqueePaused,
+  resolveMarqueeAriaLabel,
+  resolveMarqueeDirection,
+  resolveMarqueePauseOnFocus,
+  resolveMarqueePauseOnHover,
+  resolveMarqueeRegion,
+  resolveMarqueeRepeat
+} from '@expcat/tigercat-core'
+import {
+  MARQUEE_COPIES_VAR,
+  MARQUEE_COPY_INDEX_VAR,
+  MARQUEE_DURATION_VAR,
+  MARQUEE_GAP_VAR,
+  MARQUEE_INLINE_SIGN_VAR,
   isMarqueeReverse,
   isMarqueeVertical,
   marqueeCloneClasses,
@@ -31,16 +39,10 @@ import {
   marqueePauseHoverClasses,
   marqueeReverseClasses,
   marqueeStaticClasses,
-  resolveMarqueeAriaLabel,
-  resolveMarqueeDirection,
   resolveMarqueeDuration,
   resolveMarqueeGap,
-  resolveMarqueePauseOnFocus,
-  resolveMarqueePauseOnHover,
-  resolveMarqueeRegion,
-  resolveMarqueeRepeat,
   shouldLoopMarquee
-} from '@expcat/tigercat-core'
+} from '../../packages/core/src/utils/marquee-utils'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 

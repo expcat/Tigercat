@@ -3792,6 +3792,176 @@ function findActiveAnchor(
 
 `getScrollSpyTargetHrefs` 保持递归、禁用与空 href 的过滤顺序。`getScrollSpyItemByHref` 保持首匹配与 `depth`，允许查到禁用项。`resolveSectionActiveHref` 保留非空控制值优先，空字符串回退到检测值。`scrollAreaHasFocusable` 沿用上面的选择器，保留 iframe 与简化匹配语义。`resolveScrollSpySectionModel` 同形委托 `createSectionScrollModel`，保留 `activeHref`、`scrollRoot`、`reducedMotion` 三个字段与容器、reduced motion 求值。
 
+### D001 C21-F09 Carousel 与 Marquee 的 25 个 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了 `CarouselVisibilityDocument`、`getCarouselDisplayIndex`、`resolveCarouselLoopSnap`、`getCarouselLoopTarget`、`getScrollTransform`、`getCarouselTouchPoint`、`isCarouselHorizontalLock`、`resolveCarouselTabKeyboardNavigation`、`getCarouselDotsOrientation`、`getCarouselCloneAttributes`、`MARQUEE_DURATION_VAR`、`MARQUEE_COPIES_VAR`、`MARQUEE_GAP_VAR`、`MARQUEE_INLINE_SIGN_VAR`、`MARQUEE_COPY_INDEX_VAR`、`marqueePauseHoverClasses`、`marqueePauseFocusClasses`、`marqueeReverseClasses`、`marqueeStaticClasses`、`marqueeCloneClasses`、`isMarqueeVertical`、`isMarqueeReverse`、`resolveMarqueeDuration`、`resolveMarqueeGap`、`shouldLoopMarquee`。Carousel 与 Marquee 组件、props、事件和子路径不变，Vue 和 React 应用按同一方式迁移。`clampSlideIndex`、`resolveCarouselWindowTransition`、`getCarouselAxisTransform`、`isCarouselRtl`、`getGestureTouchPoint`、`isCarouselAxisLock`、`resolveCarouselKeyboardNavigation`、`resolveMarqueeDirection`、`resolveMarqueeRepeat`、`getMarqueeTrackStyle`、`CarouselAutoplayControllerOptions` 等替代入口继续从 Core 根导出。`resolveCarouselTabKeyboardNavigation`、`getCarouselDotsOrientation`、`getCarouselCloneAttributes` 三个名字在仓内连测试引用都没有，实现一并删除，其余声明保留在源文件供直读。
+
+```diff
+- import type { CarouselVisibilityDocument } from '@expcat/tigercat-core'
++ type CarouselVisibilityDocument = NonNullable<ReturnType<NonNullable<CarouselAutoplayControllerOptions['getDocument']>>>
+- getCarouselDisplayIndex(index, n, looping)
++ looping ? clampSlideIndex(index, n) + 1 : clampSlideIndex(index, n)
+- resolveCarouselLoopSnap(display, n)
++ n <= 1 ? null : display === 0 ? n : display === n + 1 ? 1 : null
+- getScrollTransform(display, dir)
++ (isCarouselRtl(dir) ? 'translateX(' : 'translateX(-') + (Number.isFinite(display) ? display : 0) * 100 + '%)'
+- getCarouselTouchPoint(touches)
++ getGestureTouchPoint(touches)  // 取返回点的 x、y，空触点返回 null
+- isCarouselHorizontalLock(start, current)
++ isCarouselAxisLock(start, current, 'horizontal')
+- resolveCarouselTabKeyboardNavigation(key, axis, dir)
++ resolveCarouselKeyboardNavigation(key, dir, axis)
+- getCarouselDotsOrientation(position)
++ position === 'left' || position === 'right' ? 'vertical' : 'horizontal'
+- getCarouselCloneAttributes()
++ { 'data-tiger-carousel-clone': '', 'aria-hidden': true, inert: true } as const
+- MARQUEE_DURATION_VAR
++ '--tiger-marquee-duration'
+- MARQUEE_COPIES_VAR
++ '--tiger-marquee-copies'
+- MARQUEE_GAP_VAR
++ '--tiger-marquee-gap'
+- MARQUEE_INLINE_SIGN_VAR
++ '--tiger-marquee-inline-sign'
+- MARQUEE_COPY_INDEX_VAR
++ '--tiger-marquee-copy-index'
+- marqueePauseHoverClasses
++ 'tiger-marquee-pause-hover'
+- marqueePauseFocusClasses
++ 'tiger-marquee-pause-focus'
+- marqueeReverseClasses
++ 'tiger-marquee-reverse'
+- marqueeStaticClasses
++ 'tiger-marquee-static'
+- marqueeCloneClasses
++ 'tiger-marquee-clone'
+- isMarqueeVertical(dir)
++ resolveMarqueeDirection(dir) === 'up' || resolveMarqueeDirection(dir) === 'down'
+- isMarqueeReverse(dir)
++ resolveMarqueeDirection(dir) === 'end' || resolveMarqueeDirection(dir) === 'down'
+- resolveMarqueeDuration(duration)
++ getMarqueeTrackStyle({ duration })['--tiger-marquee-duration']
+- resolveMarqueeGap(gap)
++ getMarqueeTrackStyle({ gap })['--tiger-marquee-gap']
+- shouldLoopMarquee(repeat)
++ resolveMarqueeRepeat(repeat) >= 2
+```
+
+`CarouselVisibilityDocument` 是纯类型，迁移表达式从保留的 `CarouselAutoplayControllerOptions['getDocument']` 回调取回同一文档形状，编译期双向等价，运行时不产生 JavaScript。`getCarouselDisplayIndex` 与 `resolveCarouselLoopSnap` 服务旧克隆布局，先用 `clampSlideIndex` 收敛索引再按上式计算，边界输入（空轨道、越界、非有限数）与旧实现逐例一致。
+
+`getCarouselLoopTarget` 有两种归宿。真实节点轨道改用保留的 `resolveCarouselWindowTransition({ from, to, count: n, looping, source: 'step' })`，取其 `base` 与 `toOffset`，这是与旧克隆索引不同的模型，切换前请确认轨道渲染方式。仍自管旧克隆轨道的调用按下面的本地表达式迁移，返回值与旧实现的 `logicalIndex`、`displayIndex`、`needsSnap` 在全部边界输入上一致。
+
+```ts
+import { clampSlideIndex } from '@expcat/tigercat-core'
+
+function carouselLoopTarget(from: number, to: number, n: number, looping: boolean) {
+  const a = clampSlideIndex(from, n)
+  const b = clampSlideIndex(to, n)
+  const wrapNext = looping && a === n - 1 && b === 0
+  const wrapPrev = looping && a === 0 && b === n - 1
+  return {
+    logicalIndex: wrapNext ? 0 : b,
+    displayIndex: !looping ? b : wrapNext ? n + 1 : wrapPrev ? 0 : b + 1,
+    needsSnap: Boolean(wrapNext || wrapPrev)
+  }
+}
+```
+
+`getScrollTransform` 的迁移取决于调用方要的字符串形式。需要保留原 `translateX(...)` CSS 字符串的调用用上面的本地表达式，RTL 返回正位移、LTR 返回负位移，与修正后的旧行为一致。只用标准轨道样式的调用改用 `getCarouselAxisTransform(display, 'horizontal', 1, dir)`，它输出 `translate3d(...)` 形式，字符串与旧 helper 不同，标准非负 display 下渲染位移等价。负 display 在 LTR（含缺省方向）下旧 helper 输出 `translateX(--…)` 非法字符串、浏览器忽略，本地表达式逐字保留这一旧怪癖，axis 形式则归一为有效 `translate3d`。需要逐字旧字符串的调用一律用本地表达式。v3.0.0-rc.2 档案里以 `getScrollTransform` 为 RTL 位移参照的说明已加注指向本段。
+
+`getCarouselTouchPoint` 委托保留的 `getGestureTouchPoint`，取返回点的 `x`、`y` 组成新对象，空触点返回 null。`isCarouselHorizontalLock` 同形委托 `isCarouselAxisLock(start, current, 'horizontal')`。`resolveCarouselTabKeyboardNavigation` 与 `resolveCarouselKeyboardNavigation` 仅参数顺序不同，迁移时把 `dir` 与 `axis` 对调。`getCarouselDotsOrientation` 与 `getCarouselCloneAttributes` 用上面的字面量表达式即可，后者每次返回新对象。
+
+Marquee 的五个 CSS 变量常量与五个类片段常量都是固定字符串，直接按 diff 替换字面量。`isMarqueeVertical` 与 `isMarqueeReverse` 先用保留的 `resolveMarqueeDirection` 归一化方向再判断，非法方向回退与旧实现一致。`resolveMarqueeDuration` 与 `resolveMarqueeGap` 改读 `getMarqueeTrackStyle` 的对应变量，保留缺省与非法数值回退、长度格式与单位处理。`shouldLoopMarquee` 用 `resolveMarqueeRepeat(repeat) >= 2`，保留默认值与上下限。
+
+### D001 C22-F08 LoadingBar、Progress 与 Skeleton 的 20 个 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了 `DEFAULT_LOADING_BAR_ARIA_LABEL`、`LOADING_BAR_START_PERCENTAGE`、`LOADING_BAR_MAX_TRICKLE_PERCENTAGE`、`LOADING_BAR_TRICKLE_INTERVAL_MS`、`LOADING_BAR_FINISH_HIDE_DELAY_MS`、`loadingBarContainerBaseClasses`、`createInitialLoadingBarState`、`clampLoadingBarPercentage`、`resolveLoadingBarColor`、`resolveLoadingBarHeight`、`resolveLoadingBarFillColor`、`resolveLoadingBarAriaLabel`、`getLoadingBarColorClasses`、`nextLoadingBarTricklePercentage`、`resolveLoadingBarMountTarget`、`formatProgressPercent`、`clampPercentage`、`skeletonBaseClasses`、`skeletonAnimationClasses`、`skeletonVariantSizeClasses`。仅定义文件内使用的 59 个值和类型全部保留，其中 `LoadingBarProps`、`MessageProps`、`NotificationProps`、`NotificationActionContext`、`NotificationAction` 有明确组件文档消费。`createLoadingBarController`、`getLoadingBarContainerClasses`、`getLoadingBarFillClasses`、`getLoadingBarNoticeText`、`getLoadingBarProgressValue`、`getLoadingLabel`、`resolveImperativeMountTarget`、`getSkeletonClasses` 等替代入口继续从 Core 根导出。Vue 和 React 应用按同一方式迁移，组件用法不变。
+
+Core 根没有公开的 `clamp`，下表与迁移表达式里的 `clamp(p)` 指应用本地的百分比收敛函数，定义如下，`clampLoadingBarPercentage` 与 `clampPercentage` 的边界行为都与它逐例一致。
+
+```ts
+const clamp = (p: number): number => (Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : 0)
+```
+
+```diff
+- DEFAULT_LOADING_BAR_ARIA_LABEL
++ getLoadingBarNoticeText('loading')
+- LOADING_BAR_START_PERCENTAGE
++ const startPercentage = 8
+- LOADING_BAR_MAX_TRICKLE_PERCENTAGE
++ const trickleMax = 94
+- LOADING_BAR_TRICKLE_INTERVAL_MS
++ const trickleIntervalMs = 200
+- LOADING_BAR_FINISH_HIDE_DELAY_MS
++ const finishHideDelayMs = 300
+- loadingBarContainerBaseClasses
++ getLoadingBarContainerClasses()
+- createInitialLoadingBarState()
++ createLoadingBarController().getState()
+- clampLoadingBarPercentage(p)
++ clamp(p)
+- resolveLoadingBarColor(color)
++ color ?? 'primary'
+- resolveLoadingBarHeight(height)
++ typeof height === 'number' && Number.isFinite(height) && height > 0 ? height : 2
+- resolveLoadingBarFillColor(status, color)
++ status === 'error' ? 'danger' : (color ?? 'primary')
+- resolveLoadingBarAriaLabel(ariaLabel, locale)
++ getLoadingLabel(locale, ariaLabel?.trim())
+- getLoadingBarColorClasses(color)
++ getLoadingBarFillClasses('loading', color)
+- nextLoadingBarTricklePercentage(current, random)
++ createLoadingBarController()  // 自身 trickle，精确手算见下
+- resolveLoadingBarMountTarget(container)
++ resolveImperativeMountTarget(container)
+- formatProgressPercent(p, locales)
++ new Intl.NumberFormat(locales, { style: 'percent', maximumFractionDigits: 0 }).format(clamp(p) / 100)
+- clampPercentage(p)
++ clamp(p)
+- skeletonBaseClasses
++ getSkeletonClasses('text', 'none', 'circle', { omitWidth: true, omitHeight: true })
+- skeletonAnimationClasses[animation]
++ getSkeletonClasses(variant, animation)
+- skeletonVariantSizeClasses[variant]
++ getSkeletonClasses(variant, 'none')
+```
+
+四个数值常量改本地常量即可，跟随 Controller 行为的调用在浏览器中 `controller.start()` 后读 `controller.getState().percentage` 得到起始 8，trickle 间隔 200ms、结束隐藏延迟 300ms 与常量一致，组件测试可直接验状态更新或等待宿主消失。`DEFAULT_LOADING_BAR_ARIA_LABEL` 用 `getLoadingBarNoticeText('loading')`，无 locale 时得到相同缺省文本。`loadingBarContainerBaseClasses` 同形委托 `getLoadingBarContainerClasses()`。
+
+`createInitialLoadingBarState` 与 `createLoadingBarController().getState()` 的取值相等，引用语义有一处差异。旧 helper 每次调用返回一份新快照，`getState()` 返回控制器的活状态，在未突变前引用稳定。依赖「每次拿到独立对象」的调用方请自行展开一份副本。
+
+`resolveLoadingBarColor` 对类型内的输入用 `color ?? 'primary'`。接收外部数据时改用 `['primary', 'success', 'warning', 'danger', 'info'].includes(color ?? '') ? color : 'primary'`，非法值回退 primary，与旧实现一致。`resolveLoadingBarFillColor` 的 `status === 'error'` 分支返回 danger，其余走 `color ?? 'primary'`，外部颜色先按上行校验。`resolveLoadingBarHeight` 保留正有限数否则回退 2。`resolveLoadingBarAriaLabel` 委托 `getLoadingLabel(locale, ariaLabel?.trim())`，保留空白裁剪与 locale 回退。
+
+`getLoadingBarColorClasses` 的迁移分两种。进度填充用 `getLoadingBarFillClasses('loading', color)`，它在颜色 class 之外还带基础 class，是旧颜色 class 的超集。只需要颜色 class 的应用维护本地色表，danger 用 `--tiger-error`。
+
+```ts
+const loadingBarColorClasses = {
+  primary: 'bg-[color:var(--tiger-primary)]',
+  success: 'bg-[color:var(--tiger-success)]',
+  warning: 'bg-[color:var(--tiger-warning)]',
+  danger: 'bg-[color:var(--tiger-error)]',
+  info: 'bg-[color:var(--tiger-info)]'
+} as const
+```
+
+`nextLoadingBarTricklePercentage` 常规进度直接用 `createLoadingBarController()` 的自身 trickle。需要保留精确手算的调用按下面的本地表达式迁移，`random()` 仅在 `p` 小于 94 时求值，调用次数与旧实现一致。
+
+```ts
+const clamp = (p: number): number => (Number.isFinite(p) ? Math.max(0, Math.min(100, p)) : 0)
+
+function nextTrickle(current: number, random: () => number): number {
+  const p = clamp(current)
+  if (p >= 94) return 94
+  const sample = random()
+  const s = Number.isFinite(sample) ? Math.max(0, Math.min(1, sample)) : 0.5
+  return Math.min(94, p + Math.max(0.5, (94 - p) * 0.08 * (0.4 + s)))
+}
+```
+
+`resolveLoadingBarMountTarget` 同形委托 `resolveImperativeMountTarget(container)`，非法选择器的告警路径只在浏览器触发。`formatProgressPercent` 用 `Intl.NumberFormat` 的 percent 风格配 `clamp(p) / 100`，保留整数百分比与 locale 分组。`clampPercentage` 用本地 `clamp(p)`。
+
+Skeleton 的三个 class 入口改用 `getSkeletonClasses`。`skeletonBaseClasses` 用 `getSkeletonClasses('text', 'none', 'circle', { omitWidth: true, omitHeight: true })`。`skeletonAnimationClasses` 标准骨架用 `getSkeletonClasses(variant, animation)`，只取动画类时用本地表 `({ pulse: 'tiger-motion-aware tiger-skeleton-pulse', wave: 'tiger-motion-aware tiger-skeleton-wave', none: '' })[animation]`。`skeletonVariantSizeClasses` 用 `getSkeletonClasses(variant, 'none')` 获取骨架及默认几何 class，直接读取原尺寸记录的调用把宽高放在本地尺寸表再按 `sizes[variant]` 取值。
+
 ### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
 
 下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。
@@ -4126,7 +4296,7 @@ ConfigProvider / Icon：`iconRegistry` 配置此前已在 Core 类型与 React P
 
 Core 布局 helper 返回键调整：`getRowGutterStyleVars` / `getRowAlignJustifyVars` 现在输出响应式输入变量（`--tiger-row-gutter-x-base`、`--tiger-row-gutter-x-md`、`--tiger-row-align-base` 等），不再直接输出 `--tiger-row-gutter-x` / `--tiger-row-align` / `--tiger-row-justify` 这些由样式表按视口提升的输出变量。把返回对象 spread 到 Row 根元素 `style` 的用法不受影响；按旧键名硬编码读取返回值的调用方改用新键名。用户仍可在 Row 的 `style` 上直接写输出变量（如 `--tiger-row-gutter-x: 24px`）覆盖全部断点。
 
-Core Carousel 轨道位移 helper 修正：`getScrollTransform(index, dir)` 此前忽略 `dir` 参数，RTL 下位移方向错误，本轮修正为 RTL 返回正位移；曾按旧的错误方向手工反向补偿的外部消费者应移除补偿。`getCarouselAxisTransform(index, axis, perView, dir?)` 新增可选 `dir` 参数，只影响水平 RTL 的符号；省略该参数的既有调用行为不变，无需迁移。
+Core Carousel 轨道位移 helper 修正：`getScrollTransform(index, dir)` 此前忽略 `dir` 参数，RTL 下位移方向错误，本轮修正为 RTL 返回正位移；曾按旧的错误方向手工反向补偿的外部消费者应移除补偿。`getCarouselAxisTransform(index, axis, perView, dir?)` 新增可选 `dir` 参数，只影响水平 RTL 的符号；省略该参数的既有调用行为不变，无需迁移。（`getScrollTransform` 其后已在 D001 C21-F09 从 Core 根退役，需要原 `translateX` 字符串或标准轨道位移的调用按 Unreleased 的「D001 C21-F09」一节迁移。）
 
 拖拽与 FileManager 的公开 helper 调整：`ListDragItemBindings` 新增 `data-drag-id-type`，用于 DOM 往返时保留数字 id。自定义拖拽渲染请继续展开完整 bindings；此前只手动转发 `data-drag-id` / `data-drag-index` 的用法需改为转发完整 bindings，否则数字 key 会按字符串处理。`createFileManagerMeasure(...).windowFor(keys, scrollTop, viewport, columns?)` 新增可选 `columns`，省略时仍按单列计算，既有调用无需迁移。
 

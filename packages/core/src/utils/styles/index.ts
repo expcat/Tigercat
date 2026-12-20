@@ -81,8 +81,45 @@ export * from '../descriptions-utils'
 export * from '../timeline-utils'
 export * from '../workflow-timeline-utils'
 export * from '../workflow-viewer-layout'
-export * from '../skeleton-utils'
-export * from '../progress-utils'
+export {
+  skeletonBaseStyles,
+  SKELETON_MAX_ROWS,
+  resolveSkeletonRows,
+  resolveSkeletonVariant,
+  skeletonShapeClasses,
+  type SkeletonClassOptions,
+  getSkeletonClasses,
+  getSkeletonInlineStyle,
+  getParagraphRowWidth,
+  isSkeletonNamed,
+  resolveSkeletonAriaHidden
+} from '../skeleton-utils'
+export {
+  progressBaseStyles,
+  progressMetricVars,
+  progressLineBaseClasses,
+  progressLineInnerClasses,
+  progressTextBaseClasses,
+  progressCircleBaseClasses,
+  progressLineSizeClasses,
+  progressCircleSizeClasses,
+  progressTextSizeClasses,
+  progressStripedClasses,
+  progressStripedAnimationClasses,
+  getStatusVariant,
+  formatProgressText,
+  calculateCirclePath,
+  getCircleSize,
+  progressTrackBgClasses,
+  progressCircleTextClasses,
+  progressCircleTrackStrokeClasses,
+  type ProgressViewInput,
+  type ProgressView,
+  resolveProgressView,
+  getProgressFillClasses,
+  progressStepFilled,
+  getProgressStrokeClasses
+} from '../progress-utils'
 export {
   collapseBaseClasses,
   collapseGhostClasses,
@@ -295,7 +332,24 @@ export * from '../alert-utils'
 export * from '../message-utils'
 export * from '../notification-utils'
 export * from '../loading-utils'
-export * from '../loading-bar-utils'
+export {
+  DEFAULT_LOADING_BAR_HEIGHT,
+  DEFAULT_LOADING_BAR_COLOR,
+  DEFAULT_LOADING_BAR_MIN_DISPLAY_MS,
+  loadingBarFillBaseClasses,
+  loadingBarColorClasses,
+  type LoadingBarNotice,
+  type LoadingBarRuntimeState,
+  getLoadingBarNoticeText,
+  getLoadingBarProgressValue,
+  getLoadingBarContainerClasses,
+  getLoadingBarFillClasses,
+  getLoadingBarFillStyle,
+  type LoadingBarTimeoutId,
+  type LoadingBarTimerHooks,
+  type LoadingBarController,
+  createLoadingBarController
+} from '../loading-bar-utils'
 export {
   createFloatingHoverDelayController,
   createOverlayPopupController,
@@ -363,7 +417,32 @@ export {
   getHighlightMarkClasses,
   sliceTextByHighlightRanges
 } from '../highlight-utils'
-export * from '../marquee-utils'
+export {
+  marqueeRootClasses,
+  marqueeHorizontalClasses,
+  marqueeVerticalClasses,
+  marqueeTrackClasses,
+  marqueeTrackVerticalClasses,
+  marqueeContentClasses,
+  marqueeContentVerticalClasses,
+  marqueeFadeClasses,
+  marqueeBaseStyles,
+  resolveMarqueeDirection,
+  resolveMarqueeRepeat,
+  resolveMarqueePauseOnHover,
+  resolveMarqueePauseOnFocus,
+  resolveMarqueeAriaLabel,
+  resolveMarqueeRegion,
+  syncMarqueeClones,
+  getMarqueeCloneAttributes,
+  isMarqueePaused,
+  isMarqueeFocusInside,
+  getMarqueeTrackStyle,
+  getMarqueeContentStyle,
+  getMarqueeRootClasses,
+  getMarqueeTrackClasses,
+  getMarqueeContentClasses
+} from '../marquee-utils'
 export * from '../split-button-utils'
 
 // Image components
@@ -521,7 +600,83 @@ export {
 export type { ImageComparePointerRect, ImageCompareKeyboardOptions } from '../image-compare-utils'
 
 // Other components
-export * from '../carousel-utils'
+export {
+  type CarouselFrameCallback,
+  type CarouselFrameRequest,
+  type CarouselFrameCancel,
+  type CarouselSwipeDirection,
+  type CarouselDir,
+  type CarouselAxis,
+  type CarouselTouchPoint,
+  type CarouselSwipeOptions,
+  type CarouselLoopTarget,
+  type CarouselRegion,
+  type CarouselAutoplayControllerOptions,
+  type CarouselAutoplayController,
+  resolveCarouselDir,
+  isCarouselRtl,
+  resolveCarouselRootDir,
+  normalizeAutoplayInterval,
+  isCarouselAutoplayRequested,
+  isCarouselAutoplayEnabled,
+  carouselBaseClasses,
+  carouselViewportClasses,
+  carouselTrackScrollClasses,
+  getCarouselViewportClasses,
+  getCarouselTrackScrollClasses,
+  carouselTrackInstantClasses,
+  carouselBaseStyles,
+  carouselTrackFadeClasses,
+  carouselSlideBaseClasses,
+  carouselSlideFadeActiveClasses,
+  carouselSlideFadeInactiveClasses,
+  carouselDotsBaseClasses,
+  carouselDotsPositionClasses,
+  carouselDotClasses,
+  carouselDotMarkClasses,
+  carouselDotActiveClasses,
+  carouselArrowBaseClasses,
+  carouselPrevArrowClasses,
+  carouselNextArrowClasses,
+  carouselArrowDisabledClasses,
+  carouselPauseButtonClasses,
+  getCarouselContainerClasses,
+  getCarouselDotsClasses,
+  getCarouselDotClasses,
+  getCarouselDotMarkClasses,
+  getCarouselArrowClasses,
+  getCarouselSlideClasses,
+  getNextSlideIndex,
+  getPrevSlideIndex,
+  isNextDisabled,
+  isPrevDisabled,
+  clampSlideIndex,
+  shouldLoopCarousel,
+  getCarouselSlidesPerView,
+  getCarouselWindowStart,
+  isCarouselSlideVisible,
+  resolveCarouselSlideOrder,
+  type CarouselWindowTrackState,
+  type CarouselWindowTransition,
+  resolveCarouselWindowTransition,
+  getCarouselAxisTransform,
+  getCarouselTrackRenderedOffset,
+  getCarouselSlideSizeStyle,
+  formatCarouselSlideStatus,
+  carouselStatusClasses,
+  getCarouselPointerPoint,
+  resolveCarouselSwipeDirection,
+  isCarouselAxisLock,
+  isCarouselChromeTarget,
+  isCarouselKeyboardIgnoredTarget,
+  resolveCarouselKeyboardNavigation,
+  resolveCarouselRegion,
+  isCarouselPaused,
+  isCarouselFocusInside,
+  createCarouselAutoplayController,
+  carouselPrevArrowPath,
+  carouselNextArrowPath
+} from '../carousel-utils'
 export {
   anchorBaseClasses,
   anchorInkContainerVerticalClasses,

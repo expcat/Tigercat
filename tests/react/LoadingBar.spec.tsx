@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { act, render, waitFor } from '@testing-library/react'
-import { LOADING_BAR_FINISH_HIDE_DELAY_MS } from '@expcat/tigercat-core'
+import { LOADING_BAR_FINISH_HIDE_DELAY_MS } from '../../packages/core/src/utils/loading-bar-utils'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'

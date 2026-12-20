@@ -701,30 +701,6 @@ export function resolveCarouselKeyboardNavigation(
   return null
 }
 
-export function resolveCarouselTabKeyboardNavigation(
-  key: string,
-  orientation: 'horizontal' | 'vertical',
-  dir?: string | null
-): 'prev' | 'next' | 'first' | 'last' | null {
-  if (key === 'Home') return 'first'
-  if (key === 'End') return 'last'
-  const rtl = isCarouselRtl(dir)
-  if (orientation === 'vertical') {
-    if (key === 'ArrowUp') return 'prev'
-    if (key === 'ArrowDown') return 'next'
-    return null
-  }
-  if (key === 'ArrowLeft') return rtl ? 'next' : 'prev'
-  if (key === 'ArrowRight') return rtl ? 'prev' : 'next'
-  return null
-}
-
-export function getCarouselDotsOrientation(
-  position: CarouselDotPosition
-): 'horizontal' | 'vertical' {
-  return position === 'left' || position === 'right' ? 'vertical' : 'horizontal'
-}
-
 export function resolveCarouselRegion(
   input: {
     ariaLabel?: string | null
@@ -763,18 +739,6 @@ export function isCarouselFocusInside(
   related: EventTarget | null
 ): boolean {
   return isNodeOfAnyRealm(root) && isNodeOfAnyRealm(related) && root.contains(related)
-}
-
-export function getCarouselCloneAttributes(): {
-  'data-tiger-carousel-clone': ''
-  'aria-hidden': true
-  inert: true
-} {
-  return {
-    'data-tiger-carousel-clone': '',
-    'aria-hidden': true,
-    inert: true
-  }
 }
 
 export function createCarouselAutoplayController(

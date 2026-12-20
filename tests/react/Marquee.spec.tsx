@@ -7,12 +7,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Marquee } from '@expcat/tigercat-react/Marquee'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
+import { marqueeBaseStyles } from '@expcat/tigercat-core'
 import {
   MARQUEE_COPY_INDEX_VAR,
   MARQUEE_DURATION_VAR,
-  MARQUEE_INLINE_SIGN_VAR,
-  marqueeBaseStyles
-} from '@expcat/tigercat-core'
+  MARQUEE_INLINE_SIGN_VAR
+} from '../../packages/core/src/utils/marquee-utils'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
