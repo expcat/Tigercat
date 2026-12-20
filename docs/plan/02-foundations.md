@@ -20,7 +20,6 @@
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
-| O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域         | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                                                      |
 | O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线   | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。                                                |
 | O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar      | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。                                               |
 | O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较      | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                        |
@@ -112,14 +111,6 @@
 - **收益（估算依据）**　预计少 2 个测试用例，耗时收益不可从单次观测可靠外推。
 - **消费方与回归**　测试维护者受影响。不得删除两端各自的表单、无障碍、SSR 或交互覆盖。全仓 V8 分支基线 76.59%、门槛 76%，删除后应检查真实覆盖变化。
 - **本地验证**　`pnpm exec vitest run tests/react/Button.spec.tsx tests/vue/Button.spec.ts`、`pnpm test:coverage:report`。
-
-### O069 Alert 在首屏关闭、绘制后打开时漏掉状态区域
-
-- **现状**　`packages/core/src/utils/alert-utils.ts:109-138` 要求首屏后的非 error、有内容 Alert 使用 `role=status` 和 `aria-live=polite`。`skills/tigercat/references/shared/props/alert.md:16` 也描述首屏后新插入。 复核补充（2026-12-10）：迟到 title 的 role 与 aria-live 缺失只是已复现的 DOM 事实，播报契约仍待用户决定。
-- **实施**　两端在实际从不显示变为显示时依据当前 paint 状态确定插入语义，复用 Core 的 `resolveAlertLive`。保留首屏可见静态内容安静、无内容不设 live、error 的 `role=alert`、调用方 role 覆盖、倒计时与受控事件。受影响的是一个已复现输入路径，实际朗读和改动行数未测。
-- **收益（实测依据）**　两端受控 Alert 都受影响。在模拟首屏前创建、绘制后打开的场景，实际 DOM 均缺少承诺的状态区域。没有实测屏幕阅读器朗读。
-- **消费方与回归**　Vue/React Alert、受控 `open`、SSR/hydration、重新关闭再打开和动态内容均可能依赖现状。保留关闭焦点、倒计时暂停、slot/action、图标隐藏和独立 axe。`packages/core/src/utils/env.ts:1-2` 的 `isBrowser()` 要求 window 与 document，而 React `Alert.tsx:98` 只检查 document。正常浏览器两者同真，只有 document 的混合环境不等价，不能把它作为本发现的根因。
-- **本地验证**　`pnpm exec vitest run tests/core/alert-utils.spec.ts tests/vue/Alert.spec.ts tests/react/Alert.spec.tsx`。
 
 ### O070 React Divider 的空 Fragment 被当成有标签的分隔线
 

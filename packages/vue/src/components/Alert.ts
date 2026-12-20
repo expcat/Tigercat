@@ -211,10 +211,10 @@ export const Alert = defineComponent({
     const dismissed = ref(false)
     const ratio = ref(1)
     const alertRef = ref<HTMLElement | null>(null)
-    const inserted = isAlertInsertedAfterPaint()
     const shown = computed(() =>
       props.open === false ? false : props.open === true ? true : !dismissed.value
     )
+    const inserted = computed(() => shown.value && isAlertInsertedAfterPaint())
 
     const requestClose = (fromCloseButton: boolean) => {
       const event = new Event('close', { cancelable: true })
@@ -381,7 +381,7 @@ export const Alert = defineComponent({
       }
 
       const hasContent = hasTitle || hasDescription || hasDefault || !!slots.action
-      const live = resolveAlertLive(props.type, hasContent, inserted)
+      const live = resolveAlertLive(props.type, hasContent, inserted.value)
       const role = typeof attrsRole === 'string' ? attrsRole : live.role
 
       return h(

@@ -93,7 +93,6 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
   const [dismissed, setDismissed] = useState(false)
   const [ratio, setRatio] = useState(1)
   const alertRef = useRef<HTMLDivElement>(null)
-  const inserted = useRef(isAlertInsertedAfterPaint()).current
   const countdown = useRef(
     createAlertCountdown({
       enabled: typeof document !== 'undefined',
@@ -142,6 +141,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
   )
 
   const shown = open === false ? false : open === true ? true : !dismissed
+  const inserted = useMemo(() => shown && isAlertInsertedAfterPaint(), [shown])
 
   const syncPaused = (
     event: React.SyntheticEvent<HTMLDivElement>,
