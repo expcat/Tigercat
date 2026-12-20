@@ -3,9 +3,10 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React, { createRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Tour } from '@expcat/tigercat-react/Tour'
 import { Modal } from '@expcat/tigercat-react/Modal'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -495,6 +496,36 @@ describe('Tour', () => {
   })
 
   describe('Overlay lifecycle', () => {
+    it.each([
+      { provider: true, name: 'Step 1', next: 'Step 2', tour: <Tour open steps={baseSteps} /> },
+      {
+        provider: false,
+        name: 'Could not load this tour.',
+        tour: <Tour open steps={[]} loadSteps={() => Promise.reject(new Error('offline'))} />
+      }
+    ])(
+      'renders $name in the iframe (provider=$provider)',
+      async ({ provider, name, next, tour }) => {
+        const iframe = document.body.appendChild(document.createElement('iframe'))
+        const doc = iframe.contentDocument!
+        const child = createPortal(tour, doc.body)
+        const { unmount } = render(provider ? <ConfigProvider>{child}</ConfigProvider> : child)
+        try {
+          const frame = within(doc.body)
+          expect(await frame.findByRole('dialog', { name })).toHaveFocus()
+          expect(document.querySelector('[data-tiger-tour]')).toBeNull()
+          if (next) {
+            const user = userEvent.setup({ document: doc })
+            await user.click(frame.getByRole('button', { name: 'Next' }))
+            expect(frame.getByRole('dialog', { name: next })).toHaveFocus()
+          }
+        } finally {
+          unmount()
+          iframe.remove()
+        }
+      }
+    )
+
     it('moves focus to the dialog when opened', async () => {
       render(<Tour steps={baseSteps} open={true} />)
       const dialog = await screen.findByRole('dialog')

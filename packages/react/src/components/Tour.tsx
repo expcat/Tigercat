@@ -148,13 +148,34 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   const overlayActive = visible || showError
   const [targetRect, setTargetRect] = useState<TourRect | undefined>()
   const [popoverSize, setPopoverSize] = useState<TourSize | undefined>()
+  const { anchorRef, target: portalTarget } = useOverlayPortalTarget('viewport')
   const rootRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const [popoverElement, setPopoverElement] = useState<HTMLDivElement | null>(null)
-  const setPopoverRef = useCallback((element: HTMLDivElement | null) => {
-    popoverRef.current = element
-    setPopoverElement(element)
-  }, [])
+  // On initial open the provider outlet can attach and detach after the iframe
+  // portal mounts. Only the anchor's document may set or clear the live refs.
+  const setRootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element || element.ownerDocument !== anchorRef.current?.ownerDocument) return
+      rootRef.current = element
+      return () => {
+        rootRef.current = null
+      }
+    },
+    [anchorRef]
+  )
+  const setPopoverRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element || element.ownerDocument !== anchorRef.current?.ownerDocument) return
+      popoverRef.current = element
+      setPopoverElement(element)
+      return () => {
+        popoverRef.current = null
+        setPopoverElement(null)
+      }
+    },
+    [anchorRef]
+  )
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -167,7 +188,6 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   const reactId = useId()
   const titleId = `tiger-tour-${reactId}-title`
   const descriptionId = `tiger-tour-${reactId}-description`
-  const { anchorRef } = useOverlayPortalTarget('viewport')
   const targetExemptRef = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
@@ -397,9 +417,9 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     return (
       <>
         {anchor}
-        <OverlayPortal>
+        <OverlayPortal target={portalTarget}>
           <div
-            ref={rootRef}
+            ref={setRootRef}
             className="contents"
             data-tiger-overlay-layer=""
             data-tiger-tour-root="">
@@ -464,7 +484,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   )
 
   const overlay = (
-    <div ref={rootRef} className="contents" data-tiger-overlay-layer="" data-tiger-tour-root="">
+    <div ref={setRootRef} className="contents" data-tiger-overlay-layer="" data-tiger-tour-root="">
       {showMask && (
         <>
           <div
@@ -561,7 +581,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   return (
     <>
       {anchor}
-      <OverlayPortal>{overlay}</OverlayPortal>
+      <OverlayPortal target={portalTarget}>{overlay}</OverlayPortal>
     </>
   )
 })
