@@ -7,17 +7,19 @@ import {
   mergeTablePagination,
   paginateData,
   calculatePagination,
-  reorderTableColumnsByKey,
-  reorderTableRowsByKey,
   resolveTableKeyList,
   resolveTablePaginationTotal,
-  resolveTableRecordKey,
   resolveTableExportRecords,
   resolveTableView,
   shouldSkipTableLocalProcessing,
   DEFAULT_TABLE_PAGINATION,
   type TableColumn
 } from '@expcat/tigercat-core'
+import {
+  reorderTableColumnsByKey,
+  reorderTableRowsByKey,
+  resolveTableRecordKey
+} from '../../packages/core/src/utils/table-controller'
 
 const columns: TableColumn[] = [
   { key: 'nameCol', title: 'Name', dataKey: 'name', sortable: true },

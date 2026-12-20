@@ -24,11 +24,6 @@ import type {
 import { calculateVirtualRange } from './virtual-list-utils'
 
 /**
- * Base table container classes
- */
-export const tableContainerClasses = 'relative w-full overflow-auto'
-
-/**
  * Base table classes.
  *
  * Uses `border-separate` + `border-spacing-0` (not `border-collapse`) on purpose:
@@ -40,10 +35,6 @@ export const tableContainerClasses = 'relative w-full overflow-auto'
  * `getExpandedRowClasses`, `tableSummaryRowClasses` and `tableGroupHeaderClasses`.
  */
 export const tableBaseClasses = 'w-full border-separate border-spacing-0'
-
-export const tableResponsiveTableClasses = 'max-sm:min-w-max'
-
-export const tableResponsiveCardListClasses = 'hidden max-sm:grid max-sm:gap-3 max-sm:p-3'
 
 /**
  * Static breakpoint → class maps for responsive card mode.
@@ -61,12 +52,6 @@ const CARD_MINW_CLASSES: Record<TableCardBreakpoint, string> = {
   sm: 'max-sm:min-w-max',
   md: 'max-md:min-w-max',
   lg: 'max-lg:min-w-max'
-}
-
-const CARD_LIST_CLASSES: Record<TableCardBreakpoint, string> = {
-  sm: 'hidden max-sm:grid max-sm:gap-3 max-sm:p-3',
-  md: 'hidden max-md:grid max-md:gap-3 max-md:p-3',
-  lg: 'hidden max-lg:grid max-lg:gap-3 max-lg:p-3'
 }
 
 export const tableResponsiveCardClasses =
@@ -121,13 +106,6 @@ export function getTableResponsiveTableClasses(
   breakpoint: TableCardBreakpoint = 'sm'
 ): string {
   return mode === 'card' ? CARD_HIDE_CLASSES[breakpoint] : CARD_MINW_CLASSES[breakpoint]
-}
-
-/**
- * Resolve the card-list container classes for the configured breakpoint.
- */
-export function getTableResponsiveCardListClasses(breakpoint: TableCardBreakpoint = 'sm'): string {
-  return CARD_LIST_CLASSES[breakpoint]
 }
 
 /**
@@ -621,8 +599,6 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
 
 /** Fixed body cell. Above ordinary cells, below the sticky header. */
 export const TABLE_FIXED_CELL_Z_INDEX = 10
-/** Sticky header row. Above fixed body cells. */
-export const TABLE_STICKY_HEADER_Z_INDEX = 20
 /** Fixed column inside the sticky header. Above the header row and fixed body cells. */
 export const TABLE_FIXED_HEADER_Z_INDEX = 30
 

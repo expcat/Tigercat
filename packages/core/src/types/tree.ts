@@ -62,7 +62,8 @@ export type TreeCheckStrategy = 'all' | 'parent' | 'child'
 
 /**
  * Lookup map of expanded keys. `expandedKeys` on the component is always an
- * array; convert with `treeExpandedStateFromKeys` / `treeExpandedKeysFromState`.
+ * array. Build the map by setting `treeKeyId(key)` entries to true and read
+ * back the keys whose value is true.
  */
 export interface TreeExpandedState {
   [key: string]: boolean

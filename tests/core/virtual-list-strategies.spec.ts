@@ -5,12 +5,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   calculateVirtualRange,
-  exclusiveRangeToInclusive,
   fixedSizeStrategy,
   getFixedVirtualRange,
   variableSizeStrategy,
   dynamicSizeStrategy
 } from '@expcat/tigercat-core'
+import { exclusiveRangeToInclusive } from '../../packages/core/src/utils/virtual-list-utils'
 
 describe('calculateVirtualRange', () => {
   it('matches exclusive [start, end) with symmetric overscan at scroll 0', () => {

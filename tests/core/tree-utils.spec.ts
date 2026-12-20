@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateCheckedState,
-  checkedSetsFromState,
   createLoadGuard,
   filterTreeNodes,
   findNode,
   getAllKeys,
   getAutoExpandKeys,
-  getCheckedKeysByStrategy,
   nextCheckedFromTreeRow,
   resolveOutwardCheckedKeys,
-  getDescendantKeys,
   getFirstVisibleChildKey,
-  getLeafKeys,
   getParentKeys,
   getTreeIndentSlots,
   getTreeKeyboardAction,
@@ -22,11 +18,21 @@ import {
   handleNodeCheck,
   isTreeNodeExpandable,
   sameTreeKey,
-  type TreeKeyboardContext,
   treeBaseClasses,
   treeEmptyStateClasses,
-  treeLineClasses,
   treeLoadingClasses,
+  treeNodeIconClasses,
+  treeNodeIndentClasses,
+  treeNodeLabelClasses,
+  type TreeNode
+} from '@expcat/tigercat-core'
+import {
+  checkedSetsFromState,
+  getCheckedKeysByStrategy,
+  getDescendantKeys,
+  getLeafKeys,
+  type TreeKeyboardContext,
+  treeLineClasses,
   treeNodeCheckboxClasses,
   treeNodeChildrenClasses,
   treeNodeContentClasses,
@@ -34,13 +40,9 @@ import {
   treeNodeExpandIconClasses,
   treeNodeExpandIconExpandedClasses,
   treeNodeHoverClasses,
-  treeNodeIconClasses,
-  treeNodeIndentClasses,
-  treeNodeLabelClasses,
   treeNodeSelectedClasses,
-  treeNodeWrapperClasses,
-  type TreeNode
-} from '@expcat/tigercat-core'
+  treeNodeWrapperClasses
+} from '../../packages/core/src/utils/tree-utils'
 
 const treeData: TreeNode[] = [
   {

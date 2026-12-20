@@ -3962,6 +3962,160 @@ function nextTrickle(current: number, random: () => number): number {
 
 Skeleton 的三个 class 入口改用 `getSkeletonClasses`。`skeletonBaseClasses` 用 `getSkeletonClasses('text', 'none', 'circle', { omitWidth: true, omitHeight: true })`。`skeletonAnimationClasses` 标准骨架用 `getSkeletonClasses(variant, animation)`，只取动画类时用本地表 `({ pulse: 'tiger-motion-aware tiger-skeleton-pulse', wave: 'tiger-motion-aware tiger-skeleton-wave', none: '' })[animation]`。`skeletonVariantSizeClasses` 用 `getSkeletonClasses(variant, 'none')` 获取骨架及默认几何 class，直接读取原尺寸记录的调用把宽高放在本地尺寸表再按 `sizes[variant]` 取值。
 
+### D001 C23-F16 Tree 与虚拟滚动的 22 个 Core 根导出
+
+`@expcat/tigercat-core` 根入口移除了 `shouldLoadTreeNode`、`getLeafKeys`、`getDescendantKeys`、`getCheckedKeysByStrategy`、`checkedSetsFromState`、`TreeKeyboardContext`、`treeNodeWrapperClasses`、`treeNodeContentClasses`、`treeNodeHoverClasses`、`treeNodeSelectedClasses`、`treeNodeDisabledClasses`、`treeNodeExpandIconClasses`、`treeNodeExpandIconExpandedClasses`、`treeNodeCheckboxClasses`、`treeNodeChildrenClasses`、`treeLineClasses`、`exclusiveRangeToInclusive`、`infiniteScrollContainerClasses`、`resolveTreeKeyList`、`resolveDisplayedExpandedKeys`、`treeExpandedStateFromKeys`、`treeExpandedKeysFromState`。Tree 与虚拟滚动组件、props、事件和子路径不变，Vue 和 React 应用按同一方式迁移。TreeSelect 依赖的规范迁移目标 `getTreeVirtualAlignScrollTop` 与 `gateBranchLoad`、`nodeHasChildren`、`treeKeyId`、`resolveOutwardCheckedKeys`、`uniqueTreeKeys`、`EMPTY_TREE_KEYS`、`getInfiniteScrollContainerClasses`、`getTreeNodeClasses`、`getTreeNodeExpandIconClasses`、`getTreeIndentSlotClasses`、`getTreeKeyboardAction`、`getFixedVirtualRange`、`calculateVirtualRange`、`scrollTopForVirtualAlign` 等替代入口继续从 Core 根导出。`resolveTreeKeyList`、`resolveDisplayedExpandedKeys`、`treeExpandedStateFromKeys`、`treeExpandedKeysFromState` 四个名字在仓内连测试引用都没有，实现一并删除，其余声明保留在源文件供内部计算与直读。
+
+```diff
+- shouldLoadTreeNode({ node, hasLoadData, loadedIds, loadingIds })
++ const id = treeKeyId(node.key)
++ gateBranchLoad({ isLeaf: node.isLeaf, hasChildren: nodeHasChildren(node), hasLoadData, loaded: loadedIds.has(id), loading: loadingIds.has(id) }) === 'load'
+- getLeafKeys(tree)
++ leafKeys(tree)
+- getDescendantKeys(node, options)
++ descKeys(node, options?.skipDisabled === true)
+- getCheckedKeysByStrategy(state, tree, strategy)
++ resolveOutwardCheckedKeys(state, tree, strategy, false)
+- checkedSetsFromState(state)
++ { checkedSet: new Set(state.checked), halfCheckedSet: new Set(state.halfChecked) }
+- import type { TreeKeyboardContext } from '@expcat/tigercat-core'
++ type TreeKeyboardContext = Parameters<typeof getTreeKeyboardAction>[0]
+- treeNodeWrapperClasses
++ 'select-none'
+- treeNodeContentClasses
++ 'flex items-center px-2 py-1.5 rounded tiger-motion-aware transition-colors duration-200 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tiger-focus-ring)]'
+- treeNodeHoverClasses
++ 'hover:bg-[var(--tiger-tree-node-hover,var(--tiger-outline-bg-hover))]'
+- treeNodeSelectedClasses
++ 'bg-[color-mix(in_srgb,var(--tiger-primary)_10%,transparent)] text-[var(--tiger-primary)]'
+- treeNodeDisabledClasses
++ 'opacity-50 cursor-not-allowed'
+- treeNodeExpandIconClasses
++ 'inline-flex items-center justify-center w-6 h-6 min-w-6 min-h-6 p-0 border-0 bg-transparent text-current tiger-motion-aware transition-transform duration-200 motion-reduce:transition-none'
+- treeNodeExpandIconExpandedClasses
++ 'rotate-90'
+- treeNodeCheckboxClasses
++ 'me-2 shrink-0'
+- treeNodeChildrenClasses
++ 'ms-6'
+- treeLineClasses
++ 'border-s border-[var(--tiger-border)]'
+- exclusiveRangeToInclusive(range)
++ { startIndex: range.start, endIndex: range.end - 1, offsetTop: range.offsetTop, totalHeight: range.totalHeight }
+- infiniteScrollContainerClasses
++ getInfiniteScrollContainerClasses('vertical')
+- resolveTreeKeyList(keys)
++ { controlled: keys !== undefined, keys: keys ?? EMPTY_TREE_KEYS }
+- resolveDisplayedExpandedKeys({ expandedKeys, autoExpandKeys })
++ uniqueTreeKeys([...expandedKeys, ...autoExpandKeys])
+- treeExpandedStateFromKeys(keys)
++ Object.fromEntries(Array.from(keys, key => [treeKeyId(key), true]))
+- treeExpandedKeysFromState(state)
++ Object.keys(state).filter(key => state[key])
+```
+
+`leafKeys` 与 `descKeys` 是应用本地表达式，定义如下。`descKeys` 遇到 disabled 跳过整个子树。
+
+```ts
+import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
+
+const leafKeys = (nodes: TreeNode[]): TreeNodeKey[] =>
+  nodes.flatMap((n) => (n.isLeaf === true || !n.children?.length ? [n.key] : leafKeys(n.children)))
+const descKeys = (n: TreeNode, skip: boolean): TreeNodeKey[] =>
+  (n.children ?? []).flatMap((c) => (skip && c.disabled ? [] : [c.key, ...descKeys(c, skip)]))
+```
+
+`shouldLoadTreeNode` 旧函数对 disabled 不设门禁，等价调用不传 disabled，缺 loadData、显式叶、已有 children、已加载或加载中、数字 key 等边界输入与旧实现逐例一致。`getCheckedKeysByStrategy` 在 strategy 为 `'all'` 时两侧都返回 `state.checked` 原引用，`resolveOutwardCheckedKeys` 的 `checkStrictly` 传 `false` 时委托同一叶实现。`TreeKeyboardContext` 是纯类型，迁移表达式从保留的 `getTreeKeyboardAction` 取回同一参数形状，编译期双向等价，运行时不产生 JavaScript，叶文件保留该类型作为函数参数类型。
+
+Tree 的 10 个类片段都是固定字符串，直接按 diff 替换字面量。Tree 行继续由 `getTreeNodeClasses` 组装，展开图标完整两态样式用 `getTreeNodeExpandIconClasses(expanded)`，分支线完整样式用 `getTreeIndentSlotClasses(slot)`。`exclusiveRangeToInclusive` 空区间保持 `endIndex` 为 `-1`，内部 `getFixedVirtualRange` 与 `fixedSizeStrategy` 继续使用叶实现。`infiniteScrollContainerClasses` 也可用本地字面量 `'tiger-infinite-scroll relative overflow-auto'`。
+
+`resolveTreeKeyList` 输入 `undefined` 时复用 Core 的 `EMPTY_TREE_KEYS` 保留共享空数组，已定义输入返回原数组引用。`resolveDisplayedExpandedKeys` 旧实现与迁移表达式都经 `uniqueTreeKeys` 返回新数组，typed key 去重顺序一致。`treeExpandedStateFromKeys` 的键经 `treeKeyId` 编码，`treeExpandedKeysFromState` 旧结果是已编码字符串，回迁不解码。
+
+### D001 C24-F12 十一个无仓内生产消费者的公开表格名称
+
+`@expcat/tigercat-core` 根入口移除了 `tableContainerClasses`、`tableResponsiveTableClasses`、`tableResponsiveCardListClasses`、`TABLE_STICKY_HEADER_Z_INDEX`、`getTableResponsiveCardListClasses`、`resolveTableRecordKey`、`reorderTableColumnsByKey`、`reorderTableRowsByKey`、`getRowKey`、`createTableRowKeyCache`，CSV 子路径 `@expcat/tigercat-core/utils/table-export` 移除了 `tableExportButtonClasses`。Table 组件、props、事件和其余子路径不变，Vue 和 React 应用按同一方式迁移。`TableRowKeyCache` 类型与 `resolveTableRowKeys`、`readTableRowKeyValue`、`allocateTableFallbackRowKey`、`getTableResponsiveTableClasses` 等替代入口继续从 Core 根导出，`TableCsvExportOptions`、`escapeCsvValue`、`exportTableToCsv`、`exportTableData`、`downloadCsv`、`downloadTableExport` 继续从 CSV 子路径导出。`tableContainerClasses`、`tableResponsiveTableClasses`、`tableResponsiveCardListClasses`、`TABLE_STICKY_HEADER_Z_INDEX`、`getTableResponsiveCardListClasses`、`tableExportButtonClasses` 六个名字在仓内没有引用，实现一并删除，其余声明保留在源文件供内部计算与直读。
+
+```diff
+- tableContainerClasses
++ 'relative w-full overflow-auto'
+- tableResponsiveTableClasses
++ 'max-sm:min-w-max'
+- tableResponsiveCardListClasses
++ 'hidden max-sm:grid max-sm:gap-3 max-sm:p-3'
+- TABLE_STICKY_HEADER_Z_INDEX
++ 20
+- getTableResponsiveCardListClasses(bp)
++ ({ sm: 'hidden max-sm:grid max-sm:gap-3 max-sm:p-3', md: 'hidden max-md:grid max-md:gap-3 max-md:p-3', lg: 'hidden max-lg:grid max-lg:gap-3 max-lg:p-3' })[bp === undefined ? 'sm' : bp]
+- resolveTableRecordKey(record, sourceIndex, rowKey, getRowKey)
++ resolveTableRowKeys([record], rowKey === undefined ? 'id' : rowKey, getRowKey, sourceIndex)[0]!
+- reorderTableColumnsByKey(columns, fromKey, toKey)
++ moveColumns(columns, fromKey, toKey)
+- reorderTableRowsByKey(data, fromKey, toKey, getKey)
++ moveRows(data, fromKey, toKey, getKey)
+- getRowKey(record, rowKey, index)
++ rowKeyOf(record, rowKey, index)
+- createTableRowKeyCache(rowKey)
++ makeCache(rowKey)
+- import { tableExportButtonClasses } from '@expcat/tigercat-core/utils/table-export'
++ const tableExportButtonClasses = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-[var(--tiger-radius-md)] border border-[var(--tiger-border)] text-[var(--tiger-text)] bg-[var(--tiger-surface)] hover:bg-[var(--tiger-surface-muted)] transition-colors'
+```
+
+`moveColumns`、`moveRows`、`rowKeyOf`、`makeCache` 是应用本地表达式，定义如下。
+
+```js
+import {
+  readTableRowKeyValue,
+  allocateTableFallbackRowKey,
+  resolveTableRowKeys
+} from '@expcat/tigercat-core'
+
+const moveColumns = (columns, fromKey, toKey) => {
+  if (fromKey === toKey) return columns
+  const next = [...columns]
+  const from = next.findIndex((column) => column.key === fromKey)
+  const to = next.findIndex((column) => column.key === toKey)
+  if (from < 0 || to < 0) return columns
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
+}
+const moveRows = (data, fromKey, toKey, getKey) => {
+  if (fromKey === toKey) return data
+  const keys = data.map((record, index) => getKey(record, index))
+  const from = keys.indexOf(fromKey)
+  const to = keys.indexOf(toKey)
+  if (from < 0 || to < 0) return data
+  const next = [...data]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
+}
+const rowKeyOf = (record, rowKey, index) =>
+  readTableRowKeyValue(typeof rowKey === 'function' ? rowKey(record) : record[rowKey]) ??
+  allocateTableFallbackRowKey(index, new Set())
+const makeCache = (rowKey) => {
+  const cache = new WeakMap()
+  return {
+    get(record, index) {
+      const isObject = typeof record === 'object' && record !== null
+      if (isObject && cache.has(record)) return cache.get(record)
+      const raw = typeof rowKey === 'function' ? rowKey(record) : record[rowKey]
+      const key = readTableRowKeyValue(raw)
+      if (key === undefined) return allocateTableFallbackRowKey(index, new Set())
+      if (isObject) cache.set(record, key)
+      return key
+    },
+    getMany(records, indexOffset = 0) {
+      return resolveTableRowKeys(records, rowKey, undefined, indexOffset)
+    }
+  }
+}
+```
+
+`resolveTableRecordKey` 的 `rowKey` 旧缺省值是 `'id'`，迁移表达式在省略该参数时显式补 `'id'`。旧实现本身委托 `resolveTableRowKeys`，缺失身份的开发期诊断与回退键逐例一致。`getRowKey` 与 `createTableRowKeyCache` 把 `0` 与 `'0'` 当作有效键，`''`、`null`、`undefined` 回退到 `tiger-row:` 前缀键，缓存对对象记录命中，回退键不入缓存，`getMany` 委托 `resolveTableRowKeys`。两个 reorder 函数在 `fromKey === toKey` 或缺键时返回原数组引用，其余情况返回新数组且元素引用保留。`getTableResponsiveCardListClasses` 省略 `bp` 时取 `'sm'`，越界断点两侧都返回 `undefined`。
+
+类与 z-index 的五个常量都是固定字面量，直接按 diff 替换。扫描 Tailwind class 的消费方请在应用自己的文件里声明完整字面量。`tableExportButtonClasses` 同样是固定字符串，迁移后为应用常量。
+
 ### D064 MCP 随包快照和 Pages 镜像统一从 manifest.json 读取摘要
 
 下一破坏性版本移除随包 `snapshot/version.json` 和 Pages `/mcp/version.json` 的 `files` 字段。两处的 SHA-256 清单都在相邻的 `manifest.json` 中。`version.json` 保留 `version`、`commit`、`algorithm`，所有文件地址不变。

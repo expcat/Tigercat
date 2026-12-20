@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-19 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+17 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -51,105 +51,6 @@ function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOpt
   return result
 }
 ```
-
-#### C23-F16 · Tree 与虚拟滚动
-
-19 个文件外仅测试、4 个零引用中，保留 TreeSelect 依赖的规范迁移目标 getTreeVirtualAlignScrollTop，余 22 名进入候选。12 个仅在定义文件内使用的名字保留。公开 TreeProps 由文档生成器读取。
-
-定位：`packages/core/src/utils/index.ts:43–44,186,251`、`packages/core/src/types/index.ts:70,142,189`、`packages/core/src/index.ts:12–13`。
-
-文件外仅测试。表中的不带旧名的表达式可替换外部导入，源码中的内部消费可用原叶文件局部定义。
-
-| 旧名与定义位置                                                         | 文件外实际引用                                                                         | 迁移表达式与归宿                                                                                                                                                                                                                                                                        |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tree-controller.ts:213 shouldLoadTreeNode`                            | `tests/core/tree-controller.spec.ts:194`                                               | 先 `id = treeKeyId(node.key)`，再用 `gateBranchLoad({ isLeaf: node.isLeaf, hasChildren: nodeHasChildren(node), hasLoadData, loaded: loadedIds.has(id), loading: loadingIds.has(id) }) === 'load'`。旧函数对 disabled 不设门禁，等价调用不传 disabled。                                  |
-| `tree-utils.ts:495 getLeafKeys(tree)`                                  | `tests/core/tree-utils.spec.ts:227`                                                    | 应用本地 `const leafKeys = (nodes: TreeNode[]): TreeNodeKey[] => nodes.flatMap(n => n.isLeaf === true \|\| !n.children?.length ? [n.key] : leafKeys(n.children))`。                                                                                                                     |
-| `tree-utils.ts:543 getDescendantKeys(node, options)`                   | 同文件 :232,238                                                                        | 应用本地 `const descKeys = (n: TreeNode, skip: boolean): TreeNodeKey[] => (n.children ?? []).flatMap(c => skip && c.disabled ? [] : [c.key, ...descKeys(c, skip)])`，以 `options?.skipDisabled === true` 调用。disabled 会跳过整个子树。                                                |
-| `tree-utils.ts:707 getCheckedKeysByStrategy(state, tree, strategy)`    | 同文件 :288–314                                                                        | `resolveOutwardCheckedKeys(state, tree, strategy, false)`。原函数继续在叶文件被调用。                                                                                                                                                                                                   |
-| `tree-utils.ts:802 checkedSetsFromState(state)`                        | 同文件 :364                                                                            | `({ checkedSet: new Set(state.checked), halfCheckedSet: new Set(state.halfChecked) })`。                                                                                                                                                                                                |
-| `tree-utils.ts:812 getTreeVirtualAlignScrollTop(top, i, px, viewport)` | `tests/core/tree-select-utils.spec.ts:140–141` 经 `getTreeSelectVirtualAlignScrollTop` | 保留规范根供 D001 迁入与本文件 `alignTreeVirtualScroll` 使用。纯计算可用 `i < 0 \|\| px <= 0 \|\| viewport <= 0 ? top : scrollTopForVirtualAlign({ scrollTop: top, viewport, offset: i * px, size: px, align: 'auto' })`。                                                              |
-| `tree-utils.ts:289 TreeKeyboardContext`                                | `tests/core/tree-utils.spec.ts:457`                                                    | `type TreeKeyboardContext = Parameters<typeof getTreeKeyboardAction>[0]`，叶文件保持参数类型。                                                                                                                                                                                          |
-| `tree-utils.ts:374 treeNodeWrapperClasses`                             | 同文件 :67                                                                             | 本地 `'select-none'`。                                                                                                                                                                                                                                                                  |
-| `tree-utils.ts:376 treeNodeContentClasses`                             | 同文件 :68–69                                                                          | 本地 `'flex items-center px-2 py-1.5 rounded tiger-motion-aware transition-colors duration-200 motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--tiger-focus-ring)]'`。Tree 行继续由 `getTreeNodeClasses` 组装。 |
-| `tree-utils.ts:379 treeNodeHoverClasses`                               | 同文件 :70,99–101,113,118                                                              | 本地 `'hover:bg-[var(--tiger-tree-node-hover,var(--tiger-outline-bg-hover))]'`。组件用 `getTreeNodeClasses`。                                                                                                                                                                           |
-| `tree-utils.ts:382 treeNodeSelectedClasses`                            | 同文件 :71,115                                                                         | 本地 `'bg-[color-mix(in_srgb,var(--tiger-primary)_10%,transparent)] text-[var(--tiger-primary)]'`。组件用 `getTreeNodeClasses`。                                                                                                                                                        |
-| `tree-utils.ts:387 treeNodeDisabledClasses`                            | 同文件 :72,117                                                                         | 本地 `'opacity-50 cursor-not-allowed'`。组件用 `getTreeNodeClasses`。                                                                                                                                                                                                                   |
-| `tree-utils.ts:391 treeNodeExpandIconClasses`                          | 同文件 :74                                                                             | 本地 `'inline-flex items-center justify-center w-6 h-6 min-w-6 min-h-6 p-0 border-0 bg-transparent text-current tiger-motion-aware transition-transform duration-200 motion-reduce:transition-none'`。完整两态样式用 `getTreeNodeExpandIconClasses(expanded)`。                         |
-| `tree-utils.ts:394 treeNodeExpandIconExpandedClasses`                  | 同文件 :75,125                                                                         | 本地 `'rotate-90'`，或用 `getTreeNodeExpandIconClasses(true)` 取得完整样式。                                                                                                                                                                                                            |
-| `tree-utils.ts:398 treeNodeCheckboxClasses`                            | 同文件 :76                                                                             | 本地 `'me-2 shrink-0'`。                                                                                                                                                                                                                                                                |
-| `tree-utils.ts:406 treeNodeChildrenClasses`                            | 同文件 :79,85                                                                          | 本地 `'ms-6'`。                                                                                                                                                                                                                                                                         |
-| `tree-utils.ts:412 treeLineClasses`                                    | 同文件 :83–84,108–109                                                                  | 本地 `'border-s border-[var(--tiger-border)]'` 或用 `getTreeIndentSlotClasses(slot)` 取得完整分支样式。                                                                                                                                                                                 |
-| `virtual-list-utils.ts:193 exclusiveRangeToInclusive(range)`           | `tests/core/virtual-list-strategies.spec.ts:19`                                        | `({ startIndex: range.start, endIndex: range.end - 1, offsetTop: range.offsetTop, totalHeight: range.totalHeight })`，内部仍为 :214,290 服务，保留空区间 endIndex 为 -1。                                                                                                               |
-| `infinite-scroll-utils.ts:9 infiniteScrollContainerClasses`            | `tests/core/infinite-scroll-utils.spec.ts:115`                                         | `getInfiniteScrollContainerClasses('vertical')` 或本地 `'tiger-infinite-scroll relative overflow-auto'`，内部基础样式继续存在。                                                                                                                                                         |
-
-零引用。没有仓内直接读取，也没有通过发布文档生产使用。
-
-| 旧名与定义位置                                                                          | 迁移表达式                                                                                                             |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `tree-controller.ts:58 resolveTreeKeyList(keys)`                                        | `({ controlled: keys !== undefined, keys: keys ?? EMPTY_TREE_KEYS })`。复用 Core 的 `EMPTY_TREE_KEYS` 保留共享空数组。 |
-| `tree-controller.ts:161 resolveDisplayedExpandedKeys({ expandedKeys, autoExpandKeys })` | `uniqueTreeKeys([...expandedKeys, ...autoExpandKeys])`，保留 typed key 去重顺序。                                      |
-| `tree-utils.ts:50 treeExpandedStateFromKeys(keys)`                                      | `Object.fromEntries(Array.from(keys, key => [treeKeyId(key), true])) as TreeExpandedState`。                           |
-| `tree-utils.ts:56 treeExpandedKeysFromState(state)`                                     | `Object.keys(state).filter(key => state[key])`。旧结果是已编码字符串，回迁不解码。                                     |
-
-#### C24-F12 · 十一个无仓内生产消费者的公开表格名称可作为回收候选
-
-旧版以具名导入访问以下 10 个 Core 根名称，另一个经 `@expcat/tigercat-core/utils/table-export`。移除会使既有导入和类型检查失败，不能无兼容层保留。先审计真实下游并按下列等价表达式迁移，再由用户决定候选及版本。
-
-11 个候选包括 10 个根名称和 1 个 CSV 子路径名称。原 6 个根旧值迁移表达式分别为：`tableContainerClasses` → `'relative w-full overflow-auto'`。`tableResponsiveTableClasses` → `'max-sm:min-w-max'`。`tableResponsiveCardListClasses` → `'hidden max-sm:grid max-sm:gap-3 max-sm:p-3'`。`TABLE_STICKY_HEADER_Z_INDEX` → `20`。`getTableResponsiveCardListClasses(bp)` → `({sm:'hidden max-sm:grid max-sm:gap-3 max-sm:p-3',md:'hidden max-md:grid max-md:gap-3 max-md:p-3',lg:'hidden max-lg:grid max-lg:gap-3 max-lg:p-3'})[bp === undefined ? 'sm' : bp]`。`resolveTableRecordKey(record, sourceIndex, rowKey, getRowKey)` → `resolveTableRowKeys([record], rowKey === undefined ? 'id' : rowKey, getRowKey, sourceIndex)[0]!`。CSV 子路径 `tableExportButtonClasses` → 应用常量 `'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-[var(--tiger-radius-md)] border border-[var(--tiger-border)] text-[var(--tiger-text)] bg-[var(--tiger-surface)] hover:bg-[var(--tiger-surface-muted)] transition-colors'`。另 4 个旧调用迁移为下列应用内表达式：`reorderTableColumnsByKey(columns, fromKey, toKey)` → `moveColumns(columns, fromKey, toKey)`。`reorderTableRowsByKey(data, fromKey, toKey, getKey)` → `moveRows(data, fromKey, toKey, getKey)`。`getRowKey(record, rowKey, index)` → `rowKeyOf(record, rowKey, index)`。`createTableRowKeyCache(rowKey)` → `makeCache(rowKey)`：
-
-定位：`packages/core/src/utils/table-utils.ts:28,43–45,65–69,128–130,596`、`packages/core/src/utils/table-controller.ts:181–223`、`packages/core/src/utils/table-utils.ts:1233–1288`。
-
-```js
-import {
-  readTableRowKeyValue,
-  allocateTableFallbackRowKey,
-  resolveTableRowKeys
-} from '@expcat/tigercat-core'
-
-const moveColumns = (columns, fromKey, toKey) => {
-  if (fromKey === toKey) return columns
-  const next = [...columns]
-  const from = next.findIndex((column) => column.key === fromKey)
-  const to = next.findIndex((column) => column.key === toKey)
-  if (from < 0 || to < 0) return columns
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved)
-  return next
-}
-const moveRows = (data, fromKey, toKey, getKey) => {
-  if (fromKey === toKey) return data
-  const keys = data.map((record, index) => getKey(record, index))
-  const from = keys.indexOf(fromKey)
-  const to = keys.indexOf(toKey)
-  if (from < 0 || to < 0) return data
-  const next = [...data]
-  const [moved] = next.splice(from, 1)
-  next.splice(to, 0, moved)
-  return next
-}
-const rowKeyOf = (record, rowKey, index) =>
-  readTableRowKeyValue(typeof rowKey === 'function' ? rowKey(record) : record[rowKey]) ??
-  allocateTableFallbackRowKey(index, new Set())
-const makeCache = (rowKey) => {
-  const cache = new WeakMap()
-  return {
-    get(record, index) {
-      const isObject = typeof record === 'object' && record !== null
-      if (isObject && cache.has(record)) return cache.get(record)
-      const raw = typeof rowKey === 'function' ? rowKey(record) : record[rowKey]
-      const key = readTableRowKeyValue(raw)
-      if (key === undefined) return allocateTableFallbackRowKey(index, new Set())
-      if (isObject) cache.set(record, key)
-      return key
-    },
-    getMany(records, indexOffset = 0) {
-      return resolveTableRowKeys(records, rowKey, undefined, indexOffset)
-    }
-  }
-}
-```
-
-保留文件内被生产路径使用的值、类型和所有未获批名称。按批准名单计算净差。
 
 #### C25-F11 · Core 再导出 26 个无仓内生产路径消费的回收候选
 

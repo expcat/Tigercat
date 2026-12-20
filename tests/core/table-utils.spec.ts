@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  createTableRowKeyCache,
   filterHiddenColumns,
   filterTableData,
   freezeTableColumnWidths,
@@ -26,13 +25,13 @@ import {
   getTableVirtualWindow,
   getTableFixedCellClasses,
   hasTableSelectionColumn,
-  getRowKey,
   sortData,
   tableFixedCellStripedClasses,
   tableRowGroupHoverClasses,
   tableRowStripedClasses,
   type TableColumn
 } from '@expcat/tigercat-core'
+import { createTableRowKeyCache, getRowKey } from '../../packages/core/src/utils/table-utils'
 
 describe('table-utils', () => {
   describe('getRowKey', () => {

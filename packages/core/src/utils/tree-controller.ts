@@ -55,14 +55,6 @@ export function resolveTreeSelection(options: {
   }
 }
 
-export function resolveTreeKeyList(value: TreeNodeKey[] | undefined): {
-  controlled: boolean
-  keys: TreeNodeKey[]
-} {
-  if (value === undefined) return { controlled: false, keys: EMPTY_TREE_KEYS }
-  return { controlled: true, keys: value }
-}
-
 export function resolveInitialExpandedKeys(options: {
   treeData: TreeNode[]
   expandedKeys?: TreeNodeKey[]
@@ -155,15 +147,6 @@ export function resolveCheckedInput(
 ): TreeCheckedState {
   const source = checkedKeys ?? defaultCheckedKeys ?? EMPTY_TREE_KEYS
   return calculateCheckedState(treeData, source, checkStrictly)
-}
-
-/** Filter ancestors to show before a controlled `expandedKeys` write-back. */
-export function resolveDisplayedExpandedKeys(options: {
-  expandedKeys: readonly TreeNodeKey[]
-  autoExpandKeys: readonly TreeNodeKey[]
-}): TreeNodeKey[] {
-  if (options.autoExpandKeys.length === 0) return uniqueTreeKeys(options.expandedKeys)
-  return uniqueTreeKeys([...options.expandedKeys, ...options.autoExpandKeys])
 }
 
 export function applyTreeFilter(options: {

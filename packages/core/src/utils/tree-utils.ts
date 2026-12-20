@@ -6,7 +6,6 @@
 import type {
   TreeCheckStrategy,
   TreeCheckedState,
-  TreeExpandedState,
   TreeFilterFn,
   TreeFilterMode,
   TreeNode,
@@ -45,16 +44,6 @@ export function uniqueTreeKeys(keys: Iterable<TreeNodeKey>): TreeNodeKey[] {
     result.push(key)
   }
   return result
-}
-
-export function treeExpandedStateFromKeys(keys: Iterable<TreeNodeKey>): TreeExpandedState {
-  const state: TreeExpandedState = {}
-  for (const key of keys) state[treeKeyId(key)] = true
-  return state
-}
-
-export function treeExpandedKeysFromState(state: TreeExpandedState): TreeNodeKey[] {
-  return Object.keys(state).filter((key) => state[key])
 }
 
 export interface VisibleTreeItem {
