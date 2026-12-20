@@ -725,6 +725,24 @@ describe('Drawer', () => {
     await expectNoA11yViolations(screen.getByRole('dialog'))
   })
 
+  it('updates the push and mask when another drawer opens and closes independently', async () => {
+    render(Drawer, { props: { open: true, title: 'Lower' } })
+    const lower = await screen.findByRole('dialog', { name: 'Lower' })
+    const masks = () => document.querySelectorAll('[data-tiger-drawer-mask]')
+    expect(masks()).toHaveLength(1)
+
+    const upper = render(Drawer, { props: { open: true, title: 'Upper' } })
+    await nextTick()
+    expect(lower.style.transform).toBe('translate(-180px, 0px)')
+    expect(masks()).toHaveLength(1)
+    expect(lower.parentElement).not.toContainElement(masks()[0])
+
+    await upper.rerender({ open: false })
+    expect(lower.style.transform).toBe('')
+    expect(masks()).toHaveLength(1)
+    expect(lower.parentElement).toContainElement(masks()[0])
+  })
+
   it('closes a nested drawer before the outer drawer on Escape', async () => {
     const onOuter = vi.fn()
     const onInner = vi.fn()

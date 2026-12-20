@@ -4,6 +4,7 @@ import React, {
   useId,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState
 } from 'react'
@@ -40,6 +41,7 @@ import {
   OVERLAY_Z_INDEX,
   prefersReducedMotion,
   registerDrawerLayer,
+  subscribeDrawerLayers,
   resolveSheetReducedMotion,
   resolveSheetRelease,
   type GesturePoint,
@@ -223,6 +225,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
   const [resizing, setResizing] = useState(false)
   const stopResize = useRef<(() => void) | null>(null)
   const [layerId, setLayerId] = useState<number | null>(null)
+  const [, refreshLayers] = useReducer((revision: number) => revision + 1, 0)
   const [stackedZ, setStackedZ] = useState<number | undefined>(undefined)
 
   const writingDirection: 'ltr' | 'rtl' = mergedLocale?.direction === 'rtl' ? 'rtl' : 'ltr'
@@ -288,7 +291,9 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     }
     const registered = registerDrawerLayer(resolvedPlacement)
     setLayerId(registered.id)
+    const unsubscribe = subscribeDrawerLayers(refreshLayers)
     return () => {
+      unsubscribe()
       releaseZ?.()
       registered.release()
     }

@@ -147,7 +147,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Drawer: {
     notes:
-      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。沿关闭方向滑动达到该轴面板尺寸的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
+      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。沿关闭方向滑动达到该轴面板尺寸的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。只有顶层 Drawer 显示遮罩，顶层设为 `mask={false}` 时所有层都不显示遮罩。同一物理边每多开一层，下层就向内移 180px，关闭时自动移回。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
   },
   Tour: {
     notes:

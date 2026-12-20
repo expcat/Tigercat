@@ -2,6 +2,8 @@ import {
   defineComponent,
   computed,
   ref,
+  shallowRef,
+  triggerRef,
   watch,
   PropType,
   h,
@@ -20,6 +22,7 @@ import {
   drawerShowsMask,
   prefersReducedMotion,
   registerDrawerLayer,
+  subscribeDrawerLayers,
   resolveSheetReducedMotion,
   resolveSheetRelease,
   getDrawerLabels,
@@ -294,7 +297,7 @@ export const Drawer = defineComponent({
     const resolvedPlacement = computed(() =>
       resolveDrawerPlacement(props.placement, writingDirection.value)
     )
-    const layerId = ref<number | null>(null)
+    const layerId = shallowRef<number | null>(null)
     const stackedZ = ref<number | undefined>(undefined)
     let releaseOverlayZ: (() => void) | undefined
     let releaseDrawerLayer: (() => void) | undefined
@@ -324,7 +327,11 @@ export const Drawer = defineComponent({
       }
       const registered = registerDrawerLayer(resolvedPlacement.value)
       layerId.value = registered.id
-      releaseDrawerLayer = registered.release
+      const unsubscribe = subscribeDrawerLayers(() => triggerRef(layerId))
+      releaseDrawerLayer = () => {
+        unsubscribe()
+        registered.release()
+      }
     }
 
     watch(() => [props.open, resolvedPlacement.value, props.zIndex], syncStack)
