@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **扩展图标按需打包（双端，O073）**：从 `@expcat/tigercat-core/icons/registry` 单独导入具名扩展图标时，打包器可移除未使用的内置注册表。用 esbuild 复打包实际发布构建，单取 `rocketIcon` 从 12,503 B 降至 527 B，gzip 从 4,458 B 降至 315 B。同时导入注册表时仍保留内置图标、别名与自定义注册行为。
+
 - **AvatarGroup 将一层 memo 包装的 Avatar 计入 max（React，O071）**：两个 `memo(Avatar)` 在 `max={1}` 下原本会全部显示。服务端渲染和 Chromium 水合后均实测只显示一人和 `+1`。连续三次打开名单都只列出被折叠者的姓名，按 Escape 后焦点回到按钮。
 
 - **修复 Divider 空 Fragment 的分隔线语义（React，O070）**：空 Fragment、布尔值及仅含空白的组合现在与无标签分隔线一样，作为装饰线从无障碍树中隐藏。数字 0、有效文本和元素仍可作为标签。水平和竖直共 28 组样本中，服务端渲染和 Chromium 水合后的误判均从 10 组降至 0 组。
