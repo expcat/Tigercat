@@ -62,6 +62,71 @@ describe('FullscreenButton (React)', () => {
     }
   })
 
+  it('tracks and exits fullscreen in the document returned by a stable target getter', () => {
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    const doc = frame.contentDocument!
+    const request = vi.fn().mockResolvedValue(undefined)
+    const exit = vi.fn().mockResolvedValue(undefined)
+    doc.documentElement.requestFullscreen = request
+    doc.exitFullscreen = exit
+    let target: Element | null = document.documentElement
+    const getTarget = () => target
+    const onChange = vi.fn()
+    try {
+      const { rerender, unmount } = render(
+        <FullscreenButton target={getTarget} onChange={onChange} />
+      )
+      const button = screen.getByRole('button')
+      expect(button).toBeDisabled()
+
+      target = doc.documentElement
+      rerender(<FullscreenButton target={getTarget} onChange={onChange} />)
+      fireEvent.click(button)
+      expect(request).toHaveBeenCalledOnce()
+
+      onChange.mockClear()
+      fireEvent(document, new Event('fullscreenchange'))
+      expect(onChange).not.toHaveBeenCalled()
+      Object.defineProperty(doc, 'fullscreenElement', { value: target })
+      fireEvent(doc, new Event('fullscreenchange'))
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(button).toHaveAccessibleName('Exit fullscreen')
+      fireEvent.click(button)
+      expect(exit).toHaveBeenCalledOnce()
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(true)
+
+      // The getter falls back to the root while the frame is still fullscreen.
+      const enterRoot = vi.fn().mockResolvedValue(undefined)
+      document.documentElement.requestFullscreen = enterRoot
+      target = null
+      fireEvent.click(button)
+      expect(enterRoot).toHaveBeenCalledOnce()
+      expect(exit).toHaveBeenCalledOnce()
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        value: document.documentElement
+      })
+      fireEvent(document, new Event('fullscreenchange'))
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      Reflect.deleteProperty(document, 'fullscreenElement')
+      fireEvent(document, new Event('fullscreenchange'))
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.click(button)
+      expect(enterRoot).toHaveBeenCalledTimes(2)
+
+      onChange.mockClear()
+      unmount()
+      fireEvent(doc, new Event('fullscreenchange'))
+      fireEvent(document, new Event('fullscreenchange'))
+      expect(onChange).not.toHaveBeenCalled()
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
+      frame.remove()
+    }
+  })
+
   it('has no obvious a11y violations', async () => {
     const { container } = render(<FullscreenButton />)
     await expectNoA11yViolationsIsolated(container)

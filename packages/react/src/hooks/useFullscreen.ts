@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  exitElementFullscreen,
-  isElementFullscreen,
-  isFullscreenSupported,
-  requestElementFullscreen,
-  resolveFullscreenTarget,
-  subscribeFullscreenChange,
-  type UseFullscreenOptions
-} from '@expcat/tigercat-core'
+import type { UseFullscreenOptions } from '@expcat/tigercat-core'
+import { createFullscreenObserver } from '../../../core/src/internal/fullscreen-observer'
 
 export type { UseFullscreenOptions }
 
@@ -25,46 +18,19 @@ export function useFullscreen(options: UseFullscreenOptions = {}): UseFullscreen
   const [supported, setSupported] = useState(true)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
-  const sync = useCallback(() => {
-    const target = resolveFullscreenTarget(optionsRef.current.target)
-    const next = isElementFullscreen(target)
-    setIsFullscreen(next)
-    optionsRef.current.onChange?.(next)
-  }, [])
+  const [observer] = useState(() =>
+    createFullscreenObserver(() => optionsRef.current, setSupported, setIsFullscreen)
+  )
 
+  // Refs can move to another frame without changing the getter's identity.
   useEffect(() => {
-    setSupported(isFullscreenSupported())
-    sync()
-    return subscribeFullscreenChange(sync)
-  }, [options.target, sync])
+    observer.update(observer.read())
+  })
+  useEffect(() => observer.stop, [observer])
 
-  const enter = useCallback(async () => {
-    const target = resolveFullscreenTarget(optionsRef.current.target)
-    if (!target) return
-    if (isElementFullscreen(target)) return
-    try {
-      await requestElementFullscreen(target)
-    } catch (error) {
-      const err = error instanceof Error ? error : new Error('Fullscreen request failed')
-      optionsRef.current.onError?.(err)
-    }
-  }, [])
-
-  const exit = useCallback(async () => {
-    const target = resolveFullscreenTarget(optionsRef.current.target)
-    if (!target || !isElementFullscreen(target)) return
-    try {
-      await exitElementFullscreen(target)
-    } catch (error) {
-      const err = error instanceof Error ? error : new Error('Fullscreen exit failed')
-      optionsRef.current.onError?.(err)
-    }
-  }, [])
-
-  const toggle = useCallback(async () => {
-    if (isFullscreen) await exit()
-    else await enter()
-  }, [enter, exit, isFullscreen])
+  const enter = useCallback(() => observer.change('enter'), [observer])
+  const exit = useCallback(() => observer.change('exit'), [observer])
+  const toggle = useCallback(() => observer.change('toggle'), [observer])
 
   return { isFullscreen, supported, enter, exit, toggle }
 }

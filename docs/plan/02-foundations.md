@@ -19,7 +19,6 @@
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言             | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                                            |
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
-| O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档      | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                                                   |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
 | O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域         | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                                                      |
 | O070 | W2   | 双端 | React Divider 的空 Fragment 被当成有标签的分隔线   | C02-F04 | 空 Fragment 的 Divider 与无标签分隔线的语义一致。                                                |
@@ -105,14 +104,6 @@
 | Pagination 总数、Table 查找、ColorPicker 三项、Common 结束文字、QRCode 四项与 Timeline 待定，以及 Select 8 项、Cascader 和 TreeSelect 各 4 项有定义（223–258、276–282、293–307 行） | 现有叶遍历查每个非英文包缺键。将 27 条既有路径对 en-US 做一次集中断言，覆盖英文单独漏键与 13 包同时删键。现有 en-US／zh-CN 的 Select 和 ColorPicker 具体文案仍保留。 |
 | Select 混入 `levelLabel`、`backText`、`expandAriaLabel`、`collapseAriaLabel`（245–248 行）                                                                                          | 保留四项禁止语义，对包括 en-US 在内的每个包检查。这个断言也能捕获所有包同时误加和显式 `undefined`。                                                                  |
 | 日期包 id 不符或日期键缺少（309–314 行与日期专用 spec）                                                                                                                             | 沿 O020 保留 id 校验，把日期专用的 18 个键、非空和六个 `OK` 例外放到正式包矩阵一次执行。单独保留真实 getter 对裸日期 preset、顶层 id 优先及局部覆盖的行为。          |
-
-### O066 iframe 目标的全屏状态与退出操作使用了错误文档
-
-- **现状**　`target` 类型接受元素或返回元素的函数，见 `packages/core/src/types/fullscreen.ts:10`。 `packages/core/src/utils/fullscreen-utils.ts:25` 的全屏元素读取、 `packages/core/src/utils/fullscreen-utils.ts:56` 的退出以及 `packages/core/src/utils/fullscreen-utils.ts:71` 的事件订阅均使用全局 document。
-- **实施**　从目标元素取得 `ownerDocument`，使状态判断、退出和事件订阅使用同一文档。无目标时保留原有全局文档语义，并保留 SSR 与浏览器前缀处理。目标变化时应清理旧订阅。预计修复两端按钮和公开 `useFullscreen` 的同一生命周期，无包体或速度收益估计。
-- **收益（实测依据）**　修复支持传入元素时同源 iframe 目标的全屏生命周期，未估算性能收益。
-- **消费方与回归**　两端 FullscreenButton 和公开 `useFullscreen` 消费 Core 全屏工具，这些 Core 工具也经公开入口导出。需保持默认全局目标、目标切换和已有调用兼容。如果实现需要改变公开签名，应同步核对 API 报告及发布门禁。
-- **本地验证**　`pnpm exec vitest run tests/core/admin-upstream-utils.spec.ts tests/react/FullscreenButton.spec.tsx tests/vue/FullscreenButton.spec.ts`、`pnpm test:group:navigation`、`pnpm quality:release`。
 
 ### O067 两端 Button 有重复且不能验证标题所述行为的测试
 
