@@ -401,13 +401,43 @@ describe('tree-utils filtering', () => {
   })
 
   it('supports custom filter functions and auto-expand key derivation', () => {
-    const matched = filterTreeNodes(treeData, 'disabled', (_value, node) => Boolean(node.disabled))
+    const matched = filterTreeNodes(
+      treeData,
+      'Disabled',
+      (value, node) => value === 'Disabled' && Boolean(node.disabled)
+    )
 
     expect(Array.from(matched)).toEqual(['standalone'])
     expect(Array.from(getAutoExpandKeys(treeData, new Set(['leaf-b1', 'child-a'])))).toEqual([
       'root',
       'child-b'
     ])
+  })
+
+  it('expands the first DFS path for each typed key in match order', () => {
+    const data: TreeNode[] = [
+      {
+        key: 1,
+        label: 'First',
+        children: [{ key: 'group', label: 'A', children: [{ key: 2, label: 'Original' }] }]
+      },
+      {
+        key: '1',
+        label: 'Second',
+        children: [
+          {
+            key: 'group',
+            label: 'B',
+            children: [
+              { key: 2, label: 'Duplicate' },
+              { key: '2', label: 'String' }
+            ]
+          }
+        ]
+      }
+    ]
+
+    expect([...getAutoExpandKeys(data, ['2', 2])]).toEqual(['1', 'group', 1])
   })
 })
 

@@ -739,8 +739,8 @@ export function filterTreeNodes(
   const matchedKeys = new Set<TreeNodeKey>()
   if (!filterValue) return matchedKeys
 
-  const defaultFilterFn: TreeFilterFn = (value, node) =>
-    node.label.toLowerCase().includes(value.toLowerCase())
+  const query = filterFn ? filterValue : filterValue.toLowerCase()
+  const defaultFilterFn: TreeFilterFn = (value, node) => node.label.toLowerCase().includes(value)
   const fn = filterFn || defaultFilterFn
 
   function addSubtree(node: TreeNode): void {
@@ -751,7 +751,7 @@ export function filterTreeNodes(
   function traverse(nodes: TreeNode[]): boolean {
     let any = false
     for (const node of nodes) {
-      const isMatched = fn(filterValue, node)
+      const isMatched = fn(query, node)
       const childMatched =
         node.children && node.children.length > 0 ? traverse(node.children) : false
       if (isMatched) {
@@ -774,16 +774,41 @@ export function getAutoExpandKeys(
   treeData: TreeNode[],
   matchedKeys: Iterable<TreeNodeKey>
 ): Set<TreeNodeKey> {
+  type Ancestor = { key: TreeNodeKey; parent?: Ancestor; expanded: boolean }
+
+  // Map keeps match order and distinguishes numeric keys from strings.
+  // null means unseen, undefined means the first DFS hit was a root.
+  const parents = new Map<TreeNodeKey, Ancestor | null | undefined>()
+  for (const key of matchedKeys) parents.set(key, null)
   const expandKeys = new Set<TreeNodeKey>()
-  const seen = new Set<string>()
-  for (const key of matchedKeys) {
-    for (const parent of getParentKeys(treeData, key)) {
-      const id = treeKeyId(parent)
-      if (seen.has(id)) continue
-      seen.add(id)
-      expandKeys.add(parent)
+  let remaining = parents.size
+  if (!remaining) return expandKeys
+
+  function collect(nodes: TreeNode[], parent?: Ancestor): void {
+    for (const node of nodes) {
+      const key = node.key
+      if (parents.get(key) === null) {
+        parents.set(key, parent)
+        if (--remaining === 0) return
+      }
+      const children = node.children
+      if (children?.length) {
+        collect(children, { key, parent, expanded: false })
+        if (!remaining) return
+      }
     }
   }
+
+  // Different branches can share a key, so mark the path, not the key.
+  function expand(ancestor: Ancestor | null | undefined): void {
+    if (!ancestor || ancestor.expanded) return
+    expand(ancestor.parent)
+    expandKeys.add(ancestor.key)
+    ancestor.expanded = true
+  }
+
+  collect(treeData)
+  for (const parent of parents.values()) expand(parent)
   return expandKeys
 }
 
