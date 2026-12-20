@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import {
   ContextMenu,
@@ -166,6 +166,41 @@ describe('ContextMenu', () => {
   })
 
   describe('keyboard', () => {
+    it('restores the prior control in either document when an initially open iframe menu closes', async () => {
+      const frame = document.createElement('iframe')
+      document.body.append(frame)
+      const doc = frame.contentDocument!
+      // happy-dom leaves frameElement unset, so the overlay cannot find the parent document.
+      Object.defineProperty(doc.defaultView, 'frameElement', { configurable: true, value: frame })
+      const menu = { defaultOpen: true, items: [{ key: 'copy', label: 'Copy' }] }
+      try {
+        for (const owner of [document, doc]) {
+          const input = owner.createElement('input')
+          owner.body.append(input)
+          input.focus()
+          const { unmount } = render(ConfigProvider, {
+            slots: {
+              default: () => h(Teleport, { to: doc.body }, [h(ContextMenu, menu, () => 'Surface')])
+            }
+          })
+          try {
+            const copy = screen.getByRole('menuitem', { name: 'Copy' })
+            await waitFor(() => expect(copy).toHaveFocus())
+            // happy-dom keeps independent focus in the iframe when the parent takes focus.
+            input.blur()
+            await fireEvent.keyDown(copy, { key: 'Escape' })
+            expect(getMenu()).toBeNull()
+            expect(input).toHaveFocus()
+          } finally {
+            unmount()
+            input.remove()
+          }
+        }
+      } finally {
+        frame.remove()
+      }
+    })
+
     it('focuses the first available item when open changes externally', async () => {
       const { rerender } = renderMenu({ open: false })
       const trigger = document.querySelector<HTMLElement>('[data-tiger-context-menu-trigger]')!

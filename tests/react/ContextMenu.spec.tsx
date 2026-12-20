@@ -5,7 +5,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import {
   ContextMenu,
   ContextMenuItem,
@@ -196,6 +198,32 @@ describe('ContextMenu', () => {
   })
 
   describe('keyboard', () => {
+    it('returns focus to the iframe trigger after Escape closes the parent document menu', async () => {
+      const frame = document.createElement('iframe')
+      document.body.append(frame)
+      const doc = frame.contentDocument!
+      // happy-dom leaves frameElement unset, so the overlay cannot find the parent document.
+      Object.defineProperty(doc.defaultView, 'frameElement', { configurable: true, value: frame })
+      const { unmount } = render(
+        <ConfigProvider>{createPortal(<Demo />, doc.body)}</ConfigProvider>
+      )
+      try {
+        const trigger = doc.querySelector<HTMLElement>('[data-tiger-context-menu-trigger]')!
+        trigger.focus()
+        fireEvent.contextMenu(trigger)
+        const copy = await screen.findByRole('menuitem', { name: 'Copy' })
+        await waitFor(() => expect(copy).toHaveFocus())
+        // happy-dom keeps independent focus in the iframe when the parent takes focus.
+        trigger.blur()
+        fireEvent.keyDown(copy, { key: 'Escape' })
+        await waitFor(() => expect(getMenu()).toBeNull())
+        expect(trigger).toHaveFocus()
+      } finally {
+        unmount()
+        frame.remove()
+      }
+    })
+
     it('focuses the first available item when open changes externally', async () => {
       const { rerender } = render(<Demo open={false} />)
       const trigger = document.querySelector<HTMLElement>('[data-tiger-context-menu-trigger]')!

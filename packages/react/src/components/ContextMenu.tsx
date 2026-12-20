@@ -42,6 +42,7 @@ import {
   type PopupMenuCheckChange,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
+import { captureContextMenuFocus } from '../../../core/src/internal/context-menu-focus'
 import { PopupMenuList } from './popup-menu-items'
 import { useAnchoredOverlay } from '../utils/overlay'
 import { OverlayPortal } from '../utils/overlay-outlet'
@@ -457,7 +458,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
   useLayoutEffect(() => {
     if (!visible) return
-    previousActiveElementRef.current = captureActiveElement()
+    previousActiveElementRef.current = captureContextMenuFocus(
+      captureActiveElement,
+      triggerRef.current
+    )
     if (!explicitPointRef.current && triggerRef.current) {
       setPoint(getContextMenuOpenPoint(null, triggerRef.current))
     }

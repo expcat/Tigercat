@@ -61,6 +61,7 @@ import {
   type ContextMenuPoint,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { captureContextMenuFocus } from '../../../core/src/internal/context-menu-focus'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
@@ -769,10 +770,6 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
     const attrsClass = (attrsRecord as { class?: unknown }).class
     const attrsStyle = (attrsRecord as { style?: unknown }).style
 
-    onMounted(() => {
-      if (currentVisible.value) ensurePoint()
-    })
-
     const menuId = `tiger-context-menu-${useId()}`
     const previousActiveElement = ref<HTMLElement | null>(null)
     const internalVisible = ref(props.defaultOpen)
@@ -809,27 +806,24 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
       }
     }
 
-    const ensurePoint = () => {
-      if (hasExplicitPoint.value) return
-      point.value = getContextMenuOpenPoint(null, triggerRef.value)
+    const handleVisibleChange = (visible: boolean) => {
+      if (!visible || !isBrowser()) return
+      previousActiveElement.value = captureContextMenuFocus(captureActiveElement, triggerRef.value)
+      if (!hasExplicitPoint.value) {
+        point.value = getContextMenuOpenPoint(null, triggerRef.value)
+      }
+      nextTick(() => {
+        requestAnimationFrame(() => {
+          if (currentVisible.value && floatingRef.value) {
+            focusFirstMenuItem(floatingRef.value)
+          }
+        })
+      })
     }
 
-    watch(
-      currentVisible,
-      (visible) => {
-        if (!visible || !isBrowser()) return
-        previousActiveElement.value = captureActiveElement()
-        ensurePoint()
-        nextTick(() => {
-          requestAnimationFrame(() => {
-            if (currentVisible.value && floatingRef.value) {
-              focusFirstMenuItem(floatingRef.value)
-            }
-          })
-        })
-      },
-      { immediate: true }
-    )
+    // An initially open menu needs the mounted trigger to identify its document.
+    onMounted(() => handleVisibleChange(currentVisible.value))
+    watch(currentVisible, handleVisibleChange)
 
     const handleItemClick = () => {
       if (props.closeOnClick) setVisible(false)

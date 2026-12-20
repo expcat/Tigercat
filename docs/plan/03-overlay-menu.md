@@ -17,7 +17,6 @@
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
-| O133 | W2   | 双端 | iframe 内触发的 ContextMenu 关闭后将焦点归还 iframe 元素                           | C17-F05 | iframe 内触发的右键菜单关闭后焦点回到原触发元素。                                                                                |
 | O134 | W2   | 双端 | 配置式菜单的按字母查找跨越已展开的菜单层级                                         | C17-F06 | 字母查找限于当前展开层，父子同首字母不会串层。                                                                                   |
 | O135 | W2   | 双端 | 大菜单每次方向键导航都预读全部 typeahead 标签                                      | C17-F07 | 方向键不预读全部标签；字符输入仍按层查找。                                                                                       |
 | O137 | W2   | 双端 | iframe 内右击时 ContextMenu 忽略触发文档的视口偏移                                 | C17-F09 | 右击 iframe 内元素时菜单与指针位置对齐。                                                                                         |
@@ -91,14 +90,6 @@
 - **收益（实测依据）**　可减少 3 个重复入口用例。当前定向 Vitest JSON 的三个用例 duration 合计约 3.11 ms，为单次用例窗口。改后总耗时和删后覆盖率待复测。
 - **消费方与回归**　保留双端真正 hover、焦点回归、禁用项、a11y、Tab、portal、SSR 相关用例，以及 ContextMenu 和 Core 测试。Vue ContextMenu 当前逐文件 branches 66.50%、lines 80.33%，本建议不从该文件移除覆盖。见 `BASELINE.md:5021,5799`。
 - **本地验证**　`pnpm exec vitest run tests/react/Dropdown.spec.tsx tests/vue/Dropdown.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O133 iframe 内触发的 ContextMenu 关闭后将焦点归还 iframe 元素
-
-- **现状**　双端应用根和 ConfigProvider 在文档 A，使用 React Portal / Vue Teleport 将触发元素渲染进同源 iframe 文档 B。无近端 host 时菜单按约定挂回 A。关闭后 B 的 activeElement 为 BODY。核对 `packages/react/src/components/ContextMenu.tsx:451,460` 与 `packages/vue/src/components/ContextMenu.ts:806,820`。
-- **实施**　记录打开前的活动元素时把当前触发元素的 `ownerDocument` 传给现有 `captureActiveElement`。根组件挂载后才能取得跨文档触发 ref，Vue 初始打开的 immediate watcher 要核对这一时序。沿用原有关闭和还焦点路径。两端共恢复 2 条已确认的跨文档根关闭路径。
-- **收益（实测依据）**　恢复两个框架从同源 iframe 打开并关闭根菜单时的原触发焦点。
-- **消费方与回归**　两端 ContextMenu 的右击、Shift+F10、初始或受控打开、焦点原本在其它控件的情况，以及组合 ContextMenuSub 的两级关闭。使用 ownerDocument 的同时保留 SSR 短路和对原有焦点元素的优先级。
-- **本地验证**　`pnpm exec vitest run tests/react/ContextMenu.spec.tsx tests/vue/ContextMenu.spec.ts`、`pnpm exec playwright test e2e/context-menu.spec.ts`。
 
 ### O134 配置式菜单的按字母查找跨越已展开的菜单层级
 
