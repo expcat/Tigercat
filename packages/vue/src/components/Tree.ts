@@ -3,6 +3,8 @@ import {
   computed,
   ref,
   h,
+  inject,
+  ssrContextKey,
   onBeforeUpdate,
   onUnmounted,
   toRaw,
@@ -17,7 +19,6 @@ import {
   EMPTY_TREE_DATA,
   applyLoadedChildren,
   applyTreeDrop,
-  applyTreeFilter,
   filterTreeNodes,
   applyTreeKeyboard,
   classNames,
@@ -30,6 +31,7 @@ import {
   createTreeKeyIdSet,
   decideAfterBranchLoad,
   gateBranchLoad,
+  getAutoExpandKeys,
   getCheckboxVisualClasses,
   getHighlightSegments,
   getSpinnerSVG,
@@ -94,6 +96,7 @@ import {
   type VirtualListHandle,
   type StyleValue
 } from '@expcat/tigercat-core'
+import { resolveTreeFilterExpansion } from '../../../core/src/internal/tree-filter'
 import { styleProp } from '../utils/style-prop'
 import { useDrag } from '../composables/useDrag'
 import { VirtualList } from './VirtualList'
@@ -331,28 +334,27 @@ export const Tree = defineComponent({
       props.searchValue !== undefined ? props.searchValue : internalSearch.value
     )
 
-    const matchedKeys = computed(() =>
+    const matchNodes = () =>
       searchQuery.value
         ? filterTreeNodes(derivedTree.value, searchQuery.value, props.filterFn, props.filterMode)
         : undefined
-    )
+    // SSR can re-evaluate a computed after the immediate watch writes expanded keys.
+    const matchedKeys = inject(ssrContextKey, null) ? { value: matchNodes() } : computed(matchNodes)
 
     watch(
       [searchQuery, derivedTree, () => props.filterFn, () => props.filterMode],
       () => {
-        const result = applyTreeFilter({
-          treeData: derivedTree.value,
-          query: searchQuery.value,
-          filterFn: props.filterFn,
-          filterMode: props.filterMode,
-          autoExpandParent: props.autoExpandParent,
-          currentExpanded: computedExpanded.value,
-          savedExpanded: savedExpanded.value
-        })
-        savedExpanded.value = result.savedExpanded
-        if (sameKeyList(computedExpanded.value, result.nextExpandedKeys)) return
-        if (props.expandedKeys === undefined) internalExpanded.value = result.nextExpandedKeys
-        emit('update:expandedKeys', result.nextExpandedKeys)
+        const matches = matchedKeys.value
+        const [nextExpandedKeys, snapshot] = resolveTreeFilterExpansion(
+          uniqueTreeKeys,
+          computedExpanded.value,
+          savedExpanded.value,
+          matches && (props.autoExpandParent ? getAutoExpandKeys(derivedTree.value, matches) : [])
+        )
+        savedExpanded.value = snapshot
+        if (sameKeyList(computedExpanded.value, nextExpandedKeys)) return
+        if (props.expandedKeys === undefined) internalExpanded.value = nextExpandedKeys
+        emit('update:expandedKeys', nextExpandedKeys)
         if (props.expandedKeys !== undefined) warnControlledExpandedFilter(true)
       },
       { immediate: true }

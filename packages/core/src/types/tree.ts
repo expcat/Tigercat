@@ -227,7 +227,7 @@ export interface TreeProps {
    */
   searchable?: boolean
   /**
-   * Custom filter function
+   * Pure node predicate. Filtering and automatic expansion reuse the same matches.
    */
   filterFn?: TreeFilterFn
   /**

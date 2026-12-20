@@ -11,7 +11,6 @@ import {
   EMPTY_TREE_DATA,
   EMPTY_TREE_KEYS,
   applyTreeDrop,
-  applyTreeFilter,
   applyTreeKeyboard,
   createTreeKeyIdSet,
   decideAfterBranchLoad,
@@ -19,6 +18,7 @@ import {
   filterTreeNodes,
   formatTreeSelectNodeLabel,
   gateBranchLoad,
+  getAutoExpandKeys,
   getTreeLabels,
   lookupTreeNode,
   mergeLoadedChildren,
@@ -53,6 +53,7 @@ import {
   type TreeNodeKey,
   type VirtualListHandle
 } from '@expcat/tigercat-core'
+import { resolveTreeFilterExpansion } from '../../../../core/src/internal/tree-filter'
 import { useTigerConfig } from '../tiger-config'
 import { useDrag } from '../../hooks/useDrag'
 import { isNodeOfAnyRealm } from '../../utils/node-realm'
@@ -244,22 +245,29 @@ export function useTreeState(props: TreeProps): TreeContext & {
     [derivedTree, searchQuery, filterFn, filterMode]
   )
 
+  // Only the client commits expansion. Keep an empty search distinct from a search with no parents.
+  const autoExpandKeys = useMemo(
+    () =>
+      matchedKeys &&
+      (autoExpandParent && typeof document !== 'undefined'
+        ? getAutoExpandKeys(derivedTree, matchedKeys)
+        : EMPTY_TREE_KEYS),
+    [derivedTree, matchedKeys, autoExpandParent]
+  )
+
   useEffect(() => {
-    const result = applyTreeFilter({
-      treeData: derivedTree,
-      query: searchQuery,
-      filterFn,
-      filterMode,
-      autoExpandParent,
-      currentExpanded: computedExpanded,
-      savedExpanded: savedExpandRef.current
-    })
-    savedExpandRef.current = result.savedExpanded
-    if (sameKeyList(computedExpanded, result.nextExpandedKeys)) return
+    const [nextExpandedKeys, savedExpanded] = resolveTreeFilterExpansion(
+      uniqueTreeKeys,
+      computedExpanded,
+      savedExpandRef.current,
+      autoExpandKeys
+    )
+    savedExpandRef.current = savedExpanded
+    if (sameKeyList(computedExpanded, nextExpandedKeys)) return
     if (controlledExpandedKeys === undefined) {
-      setInternalExpanded(result.nextExpandedKeys)
+      setInternalExpanded(nextExpandedKeys)
     }
-    onExpandedKeysChange?.(result.nextExpandedKeys)
+    onExpandedKeysChange?.(nextExpandedKeys)
     if (controlledExpandedKeys !== undefined) warnControlledExpandedFilter(true)
   }, [
     derivedTree,
@@ -267,6 +275,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
     filterFn,
     filterMode,
     autoExpandParent,
+    autoExpandKeys,
     computedExpanded,
     controlledExpandedKeys,
     onExpandedKeysChange
@@ -290,7 +299,6 @@ export function useTreeState(props: TreeProps): TreeContext & {
       computedExpanded,
       computedSelected,
       computedChecked,
-      searchQuery,
       matchedKeys,
       loadingIds,
       checkable,

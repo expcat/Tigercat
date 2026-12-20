@@ -2,7 +2,7 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-10 条来源归入 9 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+9 条来源归入 8 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
 
@@ -111,18 +111,6 @@
 同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
 
 - **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
-
-### D047 双端 Tree 对同一非空查询重复全树筛选
-
-**来源**　C23-F14
-
-**公开面与调用方迁移**　破坏性。共用匹配结果会减少公开 `filterFn` 的调用次数。旧式 `filterFn={(query, node) => { report(query); return matches(query, node) }}` 可把 `report` 迁到 React `onSearch`、Vue `@update:search-value`，或程序设置 `searchValue` 的调用点。先让 `filterFn` 只返回布尔值，再启用匹配复用。若先只优化未传自定义谓词的内置匹配，可保留旧回调的访问频次。
-
-**现状**　React `packages/react/src/components/Tree/state.ts:238–272` 与 Vue `packages/vue/src/components/Tree.ts:327–356` 各有一条渲染匹配和一条展开通知路径。两条都调用 Core `filterTreeNodes`，展开通知路径通过 `packages/core/src/utils/tree-controller.ts:197–207`。用双端成品挂载 1,000 节点、100 px 虚拟视窗、40 px 行高，外部查询 `Hit`、展开 `branch`、`autoExpandParent=false`。
-
-**待选方案**　每组树、查询、谓词和模式只派生一次 matched，再让现有展开回写用同轮结果。将稳定匹配和自动展开与受控展开快照分开，保留查询清空时恢复的旧键。样本的单次查询谓词 2,000→1,000、React 仅改变展开时 1,000→0。祖先搜索可复用 O097 的共同方案，耗时不重复记。
-
-**收益与风险**　中，实测。输入同一个查询执行两次全树谓词，React 还在仅修改展开键时执行一次。 双端 `/Tree` 和根、默认和自定义过滤、`subtree`、`match-only`、`autoExpandParent` 切换、实时懒加载数据、受控父级接受/拒绝展开、键盘焦点及 SSR。Vue 当前 watch 未侦听 `autoExpandParent`，修改触发条件之前单独核对。保留 `onExpand`、`update:expandedKeys`、清空查询时恢复次序，核对 Tree 搜索 Demo 和组件生成文档。
 
 ### D049 卡片显示时仍执行完整隐藏表格及 Vue 的重复标题渲染
 

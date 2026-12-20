@@ -56,6 +56,27 @@ describe('Tree', () => {
     expect(getByRole('treeitem', { name: 'Loaded leaf' })).toBeInTheDocument()
   })
 
+  it('reuses matches across controlled expansion and restores the pre-search keys', () => {
+    const filterFn = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    const onExpandedKeysChange = vi.fn()
+    const props = {
+      treeData: sampleTreeData,
+      searchValue: 'Child 1-1',
+      filterFn,
+      onExpandedKeysChange
+    }
+    const { rerender } = render(<Tree {...props} expandedKeys={['2']} />)
+    expect(filterFn).toHaveBeenCalledTimes(5)
+    expect(onExpandedKeysChange).toHaveBeenCalledWith(['2', '1'])
+    expect(screen.queryByText('Child 1-1')).not.toBeInTheDocument()
+
+    rerender(<Tree {...props} expandedKeys={['2', '1']} />)
+    expect(screen.getByText('Child 1-1')).toBeInTheDocument()
+    expect(filterFn).toHaveBeenCalledTimes(5)
+    rerender(<Tree {...props} expandedKeys={['2', '1']} searchValue="" />)
+    expect(onExpandedKeysChange.mock.calls).toEqual([[['2', '1']], [['2']]])
+  })
+
   describe('Rendering', () => {
     it('should render tree roles', () => {
       render(<Tree treeData={sampleTreeData} />)

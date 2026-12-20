@@ -3170,6 +3170,20 @@ Vue Tree 的 `update:loadedKeys` 现在与 React 的 `onLoadedKeysChange` 一致
 
 如果 `appendKeys` 取数组末项来记录本次完成的节点，请先改用单节点事件 `load(node, children)`。用 `v-model:loaded-keys` 接收完整数组，延后保存时直接采用最新一次的数组即可。
 
+### D047 Tree 筛选和自动展开共用匹配结果
+
+React 和 Vue 的 Tree 现在复用同一轮搜索的匹配结果。`filterFn` 调用次数会减少。树数据、非空查询、谓词和 `filterMode` 都不变时，仅改变展开键也不会重新筛选。
+
+```diff
+- <Tree searchable filterFn={(query, node) => { report(query); return matches(query, node) }} />
++ <Tree searchable filterFn={matches} onSearch={report} />
+
+- <Tree searchable :filter-fn="(query, node) => { report(query); return matches(query, node) }" />
++ <Tree searchable :filter-fn="matches" @update:search-value="report" />
+```
+
+让 `filterFn` 只返回节点是否匹配。要按输入记录查询，用上面的事件。程序设置 `searchValue` 时，在赋值处调用 `report`。清空查询仍恢复搜索前的展开键，受控时由父级决定是否回写。
+
 ### D048 Vue Tree 受控拖放等父级回写后再重排
 
 传入 `treeData` 时，Vue Tree 以前会立即显示拖放后的顺序，即使父级拒绝移动。现在与 React 一致，父级回写前保持原顺序，回写后按父级提供的数据渲染。

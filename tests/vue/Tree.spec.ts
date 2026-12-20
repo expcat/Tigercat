@@ -49,6 +49,32 @@ describe('Tree', () => {
     expect(await findByRole('treeitem', { name: 'Loaded leaf' })).toBeInTheDocument()
   })
 
+  it('reuses matches without watching autoExpandParent and refilters for a new predicate', async () => {
+    const filterFn = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    const { rerender, emitted } = render(Tree, {
+      props: {
+        treeData: sampleTreeData,
+        searchValue: 'Child 1-1',
+        expandedKeys: ['2'],
+        autoExpandParent: false,
+        filterFn
+      }
+    })
+    expect(filterFn).toHaveBeenCalledTimes(5)
+    await rerender({ autoExpandParent: true })
+    expect(emitted()['update:expandedKeys']).toBeUndefined()
+    expect(filterFn).toHaveBeenCalledTimes(5)
+
+    const nextFilter = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    await rerender({ filterFn: nextFilter })
+    expect(nextFilter).toHaveBeenCalledTimes(5)
+    expect(emitted()['update:expandedKeys']).toEqual([[['2', '1']]])
+    await rerender({ expandedKeys: ['2', '1'] })
+    expect(screen.getByText('Child 1-1')).toBeInTheDocument()
+    await rerender({ searchValue: '' })
+    expect(emitted()['update:expandedKeys']).toEqual([[['2', '1']], [['2']]])
+  })
+
   describe('Rendering', () => {
     it('should render tree roles', () => {
       const { container } = render(Tree, {
