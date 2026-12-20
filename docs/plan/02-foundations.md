@@ -20,7 +20,6 @@
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
-| O071 | W2   | 双端 | React AvatarGroup 无法计入 memo 包装的 Avatar      | C02-F05 | memo 包装的 Avatar 计入 max 并产生正确的 +1 名称。                                               |
 | O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较      | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                        |
 | O073 | W2   | 双端 | 单独导入扩展图标仍携带内置注册表                   | C03-F01 | 只取扩展图标不拉入内置注册表，整注册表的别名与注册仍可用。                                       |
 | O074 | W2   | 双端 | 状态变化时两端二维码重复生成相同 SVG 路径          | C03-F02 | 仅状态变化时不重建同一 QR SVG path，内容变化正确重绘。                                           |
@@ -110,14 +109,6 @@
 - **收益（估算依据）**　预计少 2 个测试用例，耗时收益不可从单次观测可靠外推。
 - **消费方与回归**　测试维护者受影响。不得删除两端各自的表单、无障碍、SSR 或交互覆盖。全仓 V8 分支基线 76.59%、门槛 76%，删除后应检查真实覆盖变化。
 - **本地验证**　`pnpm exec vitest run tests/react/Button.spec.tsx tests/vue/Button.spec.ts`、`pnpm test:coverage:report`。
-
-### O071 React AvatarGroup 无法计入 memo 包装的 Avatar
-
-- **现状**　`packages/react/src/components/AvatarGroup.tsx:35-38,66-102` 仅看直接节点类型的 `displayName` / `name`。`React.memo(Avatar)` 对象的自身 displayName 在本机为 undefined，实际 Avatar 在其内部类型。
-- **实施**　只对 React 可识别的一层 memo 包装的真实 Avatar 增加识别，沿现有计数、溢出名和 sr-only/Popover 路径。不要递归执行或猜测任意自定义组件。先确认实现不会引入 Avatar 与 AvatarGroup 的有害循环依赖。预计修复 1 个已复现的包装场景，无运行时收益测量。
-- **收益（实测依据）**　两个 React memo 头像在 `max=1` 时均显示、没有 +1。相同直接 Avatar 有 +1 和 sr-only 折叠项。影响面取决于应用是否 memo 化头像。
-- **消费方与回归**　必须保留非 Avatar 子节点、Fragment、显式 size/shape、max=0、名称与溢出 Popover 行为。谨防凭任意对象的 type 或可伪造名称误计非头像。Vue 任意包装和用户修改 displayName 的支持边界需单独决定。React SSR、类型及 a11y 接线继续验证。
-- **本地验证**　`pnpm exec vitest run tests/react/Avatar.spec.tsx tests/vue/Avatar.spec.ts`。
 
 ### O072 Result 的 Core 几何用例只把一个常量与自身比较
 

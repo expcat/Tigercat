@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **AvatarGroup 将一层 memo 包装的 Avatar 计入 max（React，O071）**：两个 `memo(Avatar)` 在 `max={1}` 下原本会全部显示。服务端渲染和 Chromium 水合后均实测只显示一人和 `+1`。连续三次打开名单都只列出被折叠者的姓名，按 Escape 后焦点回到按钮。
+
 - **修复 Divider 空 Fragment 的分隔线语义（React，O070）**：空 Fragment、布尔值及仅含空白的组合现在与无标签分隔线一样，作为装饰线从无障碍树中隐藏。数字 0、有效文本和元素仍可作为标签。水平和竖直共 28 组样本中，服务端渲染和 Chromium 水合后的误判均从 10 组降至 0 组。
 
 - **修复 Alert 首绘后打开时缺失的状态区域（双端，O069）**：首屏关闭的 info、success 和 warning Alert 在首次绘制后打开时，只要有内容就会提供 `role="status"` 和 `aria-live="polite"`。在 Chromium 中，React 和 Vue 各连续打开 3 次 info Alert，DOM 和无障碍树符合预期的次数从 0/6 提升到 6/6。首屏持续可见的静态内容和空容器保持原有行为。

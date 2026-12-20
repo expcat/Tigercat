@@ -134,6 +134,41 @@ describe('AvatarGroup', () => {
     expect(screen.getByRole('img', { name: '陈晨' })).toHaveClass('-ms-2')
   })
 
+  it('counts memo(Avatar) toward max and lists the collapsed name', () => {
+    const MemoAvatar = React.memo(Avatar)
+    render(
+      <AvatarGroup max={1}>
+        <MemoAvatar text="Ada Lovelace" />
+        <MemoAvatar text="Bob" alt="Bo Lin" />
+      </AvatarGroup>
+    )
+    const overflow = screen.getByRole('button', { name: '1 more' })
+    expect(overflow).toHaveTextContent('+1')
+    expect(screen.getByRole('img', { name: 'Ada Lovelace' }).closest('.sr-only')).toBeNull()
+    expect(screen.getByRole('img', { name: 'Bo Lin' }).closest('.sr-only')).toBeInTheDocument()
+    fireEvent.click(overflow)
+    expect(screen.getByRole('listitem')).toHaveTextContent('Bo Lin')
+  })
+
+  it('does not count an inner Avatar name or a type field alone', () => {
+    const Lookalike = React.memo(function Avatar() {
+      return <span>lookalike</span>
+    })
+    const Other = Object.assign(
+      React.forwardRef<HTMLSpanElement>((_, ref) => <span ref={ref} />),
+      {
+        type: Avatar
+      }
+    )
+    render(
+      <AvatarGroup max={0}>
+        <Lookalike />
+        <Other />
+      </AvatarGroup>
+    )
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('ignores non-avatar children when counting max', () => {
     render(
       <AvatarGroup max={1}>
