@@ -19,7 +19,6 @@
 | O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言             | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。                                            |
 | O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。                                           |
 | O028 | W5   | 测试 | 语言词典的逐包存在性用例重复遍历同一组键           | K04-F03 | 遍历一次保留各包完整键与独有结构断言。                                                           |
-| O065 | W2   | 双端 | Vue CopyButton 未遵守调用方取消点击                | C01-F02 | 消费方取消点击后 Vue 不复制、不发成功。                                                          |
 | O066 | W2   | 双端 | iframe 目标的全屏状态与退出操作使用了错误文档      | C01-F03 | 在 iframe 内进入及退出的是目标所属文档的全屏。                                                   |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。                                             |
 | O069 | W2   | 双端 | Alert 在首屏关闭、绘制后打开时漏掉状态区域         | C02-F02 | 首屏未打开的 Alert 在绘制后开启也有状态区。                                                      |
@@ -106,14 +105,6 @@
 | Pagination 总数、Table 查找、ColorPicker 三项、Common 结束文字、QRCode 四项与 Timeline 待定，以及 Select 8 项、Cascader 和 TreeSelect 各 4 项有定义（223–258、276–282、293–307 行） | 现有叶遍历查每个非英文包缺键。将 27 条既有路径对 en-US 做一次集中断言，覆盖英文单独漏键与 13 包同时删键。现有 en-US／zh-CN 的 Select 和 ColorPicker 具体文案仍保留。 |
 | Select 混入 `levelLabel`、`backText`、`expandAriaLabel`、`collapseAriaLabel`（245–248 行）                                                                                          | 保留四项禁止语义，对包括 en-US 在内的每个包检查。这个断言也能捕获所有包同时误加和显式 `undefined`。                                                                  |
 | 日期包 id 不符或日期键缺少（309–314 行与日期专用 spec）                                                                                                                             | 沿 O020 保留 id 校验，把日期专用的 18 个键、非空和六个 `OK` 例外放到正式包矩阵一次执行。单独保留真实 getter 对裸日期 preset、顶层 id 优先及局部覆盖的行为。          |
-
-### O065 Vue CopyButton 未遵守调用方取消点击
-
-- **现状**　`packages/vue/src/components/CopyButton.ts:28` 的内部处理不读取事件， `packages/vue/src/components/CopyButton.ts:48` 经 `mergeProps` 合并调用方处理。 `packages/react/src/components/CopyButton.tsx:32` 调用用户处理后检查 `defaultPrevented`。Chromium 中两端调用方均执行一次 `preventDefault()`：React 写入剪贴板 0 次、成功事件 0 次。
-- **实施**　Vue 内部处理接收原点击事件并在 `defaultPrevented` 时返回，保持调用方处理仅执行一次。无需修改共享剪贴板工具，也无可量化的包体或运行时收益。
-- **收益（实测依据）**　消除 Vue 与 React 的复制行为差异，未估算性能收益。
-- **消费方与回归**　Vue 中曾依赖 `@click.prevent` 后仍复制的调用方会看到变化。保留未取消时的成功、失败反馈及禁用行为。`copyTextToClipboard` 还被两端 Text、Code 使用，本问题不要求修改这些消费者或共享工具。
-- **本地验证**　`pnpm exec vitest run tests/react/CopyButton.spec.tsx tests/vue/CopyButton.spec.ts tests/core/copy-text.spec.ts`。
 
 ### O066 iframe 目标的全屏状态与退出操作使用了错误文档
 

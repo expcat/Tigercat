@@ -37,6 +37,23 @@ describe('CopyButton', () => {
     expect(button.parentElement).toHaveStyle({ marginTop: '4px' })
   })
 
+  it('skips copying when the caller prevents the click', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const onClick = vi.fn((event: MouseEvent) => event.preventDefault())
+    const { getByRole, queryByRole, emitted } = render(CopyButton, {
+      props: { text: 'token' },
+      attrs: { onClick }
+    })
+
+    await fireEvent.click(getByRole('button', { name: 'Copy' }))
+
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(writeText).not.toHaveBeenCalled()
+    expect(emitted().copy).toBeUndefined()
+    expect(queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('preserves focus moved elsewhere while copying', async () => {
     let resolveCopy!: () => void
     const pendingCopy = new Promise<void>((resolve) => {

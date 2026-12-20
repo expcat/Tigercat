@@ -280,7 +280,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   CopyButton: {
     notes:
-      '按钮文字优先 children / 默认插槽，再读 `label`，缺省与复制结果读 ConfigProvider 的 text 文案。复制失败保留焦点。'
+      '按钮文字优先 children / 默认插槽，再读 `label`，缺省与复制结果读 ConfigProvider 的 text 文案。点击处理器同步调用 `preventDefault()`（Vue 可用 `@click.prevent`）时，按钮不会写入剪贴板，也不会触发 `copy` / `onCopy`。复制失败保留焦点。'
   },
   Gallery: {
     uses: ['Image', 'ImagePreview'],

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **CopyButton 遵守调用方取消点击（Vue，O065）**：点击处理器同步调用 `preventDefault()` 或使用 `@click.prevent` 时，Vue 会跳过复制。Chromium 实测每次取消点击的剪贴板写入和成功事件均从 1 次降至 0 次，调用方仍只执行 1 次，与 React 一致。需要继续复制的调用方请移除取消操作。
+
 - **FullscreenButton 遵守调用方 disabled（双端，O064）**：修复两端 FullscreenButton 用能力状态覆盖外部 disabled 的问题，支持全屏时保留调用方禁用（Vue 裸属性由运行时归一化），不支持全屏时仍强制禁用。真实 Chromium 149 中，两端外部 disabled 按钮经真实鼠标点击不派发 click、不调用 onClick、不触发 requestFullscreen，未禁用对照按钮各触发一次请求。两端新增 2 个回归用例，10,720 项单测、四项覆盖率 85.78 / 77.98 / 89.41 / 88.99、special、a11y 与生成物漂移闸通过。React (full) 两次构建实测 264,215 / 264,220 B，Vue (full) 269,215 B，Core (full) 265,601 B，48 项体积均在预算内。以前依赖禁用按钮仍响应点击的代码会观察到行为改变。真实读屏禁用态播报按用户要求跳过，等待人工验收。
 
 - **Tree 筛选和自动展开共用匹配结果（双端，D047，破坏性变更）**：同一轮搜索的渲染匹配与展开回写复用同一次筛选。树数据、非空查询、谓词和 filterMode 不变时，仅改变展开键不再重新筛选。1,000 节点、100 px 视窗、40 px 行高样本实测，单次查询 filterFn 调用从 2,000 次降到 1,000 次，React 仅换展开键从 1,000 次降到 0 次，Vue 保持 0 次。清空查询仍恢复搜索前的展开键，受控时由父级决定是否回写，事件序列与焦点不变。filterFn 只应判断节点是否匹配，查询上报请按[迁移说明](docs/MIGRATION.md#d047-tree-筛选和自动展开共用匹配结果)移至 React onSearch、Vue update:searchValue 或程序赋值处。真实读屏、真实输入法与音频按用户要求跳过，等待人工验收。

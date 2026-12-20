@@ -27,8 +27,8 @@ export const CopyButton = defineComponent({
     const statusId = `tiger-copy-status-${useId()}`
     const status = ref<'copied' | 'failed' | null>(null)
 
-    async function onClick(): Promise<void> {
-      if (props.disabled) return
+    async function onClick(event: MouseEvent): Promise<void> {
+      if (props.disabled || event.defaultPrevented) return
       const ok = await copyTextToClipboard(props.text)
       status.value = ok ? 'copied' : 'failed'
       emit('copy', ok)
