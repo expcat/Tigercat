@@ -1491,6 +1491,65 @@ const activeIndex =
 const activeIndex = getPickerNavigationIndex(options, current, key)
 ```
 
+### D001 C10-F08 13 个 Core 根导出缺少可达的仓内生产消费者
+
+`@expcat/tigercat-core` 根入口移除了下列 13 个 Cascader、TreeSelect 和 Transfer 辅助导出。Vue 和 React 的组件入口与用法不变。两端应用都从 Core 根入口导入下列替代项，并同步更新命名空间访问和类型引用。
+
+```diff
+- cascaderTrailingSlotClasses
++ selectTrailingSlotClasses
+- cascaderSearchInputClasses
++ selectSearchInputClasses
+- cascaderSearchWrapClasses
++ selectSearchWrapClasses
+- treeSelectTrailingSlotClasses
++ selectTrailingSlotClasses
+- treeSelectSearchClasses
++ selectSearchInputClasses
+- treeSelectSearchWrapClasses
++ selectSearchWrapClasses
+- getTreeSelectDropdownClasses(virtual)
++ treeSelectDropdownClasses
+- getTreeSelectVirtualAlignScrollTop(...args)
++ getTreeVirtualAlignScrollTop(...args)
+- alignTreeSelectVirtualScroll(...args)
++ alignTreeVirtualScroll(...args)
+- getTransferButtonClasses(disabled)
++ resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })
+- getCascaderPanelStyle(height)
++ ({ maxHeight: String(height) + 'px' })
+- getCascaderOptionsAtLevel(options, path, level)
++ getCascaderColumns(options, path.slice(0, level))[level]?.options ?? []
+- getCascaderOptionPath(options, path)
++ optionPath(options, path)
+```
+
+面板样式只保留 `maxHeight`。`getCascaderColumnStyle` 还会设置 `height`，直接套用会固定面板高度。TreeSelect 下拉框类名不随 `virtual` 变化。若原实参有副作用，仍要在原调用位置求值一次。
+
+```diff
+- const classes = getTreeSelectDropdownClasses(readVirtual())
++ readVirtual()
++ const classes = treeSelectDropdownClasses
+```
+
+在应用内实现 `optionPath`，逐级按 `String(value)` 取首个匹配，遇到缺失立即返回已匹配的原对象。空标签会保留，显式叶节点如果还有 `children` 也会继续查找。`getCascaderDisplaySegments` 返回标签和解析数量，并为未解析的各段补上 `String(value)`，不能替代选项对象数组。
+
+```ts
+import { findCascaderOption, type CascaderOption, type CascaderValue } from '@expcat/tigercat-core'
+
+function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOption[] {
+  const result: CascaderOption[] = []
+  let siblings = options
+  for (const value of path) {
+    const match = findCascaderOption(siblings, value)
+    if (!match) break
+    result.push(match)
+    siblings = match.children ?? []
+  }
+  return result
+}
+```
+
 ### D001 C11-F09 14 个 Core 根导出在仓内没有引用
 
 `@expcat/tigercat-core` 根入口移除了下列 14 个日历、日期和时间辅助导出。Vue 和 React 应用按同一方式迁移，组件用法不变。

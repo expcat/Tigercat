@@ -2,55 +2,9 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-12 条来源归入 11 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+11 条来源归入 10 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
-
-### D001 收窄已发货但仓内未见跨文件生产消费的导出
-
-**选择范围**　只评估零使用和文件外仅测试两类。纯再导出和基线登记证明名字已发货；同文件内部使用且在外部另有测试的归入测试类。仅在定义文件使用的名字留在原出口：它们仍服务真实计算或类型签名，只收回名字增加下游迁移成本，现有证据没有相应的产物收益。计数按来源发现，批准按具体名字。仓内情况不能决定仓外使用。
-
-**收益与风险**　可减少需要维持的命名导出与兼容承诺。纯类型不减 JavaScript 字节，仍由组件使用的实现继续留在闭包。应用的根与子路径 import、namespace 读取及类型引用都可能失效，应先迁到下列等价入口或应用内表达式。没有完整替代时保留旧版本或自己的兼容实现；不得把两个相近但不等价的函数直接替换。来源中的量只对各自子集有效。 复核补充（2026-12-11）：Chromium 里发货包的 `exportChartPng` 成功路径输出 image/png，尺寸随 scale 放大，背景与前景像素正确，下载文件名正确；仓内无生产调用与缺成功覆盖是两个独立事实。下文五个旧图表入口在仓内的其余引用只有 Core 的四个 spec 与 `benchmarks/core-utils.bench.ts` 的两个基准，Demo、Skill 与 MCP 快照没有引用。
-
-#### C10-F08 · 13 个 Core 根导出缺少可达的仓内生产消费者
-
-变更候选。13 项都由 `@expcat/tigercat-core` 根发布，逐项迁移如下。需确认外部使用情况和兼容政策后再移除。组件根与子路径仍沿用现有 API。
-
-先合入 O102，公布下表迁移并保留一个合适的兼容周期。获准移除时优先只删这 13 项。把滚动别名的现有断言切到 `tree-utils` 的规范导出。保留生产链路上的 21 项，也继续保留供两端调用和发行的一行样式/行高包装。`getCascaderOptionPath` 与 `getCascaderDisplaySegments` 的 8 组对拍通过解析前缀和迁移函数的引用等价检查。缺失尾、中段或根时，后者为未解析项补 `String(value)`，直接互换会改变返回值和类型。前者以 `String` 取各级第一个匹配，显式叶若仍含 `children` 也继续走，空标签保留。
-
-定位：`packages/core/src/utils/index.ts:142,175,178`、`packages/core/src/index.ts:12`、`packages/core/package.json:27–31`。
-
-| 归类       | 旧 Core 根导出与位置                                                                                | 迁移表达式                                                                                                         |
-| ---------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 零引用     | `cascaderTrailingSlotClasses` · `packages/core/src/utils/cascader-utils.ts:61`                      | 使用 Core `selectTrailingSlotClasses`。                                                                            |
-| 零引用     | `getCascaderPanelStyle(height)` · `packages/core/src/utils/cascader-utils.ts:142`                   | 使用 `({ maxHeight: String(height) + 'px' })`。列样式 helper 还返回 `height`，若要匹配原返回值，只取 `maxHeight`。 |
-| 零引用     | `getCascaderOptionPath(options, path)` · `packages/core/src/utils/cascader-utils.ts:205`            | 本地 `optionPath(options, path)`，实现见下。保持原选项对象和首个匹配，遇到缺失立即停止。                           |
-| 零引用     | `getCascaderOptionsAtLevel(options, path, level)` · `packages/core/src/utils/cascader-utils.ts:350` | `getCascaderColumns(options, path.slice(0, level))[level]?.options ?? []`。                                        |
-| 零引用     | `getTransferButtonClasses(disabled)` · `packages/core/src/utils/transfer-utils.ts:96`               | Core `resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })`。                                        |
-| 零引用     | `treeSelectSearchClasses` · `packages/core/src/utils/tree-select-utils.ts:48`                       | 使用 Core `selectSearchInputClasses`。                                                                             |
-| 零引用     | `treeSelectSearchWrapClasses` · `packages/core/src/utils/tree-select-utils.ts:49`                   | 使用 Core `selectSearchWrapClasses`。                                                                              |
-| 零引用     | `treeSelectTrailingSlotClasses` · `packages/core/src/utils/tree-select-utils.ts:53`                 | 使用 Core `selectTrailingSlotClasses`。                                                                            |
-| 零引用     | `getTreeSelectDropdownClasses(virtual)` · `packages/core/src/utils/tree-select-utils.ts:86`         | 直接使用 Core `treeSelectDropdownClasses`。原参数不会改变返回值，传入有副作用表达式时在调用处保留求值。            |
-| 仅测试     | `getTreeSelectVirtualAlignScrollTop(...args)` · `packages/core/src/utils/tree-select-utils.ts:506`  | Core `getTreeVirtualAlignScrollTop(...args)`。                                                                     |
-| 仅测试     | `alignTreeSelectVirtualScroll(...args)` · `packages/core/src/utils/tree-select-utils.ts:507`        | Core `alignTreeVirtualScroll(...args)`。                                                                           |
-| 不可达分支 | `cascaderSearchInputClasses` · `packages/core/src/utils/cascader-utils.ts:55`                       | O102 落地后使用 Core `selectSearchInputClasses`。                                                                  |
-| 不可达分支 | `cascaderSearchWrapClasses` · `packages/core/src/utils/cascader-utils.ts:56`                        | O102 落地后使用 Core `selectSearchWrapClasses`。                                                                   |
-
-```ts
-import { findCascaderOption, type CascaderOption, type CascaderValue } from '@expcat/tigercat-core'
-
-function optionPath(options: CascaderOption[], path: CascaderValue): CascaderOption[] {
-  const result: CascaderOption[] = []
-  let siblings = options
-  for (const value of path) {
-    const match = findCascaderOption(siblings, value)
-    if (!match) break
-    result.push(match)
-    siblings = match.children ?? []
-  }
-  return result
-}
-```
 
 ### D002 11 个语言子路径同时发布同一对象的 default 和具名导出
 

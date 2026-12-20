@@ -6,14 +6,14 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   TREE_SELECT_DEFAULT_HEIGHT,
   resolveTreeSelectListHeight,
-  alignTreeSelectVirtualScroll,
+  alignTreeVirtualScroll,
   getTreeSelectDisplayLabel,
   getTreeSelectDropdownMinWidth,
   getTreeSelectNodeIndentStyle,
   getTreeSelectOpenExpandedKeys,
   getTreeSelectTriggerKeyIntent,
   getTreeSelectVisibleIndex,
-  getTreeSelectVirtualAlignScrollTop,
+  getTreeVirtualAlignScrollTop,
   isTreeNodeExpandable,
   coerceTreeSelectFormValue,
   countTreeNodes,
@@ -137,8 +137,8 @@ describe('tree-select helpers', () => {
   it('aligns scrollTop so the active index stays in the window', () => {
     const itemHeight = 32
     const viewportHeight = 200
-    expect(getTreeSelectVirtualAlignScrollTop(0, -1, itemHeight, viewportHeight)).toBe(0)
-    expect(getTreeSelectVirtualAlignScrollTop(400, 2, itemHeight, viewportHeight)).toBe(64)
+    expect(getTreeVirtualAlignScrollTop(0, -1, itemHeight, viewportHeight)).toBe(0)
+    expect(getTreeVirtualAlignScrollTop(400, 2, itemHeight, viewportHeight)).toBe(64)
   })
 
   it('writes aligned scrollTop and dispatches scroll on the container', () => {
@@ -146,7 +146,7 @@ describe('tree-select helpers', () => {
     el.scrollTop = 0
     const handler = vi.fn()
     el.addEventListener('scroll', handler)
-    const next = alignTreeSelectVirtualScroll(el, 80, 32, 200)
+    const next = alignTreeVirtualScroll(el, 80, 32, 200)
     expect(next).toBe(80 * 32 + 32 - 200)
     expect(el.scrollTop).toBe(next)
     expect(handler).toHaveBeenCalledTimes(1)

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **收窄 Cascader、TreeSelect 与 Transfer 辅助导出（Core，D001.08，破坏性变更）**：Core 根入口移除 13 个辅助导出，旧具名导入将失败。请按 [C10-F08 迁移说明](docs/MIGRATION.md#d001-c10-f08-13-个-core-根导出缺少可达的仓内生产消费者) 改用 Select、Tree、Button 共享工具和应用内表达式。实测 13 项迁移保留返回值、原选项引用和滚动事件行为，Vue 与 React 的 6 项示例操作通过。仓外消费与兼容期仍需人工验收。
+
 - **移除 Cascader 面板内不可达的搜索框（React，O102）**：搜索框仍位于触发器。根入口和 `/Cascader` 子路径的搜索、键盘选择与焦点回归均通过。正式构建后仅打包 Cascader 时，两个入口的 gzip 体积分别减少 84 B 和 92 B。
 
 - **收窄图表、甘特图、组织图与编辑器导出（Core、Vue，D001.17，破坏性变更）**：Core 根入口移除 19 个值，Vue 根入口和 WaterfallChart 子路径移除 `VueWaterfallChartProps`。旧具名导入将失败，请按[迁移说明](docs/MIGRATION.md#d001-c26-f11-core-两个图表-helper-与-vue-waterfall-类型别名可回收)改用布局结果、`moveGanttTaskByPx`、实例 `$props` 和本地化工具栏。独立路径和日期计算需自行保留，工具栏工厂按语言生成新数组。实测 Vue 和 React 默认编辑器与甘特图拖动回写保持一致，Core 全量 gzip 从 265,779 B 降至 265,521 B。仓外消费及迁移窗口等待人工验收。

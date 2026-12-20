@@ -13,10 +13,7 @@ import {
   selectDropdownBaseClasses,
   selectEmptyStateClasses,
   selectInGroupClasses,
-  selectSearchInputClasses,
-  selectSearchWrapClasses,
   selectStandaloneClasses,
-  selectTrailingSlotClasses,
   POPUP_LIST_INLINE_PADDING
 } from './select-utils'
 import {
@@ -45,12 +42,9 @@ export function resolveTreeSelectListHeight(listHeight?: number): number {
 
 export const treeSelectBaseClasses = selectBaseClasses
 export const treeSelectDropdownClasses = classNames(selectDropdownBaseClasses, 'min-w-0')
-export const treeSelectSearchClasses = selectSearchInputClasses
-export const treeSelectSearchWrapClasses = selectSearchWrapClasses
 export const treeSelectEmptyClasses = selectEmptyStateClasses
 export const treeSelectDoneActionClasses = selectDoneActionClasses
 export const treeSelectDoneButtonClasses = selectDoneButtonClasses
-export const treeSelectTrailingSlotClasses = selectTrailingSlotClasses
 
 export const treeSelectTreeClasses = 'overflow-auto min-h-0 flex-1 max-sm:max-h-none'
 export const treeSelectExpandButtonClasses = classNames(
@@ -81,10 +75,6 @@ export function getTreeSelectRootClasses(inGroup: boolean, className?: string): 
     inGroup ? selectInGroupClasses : selectStandaloneClasses,
     className
   )
-}
-
-export function getTreeSelectDropdownClasses(_virtual = false): string {
-  return treeSelectDropdownClasses
 }
 
 export function getTreeSelectTriggerClasses(options: {
@@ -501,8 +491,3 @@ export function getTreeSelectTreeItemAria(options: {
     'aria-expanded': reportsExpanded ? opened : undefined
   }
 }
-
-export {
-  getTreeVirtualAlignScrollTop as getTreeSelectVirtualAlignScrollTop,
-  alignTreeVirtualScroll as alignTreeSelectVirtualScroll
-} from './tree-utils'

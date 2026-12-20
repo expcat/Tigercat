@@ -2,7 +2,6 @@ import type { ComponentSize } from '../types/base'
 import type { TransferDirection, TransferItem, TransferSelectedKeys } from '../types/transfer'
 import type { VirtualRange } from '../types/virtual-list'
 import { classNames } from './class-names'
-import { resolveButtonClasses } from './button-utils'
 import { variableSizeStrategy } from './virtual-list-utils'
 
 export const transferBaseClasses = 'flex flex-col sm:flex-row items-stretch gap-4 max-sm:flex-col'
@@ -91,10 +90,6 @@ export function getTransferItemClasses(
       : 'text-[var(--tiger-text)] hover:bg-[var(--tiger-outline-bg-hover)] cursor-pointer'
 
   return classNames(base, sizeClasses[size], itemPaddingClasses[size], stateClass)
-}
-
-export function getTransferButtonClasses(disabled: boolean): string {
-  return resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })
 }
 
 export function transferKeyId(key: string | number): string {
