@@ -433,6 +433,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     return anchor
   }
 
+  const push = layerId == null ? null : drawerPushOffset(layerId, resolvedPlacement)
   const drawerContent = (
     <div
       ref={rootRef}
@@ -472,9 +473,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
             : undefined),
           transform:
             [
-              layerId != null
-                ? `translate(${drawerPushOffset(layerId, resolvedPlacement).x}px, ${drawerPushOffset(layerId, resolvedPlacement).y}px)`
-                : '',
+              push ? `translate(${push.x}px, ${push.y}px)` : '',
               sheetOffset > 0
                 ? drawerFollowTransform(resolvedPlacement, sheetOffset, swipeFollowOptions())
                 : ''
