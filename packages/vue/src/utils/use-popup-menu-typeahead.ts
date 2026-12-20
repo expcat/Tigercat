@@ -4,6 +4,7 @@ import {
   getMenuItems,
   isHTMLElement,
   isTextEditingTarget,
+  isTypeaheadCharacter,
   markTypeaheadMatch
 } from '@expcat/tigercat-core'
 
@@ -15,6 +16,7 @@ export function usePopupMenuTypeahead(
   if (options.openKey) watch(options.openKey, () => typeahead.reset())
 
   return (event) => {
+    if (!isTypeaheadCharacter(event.key)) return false
     const { target, currentTarget } = event
     if (!isHTMLElement(target) || isTextEditingTarget(target)) return false
 

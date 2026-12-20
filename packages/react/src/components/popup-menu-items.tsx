@@ -18,6 +18,7 @@ import {
   resolvePopupMenuItemType,
   isHTMLElement,
   isTextEditingTarget,
+  isTypeaheadCharacter,
   type PopupMenuCheckChange,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
@@ -40,27 +41,29 @@ export function PopupMenuList({ items, onCheck, onSelect, onClose }: PopupMenuLi
     const current = isHTMLElement(event.target) ? event.target : null
     if (current && current.closest('[role="menu"]') !== menu) return
 
-    // With both items and a declarative ContextMenuMenu, the list has no menu ancestor.
-    const nodes = menu
-      ? getMenuItems(menu)
-      : Array.from(
-          event.currentTarget.querySelectorAll<HTMLElement>('[data-tiger-popup-item]')
-        ).filter(
-          (node) =>
-            !node.closest('[role="menu"]') && !node.matches(':disabled, [aria-disabled="true"]')
-        )
-    const from = current ? Math.max(0, nodes.indexOf(current)) : 0
-    const hit = typeaheadRef.current.push(
-      event.key,
-      nodes.map((node) => node.textContent ?? ''),
-      from
-    )
-    if (hit && hit.index >= 0) {
-      event.preventDefault()
-      event.stopPropagation()
-      markTypeaheadMatch(nodes, hit.index)
-      nodes[hit.index]?.focus()
-      return
+    if (isTypeaheadCharacter(event.key)) {
+      // With both items and a declarative ContextMenuMenu, the list has no menu ancestor.
+      const nodes = menu
+        ? getMenuItems(menu)
+        : Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>('[data-tiger-popup-item]')
+          ).filter(
+            (node) =>
+              !node.closest('[role="menu"]') && !node.matches(':disabled, [aria-disabled="true"]')
+          )
+      const from = current ? Math.max(0, nodes.indexOf(current)) : 0
+      const hit = typeaheadRef.current.push(
+        event.key,
+        nodes.map((node) => node.textContent ?? ''),
+        from
+      )
+      if (hit && hit.index >= 0) {
+        event.preventDefault()
+        event.stopPropagation()
+        markTypeaheadMatch(nodes, hit.index)
+        nodes[hit.index]?.focus()
+        return
+      }
     }
 
     if (menu && handleMenuNavigation(menu, event.nativeEvent)) {

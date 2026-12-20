@@ -234,7 +234,7 @@ describe('ContextMenu', () => {
       await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Copy' })).toHaveFocus())
     })
 
-    it('moves through checkbox and radio items with ArrowDown', () => {
+    it('moves through checkbox and radio items with ArrowDown without reading other labels', () => {
       render(
         <ContextMenu
           defaultOpen
@@ -249,8 +249,11 @@ describe('ContextMenu', () => {
       )
 
       const alpha = screen.getByRole('menuitem', { name: 'Alpha' })
+      const zulu = screen.getByRole('menuitem', { name: 'Zulu' })
       alpha.focus()
+      using readLabel = vi.spyOn(zulu, 'textContent', 'get')
       fireEvent.keyDown(alpha, { key: 'ArrowDown' })
+      expect(readLabel).not.toHaveBeenCalled()
       const check = screen.getByRole('menuitemcheckbox', { name: 'Check' })
       expect(check).toHaveFocus()
       fireEvent.keyDown(check, { key: 'ArrowDown' })

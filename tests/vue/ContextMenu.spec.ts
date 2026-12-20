@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
 import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -211,7 +211,7 @@ describe('ContextMenu', () => {
       await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Copy' })).toHaveFocus())
     })
 
-    it('moves through checkbox and radio items with ArrowDown', async () => {
+    it('moves through checkbox and radio items with ArrowDown without reading other labels', async () => {
       render(ContextMenu, {
         props: {
           defaultOpen: true,
@@ -225,8 +225,11 @@ describe('ContextMenu', () => {
       })
 
       const alpha = screen.getByRole('menuitem', { name: 'Alpha' })
+      const zulu = screen.getByRole('menuitem', { name: 'Zulu' })
       alpha.focus()
+      using readLabel = vi.spyOn(zulu, 'textContent', 'get')
       await fireEvent.keyDown(alpha, { key: 'ArrowDown' })
+      expect(readLabel).not.toHaveBeenCalled()
       const check = screen.getByRole('menuitemcheckbox', { name: 'Check' })
       expect(check).toHaveFocus()
       await fireEvent.keyDown(check, { key: 'ArrowDown' })
