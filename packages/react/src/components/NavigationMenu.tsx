@@ -504,7 +504,7 @@ export const NavigationMenuContent: React.FC<NavigationMenuContentProps> = ({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const panel = contentRef.current
+      const panel = contentRef.current ?? event.currentTarget
       if (!panel || !item || !root) return
       const dir = resolveElementDir(root.rootRef.current ?? root.menubarRef.current)
       const action = applyNavigationMenuPanelKey({
@@ -668,6 +668,10 @@ export const NavigationMenuItem: React.FC<NavigationMenuItemProps> = ({
   const isOpen = Boolean(
     root && !disabled && !root.disabled && isNavigationMenuValueOpen(itemValue, root.value)
   )
+  const committedPanelRef = useRef({ isOpen, mega })
+  useLayoutEffect(() => {
+    committedPanelRef.current = { isOpen, mega }
+  }, [isOpen, mega])
 
   const contentId = `${autoValue}-content`
 
@@ -679,11 +683,13 @@ export const NavigationMenuItem: React.FC<NavigationMenuItemProps> = ({
       root.setTabStopValue(itemValue)
       if (!focusPanel) return
       queueMicrotask(() => {
+        const committed = committedPanelRef.current
+        if (!committed.isOpen) return
         const panel = contentRef.current ?? document.getElementById(contentId)
-        if (panel) focusFirstNavigationMenuPanelItem(panel, mega)
+        if (panel) focusFirstNavigationMenuPanelItem(panel, committed.mega)
       })
     },
-    [contentId, disabled, itemValue, mega, root]
+    [contentId, disabled, itemValue, root]
   )
 
   const close = useCallback(

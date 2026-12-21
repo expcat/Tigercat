@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复 NavigationMenu 模式切换焦点（React，O140）**：同一次键盘打开切换 `mega` 时按已提交模式聚焦第一项。共享 viewport 重复切换后，即使面板 ref 为空，Escape 仍关闭面板并归还 Trigger。Chromium 四组 portal/viewport 与切换方向组合各测 3 轮，重复切换后的 Escape 3/3 归还，ref 回退与 40 ms 晚挂载各 4/4 通过。全量 10,747 例、覆盖率、special、a11y、静态和生成物检查通过。React (full) gzip 为 265,275 / 266,000 B，48 项体积预算通过。真实读屏、真实输入法和音频按要求跳过，仍需人工验收。
+
 - **修复 Menu 与 NavigationMenu 修饰键字母导航（双端，O139）**：Ctrl、Alt、Meta 加字符不再进入 typeahead、移动焦点或取消事件，普通字符与 Shift 仍做不区分大小写的前缀匹配。Chromium 149 同一 30 样本对照中，18/18 条组合键路径由聚焦 Beta 且 `defaultPrevented=true` 恢复为保持 Alpha 且 `defaultPrevented=false`，12/12 条普通字符与 Shift 对照保持；Tree、分层 Dropdown 与模拟 AltGraph 回归通过。真实 AltGraph 键盘布局和真实输入法／dead key 按要求跳过，仍需人工验收。
 
 - **修复 Vue Menu 受控选中更新后的重复 Tab 停靠点（Vue，O138）**：方向键、Home/End 与字母导航后保留活动项为唯一根层停靠点，受控选中键变化不再增加第二个停靠点。Chromium 149 同夹具实测，选中键改为 Gamma 后 tabindex 由 `[-1,0,0]` 恢复为 `[-1,0,-1]`，根层停靠点从 2 个降为 1 个；复入后一次 Tab 即到后置按钮，与 React 对照一致。配置式与组合 children、数字和字符串键、禁用、删除、重排、inline、popup、RTL、Escape 及 SSR 回归通过。真实读屏、真实输入法与音频按要求跳过，仍需人工验收。

@@ -152,6 +152,82 @@ describe('NavigationMenu', () => {
     expect(products.tabIndex).toBe(-1)
   })
 
+  it('uses the committed panel mode when keyboard opening switches mega', async () => {
+    function ModeSwitchingDemo({ initialMega }: { initialMega: boolean }) {
+      const [mega, setMega] = React.useState(initialMega)
+      return (
+        <NavigationMenu
+          portal={false}
+          onValueChange={(value) => {
+            if (value != null) setMega((current) => !current)
+          }}>
+          <NavigationMenuItem value="mode">
+            <NavigationMenuTrigger>Mode</NavigationMenuTrigger>
+            <NavigationMenuContent mega={mega}>
+              <button type="button">Rich control</button>
+              <NavigationMenuLink href="#overview">Overview</NavigationMenuLink>
+            </NavigationMenuContent>
+          </NavigationMenuItem>
+        </NavigationMenu>
+      )
+    }
+
+    for (const initialMega of [false, true]) {
+      const view = render(<ModeSwitchingDemo initialMega={initialMega} />)
+      const trigger = screen.getByRole('menuitem', { name: 'Mode' })
+      trigger.focus()
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+      const expected = initialMega
+        ? screen.getByRole('menuitem', { name: 'Overview' })
+        : screen.getByRole('button', { name: 'Rich control' })
+      await waitFor(() => expect(expected).toHaveFocus())
+
+      fireEvent.keyDown(expected, { key: 'Escape' })
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(trigger).toHaveFocus()
+      view.unmount()
+    }
+  })
+
+  it('restores focus after repeatedly switching a shared viewport panel', async () => {
+    function SharedViewportModeSwitchingDemo() {
+      const [mega, setMega] = React.useState(true)
+      return (
+        <NavigationMenu
+          viewport
+          onValueChange={(value) => {
+            if (value != null) setMega((current) => !current)
+          }}>
+          <NavigationMenuItem value="mode">
+            <NavigationMenuTrigger>Mode</NavigationMenuTrigger>
+            <NavigationMenuContent mega={mega}>
+              <button type="button">Rich control</button>
+              <NavigationMenuLink href="#overview">Overview</NavigationMenuLink>
+            </NavigationMenuContent>
+          </NavigationMenuItem>
+        </NavigationMenu>
+      )
+    }
+
+    render(<SharedViewportModeSwitchingDemo />)
+    const trigger = screen.getByRole('menuitem', { name: 'Mode' })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+    const overview = screen.getByRole('menuitem', { name: 'Overview' })
+    await waitFor(() => expect(overview).toHaveFocus())
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+    const richControl = screen.getByRole('button', { name: 'Rich control' })
+    await waitFor(() => expect(richControl).toHaveFocus())
+    fireEvent.keyDown(richControl, { key: 'Escape' })
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger).toHaveFocus()
+  })
+
   it('moves Tab out of the panel to the control after the nav', async () => {
     render(
       <>
