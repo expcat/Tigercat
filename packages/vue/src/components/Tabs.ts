@@ -432,6 +432,7 @@ export const Tabs = defineComponent({
     const indicatorBox = ref<TabIndicatorStyle>({ opacity: '0' })
     let lastTabRecords: TabRecord[] = []
     let resizeObserver: ResizeObserver | null = null
+    let observedTabNodes: HTMLElement[] = []
 
     const currentActiveKey = computed(() =>
       props.activeKey !== undefined ? props.activeKey : internalActiveKey.value
@@ -523,23 +524,51 @@ export const Tabs = defineComponent({
       )
     }
 
+    const syncObservedTabs = (list: HTMLElement): boolean => {
+      const nextNodes = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
+      const changed =
+        nextNodes.length !== observedTabNodes.length ||
+        nextNodes.some((node, index) => node !== observedTabNodes[index])
+      if (!changed) return false
+
+      if (resizeObserver) {
+        const previousNodes = new Set(observedTabNodes)
+        const nextNodeSet = new Set(nextNodes)
+        observedTabNodes.forEach((node) => {
+          if (!nextNodeSet.has(node)) resizeObserver?.unobserve(node)
+        })
+        nextNodes.forEach((node) => {
+          if (!previousNodes.has(node)) resizeObserver?.observe(node)
+        })
+      }
+      observedTabNodes = nextNodes
+      return true
+    }
+
     const bindIndicatorObserver = () => {
       resizeObserver?.disconnect()
+      resizeObserver = null
+      observedTabNodes = []
       const list = tabListEl.value
-      if (!list || typeof ResizeObserver === 'undefined') return
-      resizeObserver = new ResizeObserver(() => {
-        updateIndicator()
-        measureOverflow()
-      })
-      resizeObserver.observe(list)
-      Array.from(list.querySelectorAll('[role="tab"]')).forEach((node) =>
-        resizeObserver?.observe(node)
-      )
+      if (!list) return
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          updateIndicator()
+          measureOverflow()
+        })
+        resizeObserver.observe(list)
+        syncObservedTabs(list)
+      }
       updateIndicator()
       measureOverflow()
     }
 
-    onUpdated(measureOverflow)
+    onUpdated(() => {
+      const list = tabListEl.value
+      if (!list) return
+      const nodesChanged = syncObservedTabs(list)
+      if (nodesChanged || !resizeObserver) measureOverflow()
+    })
     onUpdated(focusPendingTab)
 
     onMounted(bindIndicatorObserver)
@@ -548,7 +577,8 @@ export const Tabs = defineComponent({
       () => [currentActiveKey.value, props.tabPosition, props.type, dir.value],
       () => {
         bindIndicatorObserver()
-      }
+      },
+      { flush: 'post' }
     )
 
     const handleContentTouchStart = (event: TouchEvent) => {

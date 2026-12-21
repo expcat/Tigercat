@@ -4,13 +4,14 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { TabPane, Tabs } from '@expcat/tigercat-vue/Tabs'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '../../packages/core/src/utils/i18n/locales/zh-CN'
 import { zhTW } from '../../packages/core/src/utils/i18n/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
 import EditableTabsDemo from '../../examples/example/vue3/src/examples/tabs/02/App.vue'
+import { MockResizeObserver } from '../utils/mock-observers'
 
 describe('Tabs', () => {
   it('keeps the next tab selected when the editable demo closes the middle tab', async () => {
@@ -193,6 +194,104 @@ describe('Tabs', () => {
       // Click add button should create a new tab
       await fireEvent.click(screen.getByRole('button', { name: 'Add tab' }))
       expect(screen.getByRole('tab', { name: 'New 4' })).toBeInTheDocument()
+    })
+
+    it('skips stable overflow measurements and keeps observed tab nodes in sync', async () => {
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+      const items = ref([
+        { key: 'a', label: 'Alpha' },
+        { key: 'b', label: 'Beta' }
+      ])
+      const rootClass = ref('probe-even')
+      const Wrapper = defineComponent({
+        setup: () => () =>
+          h(Tabs, { className: rootClass.value, type: 'pills' }, () =>
+            items.value.map((item) =>
+              h(TabPane, { key: item.key, tabKey: item.key, label: item.label })
+            )
+          )
+      })
+
+      try {
+        render(Wrapper)
+        await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+        const observer = MockResizeObserver.instances[0]
+        rect.mockClear()
+
+        rootClass.value = 'probe-odd'
+        await nextTick()
+        expect(rect).not.toHaveBeenCalled()
+
+        items.value = [...items.value, { key: 'c', label: 'Gamma' }]
+        await nextTick()
+        const gamma = screen.getByRole('tab', { name: 'Gamma' })
+        expect(observer.observe).toHaveBeenCalledWith(gamma)
+        expect(rect).toHaveBeenCalledTimes(3)
+
+        const beta = screen.getByRole('tab', { name: 'Beta' })
+        rect.mockClear()
+        items.value = items.value.filter((item) => item.key !== 'b')
+        await nextTick()
+        expect(observer.unobserve).toHaveBeenCalledWith(beta)
+        expect(rect).toHaveBeenCalledTimes(2)
+
+        rect.mockClear()
+        items.value = [items.value[1], items.value[0]]
+        await nextTick()
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Gamma', 'Alpha'])
+        expect(rect).toHaveBeenCalledTimes(2)
+
+        rect.mockClear()
+        observer.trigger(1000, 32, [screen.getByRole('tablist')])
+        await nextTick()
+        expect(rect).toHaveBeenCalledTimes(2)
+      } finally {
+        rect.mockRestore()
+        width.mockRestore()
+        vi.unstubAllGlobals()
+        MockResizeObserver.reset()
+      }
+    })
+
+    it('measures initially and after updates without ResizeObserver', async () => {
+      let listWidth = 100
+      vi.stubGlobal('ResizeObserver', undefined)
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockImplementation(() => listWidth)
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+
+      try {
+        const { rerender } = render(Tabs, {
+          props: { className: 'probe-before', type: 'pills' },
+          slots: {
+            default: () => [
+              h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+              h(TabPane, { tabKey: 'b', label: 'Beta' })
+            ]
+          }
+        })
+        expect(await screen.findByRole('button', { name: 'More' })).toBeInTheDocument()
+
+        rect.mockClear()
+        listWidth = 1000
+        await rerender({ className: 'probe-after', type: 'pills' })
+        await waitFor(() =>
+          expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+        )
+        expect(rect).toHaveBeenCalled()
+      } finally {
+        rect.mockRestore()
+        width.mockRestore()
+        vi.unstubAllGlobals()
+      }
     })
   })
 
