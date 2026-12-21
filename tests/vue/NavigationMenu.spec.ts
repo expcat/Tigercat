@@ -168,6 +168,32 @@ describe('NavigationMenu', () => {
     expect(document.activeElement).toHaveTextContent('About')
   })
 
+  it('ignores modified characters and keeps case-insensitive typeahead on links and triggers', async () => {
+    renderNav()
+    const products = screen.getByRole('menuitem', { name: 'Products' })
+    const docs = screen.getByRole('menuitem', { name: 'Docs' })
+    const about = screen.getByRole('menuitem', { name: 'About' })
+    const press = async (target: HTMLElement, init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      await fireEvent(target, event)
+      return event
+    }
+    for (const start of [products, about]) {
+      for (const modifiers of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+        start.focus()
+        expect((await press(start, { key: 'd', ...modifiers })).defaultPrevented).toBe(false)
+        expect(start).toHaveFocus()
+      }
+      expect((await press(start, { key: 'D', shiftKey: true })).defaultPrevented).toBe(true)
+      expect(docs).toHaveFocus()
+      start.focus()
+      await fireEvent.keyDown(start, { key: 'd' })
+      expect(docs).toHaveFocus()
+    }
+    expect(docs.tabIndex).toBe(0)
+    expect(products.tabIndex).toBe(-1)
+  })
+
   it('moves to the visual next item with ArrowLeft when dir is rtl', async () => {
     const { container } = renderNav()
     container.querySelector('[data-tiger-navigation-menu]')?.setAttribute('dir', 'rtl')

@@ -343,6 +343,18 @@ describe('Menu', () => {
 
       const alpha = getItem('Alpha')
       const beta = getItem('Beta')
+      const press = async (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        await fireEvent(alpha, event)
+        return event
+      }
+      for (const modifiers of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+        alpha.focus()
+        expect((await press({ key: 'b', ...modifiers })).defaultPrevented).toBe(false)
+        expect(alpha).toHaveFocus()
+      }
+      expect((await press({ key: 'B', shiftKey: true })).defaultPrevented).toBe(true)
+      expect(beta).toHaveFocus()
       alpha.focus()
       await fireEvent.keyDown(alpha, { key: 'b' })
       expect(beta).toHaveFocus()

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复 Menu 与 NavigationMenu 修饰键字母导航（双端，O139）**：Ctrl、Alt、Meta 加字符不再进入 typeahead、移动焦点或取消事件，普通字符与 Shift 仍做不区分大小写的前缀匹配。Chromium 149 同一 30 样本对照中，18/18 条组合键路径由聚焦 Beta 且 `defaultPrevented=true` 恢复为保持 Alpha 且 `defaultPrevented=false`，12/12 条普通字符与 Shift 对照保持；Tree、分层 Dropdown 与模拟 AltGraph 回归通过。真实 AltGraph 键盘布局和真实输入法／dead key 按要求跳过，仍需人工验收。
+
 - **修复 Vue Menu 受控选中更新后的重复 Tab 停靠点（Vue，O138）**：方向键、Home/End 与字母导航后保留活动项为唯一根层停靠点，受控选中键变化不再增加第二个停靠点。Chromium 149 同夹具实测，选中键改为 Gamma 后 tabindex 由 `[-1,0,0]` 恢复为 `[-1,0,-1]`，根层停靠点从 2 个降为 1 个；复入后一次 Tab 即到后置按钮，与 React 对照一致。配置式与组合 children、数字和字符串键、禁用、删除、重排、inline、popup、RTL、Escape 及 SSR 回归通过。真实读屏、真实输入法与音频按要求跳过，仍需人工验收。
 
 - **修复同源 iframe 内 ContextMenu 跨文档定位（React、Vue，O137）**：菜单按触发节点所属文档换算到外层文档。Chromium 原探针中，两端外层 CSS 坐标均从 (400,12) 修正为 (400,36)，正式产物的 26 个无碰撞样本误差均为 0；同文档、近端 host、嵌套 iframe、滚动、缩放、碰撞避让和连续右击保持正确。真实读屏、真实输入法与音频按派工跳过，仍需人工验收。

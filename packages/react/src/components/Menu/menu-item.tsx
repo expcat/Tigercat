@@ -9,6 +9,7 @@ import {
   getMenuNavigationKeys,
   isKeySelected,
   isMenuRoving,
+  isTypeaheadCharacter,
   menuKeyId,
   markTypeaheadMatch,
   menuCollapsedTooltip,
@@ -85,7 +86,7 @@ export const MenuItem: React.FC<MenuItemProps> = ({
       if (event.defaultPrevented || disabled || !menuContext) return
       const current = event.currentTarget
       const typeaheadList = current.closest<HTMLElement>('ul[data-tiger-menu-list]')
-      if (typeaheadList) {
+      if (typeaheadList && isTypeaheadCharacter(event.key, event)) {
         const nodes = getMenuButtons(typeaheadList)
         const hit = menuContext.typeahead.push(
           event.key,

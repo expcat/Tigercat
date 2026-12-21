@@ -188,13 +188,23 @@ describe('NavigationMenu', () => {
     expect(document.activeElement).toHaveTextContent('About')
   })
 
-  it('moves focus and the tab stop when a trigger types a letter prefix', () => {
+  it('moves focus and the tab stop when top-level links and triggers type a letter prefix', () => {
     render(<Demo />)
     const products = screen.getByRole('menuitem', { name: 'Products' })
     const docs = screen.getByRole('menuitem', { name: 'Docs' })
-    products.focus()
-    fireEvent.keyDown(products, { key: 'd' })
-    expect(docs).toHaveFocus()
+    const about = screen.getByRole('menuitem', { name: 'About' })
+    for (const start of [products, about]) {
+      for (const modifiers of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+        start.focus()
+        expect(fireEvent.keyDown(start, { key: 'd', ...modifiers })).toBe(true)
+        expect(start).toHaveFocus()
+      }
+      expect(fireEvent.keyDown(start, { key: 'D', shiftKey: true })).toBe(false)
+      expect(docs).toHaveFocus()
+      start.focus()
+      fireEvent.keyDown(start, { key: 'd' })
+      expect(docs).toHaveFocus()
+    }
     expect(docs.tabIndex).toBe(0)
     expect(products.tabIndex).toBe(-1)
   })

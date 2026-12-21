@@ -17,7 +17,6 @@
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
-| O139 | W2   | 双端 | 两端 Menu 与 NavigationMenu 把带 Ctrl、Alt 或 Meta 的字符当作字母导航              | C18-F03 | Ctrl/Alt/Meta 加字符不进入 typeahead，普通字符仍工作。                                                                           |
 | O140 | W2   | 双端 | 同一次键盘打开切换 mega 时，React NavigationMenu 按上一个模式聚焦                  | C18-F04 | 键盘打开并切换 mega 时焦点进入当前模式的第一项。                                                                                 |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O142 | W2   | 双端 | 键值含引号时菜单失去焦点或主导航指示条渲染失败                                     | C18-F06 | 含引号的键可聚焦，指示条正确定位且无选择器异常。                                                                                 |
@@ -86,14 +85,6 @@
 - **收益（实测依据）**　可减少 3 个重复入口用例。当前定向 Vitest JSON 的三个用例 duration 合计约 3.11 ms，为单次用例窗口。改后总耗时和删后覆盖率待复测。
 - **消费方与回归**　保留双端真正 hover、焦点回归、禁用项、a11y、Tab、portal、SSR 相关用例，以及 ContextMenu 和 Core 测试。Vue ContextMenu 当前逐文件 branches 66.50%、lines 80.33%，本建议不从该文件移除覆盖。见 `BASELINE.md:5021,5799`。
 - **本地验证**　`pnpm exec vitest run tests/react/Dropdown.spec.tsx tests/vue/Dropdown.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O139 两端 Menu 与 NavigationMenu 把带 Ctrl、Alt 或 Meta 的字符当作字母导航
-
-- **现状**　同一 Chromium 探针以 Alpha、Beta 为候选，从 Alpha 实际用 Playwright 键盘输入。两端 Menu 项、NavigationMenu 顶栏 Link 和 Trigger 都在 Control+b、Alt+b、Meta+b 后把焦点移到 Beta，页面末端的 keydown 监听观察到 `defaultPrevented=true` 与对应修饰位。六组的 `b` 和 Shift+B 对照正常匹配 Beta，共 30 个样本。 定位于 `packages/core/src/utils/focus-utils.ts:119–126`、`packages/react/src/components/Menu/menu-item.tsx:87–104`、`packages/vue/src/components/Menu.ts:596–607`。
-- **实施**　在四个组件文件的 typeahead 入口以现有 `isTypeaheadCharacter(event.key, event)` 守住候选查询。React Link/Trigger 可复用同一内部判断。继续由当前路径处理方向键、Enter、Space 和 Escape。组合键保持焦点且不提前消费，普通字母和 Shift 仍做不区分大小写的前缀匹配。匹配器无需改变签名。
-- **收益（实测依据）**　六种组件与框架组合各恢复三种组合键，共 18 条焦点和事件路径。
-- **消费方与回归**　Menu 叶项与 NavigationMenu 顶栏链接和触发器，两个框架的调用方自定义 keydown、禁用和 ARIA 路由。复查使用 AltGraph 的布局和输入法以免误判带修饰位的实际文本输入。弹出菜单与 Tree 共用 matcher，分别用 O134 的分层菜单和 O181 的树行验证按字母导航。
-- **本地验证**　`pnpm test:group:navigation`。
 
 ### O140 同一次键盘打开切换 mega 时，React NavigationMenu 按上一个模式聚焦
 

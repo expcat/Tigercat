@@ -313,6 +313,13 @@ describe('Menu', () => {
 
       const alpha = getItem('Alpha')
       const beta = getItem('Beta')
+      for (const modifiers of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+        alpha.focus()
+        expect(fireEvent.keyDown(alpha, { key: 'b', ...modifiers })).toBe(true)
+        expect(alpha).toHaveFocus()
+      }
+      expect(fireEvent.keyDown(alpha, { key: 'B', shiftKey: true })).toBe(false)
+      expect(beta).toHaveFocus()
       alpha.focus()
       fireEvent.keyDown(alpha, { key: 'b' })
       expect(beta).toHaveFocus()

@@ -193,7 +193,7 @@ function navigationMenuContentNodeIsMega(node: VNode): boolean {
 
 function commitMenubarKey(root: NavigationMenuContext | null, event: KeyboardEvent): boolean {
   if (!root?.menubarRef.value) return false
-  if (isTypeaheadCharacter(event.key)) {
+  if (isTypeaheadCharacter(event.key, event)) {
     const nodes = getNavigationMenuBarItems(root.menubarRef.value)
     const current = isHTMLElement(event.target) ? event.target : null
     const hit = root.typeahead.push(

@@ -47,6 +47,7 @@ import {
   isKeySelected,
   isMenuRoving,
   isSubmenuPopup,
+  isTypeaheadCharacter,
   MENU_POPUP_HOVER_CLOSE_MS,
   menuCollapsedGlyphClasses,
   menuCollapsedIconClasses,
@@ -632,7 +633,7 @@ export const MenuItem = defineComponent({
       if (event.defaultPrevented || props.disabled || !menuContext) return
       const current = event.currentTarget as HTMLElement
       const list = current.closest('[data-tiger-menu-list]') as HTMLElement | null
-      if (list) {
+      if (list && isTypeaheadCharacter(event.key, event)) {
         const nodes = getMenuButtons(list)
         const labels = nodes.map((node) => node.textContent ?? '')
         const from = nodes.indexOf(current)
