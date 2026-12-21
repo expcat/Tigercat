@@ -38,7 +38,7 @@ async function openMenu(clientX = 80, clientY = 40) {
 }
 
 function getMenu() {
-  return document.querySelector('[data-tiger-context-menu]')
+  return document.querySelector<HTMLElement>('[data-tiger-context-menu]')
 }
 
 describe('ContextMenu', () => {
@@ -166,12 +166,16 @@ describe('ContextMenu', () => {
   })
 
   describe('keyboard', () => {
-    it('restores the prior control in either document when an initially open iframe menu closes', async () => {
+    it('positions the initially open iframe menu and restores focus in either document', async () => {
       const frame = document.createElement('iframe')
       document.body.append(frame)
       const doc = frame.contentDocument!
       // happy-dom leaves frameElement unset, so the overlay cannot find the parent document.
       Object.defineProperty(doc.defaultView, 'frameElement', { configurable: true, value: frame })
+      frame.style.padding = '0px'
+      frame.getBoundingClientRect = () => new DOMRect(72, 24, 800, 440)
+      using width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024)
+      using height = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768)
       const menu = { defaultOpen: true, items: [{ key: 'copy', label: 'Copy' }] }
       try {
         for (const owner of [document, doc]) {
@@ -186,6 +190,10 @@ describe('ContextMenu', () => {
           try {
             const copy = screen.getByRole('menuitem', { name: 'Copy' })
             await waitFor(() => expect(copy).toHaveFocus())
+            const panel = getMenu()!
+            await waitFor(() => expect(panel).toHaveAttribute('data-positioned', 'true'))
+            expect(panel.style.getPropertyValue('--tiger-overlay-x')).toBe('72px')
+            expect(panel.style.getPropertyValue('--tiger-overlay-y')).toBe('24px')
             // happy-dom keeps independent focus in the iframe when the parent takes focus.
             input.blur()
             await fireEvent.keyDown(copy, { key: 'Escape' })

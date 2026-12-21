@@ -2,6 +2,7 @@ import {
   defineComponent,
   computed,
   ref,
+  shallowRef,
   provide,
   inject,
   PropType,
@@ -12,6 +13,7 @@ import {
   VNode,
   cloneVNode,
   watch,
+  watchSyncEffect,
   useId,
   type ComputedRef
 } from 'vue'
@@ -34,7 +36,6 @@ import {
   getContextMenuSubKeys,
   getContextMenuSubPlacement,
   getOverlayTriggerAria,
-  type ContextMenuVirtualReference,
   CONTEXT_MENU_ENTER_CLASS,
   CONTEXT_MENU_SUB_HIDE_DELAY_MS,
   CONTEXT_MENU_SUB_CHEVRON_PATH,
@@ -786,12 +787,13 @@ export const ContextMenu = /* @__PURE__ */ defineComponent({
     const floatingRef = ref<HTMLElement | null>(null)
     const point = ref<ContextMenuPoint>({ x: 0, y: 0 })
     const pointRevision = computed(() => `${point.value.x},${point.value.y}`)
-    const virtualReference = createContextMenuVirtualReference(
-      point.value,
-      typeof document === 'undefined' ? null : document.documentElement
-    ) as ContextMenuVirtualReference
-    const positionReferenceRef = ref<ContextMenuVirtualReference | null>(virtualReference)
-    watch(point, (next) => virtualReference.setPoint(next), { deep: true })
+    const positionReferenceRef = shallowRef(createContextMenuVirtualReference(point.value))
+    // Bind the point to the trigger's viewport before useVueAnchoredOverlay subscribes.
+    watchSyncEffect(() => {
+      const doc = triggerRef.value?.ownerDocument ?? containerRef.value?.ownerDocument
+      positionReferenceRef.value.setPoint(point.value)
+      positionReferenceRef.value.contextElement = doc?.documentElement
+    })
     const hasExplicitPoint = ref(false)
 
     const setVisible = (visible: boolean) => {

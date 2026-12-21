@@ -39,7 +39,7 @@ function openMenu(clientX = 80, clientY = 40) {
 }
 
 function getMenu() {
-  return document.querySelector('[data-tiger-context-menu]')
+  return document.querySelector<HTMLElement>('[data-tiger-context-menu]')
 }
 
 describe('ContextMenu', () => {
@@ -198,21 +198,29 @@ describe('ContextMenu', () => {
   })
 
   describe('keyboard', () => {
-    it('returns focus to the iframe trigger after Escape closes the parent document menu', async () => {
+    it('positions the parent menu at the iframe click and returns focus on Escape', async () => {
       const frame = document.createElement('iframe')
       document.body.append(frame)
       const doc = frame.contentDocument!
       // happy-dom leaves frameElement unset, so the overlay cannot find the parent document.
       Object.defineProperty(doc.defaultView, 'frameElement', { configurable: true, value: frame })
+      frame.style.padding = '0px'
+      frame.getBoundingClientRect = () => new DOMRect(72, 24, 800, 440)
+      using width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024)
+      using height = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768)
       const { unmount } = render(
         <ConfigProvider>{createPortal(<Demo />, doc.body)}</ConfigProvider>
       )
       try {
         const trigger = doc.querySelector<HTMLElement>('[data-tiger-context-menu-trigger]')!
         trigger.focus()
-        fireEvent.contextMenu(trigger)
+        fireEvent.contextMenu(trigger, { clientX: 150, clientY: 50 })
         const copy = await screen.findByRole('menuitem', { name: 'Copy' })
         await waitFor(() => expect(copy).toHaveFocus())
+        const menu = getMenu()!
+        await waitFor(() => expect(menu).toHaveAttribute('data-positioned', 'true'))
+        expect(menu.style.getPropertyValue('--tiger-overlay-x')).toBe('222px')
+        expect(menu.style.getPropertyValue('--tiger-overlay-y')).toBe('74px')
         // happy-dom keeps independent focus in the iframe when the parent takes focus.
         trigger.blur()
         fireEvent.keyDown(copy, { key: 'Escape' })

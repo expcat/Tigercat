@@ -417,22 +417,14 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
   const explicitPointRef = useRef(false)
   const [point, setPoint] = useState<ContextMenuPoint>({ x: 0, y: 0 })
-  const virtualReferenceRef = useRef<ContextMenuVirtualReference | null>(null)
-  if (virtualReferenceRef.current == null) {
-    virtualReferenceRef.current = createContextMenuVirtualReference(
-      point,
-      typeof document === 'undefined' ? null : document.documentElement
-    )
-  }
-  virtualReferenceRef.current.setPoint(point)
-  const positionReferenceRef = useMemo(
-    () => ({
-      get current() {
-        return virtualReferenceRef.current
-      }
-    }),
-    []
-  )
+  const positionReferenceRef = useRef<ContextMenuVirtualReference | null>(null)
+  // Bind the point to the trigger's viewport before useAnchoredOverlay subscribes.
+  useLayoutEffect(() => {
+    const reference = (positionReferenceRef.current ??= createContextMenuVirtualReference(point))
+    const doc = triggerRef.current?.ownerDocument ?? containerRef.current?.ownerDocument
+    reference.setPoint(point)
+    reference.contextElement = doc?.documentElement
+  })
 
   const reactId = useId()
   const menuId = useMemo(() => `tiger-context-menu-${reactId}`, [reactId])
