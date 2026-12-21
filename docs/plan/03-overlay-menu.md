@@ -19,7 +19,6 @@
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O150 | W2   | 双端 | Tabs 从 More 选中标签后焦点留在触发器                                              | C19-F07 | 从 More 选择后焦点跟随激活标签。                                                                                                 |
 | O151 | W2   | 双端 | Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换                                     | C19-F08 | 带修饰键的导航不切 tab，裸方向键仍正确。                                                                                         |
 | O152 | W2   | 双端 | Pagination 默认省略号仍枚举所有隐藏页                                              | C19-F09 | 默认省略只生成可见页；显示序列与边界相同。                                                                                       |
 | O153 | W2   | 双端 | Vue Pagination 常规模式缺少随页码更新的实时状态                                    | C19-F10 | Vue 常规模式更换页码时更新实时状态文字。                                                                                         |
@@ -93,14 +92,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O150 Tabs 从 More 选中标签后焦点留在触发器
-
-- **现状**　React `packages/react/src/components/Tabs.tsx:493–513,632–642`、Vue `packages/vue/src/components/Tabs.ts:439–470,728–737` 从 More 选择只调用 `handleTabClick`。Chromium 里，四项在 270 px 容器中把 Gamma 和 Delta 收到 More。
-- **实施**　被选有效项落为当前且已显示时，复用已有待聚焦路径，把焦点交给该标签，协调 Dropdown 的关闭回焦时序。Escape 仍把焦点送回 More，受控父层拒绝换键或目标不存在时保留 More。两端都可以在选中后直接按方向键继续操作 tablist。
-- **收益（实测依据）**　两端选中有效项后，焦点仍在 More，方向键无法继续操作当前标签。
-- **消费方与回归**　两端 Tabs/TabPane、Dropdown、AppShell 和带溢出的可编辑 Tabs。验证受控同步、异步接受及拒绝、只剩一项溢出、选中后 More 移除，以及 SSR 与菜单回焦竞态。事件语义保持现状。
-- **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Dropdown.spec.tsx tests/vue/Dropdown.spec.ts`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
 
 ### O151 Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换
 

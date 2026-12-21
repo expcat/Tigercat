@@ -537,10 +537,18 @@ export const Tabs: React.FC<TabsProps> = ({
       if (pending != null && !isKeyActive(pending, activeKey)) pendingFocusKey.current = null
       return
     }
-    pendingFocusKey.current = null
+    const list = tabListRef.current
     const id = `${idBase}-tab-${formatTabKey(pending)}`
-    tabListRef.current?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus()
-  }, [activeKey, idBase])
+    const tab = list?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    if (tab?.hidden) return
+    pendingFocusKey.current = null
+    if (!tab) return
+    const doc = tab.ownerDocument
+    if (doc.activeElement !== doc.body && !list?.parentElement?.contains(doc.activeElement)) {
+      return
+    }
+    tab.focus()
+  }, [activeKey, idBase, overflowKeys])
 
   const handleTabClose = useCallback(
     (key: string | number, event: React.SyntheticEvent) => {
@@ -665,7 +673,7 @@ export const Tabs: React.FC<TabsProps> = ({
             const tab = recordByKey.get(formatTabKey(key))
             return { key, label: tab?.label ?? String(key), disabled: tab?.disabled }
           })}
-          onItemSelect={(item) => handleTabClick(item.key)}>
+          onItemSelect={(item) => handleTabClick(item.key, { focus: true })}>
           <button type="button" data-tiger-tabs-more="">
             {labels.moreTabs}
           </button>

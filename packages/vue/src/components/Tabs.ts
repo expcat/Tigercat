@@ -500,9 +500,17 @@ export const Tabs = defineComponent({
         pendingFocusKey.value = null
         return
       }
-      pendingFocusKey.value = null
+      const list = tabListEl.value
       const tabId = `${idBase}-tab-${formatTabKey(pending)}`
-      tabListEl.value?.querySelector<HTMLElement>(`#${CSS.escape(tabId)}`)?.focus()
+      const tab = list?.querySelector<HTMLElement>(`#${CSS.escape(tabId)}`)
+      if (tab?.hidden) return
+      pendingFocusKey.value = null
+      if (!tab) return
+      const doc = tab.ownerDocument
+      if (doc.activeElement !== doc.body && !list?.parentElement?.contains(doc.activeElement)) {
+        return
+      }
+      tab.focus()
     }
 
     const measureOverflow = () => {
@@ -861,7 +869,10 @@ export const Tabs = defineComponent({
                   return { key, label: tab?.label ?? String(key), disabled: tab?.disabled }
                 }),
                 showArrow: false,
-                onSelect: (item: PopupMenuItem) => handleTabClick(item.key)
+                onSelect: (item: PopupMenuItem) => {
+                  pendingFocusKey.value = item.key
+                  handleTabClick(item.key)
+                }
               },
               {
                 trigger: ({ open }: { open: boolean }) =>

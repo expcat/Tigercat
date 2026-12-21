@@ -88,9 +88,116 @@ describe('Tabs', () => {
       expect(screen.getByRole('tab', { name: 'Alpha' })).toHaveAttribute('tabindex', '0')
       await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
       expect(events).toEqual(['click:d', 'update:d', 'change:d'])
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveFocus()
     } finally {
       rect.mockRestore()
       width.mockRestore()
+    }
+  })
+
+  it('focuses a controlled overflow tab only after the parent accepts it', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    const slots = {
+      default: () => [
+        h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+        h(TabPane, { tabKey: 'b', label: 'Beta' }),
+        h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+        h(TabPane, { tabKey: 'd', label: 'Delta' })
+      ]
+    }
+    try {
+      const { rerender } = render(Tabs, { props: { activeKey: 'a' }, slots })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      expect(screen.getByRole('button', { name: 'More' })).toHaveFocus()
+
+      await rerender({ activeKey: 'd' })
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+    }
+  })
+
+  it('focuses an accepted overflow tab when focus stays within navigation', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    const slots = {
+      default: () => [
+        h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+        h(TabPane, { tabKey: 'b', label: 'Beta' }),
+        h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+        h(TabPane, { tabKey: 'd', label: 'Delta' })
+      ]
+    }
+    try {
+      const { rerender } = render(Tabs, { props: { activeKey: 'a' }, slots })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      screen.getByRole('tab', { name: 'Alpha' }).focus()
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await rerender({ activeKey: 'd' })
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+    }
+  })
+
+  it('keeps external focus when a controlled overflow selection is accepted', async () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    let portWidth = 200
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(() => portWidth)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    const Fixture = defineComponent({
+      props: { activeKey: { type: String, required: true } },
+      setup: (props) => () =>
+        h('div', [
+          h('button', { type: 'button' }, 'Outside'),
+          h(Tabs, { activeKey: props.activeKey }, () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ])
+        ])
+    })
+    try {
+      const { rerender } = render(Fixture, { props: { activeKey: 'a' } })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      const outside = screen.getByRole('button', { name: 'Outside' })
+      outside.focus()
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await rerender({ activeKey: 'd' })
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveAttribute('aria-selected', 'true')
+      expect(outside).toHaveFocus()
+
+      const more = screen.getByRole('button', { name: 'More' })
+      more.focus()
+      portWidth = 300
+      MockResizeObserver.instances[0].trigger(300, 32, [screen.getByRole('tablist')])
+      await nextTick()
+      await nextTick()
+      expect(screen.getByRole('tab', { name: 'Beta' })).toBeVisible()
+      expect(more).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+      vi.unstubAllGlobals()
+      MockResizeObserver.reset()
     }
   })
 
