@@ -12,6 +12,7 @@ import {
   getPageRange,
   validateCurrentPage,
   getPageNumbers,
+  paginationEllipsisPages,
   normalizePaginationTotal,
   normalizePaginationPageSize
 } from '@expcat/tigercat-core'
@@ -137,6 +138,19 @@ describe('pagination-utils', () => {
     expect(getPageNumbers(NaN, 10)[0]).toBe(1)
     expect(getPageNumbers(1, 0)).toEqual([])
     expect(getPageNumbers(5, 10, true)).toEqual([1, '...', 4, 5, 6, '...', 10])
+  })
+
+  it('keeps ellipsis pages ordered, clamped, and independently allocated', () => {
+    const tokens = getPageNumbers(50, 100)
+    const first = paginationEllipsisPages(tokens, 1, 100)
+
+    expect(first).toEqual(Array.from({ length: 46 }, (_, index) => index + 2))
+    expect(paginationEllipsisPages(tokens, 7, 100)).toEqual(
+      Array.from({ length: 47 }, (_, index) => index + 53)
+    )
+    expect(paginationEllipsisPages([1, '...', 10], 1, 5)).toEqual([2, 3, 4, 5])
+    expect(paginationEllipsisPages([1, '...', 10], 1, 0)).toEqual([1])
+    expect(paginationEllipsisPages(tokens, 1, 100)).not.toBe(first)
   })
 
   it('resolves TimePicker labels from locale objects, not language codes', () => {

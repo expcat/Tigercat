@@ -19,7 +19,6 @@
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O152 | W2   | 双端 | Pagination 默认省略号仍枚举所有隐藏页                                              | C19-F09 | 默认省略只生成可见页；显示序列与边界相同。                                                                                       |
 | O153 | W2   | 双端 | Vue Pagination 常规模式缺少随页码更新的实时状态                                    | C19-F10 | Vue 常规模式更换页码时更新实时状态文字。                                                                                         |
 | O154 | W2   | 双端 | Breadcrumb 折叠项丢失标记内容的名称与当前页语义                                    | C19-F11 | 折叠当前页仍保留原标记的名称与 aria-current。                                                                                    |
 | O155 | W2   | 双端 | React Pagination 的省略号跳转按钮没有操作                                          | C19-F12 | 操作 React 省略号聚焦跳页输入；提交之前不翻页。                                                                                  |
@@ -91,14 +90,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O152 Pagination 默认省略号仍枚举所有隐藏页
-
-- **现状**　React `packages/react/src/components/Pagination.tsx:336–373` 和 Vue `packages/vue/src/components/Pagination.ts:546–589` 都在 `ellipsisJump` 分支前调用 `paginationEllipsisPages`。该函数在 `packages/core/src/utils/pagination-utils.ts:349–363` 递增遍历区间，每个页做一次 `includes`。用 B00 Core 根 ESM，Node v25.5.0 arm64，100/1,000/10,000 页取中点，各五轮，每轮分别 300/150/20 次，两段隐藏页枚举中位数为 0.0017/0.0434/3.3365 ms。
-- **实施**　两端仅在开启 `ellipsisJump` 后求隐藏页。React 传外层 `forEach` 的 tokens，含两个省略号时分组计算从 3 次变 1 次。可进一步在现有 Core helper 里只与上一个结果比较：遍历页数递增，夹紧结果单调，重复只能相邻。公开数组值、顺序和独立引用保持。对 10,000 页默认模式，预期每次少建两段数组且少做约 2,496 万次元素比较。开启时由平方级变逐项比较，仍保留读屏所用隐藏页文字。
-- **收益（实测依据）**　总页数 10,000、当前第 5,000 页时，双端非 simple 渲染都构造 9,993 个隐藏页序号。仅两次函数调用在 Node Core ESM 的中位数合计 3.337 ms。关闭 `ellipsisJump` 时没有消费这些序号。
-- **消费方与回归**　双端 Pagination 和内置 Table、List 分页，0 页、紧邻首尾、`showLessItems`、simple、`ellipsisJump` 的输入和 sr-only 内容，以及 SSR 大数据量。保留异常数值的钳制、页按钮顺序和本地化文案，无需更新公开声明或生成器。
-- **本地验证**　`pnpm exec vitest run tests/core/pagination-utils.spec.ts tests/react/Pagination.spec.tsx tests/vue/Pagination.spec.ts`。
 
 ### O153 Vue Pagination 常规模式缺少随页码更新的实时状态
 

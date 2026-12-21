@@ -347,61 +347,61 @@ export const Pagination: React.FC<PaginationProps> = ({
       </span>
     )
   } else {
-    getPageNumbers(validatedCurrentPage, totalPages, showLessItems).forEach((pageNum, index) => {
-      if (pageNum === '...') {
-        const hidden = paginationEllipsisPages(
-          getPageNumbers(validatedCurrentPage, totalPages, showLessItems),
-          index,
-          totalPages
-        )
-        elements.push(
-          ellipsisJump ? (
-            <span key={`ellipsis-${index}`} className="inline-flex items-center">
-              <button
-                type="button"
+    getPageNumbers(validatedCurrentPage, totalPages, showLessItems).forEach(
+      (pageNum, index, tokens) => {
+        if (pageNum === '...') {
+          const hidden = ellipsisJump
+            ? paginationEllipsisPages(tokens, index, totalPages).join(',')
+            : ''
+          elements.push(
+            ellipsisJump ? (
+              <span key={`ellipsis-${index}`} className="inline-flex items-center">
+                <button
+                  type="button"
+                  className={getPaginationEllipsisClasses(size)}
+                  aria-label={labels.jumpToPageAriaLabel}
+                  disabled={disabled}>
+                  ...
+                </button>
+                <input
+                  aria-label={labels.jumpToPageAriaLabel}
+                  className="w-12"
+                  disabled={disabled}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return
+                    const next = clampPaginationJump(event.currentTarget.value, totalPages)
+                    if (next != null) handlePageChange(next)
+                  }}
+                />
+                <span className="sr-only">{hidden}</span>
+              </span>
+            ) : (
+              <span
+                key={`ellipsis-${index}`}
                 className={getPaginationEllipsisClasses(size)}
-                aria-label={labels.jumpToPageAriaLabel}
-                disabled={disabled}>
+                aria-hidden="true">
                 ...
-              </button>
-              <input
-                aria-label={labels.jumpToPageAriaLabel}
-                className="w-12"
-                disabled={disabled}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  const next = clampPaginationJump(event.currentTarget.value, totalPages)
-                  if (next != null) handlePageChange(next)
-                }}
-              />
-              <span className="sr-only">{hidden.join(',')}</span>
-            </span>
-          ) : (
-            <span
-              key={`ellipsis-${index}`}
-              className={getPaginationEllipsisClasses(size)}
-              aria-hidden="true">
-              ...
-            </span>
+              </span>
+            )
           )
-        )
-      } else {
-        const isActive = pageNum === validatedCurrentPage
-        elements.push(
-          <button
-            key={`page-${pageNum}`}
-            type="button"
-            className={getPaginationButtonBaseClasses(size, isActive)}
-            disabled={disabled}
-            ref={isActive ? currentRef : undefined}
-            onClick={() => handlePageChange(pageNum, 'page')}
-            aria-current={isActive ? 'page' : undefined}
-            aria-label={labels.pageAriaLabel.replace('{page}', String(pageNum))}>
-            {itemRender ? itemRender(pageNum, 'page') : String(pageNum)}
-          </button>
-        )
+        } else {
+          const isActive = pageNum === validatedCurrentPage
+          elements.push(
+            <button
+              key={`page-${pageNum}`}
+              type="button"
+              className={getPaginationButtonBaseClasses(size, isActive)}
+              disabled={disabled}
+              ref={isActive ? currentRef : undefined}
+              onClick={() => handlePageChange(pageNum, 'page')}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={labels.pageAriaLabel.replace('{page}', String(pageNum))}>
+              {itemRender ? itemRender(pageNum, 'page') : String(pageNum)}
+            </button>
+          )
+        }
       }
-    })
+    )
   }
 
   // Next button

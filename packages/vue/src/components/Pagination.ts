@@ -557,7 +557,9 @@ export const Pagination = defineComponent({
       } else {
         getPageNumbers(page, pages, props.showLessItems).forEach((pageNum, tokenIndex, tokens) => {
           if (pageNum === '...') {
-            const hidden = paginationEllipsisPages(tokens, tokenIndex, pages)
+            const hidden = props.ellipsisJump
+              ? paginationEllipsisPages(tokens, tokenIndex, pages).join(',')
+              : ''
             elements.push(
               props.ellipsisJump
                 ? h('span', { class: 'inline-flex items-center' }, [
@@ -591,7 +593,7 @@ export const Pagination = defineComponent({
                         if (next != null) handlePageChange(next)
                       }
                     }),
-                    h('span', { class: 'sr-only' }, hidden.join(','))
+                    h('span', { class: 'sr-only' }, hidden)
                   ])
                 : h(
                     'span',

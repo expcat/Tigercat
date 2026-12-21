@@ -344,7 +344,7 @@ export function paginationEllipsisPages(
   const pages: number[] = []
   for (let page = start; page <= end; page++) {
     const clamped = validateCurrentPage(page, totalPages)
-    if (!pages.includes(clamped)) pages.push(clamped)
+    if (pages[pages.length - 1] !== clamped) pages.push(clamped)
   }
   return pages
 }
