@@ -94,6 +94,124 @@ describe('Tabs', () => {
     }
   })
 
+  it('restores overflow from the More-free capacity without resize hysteresis', async () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    let outerWidth = 405
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'tablist') return outerWidth
+        return outerWidth - (this.nextElementSibling ? 40 : 0)
+      })
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const inlineSize = this.getAttribute('role') === 'tab' ? 100 : 40
+        return DOMRect.fromRect({ width: inlineSize, height: 32 })
+      })
+    const visibleLabels = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+
+    try {
+      render(Tabs, {
+        props: { type: 'pills' },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ]
+        }
+      })
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+      expect(MockResizeObserver.instances).toHaveLength(1)
+      const observer = MockResizeObserver.instances[0]
+      const resize = async (nextWidth: number) => {
+        outerWidth = nextWidth
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+      }
+
+      await resize(270)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      await resize(330)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      await resize(405)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+
+      await resize(330)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+      vi.unstubAllGlobals()
+      MockResizeObserver.reset()
+    }
+  })
+
+  it('finds More by marker with a non-adjacent zero-size sibling', async () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    let outerWidth = 405
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'tablist') return outerWidth
+        const more = this.parentElement?.querySelector('.tiger-dropdown-container')
+        return outerWidth - (more ? 40 : 0)
+      })
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const inlineSize = this.getAttribute('role') === 'tab' ? 100 : 40
+        return DOMRect.fromRect({ width: inlineSize, height: 32 })
+      })
+    const visibleLabels = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+
+    try {
+      render(Tabs, {
+        props: { type: 'pills' },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ]
+        }
+      })
+      const observer = MockResizeObserver.instances[0]
+      const resize = async (nextWidth: number) => {
+        outerWidth = nextWidth
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+      }
+
+      await resize(270)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('data-tiger-tabs-more')
+      const spacer = document.createElement('span')
+      spacer.style.cssText = 'position:absolute;width:0;height:0'
+      screen.getByRole('tablist').after(spacer)
+
+      await resize(405)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+      vi.unstubAllGlobals()
+      MockResizeObserver.reset()
+    }
+  })
+
   describe('Rendering', () => {
     it('should render with default props', () => {
       render(Tabs, {

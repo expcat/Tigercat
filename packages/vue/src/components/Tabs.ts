@@ -16,9 +16,11 @@ import {
   type Component
 } from 'vue'
 import {
+  DROPDOWN_CHEVRON_PATH,
   classNames,
   coerceClassValue,
   mergeStyleValues,
+  getDropdownChevronClasses,
   getTabsContainerClasses,
   getTabItemClasses,
   getTabNavClasses,
@@ -353,6 +355,26 @@ export const TabPane = defineComponent({
   }
 })
 
+function createMoreTrigger(label: string, open: boolean): VNode {
+  return h('button', { type: 'button', 'data-tiger-tabs-more': '' }, [
+    label,
+    h(
+      'svg',
+      {
+        class: getDropdownChevronClasses(open),
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true'
+      },
+      [h('path', { d: DROPDOWN_CHEVRON_PATH })]
+    )
+  ])
+}
+
 export const Tabs = defineComponent({
   name: 'TigerTabs',
   inheritAttrs: false,
@@ -503,19 +525,62 @@ export const Tabs = defineComponent({
         blockSizes.push(cached?.block ?? rect.height)
       })
       const vertical = props.tabPosition === 'left' || props.tabPosition === 'right'
-      const gapRaw = vertical ? getComputedStyle(list).rowGap : getComputedStyle(list).columnGap
+      const listStyle = getComputedStyle(list)
+      const gapRaw = vertical ? listStyle.rowGap : listStyle.columnGap
       const gapValue = Number.parseFloat(gapRaw)
       const displayedKey = resolveDisplayedActiveKey(currentActiveKey.value, lastTabRecords)
-      const split = resolveTabListOverflow({
+      const portWidth = list.clientWidth
+      const portHeight = list.clientHeight
+      let candidateWidth = portWidth
+      let candidateHeight = portHeight
+      const nav = list.parentElement
+      let more = nav?.querySelector<HTMLElement>('[data-tiger-tabs-more]') ?? null
+      while (more && more.parentElement !== nav) more = more.parentElement
+      if (more && nav) {
+        const navStyle = getComputedStyle(nav)
+        const navGap = Number.parseFloat(vertical ? navStyle.rowGap : navStyle.columnGap)
+        const spacing = Number.isFinite(navGap) ? navGap : 0
+        let permanentSize = 0
+        let permanentCount = 0
+        Array.from(nav.children).forEach((child) => {
+          if (child === list || child === more || child.classList.contains('sr-only')) return
+          const style = getComputedStyle(child)
+          if (
+            style.display === 'none' ||
+            style.position === 'absolute' ||
+            style.position === 'fixed'
+          ) {
+            return
+          }
+          const rect = child.getBoundingClientRect()
+          permanentSize += vertical ? rect.height : rect.width
+          permanentCount += 1
+        })
+        if (vertical) {
+          candidateHeight = Math.max(0, nav.clientHeight - permanentSize - permanentCount * spacing)
+        } else {
+          candidateWidth = Math.max(0, nav.clientWidth - permanentSize - permanentCount * spacing)
+        }
+      }
+      const measurement = {
         position: props.tabPosition,
         keys,
         inlineSizes,
         blockSizes,
-        clientWidth: list.clientWidth,
-        clientHeight: list.clientHeight,
+        clientWidth: candidateWidth,
+        clientHeight: candidateHeight,
         activeKey: displayedKey === undefined ? undefined : formatTabKey(displayedKey),
         gap: Number.isFinite(gapValue) ? gapValue : 0
-      })
+      }
+      let split = resolveTabListOverflow(measurement)
+      // More sits outside the port. Only the all-fit check uses its restored capacity.
+      if (more && split.overflow.length > 0) {
+        split = resolveTabListOverflow({
+          ...measurement,
+          clientWidth: portWidth,
+          clientHeight: portHeight
+        })
+      }
       const overflow = split.overflow.map((key) => parseTabKey(key) ?? key)
       const same =
         overflowKeys.value.length === split.overflow.length &&
@@ -570,6 +635,7 @@ export const Tabs = defineComponent({
           measureOverflow()
         })
         resizeObserver.observe(list)
+        if (list.parentElement) resizeObserver.observe(list.parentElement)
         syncObservedTabs(list)
       }
       updateIndicator()
@@ -794,9 +860,13 @@ export const Tabs = defineComponent({
                   const tab = tabRecords.find((record) => isKeyActive(record.key, key))
                   return { key, label: tab?.label ?? String(key), disabled: tab?.disabled }
                 }),
+                showArrow: false,
                 onSelect: (item: PopupMenuItem) => handleTabClick(item.key)
               },
-              { default: () => labels.value.moreTabs }
+              {
+                trigger: ({ open }: { open: boolean }) =>
+                  createMoreTrigger(labels.value.moreTabs, open)
+              }
             )
           : null,
         ...tabRecords

@@ -19,7 +19,6 @@
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O149 | W2   | 双端 | More 挤占测量口使 Tabs 扩宽后仍保留溢出                                            | C19-F06 | 扩宽后能收回 More，收窄后按实际容量重新折叠。                                                                                    |
 | O150 | W2   | 双端 | Tabs 从 More 选中标签后焦点留在触发器                                              | C19-F07 | 从 More 选择后焦点跟随激活标签。                                                                                                 |
 | O151 | W2   | 双端 | Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换                                     | C19-F08 | 带修饰键的导航不切 tab，裸方向键仍正确。                                                                                         |
 | O152 | W2   | 双端 | Pagination 默认省略号仍枚举所有隐藏页                                              | C19-F09 | 默认省略只生成可见页；显示序列与边界相同。                                                                                       |
@@ -94,14 +93,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O149 More 挤占测量口使 Tabs 扩宽后仍保留溢出
-
-- **现状**　Core `packages/core/src/utils/tabs-utils.ts:517–525,551–575` 指定 `resolveTabListOverflow` 的默认 `moreSize=0`，因为 More 位于测量口外。React `packages/react/src/components/Tabs.tsx:447–455,609–643` 和 Vue `packages/vue/src/components/Tabs.ts:495–503,716–741` 以 `tablist.clientWidth` 测量，More 与 tablist 为同一 flex 导航内的兄弟。Chromium 固定四项各 100 px。
-- **实施**　区分无 More 的候选容量与已显示 More 的剩余容量。用稳定的导航轴尺寸扣除新增等永久控件与间距判断是否全放得下，只有仍溢出时使用 More 占据空间后的 scrollport 给各项分配容量。保留当前公开 `moreSize` 的用法。直接给已扣过 More 的 scrollport 再扣一次会加大回滞。405 px 的收窄后结果应与首次渲染一致。
-- **收益（实测依据）**　相同外宽的可见标签取决于是否经历过窄容器，单个 fixture 中恢复应显示的 1 项并移除多余的 More。
-- **消费方与回归**　双端 Tabs、TabPane 与 AppShell，More 文案宽度、右到左、纵向列表、可编辑新增按钮和 `tabBarExtraContent`。保留活动项优先和键盘通道，SSR 初始标记、无尺寸时和水合后分别核对。受影响的 CSS 例子包括垂直 tabs 和 EditableTabsDemo。
-- **本地验证**　`pnpm exec vitest run tests/core/tabs-utils.spec.ts tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
 
 ### O150 Tabs 从 More 选中标签后焦点留在触发器
 

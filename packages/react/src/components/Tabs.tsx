@@ -427,18 +427,61 @@ export const Tabs: React.FC<TabsProps> = ({
       blockSizes.push(cached?.block ?? rect.height)
     })
     const vertical = tabPosition === 'left' || tabPosition === 'right'
-    const gapRaw = vertical ? getComputedStyle(list).rowGap : getComputedStyle(list).columnGap
+    const listStyle = getComputedStyle(list)
+    const gapRaw = vertical ? listStyle.rowGap : listStyle.columnGap
     const gapValue = Number.parseFloat(gapRaw)
-    const split = resolveTabListOverflow({
+    const portWidth = list.clientWidth
+    const portHeight = list.clientHeight
+    let candidateWidth = portWidth
+    let candidateHeight = portHeight
+    const nav = list.parentElement
+    let more = nav?.querySelector<HTMLElement>('[data-tiger-tabs-more]') ?? null
+    while (more && more.parentElement !== nav) more = more.parentElement
+    if (more && nav) {
+      const navStyle = getComputedStyle(nav)
+      const navGap = Number.parseFloat(vertical ? navStyle.rowGap : navStyle.columnGap)
+      const spacing = Number.isFinite(navGap) ? navGap : 0
+      let permanentSize = 0
+      let permanentCount = 0
+      Array.from(nav.children).forEach((child) => {
+        if (child === list || child === more || child.classList.contains('sr-only')) return
+        const style = getComputedStyle(child)
+        if (
+          style.display === 'none' ||
+          style.position === 'absolute' ||
+          style.position === 'fixed'
+        ) {
+          return
+        }
+        const rect = child.getBoundingClientRect()
+        permanentSize += vertical ? rect.height : rect.width
+        permanentCount += 1
+      })
+      if (vertical) {
+        candidateHeight = Math.max(0, nav.clientHeight - permanentSize - permanentCount * spacing)
+      } else {
+        candidateWidth = Math.max(0, nav.clientWidth - permanentSize - permanentCount * spacing)
+      }
+    }
+    const measurement = {
       position: tabPosition,
       keys,
       inlineSizes,
       blockSizes,
-      clientWidth: list.clientWidth,
-      clientHeight: list.clientHeight,
+      clientWidth: candidateWidth,
+      clientHeight: candidateHeight,
       activeKey: activeKey === undefined ? undefined : formatTabKey(activeKey),
       gap: Number.isFinite(gapValue) ? gapValue : 0
-    })
+    }
+    let split = resolveTabListOverflow(measurement)
+    // More sits outside the port. Only the all-fit check uses its restored capacity.
+    if (more && split.overflow.length > 0) {
+      split = resolveTabListOverflow({
+        ...measurement,
+        clientWidth: portWidth,
+        clientHeight: portHeight
+      })
+    }
     const overflow = split.overflow.map((key) => parseTabKey(key) ?? key)
     setOverflowKeys((previous) => {
       if (
@@ -463,6 +506,7 @@ export const Tabs: React.FC<TabsProps> = ({
       measureOverflow()
     })
     observer.observe(list)
+    if (list.parentElement) observer.observe(list.parentElement)
     Array.from(list.querySelectorAll('[role="tab"]')).forEach((node) => observer.observe(node))
     return () => observer.disconnect()
   }, [measureOverflow, updateIndicator, tabItems])
