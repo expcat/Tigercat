@@ -495,6 +495,21 @@ export const Pagination = defineComponent({
       const prevDisabled = page <= 1 || props.disabled
       const nextDisabled = page >= pages || props.disabled
 
+      if (!props.simple) {
+        elements.push(
+          h(
+            'span',
+            { class: 'sr-only', 'aria-live': 'polite' },
+            formatPaginationPageIndicator(
+              labels.value.pageIndicatorText,
+              page,
+              pages,
+              localeCode.value
+            )
+          )
+        )
+      }
+
       // Total text
       if (props.showTotal) {
         const totalTextFn =

@@ -58,6 +58,33 @@ describe('Pagination', () => {
     expect(screen.getByRole('button', { name: 'Page 3' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('updates a polite page status in regular mode', async () => {
+    const { container } = render(Pagination, { props: { total: 100, pageSize: 10 } })
+    const nav = container.querySelector('nav')
+    const status = nav?.querySelector('span.sr-only[aria-live="polite"]')
+
+    expect(status).toBeInTheDocument()
+    expect(nav?.firstElementChild).toBe(status)
+    expect(nav?.querySelectorAll('[aria-live]')).toHaveLength(1)
+    expect(status).toHaveTextContent('Page 1 of 10')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Page 10' }))
+    expect(status).toHaveTextContent('Page 10 of 10')
+  })
+
+  it('does not add a live page status in simple mode or when hidden', () => {
+    const simple = render(Pagination, { props: { total: 100, pageSize: 10, simple: true } })
+    expect(simple.container.querySelector('[aria-live]')).not.toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 10')).toBeInTheDocument()
+    simple.unmount()
+
+    const hidden = render(Pagination, {
+      props: { total: 5, pageSize: 10, hideOnSinglePage: true }
+    })
+    expect(hidden.container.querySelector('nav')).not.toBeInTheDocument()
+    expect(hidden.container.querySelector('[aria-live]')).not.toBeInTheDocument()
+  })
+
   it('emits update:current and change together, and never emits NaN', async () => {
     const onChange = vi.fn()
     const onUpdateCurrent = vi.fn()
