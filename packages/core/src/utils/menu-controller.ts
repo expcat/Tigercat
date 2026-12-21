@@ -93,7 +93,8 @@ export function reconcileSearchOpenKeys(options: {
 }): { openKeys: MenuKey[]; searchExpandKeys: MenuKey[] } {
   const previousIds = new Set(options.previousSearchExpandKeys.map(menuKeyId))
   const userKeys = options.openKeys.filter((key) => !previousIds.has(menuKeyId(key)))
-  const added = options.nextSearchExpandKeys.filter((key) => !isKeyOpen(key, userKeys))
+  const userKeyIds = new Set(userKeys.map(menuKeyId))
+  const added = options.nextSearchExpandKeys.filter((key) => !userKeyIds.has(menuKeyId(key)))
   return {
     openKeys: uniqueMenuKeys([...userKeys, ...added]),
     searchExpandKeys: added
