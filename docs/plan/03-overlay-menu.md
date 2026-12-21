@@ -17,7 +17,6 @@
 | O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
-| O138 | W2   | 双端 | 方向键移动后更新选中项会让 Vue Menu 产生两个 Tab 停靠点                            | C18-F02 | 改变选中项后只保留一个 Tab 停靠点。                                                                                              |
 | O139 | W2   | 双端 | 两端 Menu 与 NavigationMenu 把带 Ctrl、Alt 或 Meta 的字符当作字母导航              | C18-F03 | Ctrl/Alt/Meta 加字符不进入 typeahead，普通字符仍工作。                                                                           |
 | O140 | W2   | 双端 | 同一次键盘打开切换 mega 时，React NavigationMenu 按上一个模式聚焦                  | C18-F04 | 键盘打开并切换 mega 时焦点进入当前模式的第一项。                                                                                 |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
@@ -87,14 +86,6 @@
 - **收益（实测依据）**　可减少 3 个重复入口用例。当前定向 Vitest JSON 的三个用例 duration 合计约 3.11 ms，为单次用例窗口。改后总耗时和删后覆盖率待复测。
 - **消费方与回归**　保留双端真正 hover、焦点回归、禁用项、a11y、Tab、portal、SSR 相关用例，以及 ContextMenu 和 Core 测试。Vue ContextMenu 当前逐文件 branches 66.50%、lines 80.33%，本建议不从该文件移除覆盖。见 `BASELINE.md:5021,5799`。
 - **本地验证**　`pnpm exec vitest run tests/react/Dropdown.spec.tsx tests/vue/Dropdown.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O138 方向键移动后更新选中项会让 Vue Menu 产生两个 Tab 停靠点
-
-- **现状**　同一 Chromium 夹具，inline 菜单 Alpha、Beta、Gamma，受控 `selectedKeys=['alpha']`。真实 Tab 进入 Alpha，ArrowDown 把焦点移动到 Beta，双端 tabindex 均为 `[-1,0,-1]`。 定位于 `packages/vue/src/components/Menu.ts:372–381,592–634,675–692`、`packages/core/src/utils/menu-utils.ts:809–838`、`packages/react/src/components/Menu/state.ts:154–168`。
-- **实施**　先让 Vue 根层用一个响应式活动 key 作为 tabindex 的来源。方向键、Home/End、字母匹配在现有 DOM 候选集确定目标后写该 key，复用 `resolveMenuTabStopKey` 的 `current`，只在目标删除或禁用时回退到选中或首个可用项。根层同一次动作由渲染更新 tabindex。子层的独立停靠、portal 和首次进入焦点用现有键路由验收，再决定是否同批迁移。夹具少 1 个错误的 Tab 停靠点。
-- **收益（实测依据）**　恢复根菜单单停靠点，复入后只需一次 Tab 即可离开。
-- **消费方与回归**　根级项和 SubMenu 标题都消费 Menu context。覆盖数字与字符串键、组合 children、禁用、过滤重排、内联子层与 popup 的 Home/End、RTL、Escape 还原。保留键盘焦点与选中键的独立语义、SSR 初始停靠。
-- **本地验证**　`pnpm test:group:navigation`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Menu.spec.tsx tests/vue/Menu.spec.ts`。
 
 ### O139 两端 Menu 与 NavigationMenu 把带 Ctrl、Alt 或 Meta 的字符当作字母导航
 
