@@ -314,13 +314,13 @@ describe('NavigationMenu', () => {
     expect(indicator?.style.insetInlineStart).toBe('40px')
   })
 
-  it('remeasures the current indicator when geometry changes without rendering', async () => {
+  it('remeasures a quoted current indicator when geometry changes without rendering', async () => {
     render(NavigationMenu, {
-      props: { delayDuration: 0, skipDelayDuration: 0, current: 'products' },
+      props: { delayDuration: 0, skipDelayDuration: 0, current: 'team"blue' },
       slots: {
         default: () => [
           h(NavigationMenuList, null, () => [
-            h(NavigationMenuItem, { value: 'products' }, () => [
+            h(NavigationMenuItem, { value: 'team"blue' }, () => [
               h(NavigationMenuTrigger, null, () => 'Products')
             ])
           ])

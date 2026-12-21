@@ -326,12 +326,12 @@ describe('Menu', () => {
       expect([alpha, beta].map((item) => item.getAttribute('tabindex'))).toEqual(['-1', '0'])
     })
 
-    it('keeps one tab stop on a vertical menu and moves it with arrows', async () => {
+    it('keeps one tab stop on a vertical menu and moves it to a quoted key with arrows', async () => {
       const user = userEvent.setup()
       render(
         <Menu>
           <MenuItem itemKey="1">Item 1</MenuItem>
-          <MenuItem itemKey="2">Item 2</MenuItem>
+          <MenuItem itemKey={'team"blue'}>Item 2</MenuItem>
         </Menu>
       )
 
@@ -420,7 +420,7 @@ describe('Menu', () => {
           <SubMenu itemKey="a" title="First">
             <MenuItem itemKey="1">One</MenuItem>
           </SubMenu>
-          <SubMenu itemKey="b" title="Second">
+          <SubMenu itemKey={'team"blue'} title="Second">
             <MenuItem itemKey="2">Two</MenuItem>
           </SubMenu>
         </Menu>
@@ -437,7 +437,9 @@ describe('Menu', () => {
       expect(first).toHaveAttribute('aria-expanded', 'false')
       fireEvent.pointerOver(first, { pointerType: 'mouse' })
       expect(first).toHaveAttribute('aria-expanded', 'true')
-      second.focus()
+      first.focus()
+      await user.keyboard('{ArrowRight}')
+      expect(second).toHaveFocus()
       await user.keyboard('{Enter}')
       expect(first).toHaveAttribute('aria-expanded', 'false')
       expect(second).toHaveAttribute('aria-expanded', 'true')

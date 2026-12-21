@@ -140,6 +140,16 @@ function childIsContent(child: React.ReactNode): child is React.ReactElement<{ m
   return React.isValidElement(child) && child.type === NavigationMenuContent
 }
 
+function findNavigationMenuValueElement(
+  list: HTMLElement,
+  current: NavigationMenuValue
+): HTMLElement | undefined {
+  const id = navigationMenuValueId(current)
+  return Array.from(
+    list.querySelectorAll<HTMLElement>(`[${NAVIGATION_MENU_ITEM_VALUE_ATTR}]`)
+  ).find((element) => element.getAttribute(NAVIGATION_MENU_ITEM_VALUE_ATTR) === id)
+}
+
 export interface NavigationMenuLinkProps
   extends
     Omit<CoreNavigationMenuLinkProps, 'className' | 'style'>,
@@ -803,9 +813,7 @@ export const NavigationMenuList: React.FC<NavigationMenuListProps> = ({
         setIndicatorStyle(undefined)
         return
       }
-      const trigger = currentList.querySelector<HTMLElement>(
-        `[${NAVIGATION_MENU_ITEM_VALUE_ATTR}="${navigationMenuValueId(current)}"]`
-      )
+      const trigger = findNavigationMenuValueElement(currentList, current)
       if (!trigger) {
         setIndicatorStyle(undefined)
         return
@@ -832,9 +840,7 @@ export const NavigationMenuList: React.FC<NavigationMenuListProps> = ({
     }
 
     measure()
-    const trigger = list.querySelector<HTMLElement>(
-      `[${NAVIGATION_MENU_ITEM_VALUE_ATTR}="${navigationMenuValueId(current)}"]`
-    )
+    const trigger = findNavigationMenuValueElement(list, current)
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null

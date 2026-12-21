@@ -18,7 +18,6 @@
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
-| O142 | W2   | 双端 | 键值含引号时菜单失去焦点或主导航指示条渲染失败                                     | C18-F06 | 含引号的键可聚焦，指示条正确定位且无选择器异常。                                                                                 |
 | O143 | W2   | 双端 | 大菜单搜索反复扫描用户已展开的键                                                   | C18-F07 | 搜索只遍历展开键集合一次，命中与原打开顺序相同。                                                                                 |
 | O144 | W2   | 双端 | 双端 Breadcrumb 菜单关闭时仍重复计算折叠索引                                       | C19-F01 | 关闭菜单时不再反复派生折叠索引；打开后顺序正确。                                                                                 |
 | O145 | W2   | 双端 | React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab                                    | C19-F02 | 关闭按钮与 tab 不形成嵌套交互；关闭、禁用及焦点均受保护。                                                                        |
@@ -92,14 +91,6 @@
 - **收益（实测依据）**　合并 1 个用例，保留样式和几何的全部 5 个断言。当前单独样式用例的用例内计时普通模式 0.894 ms、axe 模式 0.847 ms。删后总耗时和删后覆盖率待复测。
 - **消费方与回归**　保留 :283–306 的数值 1 与字符串 "1" 的查找、:323–352 两个尺寸与 resize 步骤、Vue 对应指示条 spec 和两端键盘、ARIA 与 axe 用例。按原覆盖率表头核对 `BASELINE.md:5021,5649`。React `Menu/submenu.tsx` 当前为 statements 140/195（71.79%）、functions 21/29（72.41%）、branches 139/182（76.37%）、lines 131/174（75.28%），这次合并范围限于另一个组件的指示条。
 - **本地验证**　`pnpm exec vitest run tests/react/NavigationMenu.spec.tsx`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/NavigationMenu.spec.tsx`。
-
-### O142 键值含引号时菜单失去焦点或主导航指示条渲染失败
-
-- **现状**　Chromium 对照把两项 Menu 的 Beta 键设为 `team"blue`。ArrowDown 后 Vue 将焦点与 tabindex 一起移到 Beta。 定位于 `packages/react/src/components/Menu/menu-item.tsx:116–127`、`packages/react/src/components/NavigationMenu.tsx:792–827`、`packages/vue/src/components/NavigationMenu.ts:81–90,916–927`。
-- **实施**　用常量属性选择器收集元素，再以 `getAttribute` 与现有类型标识比较。React Menu 已收集同层可用按钮，直接在同一集合找目标。NavigationMenu 指示条测量和订阅共用各自组件文件的查找，保持原有可见范围及匹配规则。夹具中焦点与 tabindex 一致，两个指示条恢复。
-- **收益（实测依据）**　恢复 React Menu 的方向键聚焦和两端 NavigationMenu 的指示条，共 3 条已失败路径。
-- **消费方与回归**　受影响的是 React Menu 项和 SubMenu 标题的键盘路径、两端 NavigationMenuList 的 current 指示条、配置式与组合式消费方。保留数字 1 与字符串 "1" 的区别、禁用选择、嵌套范围、RTL 几何、portal 和 SSR 初始渲染。相关公开类型、选中值和回调原样通过。
-- **本地验证**　`pnpm test:group:navigation`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Menu.spec.tsx tests/vue/Menu.spec.ts tests/react/NavigationMenu.spec.tsx tests/vue/NavigationMenu.spec.ts`。
 
 ### O143 大菜单搜索反复扫描用户已展开的键
 

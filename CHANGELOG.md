@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复含引号键的菜单焦点与指示条（双端，O142）**：React MenuItem 和 SubMenu 的方向键可聚焦含引号键，双端 NavigationMenu 指示条恢复定位且没有选择器异常。Chromium 149 对拍复现基线 React 两条焦点失败及双端指示条失败，修复后 10 个场景通过，LTR/RTL 几何误差小于 0.01 px，普通键对照不变。全量 10,747 例、覆盖率、special、a11y、静态和生成物检查通过。Core / Vue / React (full) gzip 为 265,677 / 270,325 / 265,315 B，48 项体积预算通过。真实读屏、真实输入法和音频按要求跳过，仍需人工验收。
+
 - **修复 NavigationMenu 模式切换焦点（React，O140）**：同一次键盘打开切换 `mega` 时按已提交模式聚焦第一项。共享 viewport 重复切换后，即使面板 ref 为空，Escape 仍关闭面板并归还 Trigger。Chromium 四组 portal/viewport 与切换方向组合各测 3 轮，重复切换后的 Escape 3/3 归还，ref 回退与 40 ms 晚挂载各 4/4 通过。全量 10,747 例、覆盖率、special、a11y、静态和生成物检查通过。React (full) gzip 为 265,275 / 266,000 B，48 项体积预算通过。真实读屏、真实输入法和音频按要求跳过，仍需人工验收。
 
 - **修复 Menu 与 NavigationMenu 修饰键字母导航（双端，O139）**：Ctrl、Alt、Meta 加字符不再进入 typeahead、移动焦点或取消事件，普通字符与 Shift 仍做不区分大小写的前缀匹配。Chromium 149 同一 30 样本对照中，18/18 条组合键路径由聚焦 Beta 且 `defaultPrevented=true` 恢复为保持 Alpha 且 `defaultPrevented=false`，12/12 条普通字符与 Shift 对照保持；Tree、分层 Dropdown 与模拟 AltGraph 回归通过。真实 AltGraph 键盘布局和真实输入法／dead key 按要求跳过，仍需人工验收。

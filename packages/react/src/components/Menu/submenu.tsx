@@ -236,7 +236,8 @@ export const SubMenu: React.FC<SubMenuProps> = ({
       const move = (delta: 1 | -1 | 'start' | 'end') => {
         const list = current.closest<HTMLElement>('ul[data-tiger-menu-list]')
         if (!list) return
-        const keys = getMenuButtons(list)
+        const buttons = getMenuButtons(list)
+        const keys = buttons
           .map((button) => button.getAttribute('data-tiger-menuitem-key'))
           .filter((value): value is string => Boolean(value))
           .map(parseMenuKeyId)
@@ -245,7 +246,7 @@ export const SubMenu: React.FC<SubMenuProps> = ({
         setLayerStop(next)
         const id = menuKeyId(next)
         requestAnimationFrame(() => {
-          list.querySelector<HTMLElement>(`[data-tiger-menuitem-key="${id}"]`)?.focus()
+          buttons.find((button) => button.getAttribute('data-tiger-menuitem-key') === id)?.focus()
         })
       }
 

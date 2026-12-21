@@ -406,11 +406,11 @@ describe('NavigationMenu', () => {
     expect(indicator).toHaveClass('absolute', 'bottom-0', 'h-0.5', 'bg-[var(--tiger-primary)]')
   })
 
-  it('remeasures the current indicator when geometry changes without rendering', () => {
+  it('remeasures a quoted current indicator when geometry changes without rendering', () => {
     render(
-      <NavigationMenu delayDuration={0} skipDelayDuration={0} current="products">
+      <NavigationMenu delayDuration={0} skipDelayDuration={0} current={'team"blue'}>
         <NavigationMenuList>
-          <NavigationMenuItem value="products">
+          <NavigationMenuItem value={'team"blue'}>
             <NavigationMenuTrigger>Products</NavigationMenuTrigger>
           </NavigationMenuItem>
         </NavigationMenuList>

@@ -80,14 +80,22 @@ import type {
 } from '@expcat/tigercat-core'
 import { useVueAnchoredOverlay, renderVueOverlayTeleport } from '../utils/overlay'
 
+function findNavigationMenuValueElement(
+  list: HTMLElement,
+  current: NavigationMenuValue
+): HTMLElement | undefined {
+  const id = navigationMenuValueId(current)
+  return Array.from(
+    list.querySelectorAll<HTMLElement>(`[${NAVIGATION_MENU_ITEM_VALUE_ATTR}]`)
+  ).find((element) => element.getAttribute(NAVIGATION_MENU_ITEM_VALUE_ATTR) === id)
+}
+
 function indicatorStyle(
   list: HTMLElement | null,
   current: NavigationMenuValue | null | undefined
 ): Record<string, string> {
   if (!list || current == null) return getNavigationMenuIndicatorStyle(0, 0)
-  const trigger = list.querySelector<HTMLElement>(
-    `[data-tiger-navigation-menu-value="${navigationMenuValueId(current)}"]`
-  )
+  const trigger = findNavigationMenuValueElement(list, current)
   if (!trigger) return getNavigationMenuIndicatorStyle(0, 0)
   const dir = getComputedStyle(list).direction === 'rtl' ? 'rtl' : 'ltr'
   const measured = measureNavigationIndicator(
@@ -921,9 +929,7 @@ export const NavigationMenuList = defineComponent({
       publishIndicator()
       window.addEventListener('resize', publishIndicator)
       if (typeof ResizeObserver === 'undefined') return
-      const trigger = list.querySelector<HTMLElement>(
-        `[${NAVIGATION_MENU_ITEM_VALUE_ATTR}="${navigationMenuValueId(current)}"]`
-      )
+      const trigger = findNavigationMenuValueElement(list, current)
       resizeObserver = new ResizeObserver(() => {
         publishIndicator()
       })
