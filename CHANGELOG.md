@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Breadcrumb 折叠菜单保留名称与当前页语义（双端，O154）**：折叠项沿用原始 children/slot 和图标，显式 current 恢复 `aria-current="page"`。修复纯注释 VNode 与空 Fragment 被误判为内容的问题，两者与无内容项均保留 href 名称回退。组件 Note、props/examples 参考文档和 MCP 快照已同步。Chromium 149 验证名称、键盘、关闭回焦和显式 current 的原生链接行为，SSR 7,343 B 与基点逐字节一致，水合无警告。全量 10,775 例、四项覆盖率、special、a11y、生成物与静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,106 / 265,848 B。真实读屏对折叠项名称与 `aria-current` 的播报等待人工验收。
+
 - **Pagination 常规模式实时页码状态（Vue，O153）**：常规 `nav` 首位新增与 React 同口径的 `sr-only`、`aria-live="polite"` 状态，按 locale 的 `pageIndicatorText` 随当前页和总页数更新；simple 与 `hideOnSinglePage` 不新增节点，List/Table 每个分页实例各一条。组件 Note 已补充该行为，并由生成器同步 props/examples 参考文档和 MCP 快照。Chromium 149 验证默认、zh-CN、ar-SA、labels 覆盖和受控 `current`/`pageSize`，双端逐阶段文本相同；9 种 SSR/水合场景通过，根入口与子路径 SSR 一致。全量 10,770 例、覆盖率、special、a11y、MCP、生成物和静态检查通过，48 项体积全部在预算内，Core / Vue / React (full) gzip 为 265,674 / 271,050 / 265,795 B。真实读屏、真实输入法和音频按要求跳过，真实读屏播报次数与时序仍需人工验收。
 
 - **Pagination 默认省略不再枚举隐藏页（双端，O152）**：仅在开启 `ellipsisJump` 时计算并拼接 sr-only 隐藏页，React 复用同一次 tokens，Core 以相邻比较替代全数组去重，公开数组值、顺序和独立引用不变。Node v25.5.0 arm64 同口径实测，10,000 页双边省略中位数从 9.583783 ms 降至 0.072717 ms，单边从 22.587250 ms 降至 0.068238 ms。默认关闭时两端隐藏页枚举均为 0 次，React 双省略 tokens 计算从 3 次降为 1 次。32 组 SSR HTML 与双端 Chromium 149 输出、跳页及钳制结果和基点逐字节一致。全量 10,768 例、覆盖率、special、a11y、静态、生成物与 48 项体积检查通过，Core / Vue / React (full) gzip 为 265,674 / 271,028 / 265,795 B。真实读屏、真实输入法和音频按要求跳过，仍需人工验收。

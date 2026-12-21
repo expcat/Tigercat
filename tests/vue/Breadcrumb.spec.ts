@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/vue'
-import { createTextVNode, h } from 'vue'
+import { Comment, Fragment, createTextVNode, h } from 'vue'
 import userEvent from '@testing-library/user-event'
 import * as TigercatCore from '@expcat/tigercat-core'
 import { Breadcrumb, BreadcrumbItem } from '@expcat/tigercat-vue/Breadcrumb'
@@ -282,6 +282,68 @@ describe('Breadcrumb', () => {
       await user.click(ellipsis(container)!)
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect(ellipsis(container)).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('preserves collapsed slot names and explicit current semantics', async () => {
+      const user = userEvent.setup()
+      const { container } = render(Breadcrumb, {
+        props: { maxItems: 2 },
+        slots: {
+          default: () => [
+            h(BreadcrumbItem, { href: '#first' }, () => 'First'),
+            h(BreadcrumbItem, { href: '#middle' }, () => h('strong', 'Organization')),
+            h(BreadcrumbItem, { href: '#current', current: true }, () => 'Current'),
+            h(BreadcrumbItem, { current: false }, () => 'Last')
+          ]
+        }
+      })
+
+      await user.click(ellipsis(container)!)
+      const organization = screen.getByRole('menuitem', { name: 'Organization' })
+      expect(organization.querySelector('strong')).toHaveTextContent('Organization')
+      const current = screen.getByRole('menuitem', { name: 'Current' })
+      expect(current).toHaveAttribute('aria-current', 'page')
+      expect(current).toHaveAttribute('href', '#current')
+    })
+
+    it('keeps collapsed href fallback and omits aria-current for explicit non-current items', async () => {
+      const user = userEvent.setup()
+      const { container } = render(Breadcrumb, {
+        props: { maxItems: 2 },
+        slots: {
+          default: () => [
+            h(BreadcrumbItem, { href: '#first' }, () => 'First'),
+            h(BreadcrumbItem, { href: '#empty' }),
+            h(BreadcrumbItem, { href: '#other', current: false }, () => 'Other'),
+            h(BreadcrumbItem, null, () => 'Last')
+          ]
+        }
+      })
+
+      await user.click(ellipsis(container)!)
+      expect(screen.getByRole('menuitem', { name: '#empty' })).toHaveAttribute('href', '#empty')
+      expect(screen.getByRole('menuitem', { name: 'Other' })).not.toHaveAttribute('aria-current')
+    })
+
+    it('falls back to collapsed hrefs for comment and empty fragment slots', async () => {
+      const user = userEvent.setup()
+      const { container } = render(Breadcrumb, {
+        props: { maxItems: 2 },
+        slots: {
+          default: () => [
+            h(BreadcrumbItem, { href: '#first' }, () => 'First'),
+            h(BreadcrumbItem, { href: '#comment' }, () => h(Comment)),
+            h(BreadcrumbItem, { href: '#empty-fragment' }, () => h(Fragment, null, [])),
+            h(BreadcrumbItem, null, () => 'Last')
+          ]
+        }
+      })
+
+      await user.click(ellipsis(container)!)
+      expect(screen.getByRole('menuitem', { name: '#comment' })).toHaveTextContent('#comment')
+      expect(screen.getByRole('menuitem', { name: '#empty-fragment' })).toHaveTextContent(
+        '#empty-fragment'
+      )
     })
 
     it('moves focus into the menu, navigates items and returns focus on Escape', async () => {

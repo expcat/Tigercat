@@ -8,10 +8,13 @@ import {
   ref,
   watch,
   isVNode,
+  Comment,
+  Fragment,
   PropType,
   h,
   type VNode,
-  type VNodeChild
+  type VNodeChild,
+  type VNodeArrayChildren
 } from 'vue'
 import { icon20ViewBox } from '@expcat/tigercat-core/icons/picker'
 import {
@@ -55,6 +58,27 @@ export interface BreadcrumbContext {
 
 export function useBreadcrumbContext(): BreadcrumbContext | undefined {
   return inject<BreadcrumbContext>(BreadcrumbContextKey)
+}
+
+function renderBreadcrumbItemContent(
+  icon: string | VNode | undefined,
+  children: VNodeChild
+): VNodeArrayChildren {
+  const content = Array.isArray(children) ? children : [children]
+  return icon ? [h('span', { class: 'inline-flex' }, icon), ...content] : content
+}
+
+function hasBreadcrumbItemContent(part: unknown): boolean {
+  if (typeof part === 'string' || typeof part === 'number') {
+    return String(part).length > 0
+  }
+  if (!isVNode(part) || part.type === Comment) return false
+  if (part.type === Fragment) {
+    return Array.isArray(part.children)
+      ? part.children.some(hasBreadcrumbItemContent)
+      : hasBreadcrumbItemContent(part.children)
+  }
+  return true
 }
 
 export interface VueBreadcrumbProps {
@@ -133,8 +157,7 @@ export const BreadcrumbItem = defineComponent({
 
     return () => {
       const children = slots.default ? slots.default() : []
-      const iconElement = props.icon ? h('span', { class: 'inline-flex' }, props.icon) : null
-      const contentElements = iconElement ? [iconElement, ...children] : children
+      const contentElements = renderBreadcrumbItemContent(props.icon, children)
       const linkClasses = getBreadcrumbLinkClasses(isCurrent.value)
       const address = resolveLinkAddress({
         href: props.href,
@@ -313,6 +336,41 @@ export const Breadcrumb = defineComponent({
           const collapsed = expanded.value
             ? getBreadcrumbCollapsedItems(items.length, props.maxItems ?? items.length).collapsed
             : []
+          const collapsedContent: (VNodeArrayChildren | undefined)[] = []
+          const menuEntries = breadcrumbCollapsedMenuItems(
+            collapsed.map((itemIndex) => {
+              const child = items[itemIndex]
+              const propsRecord = (child?.props ?? {}) as Record<string, unknown>
+              const href = typeof propsRecord.href === 'string' ? propsRecord.href : undefined
+              const rawChildren = child?.children
+              const slotFn =
+                typeof rawChildren === 'function'
+                  ? rawChildren
+                  : rawChildren &&
+                      typeof rawChildren === 'object' &&
+                      'default' in rawChildren &&
+                      typeof (rawChildren as { default?: unknown }).default === 'function'
+                    ? (rawChildren as { default: () => unknown }).default
+                    : null
+              const rendered = slotFn ? slotFn() : rawChildren
+              const hasContent = Array.isArray(rendered)
+                ? rendered.some(hasBreadcrumbItemContent)
+                : hasBreadcrumbItemContent(rendered)
+              collapsedContent.push(
+                hasContent || Boolean(propsRecord.icon)
+                  ? renderBreadcrumbItemContent(
+                      propsRecord.icon as string | VNode | undefined,
+                      rendered as VNodeChild
+                    )
+                  : undefined
+              )
+              return {
+                key: itemIndex,
+                label: String(propsRecord.label ?? href ?? itemIndex),
+                href
+              }
+            })
+          )
           nodes.push(
             h('li', ellipsisAttrs, [
               h(
@@ -342,44 +400,7 @@ export const Breadcrumb = defineComponent({
                       onKeydown: handleMenuKeyDown,
                       onClick: closeMenu
                     },
-                    breadcrumbCollapsedMenuItems(
-                      collapsed.map((itemIndex) => {
-                        const child = items[itemIndex]
-                        const propsRecord = (child?.props ?? {}) as Record<string, unknown>
-                        const href =
-                          typeof propsRecord.href === 'string' ? propsRecord.href : undefined
-                        const rawChildren = child?.children
-                        const slotFn =
-                          typeof rawChildren === 'function'
-                            ? rawChildren
-                            : rawChildren &&
-                                typeof rawChildren === 'object' &&
-                                'default' in rawChildren &&
-                                typeof (rawChildren as { default?: unknown }).default === 'function'
-                              ? (rawChildren as { default: () => unknown }).default
-                              : null
-                        const rendered = slotFn ? slotFn() : rawChildren
-                        const text =
-                          typeof rendered === 'string' || typeof rendered === 'number'
-                            ? String(rendered)
-                            : Array.isArray(rendered)
-                              ? rendered
-                                  .map((part) =>
-                                    typeof part === 'string' || typeof part === 'number'
-                                      ? String(part)
-                                      : isVNode(part) && typeof part.children === 'string'
-                                        ? part.children
-                                        : ''
-                                  )
-                                  .join('')
-                              : ''
-                        return {
-                          key: itemIndex,
-                          label: text || String(propsRecord.label ?? href ?? itemIndex),
-                          href
-                        }
-                      })
-                    ).map((entry) => {
+                    menuEntries.map((entry, index) => {
                       const childProps = items[Number(entry.key)]?.props
                       const address = resolveLinkAddress({
                         href: entry.href,
@@ -392,10 +413,11 @@ export const Breadcrumb = defineComponent({
                           role: 'menuitem',
                           tabindex: -1,
                           ...address,
+                          'aria-current': childProps?.current === true ? 'page' : undefined,
                           onClick: childProps?.current ? undefined : childProps?.onClick,
                           key: entry.key
                         },
-                        entry.label
+                        collapsedContent[index] ?? entry.label
                       )
                     })
                   )

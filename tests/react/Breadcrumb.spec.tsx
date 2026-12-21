@@ -290,6 +290,47 @@ describe('Breadcrumb', () => {
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     })
 
+    it('preserves collapsed markup names and explicit current semantics', async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <Breadcrumb maxItems={2}>
+          <BreadcrumbItem href="#first">First</BreadcrumbItem>
+          <BreadcrumbItem href="#middle">
+            <strong>Organization</strong>
+          </BreadcrumbItem>
+          <BreadcrumbItem href="#current" current>
+            Current
+          </BreadcrumbItem>
+          <BreadcrumbItem current={false}>Last</BreadcrumbItem>
+        </Breadcrumb>
+      )
+
+      await user.click(ellipsis(container)!)
+      const organization = screen.getByRole('menuitem', { name: 'Organization' })
+      expect(organization.querySelector('strong')).toHaveTextContent('Organization')
+      const current = screen.getByRole('menuitem', { name: 'Current' })
+      expect(current).toHaveAttribute('aria-current', 'page')
+      expect(current).toHaveAttribute('href', '#current')
+    })
+
+    it('keeps collapsed href fallback and omits aria-current for explicit non-current items', async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <Breadcrumb maxItems={2}>
+          <BreadcrumbItem href="#first">First</BreadcrumbItem>
+          <BreadcrumbItem href="#empty" />
+          <BreadcrumbItem href="#other" current={false}>
+            Other
+          </BreadcrumbItem>
+          <BreadcrumbItem>Last</BreadcrumbItem>
+        </Breadcrumb>
+      )
+
+      await user.click(ellipsis(container)!)
+      expect(screen.getByRole('menuitem', { name: '#empty' })).toHaveAttribute('href', '#empty')
+      expect(screen.getByRole('menuitem', { name: 'Other' })).not.toHaveAttribute('aria-current')
+    })
+
     it('moves focus into the menu, navigates items and returns focus on Escape', async () => {
       const user = userEvent.setup()
       renderItems(3)
