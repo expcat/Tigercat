@@ -305,15 +305,14 @@ export const Breadcrumb = defineComponent({
       const items = flattenElementVNodes(slots.default?.() as VNode[] | undefined)
       itemSignature.value = items.map((item) => String(item.key ?? '')).join('|')
       const slotsList = getBreadcrumbSlots(items.length, props.maxItems, false)
-      const collapsed = getBreadcrumbCollapsedItems(
-        items.length,
-        props.maxItems ?? items.length
-      ).collapsed
       const nodes: VNodeChild[] = []
 
       slotsList.forEach((slot, index) => {
         let childSeparator: BreadcrumbSeparator | undefined
         if (slot.type === 'ellipsis') {
+          const collapsed = expanded.value
+            ? getBreadcrumbCollapsedItems(items.length, props.maxItems ?? items.length).collapsed
+            : []
           nodes.push(
             h('li', ellipsisAttrs, [
               h(

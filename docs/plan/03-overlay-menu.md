@@ -18,7 +18,6 @@
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
-| O144 | W2   | 双端 | 双端 Breadcrumb 菜单关闭时仍重复计算折叠索引                                       | C19-F01 | 关闭菜单时不再反复派生折叠索引；打开后顺序正确。                                                                                 |
 | O145 | W2   | 双端 | React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab                                    | C19-F02 | 关闭按钮与 tab 不形成嵌套交互；关闭、禁用及焦点均受保护。                                                                        |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
 | O147 | W2   | 双端 | Vue Tabs 在尺寸稳定的根节点更新中逐项重复读几何                                    | C19-F04 | 尺寸稳定的 Vue Tabs 更新不重复测量；真实 resize 仍更新。                                                                         |
@@ -90,14 +89,6 @@
 - **收益（实测依据）**　合并 1 个用例，保留样式和几何的全部 5 个断言。当前单独样式用例的用例内计时普通模式 0.894 ms、axe 模式 0.847 ms。删后总耗时和删后覆盖率待复测。
 - **消费方与回归**　保留 :283–306 的数值 1 与字符串 "1" 的查找、:323–352 两个尺寸与 resize 步骤、Vue 对应指示条 spec 和两端键盘、ARIA 与 axe 用例。按原覆盖率表头核对 `BASELINE.md:5021,5649`。React `Menu/submenu.tsx` 当前为 statements 140/195（71.79%）、functions 21/29（72.41%）、branches 139/182（76.37%）、lines 131/174（75.28%），这次合并范围限于另一个组件的指示条。
 - **本地验证**　`pnpm exec vitest run tests/react/NavigationMenu.spec.tsx`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/NavigationMenu.spec.tsx`。
-
-### O144 双端 Breadcrumb 菜单关闭时仍重复计算折叠索引
-
-- **现状**　React `packages/react/src/components/Breadcrumb.tsx:262–263,292–300` 和 Vue `packages/vue/src/components/Breadcrumb.ts:305–309,334–345` 先求渲染槽，再无条件求一次 `collapsed`，只有展开菜单才消费后者。设置 `maxItems` 后，`packages/core/src/utils/breadcrumb-utils.ts:126–150` 已为渲染槽调用过 `getBreadcrumbCollapsedItems`。
-- **实施**　把两端第二次分组推迟到展开分支，并将 Core 全量索引构造移进直接返回分支。以 100 项、`maxItems=4` 且菜单关闭为可复现输入，分组调用从 2 次降到 1 次，源码推导可省两次各 100 个元素的全量索引填充和一次 99 步分组循环。100 项且省略 `maxItems` 时少填充 100 个索引。保留公开 helper 签名和菜单开放时的内容。
-- **收益（估算依据）**　常规关闭状态每次渲染可少一次分组计算。以源码循环次数计，尚无页面毫秒收益。
-- **消费方与回归**　两端 Breadcrumb/BreadcrumbItem 的根、子路径和 AppShell 消费方。保留首尾、分隔符、键盘打开、Escape 回焦、折叠项链接的 href/target/rel、受控 props 更新和 SSR 的初始关闭标记。现有 Breadcrumb spec、axe 和两端 breadcrumb 示例是对应入口，公开 API 和生成器无需迁移。
-- **本地验证**　`pnpm exec vitest run tests/core/breadcrumb-utils.spec.ts tests/react/Breadcrumb.spec.tsx tests/vue/Breadcrumb.spec.ts`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Breadcrumb.spec.tsx tests/vue/Breadcrumb.spec.ts`。
 
 ### O145 React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab
 

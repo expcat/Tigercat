@@ -6,6 +6,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as TigercatCore from '@expcat/tigercat-core'
 import { Breadcrumb, BreadcrumbItem } from '@expcat/tigercat-react/Breadcrumb'
 import { expectNoA11yViolations } from '../utils/react'
 
@@ -243,6 +244,40 @@ describe('Breadcrumb', () => {
       expect(screen.getByText('Home')).toBeInTheDocument()
       expect(screen.getByText('C')).toBeInTheDocument()
       expect(screen.queryByText('A')).not.toBeInTheDocument()
+    })
+
+    it('derives collapsed indices once per closed render and preserves menu order', async () => {
+      using breadcrumbSlots = vi.spyOn(TigercatCore, 'getBreadcrumbSlots')
+      using collapsedItems = vi.spyOn(TigercatCore, 'getBreadcrumbCollapsedItems')
+      // The slots helper performs the other grouping internally for this input.
+      const groupingCalls = () =>
+        breadcrumbSlots.mock.calls.length + collapsedItems.mock.calls.length
+      const user = userEvent.setup()
+      const items = Array.from({ length: 100 }, (_, index) => (
+        <BreadcrumbItem key={index} href={`/item-${index}`}>
+          {`Item ${index}`}
+        </BreadcrumbItem>
+      ))
+      const { container, rerender } = render(<Breadcrumb maxItems={4}>{items}</Breadcrumb>)
+
+      expect(groupingCalls()).toBe(1)
+      expect(ellipsis(container)).toHaveAttribute('aria-expanded', 'false')
+
+      await user.click(ellipsis(container)!)
+      const openGroupingCalls = groupingCalls()
+      const menuItems = screen.getAllByRole('menuitem')
+      expect(menuItems).toHaveLength(96)
+      expect(menuItems[0]).toHaveTextContent('Item 1')
+      expect(menuItems[95]).toHaveTextContent('Item 96')
+
+      await user.keyboard('{Escape}')
+      expect(groupingCalls() - openGroupingCalls).toBe(1)
+      expect(ellipsis(container)).toHaveAttribute('aria-expanded', 'false')
+
+      collapsedItems.mockClear()
+      rerender(<Breadcrumb>{items}</Breadcrumb>)
+      expect(collapsedItems).not.toHaveBeenCalled()
+      expect(ellipsis(container)).toBeNull()
     })
 
     it('opens collapsed items in a menu and can collapse again', async () => {

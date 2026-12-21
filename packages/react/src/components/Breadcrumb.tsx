@@ -260,11 +260,13 @@ export const Breadcrumb = forwardRef<HTMLElement, BreadcrumbProps>(
     const containerClasses = classNames(breadcrumbContainerClasses, hasExtra && 'w-full', className)
     const contextValue = useMemo<BreadcrumbContextValue>(() => ({ separator }), [separator])
     const slots = getBreadcrumbSlots(items.length, maxItems, false)
-    const collapsed = getBreadcrumbCollapsedItems(items.length, maxItems ?? items.length).collapsed
 
     const rendered = slots.map((slot, index) => {
       const nodes: React.ReactNode[] = []
       if (slot.type === 'ellipsis') {
+        const collapsed = expanded
+          ? getBreadcrumbCollapsedItems(items.length, maxItems ?? items.length).collapsed
+          : []
         nodes.push(
           <li
             key="__tiger-breadcrumb-ellipsis"
