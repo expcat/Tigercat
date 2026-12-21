@@ -412,13 +412,13 @@ export const Tabs: React.FC<TabsProps> = ({
     if (!list) return
     const buttons = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
     const keys = buttons.map(
-      (button) => parseTabKey(button.getAttribute('data-tiger-tab-key')) ?? button.id
+      (button) => button.getAttribute('data-tiger-tab-key') ?? formatTabKey(button.id)
     )
     const inlineSizes: number[] = []
     const blockSizes: number[] = []
     buttons.forEach((button, index) => {
       const rect = button.getBoundingClientRect()
-      const cacheKey = String(keys[index])
+      const cacheKey = keys[index]
       if (rect.width > 0 && rect.height > 0) {
         tabSizeCache.current.set(cacheKey, { inline: rect.width, block: rect.height })
       }
@@ -436,17 +436,18 @@ export const Tabs: React.FC<TabsProps> = ({
       blockSizes,
       clientWidth: list.clientWidth,
       clientHeight: list.clientHeight,
-      activeKey,
+      activeKey: activeKey === undefined ? undefined : formatTabKey(activeKey),
       gap: Number.isFinite(gapValue) ? gapValue : 0
     })
+    const overflow = split.overflow.map((key) => parseTabKey(key) ?? key)
     setOverflowKeys((previous) => {
       if (
         previous.length === split.overflow.length &&
-        previous.every((key, index) => isKeyActive(key, split.overflow[index]))
+        previous.every((key, index) => formatTabKey(key) === split.overflow[index])
       ) {
         return previous
       }
-      return split.overflow
+      return overflow
     })
   }, [activeKey, tabPosition])
 

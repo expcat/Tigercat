@@ -19,7 +19,6 @@
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O148 | W2   | 双端 | Tabs 溢出把数字键与同文本字符串键合并                                              | C19-F05 | 数字与同文本字符串键分别保留正确激活和溢出身份。                                                                                 |
 | O149 | W2   | 双端 | More 挤占测量口使 Tabs 扩宽后仍保留溢出                                            | C19-F06 | 扩宽后能收回 More，收窄后按实际容量重新折叠。                                                                                    |
 | O150 | W2   | 双端 | Tabs 从 More 选中标签后焦点留在触发器                                              | C19-F07 | 从 More 选择后焦点跟随激活标签。                                                                                                 |
 | O151 | W2   | 双端 | Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换                                     | C19-F08 | 带修饰键的导航不切 tab，裸方向键仍正确。                                                                                         |
@@ -95,14 +94,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O148 Tabs 溢出把数字键与同文本字符串键合并
-
-- **现状**　`packages/core/src/utils/tabs-utils.ts:136–156,536–547` 中，`isKeyActive` 用 `formatTabKey` 区分 `1` 与 `'1'`，溢出保留与集合去重改用 `String`。React `packages/react/src/components/Tabs.tsx:369–377,428–442,457–461` 使用带类型的渲染键和结果比较，但尺寸缓存用 `String`。Chromium 把 100 px 的数字 `1`、144 px 的字符串 `'1'` 和第三项放进 150 px 容器，分别从外部激活两种键，双端均显示头两项，More 只列第三项，scrollWidth 244 px，scrollport 为 React 113 px、Vue 91 px。
-- **实施**　测量缓存、内部溢出入参和结果比较、Vue vnode 键统一使用 `formatTabKey`。在组件接线层把已有的带类型 DOM 键传给 `resolveTabListOverflow`，输出还原为原类型后供 More 与激活使用。对于上述重复文本但不同类型的两项，窄容器只保留正确的活动项，另一项可从 More 访问。宽容器重排后保留活动面板 DOM 和输入焦点。
-- **收益（实测依据）**　双端在窄容器中把两张独立标签同时保留在 scrollport，并从 More 丢掉其中一张。Vue 重排同名异类型键的面板时还发生失焦与输入值重置。
-- **消费方与回归**　两端 Tabs/TabPane 及使用控制键的 AppShell，SSR id、lazy 面板、overflow 缓存、关闭/重排新旧键。相同类型同键仍视为重复。保护纯数字与纯字符串集合、带冒号或空格的键、活动项保留和禁用项的默认选择。无需更新生成器。
-- **本地验证**　`pnpm exec vitest run tests/core/tabs-utils.spec.ts tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
 
 ### O149 More 挤占测量口使 Tabs 扩宽后仍保留溢出
 

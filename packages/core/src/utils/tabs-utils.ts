@@ -534,18 +534,15 @@ export function splitOverflowTabKeys<K extends string | number>(options: {
       used = next
     }
   })
-  if (
-    options.activeKey != null &&
-    !visible.some((key) => String(key) === String(options.activeKey))
-  ) {
-    const activeIndex = options.keys.findIndex((key) => String(key) === String(options.activeKey))
+  if (options.activeKey != null && !visible.some((key) => isKeyActive(key, options.activeKey))) {
+    const activeIndex = options.keys.findIndex((key) => isKeyActive(key, options.activeKey))
     if (activeIndex >= 0) {
       if (visible.length > 0) visible.pop()
       visible.push(options.keys[activeIndex])
     }
   }
-  const visibleSet = new Set(visible.map((key) => String(key)))
-  const overflow = options.keys.filter((key) => !visibleSet.has(String(key)))
+  const visibleSet = new Set(visible.map((key) => formatTabKey(key)))
+  const overflow = options.keys.filter((key) => !visibleSet.has(formatTabKey(key)))
   return { visible, overflow }
 }
 

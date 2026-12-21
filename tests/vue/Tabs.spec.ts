@@ -356,6 +356,84 @@ describe('Tabs', () => {
       )
     })
 
+    it('keeps typed overflow identities and preserves keyed panes when reordered', async () => {
+      let clientWidth = 150
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockImplementation(() => clientWidth)
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const inlineSize = this.getAttribute('data-tiger-tab-key') === 's:1' ? 144 : 100
+          return DOMRect.fromRect({ width: inlineSize, height: 32 })
+        })
+      const originalItems = [
+        { key: 1 as string | number, label: 'Number' },
+        { key: '1' as string | number, label: 'String' },
+        { key: 'third: panel' as string | number, label: 'Third' }
+      ]
+      const items = ref([...originalItems])
+      const activeKey = ref<string | number>(1)
+      const onChange = vi.fn()
+      const App = defineComponent({
+        setup: () => () =>
+          h(Tabs, { activeKey: activeKey.value, onChange }, () =>
+            items.value.map((item) =>
+              h(TabPane, { key: item.key, tabKey: item.key, label: item.label }, () =>
+                h('input', { 'data-testid': `input-${item.label}` })
+              )
+            )
+          )
+      })
+
+      try {
+        const first = render(App)
+        await screen.findByRole('button', { name: 'More' })
+        expect(screen.getByText('Number').closest('[role="tab"]')).toBeVisible()
+        expect(screen.getByText('String').closest('[role="tab"]')).not.toBeVisible()
+        await fireEvent.click(screen.getByRole('button', { name: 'More' }))
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+          'String',
+          'Third'
+        ])
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'String' }))
+        expect(onChange).toHaveBeenLastCalledWith('1')
+
+        activeKey.value = '1'
+        await nextTick()
+        await waitFor(() =>
+          expect(screen.getByText('String').closest('[role="tab"]')).toBeVisible()
+        )
+        expect(screen.getByText('Number').closest('[role="tab"]')).not.toBeVisible()
+        await fireEvent.click(screen.getByRole('button', { name: 'More' }))
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+          'Number',
+          'Third'
+        ])
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Number' }))
+        expect(onChange).toHaveBeenLastCalledWith(1)
+        first.unmount()
+
+        clientWidth = 600
+        activeKey.value = 1
+        items.value = [...originalItems]
+        render(App)
+        const input = screen.getByTestId('input-Number')
+        const panel = input.closest('[role="tabpanel"]')
+        ;(input as HTMLInputElement).value = 'typed-value'
+        input.focus()
+        items.value = [originalItems[1], originalItems[2], originalItems[0]]
+        await nextTick()
+        expect(screen.getByTestId('input-Number').closest('[role="tabpanel"]')).toBe(panel)
+        expect(screen.getByTestId('input-Number')).toBe(input)
+        expect(screen.getByTestId('input-Number')).toHaveValue('typed-value')
+        expect(input).toHaveFocus()
+      } finally {
+        rect.mockRestore()
+        width.mockRestore()
+      }
+    })
+
     it('defaults to the first enabled tab when the first pane is disabled', () => {
       render(Tabs, {
         slots: {

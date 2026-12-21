@@ -9,6 +9,7 @@ import {
   useId,
   watch,
   onMounted,
+  onBeforeUpdate,
   onBeforeUnmount,
   onUpdated,
   type VNode,
@@ -37,6 +38,8 @@ import {
   getTabSwipeDelta,
   isSwipeBlockedByNestedScroll,
   measureTabIndicatorBox,
+  captureActiveElement,
+  focusElement,
   formatTabKey,
   parseTabKey,
   resolveDisplayedActiveKey,
@@ -427,12 +430,20 @@ export const Tabs = defineComponent({
     const pendingFocusKey = ref<string | number | null>(null)
     const swipeStart = ref<ReturnType<typeof getGestureTouchPoint> | null>(null)
     const tabListEl = ref<HTMLElement | null>(null)
+    const tabContentEl = ref<HTMLElement | null>(null)
     const overflowKeys = ref<Array<string | number>>([])
     const tabSizeCache = new Map<string, { inline: number; block: number }>()
     const indicatorBox = ref<TabIndicatorStyle>({ opacity: '0' })
     let lastTabRecords: TabRecord[] = []
     let resizeObserver: ResizeObserver | null = null
     let observedTabNodes: HTMLElement[] = []
+    let focusedPaneElement: HTMLElement | null = null
+
+    onBeforeUpdate(() => {
+      const content = tabContentEl.value
+      const active = captureActiveElement(content?.ownerDocument)
+      focusedPaneElement = active && content?.contains(active) ? active : null
+    })
 
     const currentActiveKey = computed(() =>
       props.activeKey !== undefined ? props.activeKey : internalActiveKey.value
@@ -477,13 +488,13 @@ export const Tabs = defineComponent({
       if (!list) return
       const buttons = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
       const keys = buttons.map(
-        (button) => parseTabKey(button.getAttribute('data-tiger-tab-key')) ?? button.id
+        (button) => button.getAttribute('data-tiger-tab-key') ?? formatTabKey(button.id)
       )
       const inlineSizes: number[] = []
       const blockSizes: number[] = []
       buttons.forEach((button, index) => {
         const rect = button.getBoundingClientRect()
-        const cacheKey = String(keys[index])
+        const cacheKey = keys[index]
         if (rect.width > 0 && rect.height > 0) {
           tabSizeCache.set(cacheKey, { inline: rect.width, block: rect.height })
         }
@@ -494,6 +505,7 @@ export const Tabs = defineComponent({
       const vertical = props.tabPosition === 'left' || props.tabPosition === 'right'
       const gapRaw = vertical ? getComputedStyle(list).rowGap : getComputedStyle(list).columnGap
       const gapValue = Number.parseFloat(gapRaw)
+      const displayedKey = resolveDisplayedActiveKey(currentActiveKey.value, lastTabRecords)
       const split = resolveTabListOverflow({
         position: props.tabPosition,
         keys,
@@ -501,13 +513,14 @@ export const Tabs = defineComponent({
         blockSizes,
         clientWidth: list.clientWidth,
         clientHeight: list.clientHeight,
-        activeKey: resolveDisplayedActiveKey(currentActiveKey.value, lastTabRecords),
+        activeKey: displayedKey === undefined ? undefined : formatTabKey(displayedKey),
         gap: Number.isFinite(gapValue) ? gapValue : 0
       })
+      const overflow = split.overflow.map((key) => parseTabKey(key) ?? key)
       const same =
         overflowKeys.value.length === split.overflow.length &&
-        overflowKeys.value.every((key, index) => String(key) === String(split.overflow[index]))
-      if (!same) overflowKeys.value = split.overflow
+        overflowKeys.value.every((key, index) => formatTabKey(key) === split.overflow[index])
+      if (!same) overflowKeys.value = overflow
     }
 
     const updateIndicator = () => {
@@ -570,6 +583,23 @@ export const Tabs = defineComponent({
       if (nodesChanged || !resizeObserver) measureOverflow()
     })
     onUpdated(focusPendingTab)
+    onUpdated(() => {
+      const previous = focusedPaneElement
+      focusedPaneElement = null
+      const content = tabContentEl.value
+      const doc = content?.ownerDocument
+      if (
+        !previous ||
+        !content ||
+        !doc ||
+        doc.activeElement !== doc.body ||
+        !content.contains(previous) ||
+        previous.closest('[role="tabpanel"]')?.getAttribute('aria-hidden') !== 'false'
+      ) {
+        return
+      }
+      focusElement(previous)
+    })
 
     onMounted(bindIndicatorObserver)
     onBeforeUnmount(() => resizeObserver?.disconnect())
@@ -699,7 +729,7 @@ export const Tabs = defineComponent({
             child.type,
             {
               ...child.props,
-              key: `tab-${String(child.key)}`,
+              key: `tab-${formatTabKey(child.key)}`,
               renderMode: 'tab',
               tabId,
               panelId,
@@ -713,7 +743,7 @@ export const Tabs = defineComponent({
             child.type,
             {
               ...child.props,
-              key: `pane-${String(child.key)}`,
+              key: `pane-${formatTabKey(child.key)}`,
               renderMode: 'pane',
               tabId,
               panelId
@@ -775,7 +805,7 @@ export const Tabs = defineComponent({
             h(
               'button',
               {
-                key: `close-${String(tab.key)}`,
+                key: `close-${formatTabKey(tab.key)}`,
                 type: 'button',
                 class: 'sr-only',
                 tabindex: -1,
@@ -805,6 +835,9 @@ export const Tabs = defineComponent({
       const tabContent = h(
         'div',
         {
+          ref: (el) => {
+            tabContentEl.value = el as HTMLElement | null
+          },
           class: getTabContentClasses(props.tabPosition),
           onTouchstart: handleContentTouchStart,
           onTouchend: handleContentTouchEnd,

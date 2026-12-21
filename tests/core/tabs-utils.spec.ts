@@ -40,6 +40,26 @@ describe('tabs-utils', () => {
     expect(parseTabKey('s:home')).toBe('home')
   })
 
+  it('keeps same-text number and string keys distinct in overflow', () => {
+    const options = {
+      position: 'top' as const,
+      keys: [1, '1', 'third: panel'],
+      inlineSizes: [100, 144, 100],
+      blockSizes: [32, 32, 32],
+      clientWidth: 150,
+      clientHeight: 32
+    }
+
+    expect(resolveTabListOverflow({ ...options, activeKey: 1 })).toEqual({
+      visible: [1],
+      overflow: ['1', 'third: panel']
+    })
+    expect(resolveTabListOverflow({ ...options, activeKey: '1' })).toEqual({
+      visible: ['1'],
+      overflow: [1, 'third: panel']
+    })
+  })
+
   it('defaults to the first enabled tab', () => {
     expect(getDefaultActiveKey(tabs)).toBe('2')
     expect(resolveDisplayedActiveKey(undefined, tabs)).toBe('2')
