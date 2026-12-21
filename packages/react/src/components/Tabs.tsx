@@ -221,15 +221,7 @@ export const TabPane: React.FC<TabPaneProps> = ({
         {icon != null && <span className="flex items-center">{icon}</span>}
         <span id={`${tabId}-label`}>{label}</span>
         {isClosable && (
-          <button
-            type="button"
-            className={tabCloseButtonClasses}
-            aria-label={tabsContext.labels.closeTabAriaLabel.replace(
-              '{label}',
-              typeof label === 'string' ? label : String(tabKey)
-            )}
-            onClick={handleClose}
-            onKeyDown={(event) => event.stopPropagation()}>
+          <span className={tabCloseButtonClasses} aria-hidden="true" onClick={handleClose}>
             <svg
               className="w-4 h-4"
               fill="none"
@@ -243,7 +235,7 @@ export const TabPane: React.FC<TabPaneProps> = ({
                 d={closeIconPathD}
               />
             </svg>
-          </button>
+          </span>
         )}
       </div>
     )
@@ -634,6 +626,25 @@ export const Tabs: React.FC<TabsProps> = ({
           </button>
         </Dropdown>
       ) : null}
+      {tabRecords
+        .filter((tab) => tab.closable && !tab.disabled)
+        .map((tab) => {
+          const closeLabel = labels.closeTabAriaLabel.replace(
+            '{label}',
+            String(tab.label ?? tab.key)
+          )
+          return (
+            <button
+              key={`close-${formatTabKey(tab.key)}`}
+              type="button"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label={closeLabel}
+              onClick={(event) => handleTabClose(tab.key, event)}>
+              {closeLabel}
+            </button>
+          )
+        })}
       {type === 'editable-card' && (
         <button
           type="button"

@@ -18,7 +18,6 @@
 | O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
-| O145 | W2   | 双端 | React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab                                    | C19-F02 | 关闭按钮与 tab 不形成嵌套交互；关闭、禁用及焦点均受保护。                                                                        |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
 | O147 | W2   | 双端 | Vue Tabs 在尺寸稳定的根节点更新中逐项重复读几何                                    | C19-F04 | 尺寸稳定的 Vue Tabs 更新不重复测量；真实 resize 仍更新。                                                                         |
 | O148 | W2   | 双端 | Tabs 溢出把数字键与同文本字符串键合并                                              | C19-F05 | 数字与同文本字符串键分别保留正确激活和溢出身份。                                                                                 |
@@ -89,14 +88,6 @@
 - **收益（实测依据）**　合并 1 个用例，保留样式和几何的全部 5 个断言。当前单独样式用例的用例内计时普通模式 0.894 ms、axe 模式 0.847 ms。删后总耗时和删后覆盖率待复测。
 - **消费方与回归**　保留 :283–306 的数值 1 与字符串 "1" 的查找、:323–352 两个尺寸与 resize 步骤、Vue 对应指示条 spec 和两端键盘、ARIA 与 axe 用例。按原覆盖率表头核对 `BASELINE.md:5021,5649`。React `Menu/submenu.tsx` 当前为 statements 140/195（71.79%）、functions 21/29（72.41%）、branches 139/182（76.37%）、lines 131/174（75.28%），这次合并范围限于另一个组件的指示条。
 - **本地验证**　`pnpm exec vitest run tests/react/NavigationMenu.spec.tsx`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/NavigationMenu.spec.tsx`。
-
-### O145 React 可关闭标签把可聚焦的关闭按钮嵌入 role=tab
-
-- **现状**　React `packages/react/src/components/Tabs.tsx:206–248` 把原生 `button` 放进 `role="tab"` 内，未对按钮写 `disabled` 或 `tabIndex`。关闭回调在 `:198–199` 遇到禁用项立即返回。
-- **实施**　让 React 真正的关闭按钮成为标签的兄弟控件，并沿用其布局、可访问名与关闭回调，禁用项不提供可聚焦的关闭入口。保留标签上的 Delete/Backspace、关闭焦点交接和独立命名按钮。以上述 fixture 验收 2 个 axe 违规节点降至 0，核对原来可用的关闭动作仍可聚焦和调用。
-- **收益（实测依据）**　两项可关闭标签均触发 axe 的 `nested-interactive`，其中一项已标记 `aria-disabled`，其关闭按钮仍能成为焦点目标。
-- **消费方与回归**　React 根和 Tabs/TabPane 子路径、可编辑 Tabs Demo、AppShell/NotificationCenter 的非可编辑场景、Tailwind 卡片/纵向标签布局及隐藏项的可见性。更新将按钮位置写死的断言，保留 `onEdit`、无障碍名称、焦点回到下一项和关闭不激活该项的行为测试。验证 SSR 同样输出合法结构，现有 props、事件和公开导出不需迁移。
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
 
 ### O146 Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器
 

@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { TabPane, Tabs } from '@expcat/tigercat-react/Tabs'
 import { zhCN } from '../../packages/core/src/utils/i18n/locales/zh-CN'
@@ -183,6 +184,7 @@ describe('Tabs', () => {
       expect(screen.getByText('Content 1')).toBeInTheDocument()
       expect(screen.queryByText('Content 2')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Close Tab 2' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Close Tab 3' })).not.toBeInTheDocument()
 
       await fireEvent.click(screen.getByRole('tab', { name: 'Tab 2' }))
 
@@ -400,20 +402,34 @@ describe('Tabs', () => {
       })
     })
 
-    it('renders the close control as a named button inside the tab', () => {
-      render(
+    it('renders the close control as a named button outside the tablist, including during SSR', () => {
+      const tabs = (
         <Tabs type="editable-card" closable>
           <TabPane tabKey="1" label="Tab 1">
             Content 1
           </TabPane>
         </Tabs>
       )
+      render(tabs)
 
       const closeButton = screen.getByRole('button', { name: 'Close Tab 1' })
       const tab = screen.getByRole('tab', { name: 'Tab 1', exact: true })
+      const tablist = screen.getByRole('tablist')
       expect(closeButton.tagName).toBe('BUTTON')
-      expect(tab.contains(closeButton)).toBe(true)
-      expect(closeButton.closest('[role="tablist"]')).toBe(tab.parentElement)
+      expect(closeButton).toHaveAttribute('tabindex', '-1')
+      expect(tab.contains(closeButton)).toBe(false)
+      expect(closeButton.closest('[role="tablist"]')).toBeNull()
+      expect(closeButton.parentElement).toBe(tablist.parentElement)
+      closeButton.focus()
+      expect(closeButton).toHaveFocus()
+
+      const ssr = document.createElement('div')
+      ssr.innerHTML = renderToString(tabs)
+      const ssrTab = ssr.querySelector('[role="tab"]')
+      const ssrClose = ssr.querySelector('button[aria-label="Close Tab 1"]')
+      expect(ssrTab?.contains(ssrClose ?? null)).toBe(false)
+      expect(ssrClose?.closest('[role="tablist"]')).toBeNull()
+      expect(ssrClose).toHaveAttribute('tabindex', '-1')
     })
 
     it('does not activate the tab when its close control is clicked (C06-3)', async () => {
@@ -811,7 +827,7 @@ describe('Tabs', () => {
       expect(tabpanels).toHaveLength(2)
     })
 
-    it('puts one named close button inside a closable tab', () => {
+    it('puts one named close button outside a closable tab without a duplicate control', () => {
       render(
         <Tabs type="editable-card" closable activeKey="1">
           <TabPane tabKey="1" label="Tab 1">
@@ -821,8 +837,9 @@ describe('Tabs', () => {
       )
       const tab = screen.getByRole('tab', { name: 'Tab 1' })
       const close = screen.getByRole('button', { name: 'Close Tab 1' })
-      expect(tab.contains(close)).toBe(true)
-      expect(document.querySelector('.sr-only')).toBeNull()
+      expect(tab.contains(close)).toBe(false)
+      expect(close).toHaveClass('sr-only')
+      expect(document.querySelectorAll('.sr-only')).toHaveLength(1)
     })
 
     it('should have proper aria-selected attributes', () => {
@@ -914,7 +931,11 @@ describe('Tabs', () => {
 
       const tablist = screen.getByRole('tablist')
       expect(screen.getByRole('tab', { name: '概览', exact: true })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '关闭概览' })).toBeInTheDocument()
+      const close = screen.getByRole('button', { name: '关闭概览' })
+      expect(close).toHaveAttribute('tabindex', '-1')
+      close.focus()
+      expect(close).toHaveFocus()
+      expect(screen.queryByRole('button', { name: '关闭详情' })).not.toBeInTheDocument()
       const add = screen.getByRole('button', { name: '新增标签页' })
       expect(add.closest('[role="tablist"]')).toBeNull()
       expect(tablist.contains(add)).toBe(false)
