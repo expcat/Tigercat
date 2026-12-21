@@ -19,7 +19,6 @@
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O151 | W2   | 双端 | Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换                                     | C19-F08 | 带修饰键的导航不切 tab，裸方向键仍正确。                                                                                         |
 | O152 | W2   | 双端 | Pagination 默认省略号仍枚举所有隐藏页                                              | C19-F09 | 默认省略只生成可见页；显示序列与边界相同。                                                                                       |
 | O153 | W2   | 双端 | Vue Pagination 常规模式缺少随页码更新的实时状态                                    | C19-F10 | Vue 常规模式更换页码时更新实时状态文字。                                                                                         |
 | O154 | W2   | 双端 | Breadcrumb 折叠项丢失标记内容的名称与当前页语义                                    | C19-F11 | 折叠当前页仍保留原标记的名称与 aria-current。                                                                                    |
@@ -92,14 +91,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O151 Tabs 把带 Ctrl、Alt、Meta 的导航键当作普通切换
-
-- **现状**　React `packages/react/src/components/Tabs.tsx:147–190` 和 Vue `packages/vue/src/components/Tabs.ts:210–257` 只将 `event.key`、方向与轴传给 `getTabKeyboardDelta`，命中后直接 `preventDefault`。Chromium 中 Ctrl+End 从 Alpha 移到并激活 Delta，Alt+Left 从 Beta 到 Alpha，Meta+Right 从 Beta 到 Gamma，三种都发 click/change。
-- **实施**　在两端导航键分支接受 delta 前跳过 Ctrl、Alt、Meta。把 Vue `:257` 的 `activation !== 'manual'` 交给 React 已调用的 `tabActivationSelectsOnArrow`，保留箭头移动与手动激活的区别。以两个端各三个组合为基线，预期 6 次误切和默认事件拦截清零。 复核补充（2026-12-10）：Vue Steps 四个交互 spec 只监听 `onUpdate:current`，实现时在原用例里补 `change` 断言。
-- **收益（实测依据）**　Chromium 中两端各三个有修饰键的导航输入都会误切活动项，并标为 `defaultPrevented`。
-- **消费方与回归**　两端 Tabs/TabPane、AppShell、`activation="manual"`、纵向和 RTL、已有 Delete/Backspace 及 Enter/Space 入口。保留现有 `CSS.escape` 焦点定位与可见非禁用项的环绕，SSR 无事件路径。无需更新生成器。
-- **本地验证**　`pnpm exec vitest run tests/core/tabs-utils.spec.ts tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
 
 ### O152 Pagination 默认省略号仍枚举所有隐藏页
 

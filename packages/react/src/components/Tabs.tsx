@@ -165,6 +165,8 @@ export const TabPane: React.FC<TabPaneProps> = ({
     }
 
     if (delta == null) return
+    // Ctrl, Alt and Meta combos are browser or OS shortcuts, not tab navigation.
+    if (event.ctrlKey || event.altKey || event.metaKey) return
     event.preventDefault()
 
     const tabButtons = Array.from(

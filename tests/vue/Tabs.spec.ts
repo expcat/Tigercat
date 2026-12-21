@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
+import { render, screen, fireEvent, waitFor, createEvent } from '@testing-library/vue'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { TabPane, Tabs } from '@expcat/tigercat-vue/Tabs'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -982,6 +982,70 @@ describe('Tabs', () => {
       await fireEvent.keyDown(tab1, { key: 'ArrowRight' })
       expect(tab3).toHaveFocus()
       expect(screen.getByText('Content 3')).toBeVisible()
+    })
+
+    it('leaves modified navigation keys to the browser', () => {
+      const onChange = vi.fn()
+      const onTabClick = vi.fn()
+      render(Tabs, {
+        props: { defaultActiveKey: '1', onChange, onTabClick },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
+            h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2'),
+            h(TabPane, { tabKey: '3', label: 'Tab 3' }, () => 'Content 3')
+          ]
+        }
+      })
+
+      const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
+      tab1.focus()
+      for (const init of [
+        { key: 'End', ctrlKey: true },
+        { key: 'ArrowLeft', altKey: true },
+        { key: 'ArrowRight', metaKey: true }
+      ]) {
+        const event = createEvent.keyDown(tab1, init)
+        fireEvent(tab1, event)
+        expect(event.defaultPrevented).toBe(false)
+      }
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onTabClick).not.toHaveBeenCalled()
+      expect(tab1).toHaveFocus()
+      expect(tab1).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('moves focus without selecting when activation is manual', async () => {
+      const onChange = vi.fn()
+      render(Tabs, {
+        props: { activation: 'manual', defaultActiveKey: '1', onChange },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
+            h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2')
+          ]
+        }
+      })
+
+      const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
+      const tab2 = screen.getByRole('tab', { name: 'Tab 2' })
+
+      tab1.focus()
+      await fireEvent.keyDown(tab1, { key: 'ArrowRight', ctrlKey: true })
+      expect(tab1).toHaveFocus()
+
+      await fireEvent.keyDown(tab1, { key: 'ArrowRight' })
+      expect(tab2).toHaveFocus()
+      expect(tab1).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByText('Content 2').closest('[role="tabpanel"]')).toHaveAttribute(
+        'aria-hidden',
+        'true'
+      )
+      expect(onChange).not.toHaveBeenCalled()
+
+      await fireEvent.keyDown(tab2, { key: 'Enter' })
+      expect(tab2).toHaveAttribute('aria-selected', 'true')
+      expect(onChange).toHaveBeenCalledWith('2')
     })
 
     it('should link tabs and panels with aria attributes', () => {

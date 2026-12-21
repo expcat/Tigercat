@@ -13,7 +13,7 @@ description: Compact generated Tigercat Navigation props reference
 
 `packages/core/src/types/tabs.ts` · `TabsProps` · 4/19 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 禁用的 `TabPane` 在溢出菜单中仍可见，键盘导航会跳过它，点击也不会触发标签点击或切换事件。溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。
+Note: 禁用的 `TabPane` 在溢出菜单中仍可见，键盘导航会跳过它，点击也不会触发标签点击或切换事件。溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。带 Ctrl、Alt、Meta 的方向键、Home、End 交给浏览器，不切换标签。
 
 | Prop                      | Type               | Default | Notes                                                                                      |
 | ------------------------- | ------------------ | ------- | ------------------------------------------------------------------------------------------ |

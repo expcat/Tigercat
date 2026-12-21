@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, createEvent } from '@testing-library/react'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -863,6 +863,40 @@ describe('Tabs', () => {
       await fireEvent.keyDown(tab2, { key: 'Enter' })
       expect(tab2).toHaveAttribute('aria-selected', 'true')
       expect(screen.getByText('Content 2')).toBeVisible()
+    })
+
+    it('leaves modified navigation keys to the browser', () => {
+      const onChange = vi.fn()
+      const onTabClick = vi.fn()
+      render(
+        <Tabs defaultActiveKey="1" onChange={onChange} onTabClick={onTabClick}>
+          <TabPane tabKey="1" label="Tab 1">
+            Content 1
+          </TabPane>
+          <TabPane tabKey="2" label="Tab 2">
+            Content 2
+          </TabPane>
+          <TabPane tabKey="3" label="Tab 3">
+            Content 3
+          </TabPane>
+        </Tabs>
+      )
+
+      const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
+      tab1.focus()
+      for (const init of [
+        { key: 'End', ctrlKey: true },
+        { key: 'ArrowLeft', altKey: true },
+        { key: 'ArrowRight', metaKey: true }
+      ]) {
+        const event = createEvent.keyDown(tab1, init)
+        fireEvent(tab1, event)
+        expect(event.defaultPrevented).toBe(false)
+      }
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onTabClick).not.toHaveBeenCalled()
+      expect(tab1).toHaveFocus()
+      expect(tab1).toHaveAttribute('aria-selected', 'true')
     })
 
     it('should link tabs and panels with aria attributes', () => {
