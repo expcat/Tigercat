@@ -404,7 +404,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   LoadingBar: {
     notes:
-      '`error` 和 `finish` 共用 `start` 计数。还有未结束的 `start` 时保持加载，全部结束再进入成功或失败然后隐藏。开始、失败、结束各说一次，百分比留在 `progressbar` 上。减少动态效果下，没有未结束的 `start` 时，`error` 会短暂挂入状态文本，不渲染进度条，随后清理宿主。'
+      '`error` 和 `finish` 共用 `start` 计数。还有未结束的 `start` 时保持加载，全部结束再进入成功或失败然后隐藏。开始、失败、结束各说一次，百分比留在 `progressbar` 上。减少动态效果下，没有未结束的 `start` 时，`error` 会短暂挂入状态文本，不渲染进度条，随后清理宿主。`container` 可传另一份文档（如同源 iframe）的元素，宿主节点在该文档创建并挂载；样式表不自动跨文档带入，需由页面自行引入；状态文案与 aria-label 仍取主文档的 locale 配置，不按 iframe 的 `lang` 推断语言。'
   },
   Message: {
     notes:

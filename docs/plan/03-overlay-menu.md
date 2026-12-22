@@ -20,7 +20,6 @@
 | O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                         | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                       | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
 | O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                     | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
-| O177 | W2   | 双端  | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                          | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                              |
 | O178 | W2   | 双端  | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                            | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                         |
 | O299 | W2   | Vue   | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配                            | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
 | O305 | W2   | 双端  | 冷启动时根入口与子路径交错的命令让 clear 丢失                                          | I01-F34 | 冷启动同一同步块内根 open → 子路径 clear → open 后只剩第二条；O173 的首次 clear 读数不变。                                       |
@@ -95,14 +94,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O177 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器
-
-- **现状**　`resolveImperativeMountTarget` 只用当前全局 `HTMLElement` 做判断。另一 Window 的 HTMLElement 未通过，从非字符串分支回到默认 overlay。 定位于 `packages/core/src/utils/imperative-host.ts:43`、`packages/core/src/types/loading-bar.ts:44`。
-- **实施**　Core resolver 复用已有的 `isHTMLElement` 跨 realm 校验。创建挂载节点时用已决议元素的 ownerDocument。现有页面从 1 个错位宿主改为 1 个目标宿主。维持 CSS 选择器、非法选择器回退、匹配不到选择器、显式目标切换及框架卸载，预计修改 3–6 行。文档 locale 与主题归属另按其既有约定核实。 `packages/core/src/utils/focus-utils.ts:7`
-- **收益（实测依据）**　受影响消费为通过同一套 Vue/React 命令控制同源 iframe，宿主当前出现在应用文档。
-- **消费方与回归**　使用公开 LoadingBar 根入口或子路径的两端、公开 Core `createImperativeHost`、SSR、无 Provider 的默认路径及同页切换目标。跨文档 CSS 与 locale 同样通过现有玩法验证。现有 Core DOM spec 和双端 LoadingBar spec 继续覆盖非法选择器与生命周期。 `tests/core/imperative-host.dom.spec.ts` `tests/vue/LoadingBar.spec.ts` `tests/react/LoadingBar.spec.tsx`
-- **本地验证**　`pnpm exec vitest run tests/core/imperative-host.dom.spec.ts tests/core/imperative-host.spec.ts tests/vue/LoadingBar.spec.ts tests/react/LoadingBar.spec.tsx`。
 
 ### O178 React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记
 

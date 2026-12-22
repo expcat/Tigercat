@@ -109,7 +109,7 @@ export function createImperativeHost<THandle>(
 
     if (handle) return handle
 
-    const hostElement = document.createElement('div')
+    const hostElement = target.ownerDocument.createElement('div')
     hostElement.setAttribute('data-tiger-imperative-host', '')
     target.appendChild(hostElement)
     element = hostElement
