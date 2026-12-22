@@ -12,16 +12,15 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                                               | 来源    | 可观察验收                                                                         |
-| ---- | ---- | ----- | ---------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
-| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                   |
-| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                         |
-| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                 |
-| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                    |
-| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                          |
-| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                            |
-| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve） | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。 |
-| O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                     | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                    |
+| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                      |
+| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | --------------------------------------------------------------- |
+| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                  | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                |
+| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content           | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                      |
+| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                   | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。              |
+| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                   | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                 |
+| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器 | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                       |
+| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言               | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。         |
+| O310 | W2   | Vue  | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听   | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。 |
 
 ## 实施与验证
 
@@ -90,14 +89,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O308 React 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）
-
-- **现状**　`packages/react/src/utils/use-confirm-action.ts:17–22` 在 `open` 变化或组件卸载的 layout cleanup 里把 `requestRef.current` 置空，`confirm` 在 `await settleDismissAction` 之后于 `:42` 提前返回，不调用 `close()`，因此不触发 `onClose`。两端差别：同一同步 tick 点 OK 后立即卸载内层 Provider，Vue 先走到 `onClose` 以 `onOk` 的返回值 `resolve`，React 在基点永久 `pending`，O176 后由宿主以 `Error: cancel` 拒绝 1 次。声明式 Modal 的 `onOk` 返回 Promise 时没有调用方 Promise，D041 与 C16-F09 已归档。来源是 O176 实现报告的范围外发现，用户于 2026-12-22 批准登记。
-- **实施**　方向已定（用户 2026-12-22 选 A，见 14 篇「开工前要先定方向」的「点 OK 后同 tick 卸载的确认结果」）：让 React 的命令式确认在同 tick 点 OK 后卸载时以 `onOk` 的返回值 `resolve`，与 Vue 一致：Modal 在卸载前完成已接受请求的结算，或 `FeedbackHost` 销毁时按记录的接受状态结算。实现不改声明式 Modal 的 D041 语义，迟到的异步 `onOk` 结果仍不二次结算。
-- **收益（以实测为准）**　以选定方向为准。
-- **消费方与回归**　O176 的卸载结算（只一次）、延迟 `onOk`、Cancel、`destroyAll`、D041 的旧请求处理、C16-F09。
-- **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/react/ConfigProvider.spec.tsx tests/vue/Modal.spec.ts tests/vue/ConfigProvider.spec.ts`；Chromium 两端同 tick 点 OK 后卸载的结果。
 
 ### O310 Vue NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听
 

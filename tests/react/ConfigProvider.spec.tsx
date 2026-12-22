@@ -3,9 +3,9 @@
  */
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import {
   activateFeedbackScope,
   enqueueMessage,
@@ -18,7 +18,7 @@ import {
 } from '@expcat/tigercat-core'
 import React from 'react'
 import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-react/ConfigProvider'
-import { confirmModal } from '@expcat/tigercat-react/Modal'
+import { confirmModal, destroyAllModals } from '@expcat/tigercat-react/Modal'
 import { LoadingBar } from '@expcat/tigercat-react/LoadingBar'
 import { expectNoA11yViolationsIsolated, trackThemeStyleWrites } from '../utils/react'
 
@@ -414,6 +414,154 @@ describe('ConfigProvider', () => {
       })
       expect(settled).toHaveBeenCalledTimes(1)
       view.unmount()
+    })
+
+    it('resolves an accepted synchronous onOk with its return value when the host unmounts in the same tick', async () => {
+      const settled = vi.fn()
+      let showInner = true
+      const onOk = vi.fn(() => 'accepted-value')
+      let inner!: Promise<unknown>
+
+      function Outer() {
+        return (
+          <ConfigProvider document={false}>
+            {showInner ? (
+              <ConfigProvider document={false}>
+                <span>inner-fast</span>
+              </ConfigProvider>
+            ) : null}
+          </ConfigProvider>
+        )
+      }
+
+      const view = render(<Outer />)
+      act(() => {
+        inner = confirmModal({ title: 'Fast inner confirm', onOk })
+        void inner.then(
+          (value) => settled('resolved', value),
+          (error: unknown) => settled('rejected', String(error))
+        )
+      })
+      const dialog = await screen.findByRole('dialog', { name: 'Fast inner confirm' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }))
+      showInner = false
+      flushSync(() => {
+        view.rerender(<Outer />)
+      })
+
+      await act(async () => {
+        for (let index = 0; index < 12; index++) await Promise.resolve()
+      })
+      expect(onOk).toHaveBeenCalledTimes(1)
+      expect(settled).toHaveBeenCalledTimes(1)
+      expect(settled).toHaveBeenCalledWith('resolved', 'accepted-value')
+      expect(document.querySelectorAll('[data-tiger-modal-root]')).toHaveLength(0)
+      view.unmount()
+    })
+
+    it('settles an accepted same-tick unmount only once and still rejects prevented OK with cancel', async () => {
+      const unhandled: unknown[] = []
+      const onUnhandled = (event: PromiseRejectionEvent) => {
+        unhandled.push(event.reason)
+        event.preventDefault()
+      }
+      window.addEventListener('unhandledrejection', onUnhandled)
+      try {
+        // 1. Accepted synchronous OK settles once with its return value; a later
+        // destroyAllModals on the outer scope cannot settle it again.
+        const acceptedSettled = vi.fn()
+        let showInner = true
+        let accepted!: Promise<unknown>
+
+        function AcceptedTree() {
+          return (
+            <ConfigProvider document={false}>
+              {showInner ? (
+                <ConfigProvider document={false}>
+                  <span>inner-once</span>
+                </ConfigProvider>
+              ) : null}
+            </ConfigProvider>
+          )
+        }
+
+        const acceptedView = render(<AcceptedTree />)
+        act(() => {
+          accepted = confirmModal({ title: 'Once inner confirm', onOk: () => 'once-value' })
+          void accepted.then(
+            (value) => acceptedSettled('resolved', value),
+            (error: unknown) => acceptedSettled('rejected', String(error))
+          )
+        })
+        const onceDialog = await screen.findByRole('dialog', { name: 'Once inner confirm' })
+        fireEvent.click(within(onceDialog).getByRole('button', { name: 'OK' }))
+        showInner = false
+        flushSync(() => {
+          acceptedView.rerender(<AcceptedTree />)
+        })
+
+        await act(async () => {
+          for (let index = 0; index < 12; index++) await Promise.resolve()
+          destroyAllModals()
+          for (let index = 0; index < 4; index++) await Promise.resolve()
+        })
+        expect(acceptedSettled).toHaveBeenCalledTimes(1)
+        expect(acceptedSettled).toHaveBeenCalledWith('resolved', 'once-value')
+        expect(document.querySelectorAll('[data-tiger-modal-root]')).toHaveLength(0)
+        acceptedView.unmount()
+
+        // 2. A prevented OK followed by same-tick unmount is not accepted and
+        // still rejects with Error: cancel exactly once.
+        const preventedSettled = vi.fn()
+        let showGuard = true
+        let prevented!: Promise<unknown>
+
+        function GuardTree() {
+          return (
+            <ConfigProvider document={false}>
+              {showGuard ? (
+                <ConfigProvider document={false}>
+                  <span>inner-prevent</span>
+                </ConfigProvider>
+              ) : null}
+            </ConfigProvider>
+          )
+        }
+
+        const guardView = render(<GuardTree />)
+        act(() => {
+          prevented = confirmModal({
+            title: 'Prevent inner confirm',
+            onOk: (event) => {
+              event.preventDefault()
+              return 'prevented-value'
+            }
+          })
+          void prevented.then(
+            (value) => preventedSettled('resolved', value),
+            (error: unknown) => preventedSettled('rejected', String(error))
+          )
+        })
+        const preventDialog = await screen.findByRole('dialog', { name: 'Prevent inner confirm' })
+        fireEvent.click(within(preventDialog).getByRole('button', { name: 'OK' }))
+        showGuard = false
+        flushSync(() => {
+          guardView.rerender(<GuardTree />)
+        })
+
+        await act(async () => {
+          for (let index = 0; index < 12; index++) await Promise.resolve()
+        })
+        expect(preventedSettled).toHaveBeenCalledTimes(1)
+        expect(preventedSettled).toHaveBeenCalledWith('rejected', 'Error: cancel')
+        expect(document.querySelectorAll('[data-tiger-modal-root]')).toHaveLength(0)
+        guardView.unmount()
+
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        expect(unhandled).toEqual([])
+      } finally {
+        window.removeEventListener('unhandledrejection', onUnhandled)
+      }
     })
 
     it('keeps pending confirms across Strict Mode replay and depth changes until real unmount', async () => {

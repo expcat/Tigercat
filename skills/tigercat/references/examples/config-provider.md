@@ -15,7 +15,7 @@ Vue/React API 基本同名；React 使用 `className`，Vue 使用 `class` 或�
 
 Runnable modules: `examples/example/vue3/src/examples/config-provider/01/`, `examples/example/react/src/examples/config-provider/01/`.
 
-Note: 命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，它尚未结算的确认 Promise 会以 `Error: cancel` 拒绝一次（包括延迟返回的 `onOk` 尚未完成时），尚未关闭的 Message 与 notification 会立即触发一次 `onClose` 并清空；外层 `ConfigProvider` 的确认与 toast 不受影响。
+Note: 命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，已由同步返回值接受（未 `preventDefault`、未返回 `false` 且未返回 Promise）的确认按 `onOk` 返回值 `resolve` 一次，其余尚未结算的确认 Promise（含 `preventDefault`、返回 `false` 或延迟返回的 `onOk` 尚未完成）以 `Error: cancel` 拒绝一次；显式 `destroyAllModals()` 始终以 `Error: cancel` 拒绝。尚未关闭的 Message 与 notification 会立即触发一次 `onClose` 并清空；外层 `ConfigProvider` 的确认与 toast 不受影响。
 
 Vue: `<ConfigProvider />`
 
