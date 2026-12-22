@@ -104,6 +104,53 @@ describe('Pagination', () => {
     jumpControls.forEach((control) => expect(control).toBeDisabled())
   })
 
+  it('focuses the adjacent input from each ellipsis jump button without changing page', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <>
+        <button type="button">Outside</button>
+        <Pagination total={1000} defaultCurrent={50} ellipsisJump onChange={onChange} />
+      </>
+    )
+    const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+    const inputs = screen.getAllByRole('textbox', { name: 'Go to page' })
+    expect(buttons).toHaveLength(2)
+    expect(inputs).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: 'Outside' }))
+    await user.click(buttons[0])
+    expect(inputs[0]).toHaveFocus()
+    await user.click(buttons[1])
+    expect(inputs[1]).toHaveFocus()
+    buttons[0].focus()
+    await user.keyboard('{Enter}')
+    expect(inputs[0]).toHaveFocus()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Page 50' })).toHaveAttribute('aria-current', 'page')
+
+    await user.type(inputs[0], '30')
+    expect(onChange).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith(30, 10)
+  })
+
+  it('keeps focus outside when clicking a disabled ellipsis jump button', () => {
+    render(
+      <>
+        <button type="button">Outside</button>
+        <Pagination total={1000} defaultCurrent={50} ellipsisJump disabled />
+      </>
+    )
+    const outside = screen.getByRole('button', { name: 'Outside' })
+    const ellipsis = screen.getAllByRole('button', { name: 'Go to page' })[0]
+
+    outside.focus()
+    fireEvent.click(ellipsis)
+    expect(outside).toHaveFocus()
+  })
+
   it('hides on single page when hideOnSinglePage is true', () => {
     const { container } = render(<Pagination total={5} pageSize={10} hideOnSinglePage />)
     expect(container.querySelector('nav')).not.toBeInTheDocument()

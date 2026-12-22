@@ -19,7 +19,6 @@
 | O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O155 | W2   | 双端 | React Pagination 的省略号跳转按钮没有操作                                          | C19-F12 | 操作 React 省略号聚焦跳页输入；提交之前不翻页。                                                                                  |
 | O172 | W2   | 双端 | Vue NotificationContainer 按位置共用 outlet 登记，挂载时相互覆盖并在换位后留下旧层 | C22-F01 | 同位置多通知实例与换位不覆盖登记，卸载无旧层。                                                                                   |
 | O173 | W2   | 双端 | 首次只调用 clear 仍载入三套反馈实现，SSR 的根代理也载入下一层                      | C22-F02 | 首次单独 clear 不加载实现；之后首次有效调用仍可用。                                                                              |
 | O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
@@ -88,14 +87,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O155 React Pagination 的省略号跳转按钮没有操作
-
-- **现状**　React `packages/react/src/components/Pagination.tsx:344–364` 在 `ellipsisJump` 下渲染具名 button 和 input，button 未绑定点击。Vue `packages/vue/src/components/Pagination.ts:551–583` 在 button 的点击处理里焦点移向同一行的 input。
-- **实施**　React 绑定原生 button 的点击，定位当前省略号容器内的输入并聚焦，沿用 Vue 可观察结果。一个 handler 同时修复已复现的键盘和鼠标入口，保留键入后的原跳页逻辑。
-- **收益（实测依据）**　React 的键盘 Enter 和鼠标点击都停在省略号按钮。Vue 的同两种操作会进入紧邻的跳页输入。
-- **消费方与回归**　React Pagination 根、子路径、`ellipsisJump` 可选路径与内置分页，检查双边省略号分别聚焦相邻输入、禁用时无动作、从外部聚焦和两个同名按钮各自命中对应输入。保留 SSR 及数量文案，不需更新生成器。
-- **本地验证**　`pnpm exec vitest run tests/react/Pagination.spec.tsx tests/vue/Pagination.spec.ts`。
 
 ### O172 Vue NotificationContainer 按位置共用 outlet 登记，挂载时相互覆盖并在换位后留下旧层
 

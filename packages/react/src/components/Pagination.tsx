@@ -360,6 +360,10 @@ export const Pagination: React.FC<PaginationProps> = ({
                   type="button"
                   className={getPaginationEllipsisClasses(size)}
                   aria-label={labels.jumpToPageAriaLabel}
+                  onClick={(event) => {
+                    const input = event.currentTarget.parentElement?.querySelector('input')
+                    input?.focus()
+                  }}
                   disabled={disabled}>
                   ...
                 </button>
