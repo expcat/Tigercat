@@ -6,6 +6,7 @@ import {
   type NotificationPosition,
   type NotificationType
 } from '@expcat/tigercat-core'
+import { notificationBridge } from '../internal/imperative-bridge'
 
 export type { NotificationOptions }
 
@@ -82,3 +83,5 @@ export const notification: Record<
     clearNotifications(getActiveFeedbackScope(), position)
   }
 }
+
+notificationBridge.register(notification)

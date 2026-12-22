@@ -1,4 +1,5 @@
 import { isBrowser, type LoadingBarApi, type LoadingBarOptions } from '@expcat/tigercat-core'
+import { loadingBarBridge } from '../internal/imperative-bridge'
 
 export type { LoadingBarOptions }
 export type VueLoadingBarProps = LoadingBarOptions
@@ -75,3 +76,5 @@ export const LoadingBar: LoadingBarApi = {
     enqueue({ type: 'clear' })
   }
 }
+
+loadingBarBridge.register(LoadingBar)

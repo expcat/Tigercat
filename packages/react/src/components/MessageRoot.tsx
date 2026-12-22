@@ -5,6 +5,7 @@ import {
   type MessageOptions,
   type MessageType
 } from '@expcat/tigercat-core'
+import { messageBridge } from '../internal/imperative-bridge'
 
 export type { MessageOptions, MessageProps } from '@expcat/tigercat-core'
 
@@ -80,3 +81,5 @@ export const Message: Record<MessageType, (options: MessageOptions) => MessageCl
     clearMessages(getActiveFeedbackScope())
   }
 }
+
+messageBridge.register(Message)

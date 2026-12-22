@@ -816,6 +816,7 @@ export function createLazyLoadingBarHostPlugin() {
 export function buildFrameworkTsupEntries(components, framework, indexContent) {
   const ext = framework === 'react' ? 'tsx' : 'ts'
   const entries = new Set([framework === 'react' ? 'src/index.tsx' : 'src/index.ts'])
+  entries.add('src/internal/imperative-bridge.ts')
 
   for (const component of components) {
     entries.add(`src/components/${getComponentPackageTarget(component)}.${ext}`)

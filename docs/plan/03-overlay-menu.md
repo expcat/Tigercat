@@ -20,7 +20,6 @@
 | O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                         | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                              |
 | O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                       | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                    |
 | O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                     | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                      |
-| O305 | W2   | 双端  | 冷启动时根入口与子路径交错的命令让 clear 丢失                                          | I01-F34 | 冷启动同一同步块内根 open → 子路径 clear → open 后只剩第二条；O173 的首次 clear 读数不变。                   |
 | O306 | W2   | React | 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以） | I01-F35 | React 子组件布局 effect 里首次 confirmModal 不再同步拒绝，或文档写明要用 useEffect；两端首次挂载的口径一致。 |
 | O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                                | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。                           |
 | O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）     | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。                           |
@@ -92,14 +91,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O305 冷启动时根入口与子路径交错的命令让 clear 丢失
-
-- **现状**　O173（提交 `eff21d6ec`）让 Root 代理在实现尚未加载时直接清 Core 作用域，并要求「已有 open 在途时，clear 留在同一条执行顺序上」。在途状态按入口各记一份：根入口把命令排在它自己导入 Root 代理的 Promise 上，代理的在途标记要等命令到达代理才有值。页面冷启动、同一同步块内先从根入口 `open()`、再从子路径 `clear()`、再 `open()` 时，子路径到达代理的时代理仍是冷状态，clear 走快速路径清了空作用域后返回，两条消息都留下。O173 的验证报告（`.local/review/2026-12-11/log/O173-verify.md`「范围外诊断观察」）实测：根入口为先的两组合两端都丢掉 clear，基点 `1a47c41f4` 四组合都失败；子路径为先的两组合在 O173 后已正确。同入口的 open/clear/open 与暖态混用正确。来源是该验证报告的范围外观察，用户于 2026-12-22 批准登记。
-- **实施**　让根入口与 Root 代理看到同一份在途状态。可行做法：两端各加一个只在包内使用的共享模块，由生成根入口（`scripts/rewrite-framework-root-index.mjs` 的转发）与 `MessageRoot`、`NotificationRoot`、`LoadingBarRoot` 共同导入，根入口发起转发前先标记，代理的冷清理看到标记时仍排在加载之后；或由 Core 的活动作用域同步记下待处理命令。不用 `globalThis` 挂全局，不新增公开导出，保持 O173 的首次纯 clear 不加载实现。notification 的按位置清理与 LoadingBar 的 `clear` 一并核对。
-- **收益（实测依据）**　冷启动同一同步块内 根 `open` → 子路径 `clear` → 子路径 `open` 后只剩第二条（两端）；对称组合与同入口组合结果相同。
-- **消费方与回归**　O173 的 24 格首次 clear 读数（SSR 根与子路径、DOM 子路径 0 个新增框架文件，DOM 根 2 个）、同入口冷 open/clear/open、暖态根与子路径混用、按位置清理、onClose、LoadingBar 的 start 计数与立即关闭返回句柄、SSR 根的首次命令直接返回。O174（W5）会用真实发货隔离检查替换 special 套件里 12 个源码文本断言，本任务改生成根的逻辑时让它们继续成立，不删。
-- **本地验证**　`pnpm test:special`；Node（Happy DOM）用正式 dist 跑两端 × 根/子路径四组合的跨代理同步 open/clear/open（以 `.local/review/2026-12-11/scratch/O173-verify/esm-extra.mjs` 的跨代理变体为起点）与 `.local/review/2026-12-11/scratch/O173/esm-regression.mjs`；`node .local/review/2026-12-08/.measure/C22/review/commands.mjs` 的 24 格矩阵读数与 O173 验证报告相同。
 
 ### O306 React 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以）
 

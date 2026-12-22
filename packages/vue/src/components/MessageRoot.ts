@@ -5,6 +5,7 @@ import {
   type MessageOptions,
   type MessageType
 } from '@expcat/tigercat-core'
+import { messageBridge } from '../internal/imperative-bridge'
 
 export type { MessageOptions }
 export type VueMessageProps = MessageOptions
@@ -81,3 +82,5 @@ export const Message: Record<MessageType, (options: MessageOptions) => MessageCl
     clearMessages(getActiveFeedbackScope())
   }
 }
+
+messageBridge.register(Message)
