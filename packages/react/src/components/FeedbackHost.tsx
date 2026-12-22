@@ -60,6 +60,8 @@ export function FeedbackHost() {
         if (!deactivateRef.current) {
           deactivate()
           destroyAllConfirmModals(scope)
+          scope.messages.clear()
+          scope.notifications.clear()
         }
       })
     }

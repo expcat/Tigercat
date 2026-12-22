@@ -106,7 +106,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   ConfigProvider: {
     notes:
-      '命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，它尚未结算的确认 Promise 会以 `Error: cancel` 拒绝一次（包括延迟返回的 `onOk` 尚未完成时）；外层 `ConfigProvider` 的确认不受影响。'
+      '命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，它尚未结算的确认 Promise 会以 `Error: cancel` 拒绝一次（包括延迟返回的 `onOk` 尚未完成时），尚未关闭的 Message 与 notification 会立即触发一次 `onClose` 并清空；外层 `ConfigProvider` 的确认与 toast 不受影响。'
   },
   SplitButton: {
     uses: ['Button', 'Dropdown', 'DropdownMenu', 'DropdownItem'],
@@ -408,7 +408,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Message: {
     notes:
-      '命令式调用只改当前 ConfigProvider 里的队列。默认可关闭。指针或焦点在条目上时暂停计时。`loading` 不自动关。负时长和 `NaN` 不自动关。同一个 `key` 替换那一条。'
+      '命令式调用只改当前 ConfigProvider 里的队列。默认可关闭。指针或焦点在条目上时暂停计时。`loading` 不自动关。负时长和 `NaN` 不自动关。同一个 `key` 替换那一条。宿主卸载时，队列里尚未关闭的消息（含 `duration: 0` 与暂停计时中的条目）会立即触发一次 `onClose` 并清空，已手动关闭的不重复触发。'
   },
   Masonry: {
     notes:
@@ -616,6 +616,7 @@ Priority: SVG children > \`icon\` > \`name\`. Built-in \`name\` values live in \
 `,
   NotificationContainer: `
 Imperative \`notification\` renders inside the current ConfigProvider. Primary \`onClick\` is one button (\`actionLabel\`, default locale view text), not a click on the card. \`onCardClick\` handles non-interactive card surface clicks with \`{ id, close }\`, can be combined with primary and inline actions, and never makes the card focusable or closes automatically. Buttons and links keep their own handlers. Use \`closeOnClick\` or the callback \`close()\` to dismiss. The same \`key\` replaces the toast. Pointer or focus pauses the timer.
+When the hosting ConfigProvider unmounts, each still-open notification (including \`duration: 0\` and paused timers) fires \`onClose\` once immediately and is removed. Notifications already closed do not fire again. Toast queues in outer ConfigProviders are unaffected.
 `,
   Menu: `
 \`collapsed\` only applies to vertical/inline (horizontal \`devWarn\`s). Labels stay \`sr-only\`; text-only items show a first-letter glyph. \`popupPortal\` defaults true. Backend trees: \`MenuSchemaNode\` + \`filterMenuByPermission\` / \`menuSchemaToMenuItems\` / \`schemaToRouteRecords\` (schema-only fields stay off \`MenuItem\`; no \`addRoute\`).

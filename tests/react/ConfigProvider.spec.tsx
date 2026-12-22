@@ -483,6 +483,204 @@ describe('ConfigProvider', () => {
       await expect(depthPromise).rejects.toThrow('cancel')
       expect(depthSettled).toHaveBeenCalledTimes(1)
     })
+
+    it('closes inner messages and notifications once when its provider unmounts without closing outer toasts', async () => {
+      vi.useFakeTimers()
+      try {
+        const counts = {
+          outerMsg: 0,
+          innerMsg: 0,
+          manualClosed: 0,
+          innerSticky: 0,
+          outerNotif: 0,
+          innerNotif: 0
+        }
+        const draw = (showInner: boolean) => (
+          <ConfigProvider document={false}>
+            {showInner ? <ConfigProvider document={false} /> : null}
+          </ConfigProvider>
+        )
+        const view = render(draw(false))
+        const outerScope = getActiveFeedbackScope()
+        act(() => {
+          view.rerender(draw(true))
+        })
+        const innerScope = getActiveFeedbackScope()
+        expect(innerScope?.depth).toBe(2)
+
+        enqueueMessage(
+          outerScope,
+          {
+            content: 'Outer message',
+            duration: 60000,
+            onClose: () => {
+              counts.outerMsg += 1
+            }
+          },
+          'info'
+        )
+        enqueueNotification(
+          outerScope,
+          {
+            title: 'Outer notification',
+            duration: 60000,
+            onClose: () => {
+              counts.outerNotif += 1
+            }
+          },
+          'info'
+        )
+        enqueueMessage(
+          innerScope,
+          {
+            content: 'Inner message',
+            duration: 30000,
+            onClose: () => {
+              counts.innerMsg += 1
+            }
+          },
+          'info'
+        )
+        const manualItem = innerScope?.messages.add({
+          content: 'Manual inner',
+          duration: 30000,
+          onClose: () => {
+            counts.manualClosed += 1
+          }
+        })
+        if (manualItem) innerScope?.messages.remove(manualItem.id)
+        expect(counts.manualClosed).toBe(1)
+        enqueueMessage(
+          innerScope,
+          {
+            content: 'Inner sticky',
+            duration: 0,
+            onClose: () => {
+              counts.innerSticky += 1
+            }
+          },
+          'info'
+        )
+        enqueueNotification(
+          innerScope,
+          {
+            title: 'Inner notification',
+            duration: 0,
+            onClose: () => {
+              counts.innerNotif += 1
+            }
+          },
+          'info'
+        )
+        await act(async () => {
+          await Promise.resolve()
+        })
+        expect(screen.getByText('Inner message')).toBeTruthy()
+
+        await act(async () => {
+          view.rerender(draw(false))
+          await Promise.resolve()
+        })
+        const expectedInnerSettled = {
+          outerMsg: 0,
+          innerMsg: 1,
+          manualClosed: 1,
+          innerSticky: 1,
+          outerNotif: 0,
+          innerNotif: 1
+        }
+        expect(counts).toEqual(expectedInnerSettled)
+        expect(screen.getByText('Outer message')).toBeTruthy()
+        expect(innerScope?.messages.getSnapshot()).toHaveLength(0)
+        expect(innerScope?.notifications.getSnapshot()).toHaveLength(0)
+
+        await act(async () => {
+          vi.advanceTimersByTime(35000)
+          await Promise.resolve()
+        })
+        expect(counts).toEqual(expectedInnerSettled)
+
+        await act(async () => {
+          view.rerender(draw(true))
+        })
+        const remountedScope = getActiveFeedbackScope()
+        expect(remountedScope).not.toBe(innerScope)
+        expect(remountedScope?.messages.getSnapshot()).toHaveLength(0)
+        act(() => {
+          view.unmount()
+        })
+        vi.advanceTimersByTime(35000)
+        expect(counts).toEqual({
+          outerMsg: 1,
+          innerMsg: 1,
+          manualClosed: 1,
+          innerSticky: 1,
+          outerNotif: 1,
+          innerNotif: 1
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps toasts across Strict Mode replay and depth changes and closes them once on real unmount', async () => {
+      vi.useFakeTimers()
+      try {
+        const { FeedbackDepthContext } =
+          await import('../../packages/react/src/components/FeedbackHost')
+        const onClose = vi.fn()
+        let changeDepth: ((value: number) => void) | undefined
+        function DepthHost({ initial }: { initial: number }) {
+          const [depth, setDepth] = React.useState(initial)
+          changeDepth = setDepth
+          return (
+            <FeedbackDepthContext.Provider value={depth}>
+              <ConfigProvider document={false} />
+            </FeedbackDepthContext.Provider>
+          )
+        }
+        const strictView = render(
+          <React.StrictMode>
+            <DepthHost initial={1} />
+          </React.StrictMode>
+        )
+        const scope = getActiveFeedbackScope()
+        act(() => {
+          enqueueMessage(scope, { content: 'Strict toast', duration: 30000, onClose }, 'info')
+        })
+        expect(screen.getByText('Strict toast')).toBeTruthy()
+
+        await act(async () => {
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+        expect(onClose).not.toHaveBeenCalled()
+
+        act(() => {
+          changeDepth?.(5)
+        })
+        await act(async () => {
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+        expect(onClose).not.toHaveBeenCalled()
+        expect(screen.getByText('Strict toast')).toBeTruthy()
+
+        act(() => {
+          strictView.unmount()
+        })
+        await act(async () => {
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+        expect(onClose).toHaveBeenCalledTimes(1)
+        expect(scope?.messages.getSnapshot()).toHaveLength(0)
+        vi.advanceTimersByTime(35000)
+        expect(onClose).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   describe('icon registry lifecycle', () => {

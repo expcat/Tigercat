@@ -26,3 +26,4 @@ description: Compact generated Tigercat Feedback props reference
 Events/callback props: `onClose?`, `onPause?`, `onResume?`.
 
 Imperative `notification` renders inside the current ConfigProvider. Primary `onClick` is one button (`actionLabel`, default locale view text), not a click on the card. `onCardClick` handles non-interactive card surface clicks with `{ id, close }`, can be combined with primary and inline actions, and never makes the card focusable or closes automatically. Buttons and links keep their own handlers. Use `closeOnClick` or the callback `close()` to dismiss. The same `key` replaces the toast. Pointer or focus pauses the timer.
+When the hosting ConfigProvider unmounts, each still-open notification (including `duration: 0` and paused timers) fires `onClose` once immediately and is removed. Notifications already closed do not fire again. Toast queues in outer ConfigProviders are unaffected.

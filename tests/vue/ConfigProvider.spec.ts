@@ -6,7 +6,12 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/vue'
 import { createApp, defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import userEvent from '@testing-library/user-event'
-import { type TigerLocale } from '@expcat/tigercat-core'
+import {
+  enqueueMessage,
+  enqueueNotification,
+  getActiveFeedbackScope,
+  type TigerLocale
+} from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-vue/ConfigProvider'
 import { confirmModal } from '@expcat/tigercat-vue/Modal'
@@ -136,6 +141,171 @@ describe('ConfigProvider', () => {
       await Promise.resolve()
       expect(settled).toHaveBeenCalledTimes(1)
       view.unmount()
+    })
+
+    it('closes open messages and notifications once when the inner provider unmounts without closing outer toasts', async () => {
+      vi.useFakeTimers()
+      try {
+        const showInner = ref(false)
+        const counts = {
+          outerMsg: 0,
+          innerMsg: 0,
+          manualClosed: 0,
+          innerSticky: 0,
+          outerNotif: 0,
+          innerNotif: 0
+        }
+        const Host = defineComponent({
+          setup() {
+            return () =>
+              h(ConfigProvider, { document: false }, () =>
+                showInner.value ? [h(ConfigProvider, { document: false })] : []
+              )
+          }
+        })
+        const view = render(Host)
+        await nextTick()
+        const outerScope = getActiveFeedbackScope()
+        showInner.value = true
+        await nextTick()
+        const innerScope = getActiveFeedbackScope()
+        expect(innerScope?.depth).toBe(2)
+
+        enqueueMessage(
+          outerScope,
+          {
+            content: 'Outer message',
+            duration: 60000,
+            onClose: () => {
+              counts.outerMsg += 1
+            }
+          },
+          'info'
+        )
+        enqueueNotification(
+          outerScope,
+          {
+            title: 'Outer notification',
+            duration: 60000,
+            onClose: () => {
+              counts.outerNotif += 1
+            }
+          },
+          'info'
+        )
+        enqueueMessage(
+          innerScope,
+          {
+            content: 'Inner message',
+            duration: 30000,
+            onClose: () => {
+              counts.innerMsg += 1
+            }
+          },
+          'info'
+        )
+        const manualId = innerScope?.messages.add({
+          content: 'Manual inner',
+          duration: 30000,
+          onClose: () => {
+            counts.manualClosed += 1
+          }
+        })?.id
+        if (manualId !== undefined) innerScope?.messages.remove(manualId)
+        expect(counts.manualClosed).toBe(1)
+        enqueueMessage(
+          innerScope,
+          {
+            content: 'Inner sticky',
+            duration: 0,
+            onClose: () => {
+              counts.innerSticky += 1
+            }
+          },
+          'info'
+        )
+        enqueueNotification(
+          innerScope,
+          {
+            title: 'Inner notification',
+            duration: 0,
+            onClose: () => {
+              counts.innerNotif += 1
+            }
+          },
+          'info'
+        )
+        await nextTick()
+
+        showInner.value = false
+        await nextTick()
+        const expectedInnerSettled = {
+          outerMsg: 0,
+          innerMsg: 1,
+          manualClosed: 1,
+          innerSticky: 1,
+          outerNotif: 0,
+          innerNotif: 1
+        }
+        expect(counts).toEqual(expectedInnerSettled)
+        expect(screen.getByText('Outer message')).toBeTruthy()
+        expect(innerScope?.messages.getSnapshot()).toHaveLength(0)
+        expect(innerScope?.notifications.getSnapshot()).toHaveLength(0)
+
+        vi.advanceTimersByTime(35000)
+        await nextTick()
+        expect(counts).toEqual(expectedInnerSettled)
+
+        showInner.value = true
+        await nextTick()
+        const remountedScope = getActiveFeedbackScope()
+        expect(remountedScope).not.toBe(innerScope)
+        expect(remountedScope?.messages.getSnapshot()).toHaveLength(0)
+        view.unmount()
+        vi.advanceTimersByTime(35000)
+        expect(counts.outerMsg).toBe(1)
+        expect(counts.outerNotif).toBe(1)
+        expect(counts.innerMsg).toBe(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps pending toast timers running after an unrelated re-render and settles them once on host unmount', async () => {
+      vi.useFakeTimers()
+      try {
+        const bump = ref(0)
+        const onClose = vi.fn()
+        const Host = defineComponent({
+          setup() {
+            return () =>
+              h(ConfigProvider, { document: false }, () =>
+                h('span', { 'data-testid': 'tick' }, String(bump.value))
+              )
+          }
+        })
+        const view = render(Host)
+        await nextTick()
+        const scope = getActiveFeedbackScope()
+        enqueueMessage(scope, { content: 'Timed message', duration: 1000, onClose }, 'info')
+        await nextTick()
+        expect(screen.getByText('Timed message')).toBeTruthy()
+
+        bump.value += 1
+        await nextTick()
+        expect(screen.getByTestId('tick').textContent).toBe('1')
+        vi.advanceTimersByTime(500)
+        await nextTick()
+        expect(onClose).not.toHaveBeenCalled()
+        expect(screen.getByText('Timed message')).toBeTruthy()
+
+        view.unmount()
+        expect(onClose).toHaveBeenCalledTimes(1)
+        vi.advanceTimersByTime(2000)
+        expect(onClose).toHaveBeenCalledTimes(1)
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 

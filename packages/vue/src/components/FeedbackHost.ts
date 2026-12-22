@@ -97,6 +97,8 @@ export const FeedbackHost = defineComponent({
       stopModals()
       destroyAllConfirmModals(scope)
       deactivate?.()
+      scope.messages.clear()
+      scope.notifications.clear()
     })
 
     return () => {

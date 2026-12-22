@@ -20,7 +20,6 @@
 | O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                    |
 | O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                          |
 | O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                            |
-| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                            | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。 |
 | O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve） | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。 |
 | O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                     | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                    |
 
@@ -91,14 +90,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O307 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose
-
-- **现状**　Core 的 `createToastQueue`（`packages/core/src/utils/imperative-host.ts:180`）把定时器挂在闭包里；两端 `FeedbackHost` 卸载只取消渲染订阅，不触碰 `messages` 与 `notifications` 队列，toast 到期仍被移出队列并触发一次 `onClose`。O176 实测 330 ms 的 toast 在宿主卸载后约 311 ms 触发 1 次 `onClose`（改前改后相同），C22-F05 把它记为约定，O176 的任务块要求改变 `onClose` 触发时机的方案单独验收。来源是 O176 实现报告的范围外发现，用户于 2026-12-22 批准登记。
-- **实施**　方向已定（用户 2026-12-22 选 A，见 14 篇「开工前要先定方向」的「宿主卸载后的 toast」）：卸载时立即触发未关闭 toast 的 `onClose` 一次并清队列，与 O176 的确认框「只结算一次」同口径，进破坏性版本。实现按选定方向在 Vue 的 `onBeforeUnmount`、React 与 O176 相同的微任务销毁点处理，复用队列已有的移除路径，使每个 toast 的 `onClose` 恰好 0 或 1 次。
-- **收益（以实测为准）**　以选定方向为准：卸载后 toast 的 `onClose` 次数与时刻不再取决于到期时间。
-- **消费方与回归**　Message 与 notification 的 `duration`、`pauseOnHover`、手动关闭、`closable`、`destroyAll`、O176 的确认结算、SSR。
-- **本地验证**　`pnpm test:group:feedback`；Chromium 两端卸载前后 toast `onClose` 的次数与时刻。
 
 ### O308 React 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）
 
