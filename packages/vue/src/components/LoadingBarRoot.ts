@@ -42,6 +42,7 @@ function enqueue(command: LoadingBarCommand): void {
     applyCommand(resolvedApi, command)
     return
   }
+  if (command.type === 'clear' && !loadingBarModulePromise && pendingCommands.length === 0) return
 
   pendingCommands.push(command)
   void loadLoadingBarModule().then(({ LoadingBar }) => {

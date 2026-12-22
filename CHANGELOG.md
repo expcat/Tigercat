@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **优化命令式反馈首次清理的按需加载（双端，O173）**：首次单独 `clear` 不再载入 Message、notification 与 LoadingBar 实现，SSR 根入口直接返回；已有加载 Promise 时的清理顺序、position/onClose 与 LoadingBar start 计数保持。公开 Core `clearNotifications(scope, position?)` 新增可选第二参数，省略时仍清空全部位置，传入时只清指定位置。以基点 `1a47c41f4` 和当前产物各跑 24 个独立探针，改后 SSR 根/子路径及 DOM 子路径均为 0 个新增框架文件，DOM 根仅载入 Root 代理与共享 chunk；四组打包 ESM 回归、冷启动 open/clear/open、12 个 SSR 首次 open 与 4 组 SSR clear 对照通过。全量 10,779 例、四项覆盖率、special 38 例、a11y 45 例、发布与生成物检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,701 / 271,198 / 265,907 B。
+
 - **修复 Vue 通知容器 outlet 生命周期（Vue，O172）**：每个声明式 NotificationContainer 在 setup 使用稳定的实例 outlet id，不再按位置共用登记；同位置多组通知均保留，换位和卸载不残留旧层，命令式 `portal:false` 路径不变。同位置双容器的 SSR 从只输出后一组改为输出两组，Chromium 149 水合无警告，两容器关闭与 action、`portal:false` 和 Provider 卸载均通过；不互斥组合的 SSR HTML 与基点逐字节一致。全量 10,779 例、四项覆盖率、special、a11y、feedback 820 例、生成物、MCP 和静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,166 / 265,854 B，Vue 较基点增加 60 B。
 
 - **修复 React Pagination 省略号跳页聚焦（React，O155）**：省略号按钮经点击或 Enter 聚焦同一容器的跳页输入，提交前不翻页，输入 30 并提交后仅发一次 `change(30, 10)`；双侧省略号与禁用路径均有回归用例。Chromium 149 验证根入口、子路径、Vue 对照及 List/Table 内置分页，SSR HTML 与基点逐字节一致，水合无警告且点击可聚焦。全量 10,777 例、四项覆盖率阈值、special、a11y、生成物和静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,106 / 265,854 B，React 较基点增加 6 B。

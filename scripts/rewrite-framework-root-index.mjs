@@ -66,6 +66,9 @@ function loadMessage() {
   });
 }
 function forwardMessage(method, options) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => undefined;
+  }
   if (resolvedMessage) {
     return resolvedMessage[method](options);
   }
@@ -105,6 +108,7 @@ const Message = {
     return forwardMessage('loading', options);
   },
   clear() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
     if (resolvedMessage) {
       resolvedMessage.clear();
       return;
@@ -128,6 +132,9 @@ function loadNotification() {
   });
 }
 function forwardNotification(method, options) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => undefined;
+  }
   if (resolvedNotification) {
     return resolvedNotification[method](options);
   }
@@ -164,6 +171,7 @@ const notification = {
     return forwardNotification('info', options);
   },
   clear(position) {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
     if (resolvedNotification) {
       resolvedNotification.clear(position);
       return;
@@ -180,6 +188,7 @@ function createLoadingBarRootExport() {
   wroteLoadingBarRoot = true
 
   return `function enqueueLoadingBar(command) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (resolvedLoadingBar) {
     applyLoadingBarCommand(resolvedLoadingBar, command);
     return;

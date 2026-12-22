@@ -1,4 +1,10 @@
-import { isBrowser, type MessageOptions, type MessageType } from '@expcat/tigercat-core'
+import {
+  clearMessages,
+  getActiveFeedbackScope,
+  isBrowser,
+  type MessageOptions,
+  type MessageType
+} from '@expcat/tigercat-core'
 
 export type { MessageOptions }
 export type VueMessageProps = MessageOptions
@@ -66,8 +72,12 @@ export const Message: Record<MessageType, (options: MessageOptions) => MessageCl
       resolvedMessage.clear()
       return
     }
-    void loadMessageModule().then(({ Message }) => {
-      Message.clear()
-    })
+    if (messageModulePromise) {
+      void messageModulePromise.then(({ Message }) => {
+        Message.clear()
+      })
+      return
+    }
+    clearMessages(getActiveFeedbackScope())
   }
 }

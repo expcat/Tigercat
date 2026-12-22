@@ -219,8 +219,19 @@ export function enqueueNotification(
   }
 }
 
-export function clearNotifications(scope: FeedbackScope | null): void {
-  scope?.notifications.clear()
+export function clearNotifications(
+  scope: FeedbackScope | null,
+  position?: NotificationPosition
+): void {
+  if (!scope) return
+  if (!position) {
+    scope.notifications.clear()
+    return
+  }
+  scope.notifications
+    .getSnapshot()
+    .filter((item) => item.position === position)
+    .forEach((item) => scope.notifications.remove(item.id))
 }
 
 export interface MessagePromisePhases {
