@@ -2,11 +2,13 @@
  * @vitest-environment happy-dom
  */
 
-import { afterEach, describe, it, expect } from 'vitest'
-import { render, waitFor } from '@testing-library/vue'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/vue'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-vue/ConfigProvider'
+import userEvent from '@testing-library/user-event'
 import { type TigerLocale } from '@expcat/tigercat-core'
+import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-vue/ConfigProvider'
+import { confirmModal } from '@expcat/tigercat-vue/Modal'
 import { expectNoA11yViolationsIsolated, trackThemeStyleWrites } from '../utils'
 
 const LocaleDisplay = defineComponent({
@@ -39,6 +41,100 @@ function resetDocument(): void {
 describe('ConfigProvider', () => {
   afterEach(() => {
     resetDocument()
+  })
+
+  describe('feedback confirm lifecycle', () => {
+    it('rejects an inner confirm once when its provider unmounts without settling outer confirms', async () => {
+      const showInner = ref(false)
+      const innerSettled = vi.fn()
+      const outerSettled = vi.fn()
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(ConfigProvider, { document: false }, () => [
+              showInner.value
+                ? h(ConfigProvider, { document: false }, () => h('span', 'inner'))
+                : null
+            ])
+        }
+      })
+      const view = render(Host)
+      await nextTick()
+
+      const outer = confirmModal({
+        title: 'Outer confirm',
+        onOk: () => 'outer-ok'
+      })
+      void outer.then(outerSettled, outerSettled)
+      expect(await screen.findByRole('dialog', { name: 'Outer confirm' })).toBeTruthy()
+      showInner.value = true
+      await nextTick()
+
+      const inner = confirmModal({ title: 'Inner confirm' })
+      void inner.then(innerSettled, innerSettled)
+      expect(await screen.findByRole('dialog', { name: 'Inner confirm' })).toBeTruthy()
+
+      showInner.value = false
+      await nextTick()
+
+      await expect(inner).rejects.toThrow('cancel')
+      expect(innerSettled).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('dialog', { name: 'Inner confirm' })).toBeNull()
+      expect(outerSettled).not.toHaveBeenCalled()
+
+      expect(await screen.findByRole('dialog', { name: 'Outer confirm' })).toBeTruthy()
+      await userEvent.click(screen.getByRole('button', { name: 'OK' }))
+      await expect(outer).resolves.toBe('outer-ok')
+      expect(outerSettled).toHaveBeenCalledTimes(1)
+
+      view.unmount()
+    })
+
+    it('rejects a confirm once during delayed onOk and ignores a late onOk resolve after unmount', async () => {
+      const showInner = ref(true)
+      const settled = vi.fn()
+      let resolveOk!: (value: string) => void
+      const okPromise = new Promise<string>((resolve) => {
+        resolveOk = resolve
+      })
+      const onOk = vi.fn(() => okPromise)
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(ConfigProvider, { document: false }, () =>
+              showInner.value
+                ? h(ConfigProvider, { document: false }, () => h('span', 'inner'))
+                : null
+            )
+        }
+      })
+      const view = render(Host)
+      await nextTick()
+
+      const inner = confirmModal({ title: 'Delayed inner confirm', onOk })
+      void inner.then(
+        (value) => settled('resolved', value),
+        (error: unknown) => settled('rejected', String(error))
+      )
+      await screen.findByRole('dialog', { name: 'Delayed inner confirm' })
+      await userEvent.click(await screen.findByRole('button', { name: 'OK' }))
+      await nextTick()
+      expect(onOk).toHaveBeenCalledTimes(1)
+      expect(settled).not.toHaveBeenCalled()
+
+      showInner.value = false
+      await nextTick()
+      await expect(inner).rejects.toThrow('cancel')
+      expect(settled).toHaveBeenCalledTimes(1)
+      expect(settled).toHaveBeenNthCalledWith(1, 'rejected', 'Error: cancel')
+
+      resolveOk('late-ok')
+      await okPromise
+      await nextTick()
+      await Promise.resolve()
+      expect(settled).toHaveBeenCalledTimes(1)
+      view.unmount()
+    })
   })
 
   describe('sync locale', () => {

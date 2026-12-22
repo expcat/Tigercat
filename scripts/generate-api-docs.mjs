@@ -104,6 +104,10 @@ const COMPONENT_USAGE_NOTES = {
     notes:
       '`type` 是原生按钮类型（button / submit / reset），默认 button；3.0 不再提供 `htmlType`。`size` 未设时：ButtonGroup size → InputGroup size → `md`。纯图标用 icon prop / slot，并提供 `aria-label` 或 `aria-labelledby`；按钮按 size 为正方形。文字也可以来自子组件。loading 设置原生 disabled 和 `aria-busy`。'
   },
+  ConfigProvider: {
+    notes:
+      '命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，它尚未结算的确认 Promise 会以 `Error: cancel` 拒绝一次（包括延迟返回的 `onOk` 尚未完成时）；外层 `ConfigProvider` 的确认不受影响。'
+  },
   SplitButton: {
     uses: ['Button', 'Dropdown', 'DropdownMenu', 'DropdownItem'],
     notes:

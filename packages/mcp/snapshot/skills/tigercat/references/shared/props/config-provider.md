@@ -13,6 +13,8 @@ description: Compact generated Tigercat Basic props reference
 
 `packages/core/src/types/config-provider.ts` · `ConfigProviderProps` · 4/6 compact props · [Complete props](#remaining-props-complete-public-api)
 
+Note: 命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，它尚未结算的确认 Promise 会以 `Error: cancel` 拒绝一次（包括延迟返回的 `onOk` 尚未完成时）；外层 `ConfigProvider` 的确认不受影响。
+
 | Prop           | Type                   | Default | Notes                                                                                                   |
 | -------------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
 | `locale?`      | `TigerLocaleInput`     | `-`     | Locale object, Promise, or loader. Nested providers merge onto the parent.                              |

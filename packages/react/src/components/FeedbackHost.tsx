@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import {
   activateFeedbackScope,
   createFeedbackScope,
+  destroyAllConfirmModals,
   dismissConfirmModal,
   isBrowser,
   settleConfirmModalOk,
@@ -39,11 +40,25 @@ export function FeedbackHost() {
   const scopeRef = useRef<FeedbackScope | null>(null)
   if (scopeRef.current === null) scopeRef.current = createFeedbackScope(depth)
   const scope = scopeRef.current
+  const activeSetupRef = useRef<object | null>(null)
 
   useLayoutEffect(() => {
     if (!isBrowser()) return
     scope.depth = depth
-    return activateFeedbackScope(document, scope)
+    const token = {}
+    activeSetupRef.current = token
+    const deactivate = activateFeedbackScope(document, scope)
+    return () => {
+      if (activeSetupRef.current === token) activeSetupRef.current = null
+      deactivate()
+      // Layout cleanup also runs for depth changes and Strict Mode's simulated
+      // unmount, both followed synchronously by this effect's setup before the
+      // microtask runs. Only a scope left inactive after that boundary is truly
+      // destroyed and cancels its pending confirmations.
+      queueMicrotask(() => {
+        if (activeSetupRef.current === null) destroyAllConfirmModals(scope)
+      })
+    }
   }, [scope, depth])
 
   const messages = useSyncExternalStore(

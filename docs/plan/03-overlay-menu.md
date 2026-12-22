@@ -20,7 +20,6 @@
 | O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                   | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器 | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
 | O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言               | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
-| O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算 | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                        |
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器    | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                              |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记      | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                         |
 | O299 | W2   | Vue  | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配      | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
@@ -93,14 +92,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O176 ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算
-
-- **现状**　`enqueueConfirmModal` 将 resolve/reject 留在所属 scope 的记录内，DOM 关闭处理与 `destroyAllConfirmModals(scope)` 才会结算。Vue onBeforeUnmount 停用 scope 与三个订阅，React layout cleanup 只停用作用域，两端都未清理该 scope 的确认队列。外层再打开并 destroyAll，外层以 `Error: cancel` 拒绝，510 ms 后内层仍 pending。 定位于 `packages/core/src/utils/feedback-scope.ts:247`、`packages/core/src/utils/feedback-scope.ts:293`、`packages/vue/src/components/FeedbackHost.ts:88`。
-- **实施**　在两端宿主真正销毁时传入自己的 scope 复用 `destroyAllConfirmModals`，保留停用逻辑，避免取“当前活动”而取消外层队列。原样复用记录的 settled 守卫。一个卸载场景由 1 个悬挂确认降为 0。用同一场景核对 toast 的定时回调约定，任何改变 onClose 触发时机的方案单独验收。
-- **收益（实测依据）**　嵌套 Provider 因路由或条件卸载后对话框消失，等待该调用的异步流程没有完成或收到取消信号。
-- **消费方与回归**　`confirmModal` 及 info/success/warning/error 四种变体、await/catch、ConfigProvider 的内外层、延迟返回的 onOk、SSR/hydration 与 React 开发阶段额外 effect 重放。生命周期清理需要区分真正销毁、React Strict Mode 的模拟清理和 depth 依赖变化。普通显式确认、Cancel 和 destroyAll 沿用当前返回和错误。同一 Modal 或 Popconfirm 重开后，旧确认请求的处理见 [D041 迁移说明](../MIGRATION.md#d041-modal-和-popconfirm-的确认只对本次打开有效)。 `packages/vue/src/components/Modal.ts:799` `packages/react/src/components/Modal.tsx:575`
-- **本地验证**　`pnpm test:group:feedback`、`pnpm exec vitest run tests/react/ConfigProvider.spec.tsx tests/vue/ConfigProvider.spec.ts`。
 
 ### O177 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器
 

@@ -2,10 +2,9 @@
  * @vitest-environment happy-dom
  */
 
-import { afterEach, describe, it, expect } from 'vitest'
-import { render, waitFor, act } from '@testing-library/react'
-import React from 'react'
-import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-react/ConfigProvider'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { render, screen, waitFor, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import {
   activateFeedbackScope,
   enqueueNotification,
@@ -14,6 +13,9 @@ import {
   type IconRegistry,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import React from 'react'
+import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-react/ConfigProvider'
+import { confirmModal } from '@expcat/tigercat-react/Modal'
 import { expectNoA11yViolationsIsolated, trackThemeStyleWrites } from '../utils/react'
 
 function LocaleDisplay() {
@@ -97,6 +99,180 @@ describe('ConfigProvider', () => {
       expect(getByText('Mounted')).toBeInTheDocument()
       unmount()
       expect(getActiveFeedbackScope()).toBeNull()
+    })
+
+    it('rejects an inner confirm once when its provider unmounts without settling outer confirms', async () => {
+      const innerSettled = vi.fn()
+      const outerSettled = vi.fn()
+      let inner!: Promise<unknown>
+      function OpenOuter() {
+        React.useEffect(() => {
+          void confirmModal({ title: 'Outer confirm', onOk: () => 'outer-ok' }).then(
+            (value) => outerSettled(value),
+            (error) => outerSettled(error)
+          )
+        }, [])
+        return null
+      }
+      function OpenInner() {
+        React.useEffect(() => {
+          inner = confirmModal({ title: 'Inner confirm' })
+          void inner.then(
+            (value) => innerSettled(value),
+            (error) => innerSettled(error)
+          )
+        }, [])
+        return <span>inner</span>
+      }
+
+      const view = render(
+        <ConfigProvider document={false}>
+          <OpenOuter />
+        </ConfigProvider>
+      )
+      view.rerender(
+        <ConfigProvider document={false}>
+          <ConfigProvider document={false}>
+            <OpenInner />
+          </ConfigProvider>
+        </ConfigProvider>
+      )
+      await screen.findByRole('dialog', { name: 'Inner confirm' })
+
+      view.rerender(<ConfigProvider document={false} />)
+      await expect(inner).rejects.toThrow('cancel')
+      expect(innerSettled).toHaveBeenCalledTimes(1)
+      expect(outerSettled).not.toHaveBeenCalled()
+
+      await userEvent.click(await screen.findByRole('button', { name: 'OK' }))
+      expect(outerSettled).toHaveBeenCalledWith('outer-ok')
+      expect(outerSettled).toHaveBeenCalledTimes(1)
+      view.unmount()
+    })
+
+    it('rejects a confirm once during delayed onOk and ignores a late onOk resolve after unmount', async () => {
+      let showInner = true
+      const settled = vi.fn()
+      let resolveOk!: (value: string) => void
+      const okPromise = new Promise<string>((resolve) => {
+        resolveOk = resolve
+      })
+      const onOk = vi.fn(() => okPromise)
+      let inner!: Promise<unknown>
+      function InnerTree() {
+        React.useEffect(() => {
+          inner = confirmModal({ title: 'Delayed inner confirm', onOk })
+          void inner.then(
+            (value) => settled('resolved', value),
+            (error: unknown) => settled('rejected', String(error))
+          )
+        }, [])
+        return <span>inner-delayed</span>
+      }
+
+      const view = render(
+        <ConfigProvider document={false}>
+          {showInner ? (
+            <ConfigProvider document={false}>
+              <InnerTree />
+            </ConfigProvider>
+          ) : null}
+        </ConfigProvider>
+      )
+      await screen.findByRole('dialog', { name: 'Delayed inner confirm' })
+      await userEvent.click(await screen.findByRole('button', { name: 'OK' }))
+      expect(onOk).toHaveBeenCalledTimes(1)
+      expect(settled).not.toHaveBeenCalled()
+
+      showInner = false
+      view.rerender(
+        <ConfigProvider document={false}>
+          {showInner ? (
+            <ConfigProvider document={false}>
+              <InnerTree />
+            </ConfigProvider>
+          ) : null}
+        </ConfigProvider>
+      )
+      await expect(inner).rejects.toThrow('cancel')
+      expect(settled).toHaveBeenCalledTimes(1)
+      expect(settled).toHaveBeenNthCalledWith(1, 'rejected', 'Error: cancel')
+
+      await act(async () => {
+        resolveOk('late-ok')
+        await okPromise
+        await Promise.resolve()
+      })
+      expect(settled).toHaveBeenCalledTimes(1)
+      view.unmount()
+    })
+
+    it('keeps pending confirms across Strict Mode replay and depth changes until real unmount', async () => {
+      const { FeedbackDepthContext } =
+        await import('../../packages/react/src/components/FeedbackHost')
+      const strictSettled = vi.fn()
+      function ConfirmOnMount() {
+        React.useEffect(() => {
+          void confirmModal({ title: 'Strict confirm' }).then(
+            (value) => strictSettled('resolved', value),
+            (error: unknown) => strictSettled('rejected', String(error))
+          )
+        }, [])
+        return null
+      }
+
+      const strictView = render(
+        <React.StrictMode>
+          <ConfigProvider document={false}>
+            <ConfirmOnMount />
+          </ConfigProvider>
+        </React.StrictMode>
+      )
+      expect(await screen.findAllByRole('dialog', { name: 'Strict confirm' })).toHaveLength(2)
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(screen.getAllByRole('dialog', { name: 'Strict confirm' })).toHaveLength(2)
+      expect(strictSettled).not.toHaveBeenCalled()
+
+      await act(async () => {
+        strictView.unmount()
+      })
+      expect(strictSettled).toHaveBeenCalledTimes(2)
+      expect(strictSettled).toHaveBeenNthCalledWith(1, 'rejected', 'Error: cancel')
+      expect(strictSettled).toHaveBeenNthCalledWith(2, 'rejected', 'Error: cancel')
+
+      const depthSettled = vi.fn()
+      let changeDepth: ((value: number) => void) | undefined
+      function DepthHost({ initial }: { initial: number }) {
+        const [depth, setDepth] = React.useState(initial)
+        changeDepth = setDepth
+        return (
+          <FeedbackDepthContext.Provider value={depth}>
+            <ConfigProvider document={false} />
+          </FeedbackDepthContext.Provider>
+        )
+      }
+      const depthView = render(<DepthHost initial={0} />)
+      const depthPromise = confirmModal({ title: 'Depth confirm' })
+      void depthPromise.then(
+        (value) => depthSettled('resolved', value),
+        (error: unknown) => depthSettled('rejected', String(error))
+      )
+      expect(await screen.findByRole('dialog', { name: 'Depth confirm' })).toBeTruthy()
+
+      act(() => changeDepth?.(4))
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(depthSettled).not.toHaveBeenCalled()
+      expect(screen.getByRole('dialog', { name: 'Depth confirm' })).toBeTruthy()
+
+      depthView.unmount()
+      await expect(depthPromise).rejects.toThrow('cancel')
+      expect(depthSettled).toHaveBeenCalledTimes(1)
     })
   })
 

@@ -2,6 +2,7 @@ import { defineComponent, h, inject, onBeforeUnmount, shallowRef, type Injection
 import {
   activateFeedbackScope,
   createFeedbackScope,
+  destroyAllConfirmModals,
   dismissConfirmModal,
   isBrowser,
   settleConfirmModalOk,
@@ -86,10 +87,15 @@ export const FeedbackHost = defineComponent({
       modals.value = scope.modals.getSnapshot()
     })
     onBeforeUnmount(() => {
-      deactivate?.()
+      // Unsubscribe first so clearing the modal queue cannot schedule a render
+      // on an unmounting host. Reject this scope's confirmations before removing
+      // it from the activation stack; reject handlers run in microtasks and see
+      // the already-deactivated stack.
       stopMessages()
       stopNotifications()
       stopModals()
+      destroyAllConfirmModals(scope)
+      deactivate?.()
     })
 
     return () => {
