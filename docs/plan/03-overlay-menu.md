@@ -95,7 +95,7 @@
 ### O307 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose
 
 - **现状**　Core 的 `createToastQueue`（`packages/core/src/utils/imperative-host.ts:180`）把定时器挂在闭包里；两端 `FeedbackHost` 卸载只取消渲染订阅，不触碰 `messages` 与 `notifications` 队列，toast 到期仍被移出队列并触发一次 `onClose`。O176 实测 330 ms 的 toast 在宿主卸载后约 311 ms 触发 1 次 `onClose`（改前改后相同），C22-F05 把它记为约定，O176 的任务块要求改变 `onClose` 触发时机的方案单独验收。来源是 O176 实现报告的范围外发现，用户于 2026-12-22 批准登记。
-- **实施**　开工前先定方向（见 14 篇「开工前要先定方向」的「宿主卸载后的 toast」）。A）卸载时立即触发未关闭 toast 的 `onClose` 一次并清队列，与 O176 的确认框「只结算一次」同口径；B）卸载时静默清队列，不触发 `onClose`；C）维持现状，以文档了结。未选择时维持现有行为。实现按选定方向在 Vue 的 `onBeforeUnmount`、React 与 O176 相同的微任务销毁点处理，复用队列已有的移除路径，使每个 toast 的 `onClose` 恰好 0 或 1 次。
+- **实施**　方向已定（用户 2026-12-22 选 A，见 14 篇「开工前要先定方向」的「宿主卸载后的 toast」）：卸载时立即触发未关闭 toast 的 `onClose` 一次并清队列，与 O176 的确认框「只结算一次」同口径，进破坏性版本。实现按选定方向在 Vue 的 `onBeforeUnmount`、React 与 O176 相同的微任务销毁点处理，复用队列已有的移除路径，使每个 toast 的 `onClose` 恰好 0 或 1 次。
 - **收益（以实测为准）**　以选定方向为准：卸载后 toast 的 `onClose` 次数与时刻不再取决于到期时间。
 - **消费方与回归**　Message 与 notification 的 `duration`、`pauseOnHover`、手动关闭、`closable`、`destroyAll`、O176 的确认结算、SSR。
 - **本地验证**　`pnpm test:group:feedback`；Chromium 两端卸载前后 toast `onClose` 的次数与时刻。
@@ -103,7 +103,7 @@
 ### O308 React 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）
 
 - **现状**　`packages/react/src/utils/use-confirm-action.ts:17–22` 在 `open` 变化或组件卸载的 layout cleanup 里把 `requestRef.current` 置空，`confirm` 在 `await settleDismissAction` 之后于 `:42` 提前返回，不调用 `close()`，因此不触发 `onClose`。两端差别：同一同步 tick 点 OK 后立即卸载内层 Provider，Vue 先走到 `onClose` 以 `onOk` 的返回值 `resolve`，React 在基点永久 `pending`，O176 后由宿主以 `Error: cancel` 拒绝 1 次。声明式 Modal 的 `onOk` 返回 Promise 时没有调用方 Promise，D041 与 C16-F09 已归档。来源是 O176 实现报告的范围外发现，用户于 2026-12-22 批准登记。
-- **实施**　开工前先定方向（见 14 篇「开工前要先定方向」的「点 OK 后同 tick 卸载的确认结果」）。A）让 React 的命令式确认在同 tick 点 OK 后卸载时以 `onOk` 的返回值 `resolve`，与 Vue 一致：Modal 在卸载前完成已接受请求的结算，或 `FeedbackHost` 销毁时按记录的接受状态结算；B）维持 O176 的 `cancel` 拒绝，在 CHANGELOG 与文档写明两端差别。未选择时维持 B。实现不改声明式 Modal 的 D041 语义，迟到的异步 `onOk` 结果仍不二次结算。
+- **实施**　方向已定（用户 2026-12-22 选 A，见 14 篇「开工前要先定方向」的「点 OK 后同 tick 卸载的确认结果」）：让 React 的命令式确认在同 tick 点 OK 后卸载时以 `onOk` 的返回值 `resolve`，与 Vue 一致：Modal 在卸载前完成已接受请求的结算，或 `FeedbackHost` 销毁时按记录的接受状态结算。实现不改声明式 Modal 的 D041 语义，迟到的异步 `onOk` 结果仍不二次结算。
 - **收益（以实测为准）**　以选定方向为准。
 - **消费方与回归**　O176 的卸载结算（只一次）、延迟 `onOk`、Cancel、`destroyAll`、D041 的旧请求处理、C16-F09。
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/react/ConfigProvider.spec.tsx tests/vue/Modal.spec.ts tests/vue/ConfigProvider.spec.ts`；Chromium 两端同 tick 点 OK 后卸载的结果。
