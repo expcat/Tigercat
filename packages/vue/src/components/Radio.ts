@@ -216,6 +216,7 @@ export const Radio = defineComponent({
         'input[type="radio"][name="' + CSS.escape(name) + '"]'
       )
       nodes.forEach((input) => {
+        if (input.form !== target.form) return
         input.checked = expected !== undefined && input.value === String(expected)
       })
     }

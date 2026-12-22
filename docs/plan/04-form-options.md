@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端    | 任务                                                           | 来源    | 可观察验收                                                                                                                     |
 | ---- | ---- | ----- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | O042 | W5   | 测试  | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                                           |
-| O084 | W2   | 双端  | Vue 同名 RadioGroup 位于不同表单时会改写另一表单选中项         | C06-F02 | 不同表单同名 RadioGroup 相互独立，组内仍互斥。                                                                                 |
 | O085 | W5   | 测试  | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                          |
 | O086 | W2   | 双端  | NumberKeyboard 按键路径重复验证已规范化的值                    | C07-F03 | 一次按键只校验已规范化值一次，禁用和拒绝路径一致。                                                                             |
 | O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                       |
@@ -61,14 +60,6 @@
 | `form-controller.spec.ts:160–174` 两个直接调用 `validateRule` 的用例 | `form-validation.spec.ts:79–85` 已覆盖数值字符串、true、数组，加入 false。将数字 email、Invalid Date 的断言归入 `:103–108`、`:122–128`，保留类型边界。 |
 | `form-validation.spec.ts:261–263` 可选空值跳过 range                 | `:255–259` 改为同一个可选空值用例内分别核对空 email、null email 和空 min，捕获三种原回归。                                                             |
 | `form-validation.spec.ts:280–284` 单规则成功返回 null                | 在 `:268–272` 的单规则用例同时核对有效值和 required 失败。多规则、触发器、顺序仍有独立用例。                                                           |
-
-### O084 Vue 同名 RadioGroup 位于不同表单时会改写另一表单选中项
-
-- **现状**　`packages/vue/src/components/Radio.ts:186` 在组变更后恢复 radio。`packages/vue/src/components/Radio.ts:204` 根据 root 与 name 查询所有原生 radio，在 `packages/vue/src/components/Radio.ts:215` 用当前组的旧值逐项赋值，没有检查 input.form。
-- **实施**　在 Vue 恢复范围内按原生表单所有者筛选 input.form，同时保留相同 root、name 的原生互斥及受控恢复。不新建组状态框架。至少避免已复现的 1 个无关表单被改写，未估计受影响站点比例。
-- **收益（实测依据）**　两个互不关联的表单可出现 DOM 选中状态和提交值错误。普通唯一 name 的页面不受此触发条件影响。
-- **消费方与回归**　受影响的是 Vue Radio/RadioGroup 的 options 和 slots、FormItem、通过 `form` 属性指定表单的输入及 iframe/shadow root。需保留同一表单内同名项的原生互斥。React 保持对照。`examples/example/react/src/examples/radio/01/App.tsx:9` 是正常组消费，Vue 对应 radio 示例也需检查。无 prop、事件、导出变更，现有 API 生成物应不变。
-- **本地验证**　`pnpm exec vitest run tests/vue/Radio.spec.ts tests/vue/RadioGroup.spec.ts`。
 
 ### O085 Vue Slider 存在一对完全重复的受控更新用例
 
