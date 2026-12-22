@@ -3,12 +3,21 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, withModifiers } from 'vue'
+import {
+  createApp as createClientApp,
+  createSSRApp,
+  defineComponent,
+  h,
+  nextTick,
+  withModifiers
+} from 'vue'
+import { renderToString } from '@vue/server-renderer'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
+import { Modal } from '@expcat/tigercat-vue/Modal'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
@@ -241,6 +250,130 @@ describe('NumberKeyboard', () => {
   it('keeps a single named field while the sheet is open', () => {
     render(NumberKeyboard, { props: { name: 'pin', defaultOpen: true, defaultValue: '8' } })
     expect(document.querySelectorAll('input[name="pin"]')).toHaveLength(1)
+  })
+
+  it('hydrates an initially open overlay without mismatch and moves it to its host on mount', async () => {
+    for (const hostKind of ['none', 'config', 'nested'] as const) {
+      const keyboard = () =>
+        h(NumberKeyboard, { name: 'pin', defaultValue: '9', defaultOpen: true })
+      const Root = defineComponent({
+        render: () => {
+          if (hostKind === 'config') {
+            return h(ConfigProvider, { document: false }, keyboard)
+          }
+          if (hostKind === 'nested') {
+            return h(Modal, { open: true, title: 'Outer' }, keyboard)
+          }
+          return keyboard()
+        }
+      })
+      const createApp = () => {
+        const app = createSSRApp(Root)
+        const warnings: string[] = []
+        app.config.warnHandler = (message) => warnings.push(message)
+        return { app, warnings }
+      }
+
+      let html = ''
+      try {
+        // Real SSR has no document; stub it so portal targets stay server-side null.
+        vi.stubGlobal('document', undefined)
+        const ssrApp = createApp()
+        html = await renderToString(ssrApp.app)
+        expect(ssrApp.warnings).toEqual([])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+
+      const container = document.createElement('div')
+      container.innerHTML = html
+      document.body.append(container)
+      const selector = '[data-tiger-number-keyboard][role="dialog"]'
+      const serverDialog = container.querySelector(selector)
+      expect(serverDialog).not.toBeNull()
+
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const { app, warnings } = createApp()
+      app.mount(container)
+      try {
+        await nextTick()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(warnings).toEqual([])
+        expect(consoleError).not.toHaveBeenCalled()
+
+        const dialog = document.querySelector(selector)
+        expect(dialog).not.toBeNull()
+        expect(document.querySelectorAll(selector)).toHaveLength(1)
+        const wrapper = dialog?.closest('[data-tiger-overlay-layer]')
+        if (hostKind === 'none') {
+          expect(wrapper?.parentElement).toBe(document.body)
+        } else if (hostKind === 'config') {
+          expect(wrapper?.parentElement?.hasAttribute('data-tiger-config-root')).toBe(true)
+        } else {
+          expect(wrapper?.parentElement?.hasAttribute('data-tiger-overlay-host')).toBe(true)
+        }
+        expect(document.querySelectorAll('input[name="pin"]')).toHaveLength(1)
+        expect(document.querySelector('input[name="pin"]')).toHaveValue('9')
+        await waitFor(() => {
+          expect(dialog?.contains(document.activeElement)).toBe(true)
+        })
+      } finally {
+        consoleError.mockRestore()
+        app.unmount()
+        container.remove()
+      }
+    }
+  })
+
+  it('teleports directly on client mount and reuses the server dialog through hydration handoff', async () => {
+    const Root = defineComponent({
+      render: () => h(NumberKeyboard, { name: 'pin', defaultValue: '9', defaultOpen: true })
+    })
+    const selector = '[data-tiger-number-keyboard][role="dialog"]'
+
+    const clientContainer = document.createElement('div')
+    document.body.append(clientContainer)
+    const clientApp = createClientApp(Root)
+    clientApp.mount(clientContainer)
+    try {
+      expect(clientContainer.querySelector(selector)).toBeNull()
+      expect(document.body.querySelectorAll(selector)).toHaveLength(1)
+    } finally {
+      clientApp.unmount()
+      clientContainer.remove()
+    }
+
+    let html = ''
+    try {
+      vi.stubGlobal('document', undefined)
+      html = await renderToString(createSSRApp(Root))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+
+    const container = document.createElement('div')
+    container.innerHTML = html
+    document.body.append(container)
+    const serverDialog = container.querySelector(selector)
+    expect(serverDialog).not.toBeNull()
+
+    const app = createSSRApp(Root)
+    app.mount(container)
+    try {
+      expect(container.querySelector(selector)).toBe(serverDialog)
+      expect(document.querySelectorAll(selector)).toHaveLength(1)
+      expect(document.querySelector('input[name="pin"]')).toHaveValue('9')
+
+      await nextTick()
+      await nextTick()
+      const wrapper = document.querySelector('[data-tiger-overlay-layer]')
+      expect(wrapper?.parentElement).toBe(document.body)
+      expect(document.querySelectorAll(selector)).toHaveLength(1)
+      expect(container.querySelector(selector)).toBeNull()
+    } finally {
+      app.unmount()
+      container.remove()
+    }
   })
 
   it('closes the overlay on confirm', async () => {

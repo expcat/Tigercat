@@ -4,6 +4,7 @@ import {
   h,
   inject,
   nextTick,
+  onMounted,
   provide,
   ref,
   useId,
@@ -47,6 +48,7 @@ import {
   useVueEscapeKey,
   useVueFocusTrap
 } from '../utils/overlay'
+import { isHydrationMount } from '../utils/overlay-outlet'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
@@ -171,6 +173,10 @@ export const NumberKeyboard = defineComponent({
 
     const rootRef = ref<HTMLDivElement | null>(null)
     const sheetRef = ref<HTMLDivElement | null>(null)
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
 
     useVueFocusTrap({
       enabled: overlayEnabled,
@@ -431,7 +437,11 @@ export const NumberKeyboard = defineComponent({
     return () => {
       if (!overlayMode.value) return renderGroup(false)
 
-      const target = resolveAnchoredOverlayTarget(rootRef.value)
+      // The server renders the layer in place. Keep that structure for the
+      // first hydration render, then teleport into the resolved host once
+      // mounted. Client-side mounts skip reading mounted on their first render.
+      const target =
+        isHydrationMount() && !mounted.value ? null : resolveAnchoredOverlayTarget(rootRef.value)
       return h(
         'div',
         {

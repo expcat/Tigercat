@@ -12,19 +12,18 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                                                   | 来源    | 可观察验收                                                                                                                       |
-| ---- | ---- | ----- | -------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                        | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
-| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                                 | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
-| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                         | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
-| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                         | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
-| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                       | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                     | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
-| O299 | W2   | Vue   | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配                            | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
-| O305 | W2   | 双端  | 冷启动时根入口与子路径交错的命令让 clear 丢失                                          | I01-F34 | 冷启动同一同步块内根 open → 子路径 clear → open 后只剩第二条；O173 的首次 clear 读数不变。                                       |
-| O306 | W2   | React | 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以） | I01-F35 | React 子组件布局 effect 里首次 confirmModal 不再同步拒绝，或文档写明要用 useEffect；两端首次挂载的口径一致。                     |
-| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                                | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。                                               |
-| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）     | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。                                               |
+| 编号 | 波次 | 端    | 任务                                                                                   | 来源    | 可观察验收                                                                                                   |
+| ---- | ---- | ----- | -------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                        | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                             |
+| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                                 | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                   |
+| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                         | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                           |
+| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                         | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                              |
+| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                       | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                    |
+| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                     | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                      |
+| O305 | W2   | 双端  | 冷启动时根入口与子路径交错的命令让 clear 丢失                                          | I01-F34 | 冷启动同一同步块内根 open → 子路径 clear → open 后只剩第二条；O173 的首次 clear 读数不变。                   |
+| O306 | W2   | React | 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以） | I01-F35 | React 子组件布局 effect 里首次 confirmModal 不再同步拒绝，或文档写明要用 useEffect；两端首次挂载的口径一致。 |
+| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                                | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。                           |
+| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）     | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。                           |
 
 ## 实施与验证
 
@@ -93,14 +92,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O299 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配
-
-- **现状**　D014 对照中，Vue NumberKeyboard 在服务端初始打开浮层时，3.0.3、任务基点和候选均出现两条 Teleport hydration 警告并重建部分节点。恢复后 dialog、焦点、隐藏字段 `pin=9` 和 D014 的可取消按键正常。内联、初始关闭均无警告。NumberKeyboard 使用 `renderVueOverlayTeleport`，O275 处理的是 `renderVueOverlayOutlet` 路径。
-- **实施**　让 NumberKeyboard 的客户端 hydrate 首帧与现有服务端结构匹配，挂载后使用既有浮层宿主与 Teleport。对照 O275 的挂载交接，核对宿主解析与卸载次序。保留服务端 HTML、最终挂载位置和公开属性。先把影响限于 NumberKeyboard，若探针发现公共 helper 会改变其他层则单独验证影响。
-- **收益（以实测为准）**　重放 D014 的初始打开用例，警告 2 → 0，记录初始、hydrate 与挂载后的节点、焦点、位置及隐藏字段。区分 hydrate 不匹配触发的替换和挂载后有意的 Teleport 交接。
-- **消费方与回归**　根入口和组件子路径均测试无 provider、有 provider 与嵌套宿主。覆盖内联、初始关闭后打开、Escape、滚动锁、关闭和卸载清理、按键取消及原生表单值。复用 D014、O033/O034/O275 的相关探针；两个浏览器文档的挂载位置单独核对。
-- **本地验证**　`pnpm exec vitest run tests/vue/NumberKeyboard.spec.ts tests/vue/overlay-outlet-dismiss.spec.ts tests/vue/portaled-overlay-lifecycle.spec.ts tests/vue/escape-key-document.spec.ts`；实际产物做 renderToString 与 Chromium hydrate 前后对照，实跑 NumberKeyboard 示例及相关 a11y、coverage。
 
 ### O305 冷启动时根入口与子路径交错的命令让 clear 丢失
 
