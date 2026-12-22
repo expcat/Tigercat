@@ -206,13 +206,8 @@ function appendIdCardInput(current: string, key: string, maxLength: number): str
   return normalizedCurrent
 }
 
-export function applyNumberKeyboardInput(
-  currentValue: unknown,
-  key: string,
-  options: NumberKeyboardInputOptions = {}
-): string {
+function appendKey(current: string, key: string, options: NumberKeyboardInputOptions = {}): string {
   const mode = options.mode ?? 'number'
-  const current = sanitizeNumberKeyboardValue(currentValue, mode, options)
   const maxLength = getNumberKeyboardMaxLength(mode, options.maxLength)
   const decimalSeparator = options.decimalSeparator || '.'
 
@@ -228,12 +223,26 @@ export function applyNumberKeyboardInput(
   return appendDigit(current, key, maxLength)
 }
 
+export function applyNumberKeyboardInput(
+  currentValue: unknown,
+  key: string,
+  options: NumberKeyboardInputOptions = {}
+): string {
+  const mode = options.mode ?? 'number'
+  const current = sanitizeNumberKeyboardValue(currentValue, mode, options)
+  return appendKey(current, key, options)
+}
+
+function dropLast(current: string): string {
+  return current.slice(0, -1)
+}
+
 export function deleteNumberKeyboardValue(
   value: unknown,
   mode: NumberKeyboardMode = 'number',
   options: NumberKeyboardInputOptions = {}
 ): string {
-  return sanitizeNumberKeyboardValue(value, mode, options).slice(0, -1)
+  return dropLast(sanitizeNumberKeyboardValue(value, mode, options))
 }
 
 export function applyNumberKeyboardKey(
@@ -258,8 +267,8 @@ export function applyNumberKeyboardKey(
 
   const nextValue =
     resolved.type === 'delete'
-      ? deleteNumberKeyboardValue(currentValue, mode, options)
-      : applyNumberKeyboardInput(currentValue, resolved.value, options)
+      ? dropLast(currentValue)
+      : appendKey(currentValue, resolved.value, options)
 
   return {
     nextValue,

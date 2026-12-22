@@ -16,7 +16,6 @@
 | ---- | ---- | ----- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | O042 | W5   | 测试  | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                                           |
 | O085 | W5   | 测试  | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                          |
-| O086 | W2   | 双端  | NumberKeyboard 按键路径重复验证已规范化的值                    | C07-F03 | 一次按键只校验已规范化值一次，禁用和拒绝路径一致。                                                                             |
 | O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                       |
 | O088 | W2   | 双端  | 虚拟 Select 活动项远离视窗时连续渲染中间全部选项               | C08-F01 | 活动行远离窗口时只挂可视行和独立活动项，ARIA 引用唯一。                                                                        |
 | O089 | W2   | 双端  | 分组虚拟 Select 用固定行高对齐导致活动项离开可视区域           | C08-F02 | 不等高组内 End 导航后活动项在真实视窗内。                                                                                      |
@@ -68,14 +67,6 @@
 - **收益（实测依据）**　源文件中重复 `it` 为 2 行用例声明，Vitest 实际收集为 2 个测试。删去其中一个预计从 30 项减到 29 项，删后耗时和覆盖率尚未实测。
 - **消费方与回归**　只影响 tests/vue/Slider.spec.ts，保留默认值、范围、键盘、a11y 及 React 独立绑定测试。不改生产代码或文档。现有全仓 coverage branches 的余量较小，删除后不能直接沿用旧基线。
 - **本地验证**　`pnpm exec vitest run tests/vue/Slider.spec.ts`、`pnpm test:coverage:report`。
-
-### O086 NumberKeyboard 按键路径重复验证已规范化的值
-
-- **现状**　两端当前值先经 postNumberKeyboardValue，见 `packages/vue/src/components/NumberKeyboard.ts:133` 和 `packages/react/src/components/NumberKeyboard.tsx:128`。每次有效 digit/delete 调用 applyNumberKeyboardKey 后，在 `packages/core/src/utils/number-keyboard-utils.ts:249` 首次 sanitize，再经 `packages/core/src/utils/number-keyboard-utils.ts:213` 或 `packages/core/src/utils/number-keyboard-utils.ts:235` 再次 sanitize。scratch 原型以 esbuild 0.28.1 内存编译原源码及候选，比较 539 个值、键、选项组合的完整结果，再执行上述采样。
-- **实施**　在 Core 内部复用首次 sanitize 的结果：公共输入 helper 仍先校验原始值再调用内部追加逻辑。applyNumberKeyboardKey 对已校验值直接追加或删末位，原样保留 changed 和 confirm 判定。候选样本从每次按键两次该 Core 验证降为一次。实际产品节省需在真实交互测量，不预测帧率或累计到包体。
-- **收益（估算依据）**　当前重复执行为源码事实。候选方案只在内存原型中测量，未修改项目。Apple M4、darwin arm64、Node v25.5.0，3 次预热、9 次交替采样，每次 100,000 个固定值 `12.3`、amount precision 2 的按键（数字 4 和 Backspace 各半）：现状中位 54.439 ms（53.450–55.758），原型 28.965 ms（28.234–29.497），差约 25.474 ms/10 万次，即约 0.255 微秒/次。这是纯函数微基准，不是输入延迟或帧率。
-- **消费方与回归**　两端 NumberKeyboard、直接调用这几个公开 Core helper 的外部消费方、非法原始值、decimalSeparator、precision、最大长度、前导零、身份证 X、删除/确认 payload、隐藏输入、a11y、SSR 和示例。不要用组件已经清洗过作为删除公共入口校验的理由。
-- **本地验证**　`pnpm exec vitest run tests/core/number-keyboard-utils.spec.ts tests/vue/NumberKeyboard.spec.ts tests/react/NumberKeyboard.spec.tsx`、`pnpm test:group:form`。
 
 ### O087 Input 抖动清理测试初始未激活动画，重复只读测试可合并
 
