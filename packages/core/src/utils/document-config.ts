@@ -33,6 +33,8 @@ interface DocumentSnapshot {
   lang: string | null
   theme: string | null
   colorScheme: string | null
+  hasClass: boolean
+  hasStyle: boolean
   darkClass: boolean
   colorSchemeStyle: string
 }
@@ -80,12 +82,14 @@ function snapshot(root: HTMLElement): DocumentSnapshot {
     lang: root.getAttribute('lang'),
     theme: root.getAttribute('data-tiger-theme'),
     colorScheme: root.getAttribute('data-tiger-color-scheme'),
+    hasClass: root.hasAttribute('class'),
+    hasStyle: root.hasAttribute('style'),
     darkClass: root.classList.contains('dark'),
     colorSchemeStyle: root.style.colorScheme
   }
 }
 
-function restore(root: HTMLElement, previous: DocumentSnapshot): void {
+function restore(root: HTMLElement, previous: DocumentSnapshot, cleanupEmpty = true): void {
   if (previous.dir === null) root.removeAttribute('dir')
   else root.setAttribute('dir', previous.dir)
   if (previous.dataTigerDir === null) root.removeAttribute('data-tiger-dir')
@@ -98,11 +102,27 @@ function restore(root: HTMLElement, previous: DocumentSnapshot): void {
   else root.setAttribute('data-tiger-color-scheme', previous.colorScheme)
   root.classList.toggle('dark', previous.darkClass)
   root.style.colorScheme = previous.colorSchemeStyle
+  if (
+    cleanupEmpty &&
+    !previous.hasClass &&
+    root.classList.length === 0 &&
+    root.hasAttribute('class')
+  ) {
+    root.removeAttribute('class')
+  }
+  if (
+    cleanupEmpty &&
+    !previous.hasStyle &&
+    !previous.colorSchemeStyle &&
+    root.getAttribute('style') === ''
+  ) {
+    root.removeAttribute('style')
+  }
 }
 
 function paintOwner(root: HTMLElement, state: OwnerState): void {
   const current = state.owners[state.owners.length - 1]
-  restore(root, state.baseline)
+  restore(root, state.baseline, false)
   if (!current) return
   const values = current.values
   // Paint both values once instead of once per setter.

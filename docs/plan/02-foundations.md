@@ -24,7 +24,6 @@
 | O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待               | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                       |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线          | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                  |
 | O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住            | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。 |
-| O313 | W2   | Core | Core 主题作用域卸载后 html 留下空属性与旧 scope    | I01-F42 | owner 全部卸载后 html 不留空 class/style；多 owner 交替卸载不残留过期 scope 属性；SSR 不变。     |
 
 ## 实施与验证
 
@@ -138,14 +137,6 @@
 - **收益（实测依据）**　没有运行时收益。O026 的 unpacked 差 110,187 B（4,744,862 → 4,634,675 B）此前没有任何门禁守住，本项把它交给 `pnpm publish:check`。
 - **消费方与回归**　只改本地发布检查脚本，不改包产物、exports 与测试。`pnpm publish:check` 在当前 UTF-8 产物上继续通过，tarball 冒烟与四个示例的结果不变。
 - **本地验证**　`pnpm publish:check --skip-build`、`pnpm format:check`。
-
-### O313 Core 主题作用域释放后在 html 留下空的 class、style 属性与过期的主题作用域属性
-
-- **现状**　`packages/core/src/themes/manager.ts:188–201` 的 `releaseScheme()` 把 `dark` 类与 `colorScheme` 还原成快照值：快照里没有 `dark` 类、没有内联 `colorScheme` 时，`classList.toggle('dark', false)` 与 `style.colorScheme = ''` 在 Chromium 留下空的 `class=""`、`style=""`（`data-tiger-color-scheme` 走 `removeAttribute`，没有这个问题）。`:204–214` 的 `releaseRoot()` 只在根上的 `data-tiger-theme-scope` 仍是自己的 scopeId 时还原，否则跳过；同一根上先后有两个作用域 A、B 时，A 先释放会跳过，B 后释放把属性还原成快照里 A 的 scopeId，于是没有任何 owner 与主题 `<style>` 残留时根上仍带 A 的 `data-tiger-theme-scope`。两端 ConfigProvider 经 `createDocumentConfigHandle` 走同一路径，同文档与 O312 的跨文档登记相同，SSR 不受影响。来源是 O312 验证报告的范围外事实，用户于 2026-12-22 批准登记。
-- **实施**　`releaseScheme()` 还原后，类列表与内联样式为空且快照里没有该属性时移除 `class`、`style` 属性；`releaseRoot()` 把 `data-tiger-theme-scope` 还原成快照里的 scopeId 之前，核对该 scopeId 是否仍对应一个活动的作用域（按根登记活动作用域，或以文档的 owner 链为准），不是则移除属性。不改公开导出，不改写入顺序与快照语义，`data-tiger-theme`、`data-tiger-color-scheme` 的还原不变；用户或其他库预置在 html 上的 `class`、`style` 与 `data-tiger-theme-scope` 原样保留。
-- **收益（以实测为准）**　卸载后 `<html>` 的 `outerHTML` 与挂载前逐字节相同；两端 SSR 输出不变。
-- **消费方与回归**　O014（一次 provider 提交只写入一份主题变量）、O015（嵌套 scope 的生命周期）、O312（跨文档 owner 的登记与卸载还原）、`tests/core/themes-manager.spec.ts` 与 `tests/core/document-config.spec.ts@@ 的既有用例、两端 ConfigProvider spec。
-- **本地验证**　`pnpm exec vitest run tests/core/themes-manager.spec.ts tests/core/document-config.spec.ts tests/core/modern-theme.spec.ts tests/vue/ConfigProvider.spec.ts tests/react/ConfigProvider.spec.tsx`；Chromium 两端：挂载设 `colorScheme="dark"` 的 Provider 之前与卸载之后 `<html>` 的 `outerHTML` 逐字节相同；同一根上外层先卸载、内层后卸载，终态无 `data-tiger-theme-scope`、无主题 `<style>`、owner 链为 0；SSR `renderToString` 与基点逐字节相同。
 
 ## 测试空档与折并
 

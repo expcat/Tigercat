@@ -4583,6 +4583,12 @@ Core 根入口移除了 `defaultToolbar` 和 `codeEditorHighlightClasses`。直�
 - **影响**　原先在「点 OK 同步返回后同 tick `flushSync` 卸载内层 Provider」或「点 OK 后同 tick 隐藏 `<Activity>`/Suspense」路径下于 `.catch`（或 `try/catch` 的 `catch` 分支）收到 `Error: cancel` 并做取消回滚、错误提示或分支处理的 React 调用方，现在会改走 `.then` 成功分支并收到 `onOk` 的返回值；该路径未挂 `.catch` 时的 `unhandledrejection` 也随之由 1 次降为 0 次（其余 cancel 路径仍为 1 次）。已知限制（与 Vue 仍存在的差别）：在**同一个同步调用（同一个 `flushSync`）里同时卸载两层及以上嵌套 `ConfigProvider`**（例如三层 Provider 中一次把内层与中间层同时卸载、只保留最外层）时，React 因最近外层 Provider 根也已脱离文档而以 `Error: cancel` 拒绝 1 次，Vue 因渲染 flush 排在确认续体微任务之后而以 `onOk` 返回值 resolve 1 次。普通赋值一次卸载两层时两端均 resolve 1 次；只卸载内层一层时两端均 resolve 1 次。
 - **迁移**　把确认成功后的业务副作用放在 `onOk` 内或 Promise 的 `.then` 中按返回值处理，不要再把「点 OK 后立刻收起内层视图」场景下的 `.catch` / `Error: cancel` 当作必然代表用户点击取消的依据。需要阻止本次确认关闭时，在 `onOk` 里调用 `event.preventDefault()` 或返回 `false`（异步确认则返回 Promise 并在完成前保持宿主挂载）；需要主动取消当前全部未决确认时显式调用 `destroyAllModals()`。若要求 React 与 Vue 在多层嵌套卸载下也完全一致，避免在同一个 `flushSync` 或同一个同步回调里同时卸载两层及以上嵌套 Provider，改为只卸载发起确认的内层 Provider（保留外层），或分两次提交卸载更新。
 
+### 主题作用域卸载后不再在 html 保留空 class/style 与过期 scope 属性（O313）
+
+- **变化**　Core `createTigerThemeScope` 与两端 `ConfigProvider` 的 document owner 在卸载（或释放最后一个 owner）后，若 `<html>` 原本没有 `class`、`style`、`data-tiger-theme-scope`、`data-tiger-theme` 属性，会把它们还原到不存在状态，不再留下空的 `class=""`、`style=""` 或已释放 peer 的 `data-tiger-theme-scope`。多 owner 交替卸载时，存活期间 `data-tiger-theme-scope` 跟随仍存活的主题作用域而不是已卸载的 peer；切到 `auto` 且当前 owner 仍是最近写入者时也会移除还原后产生的空 `class`/`style`。用户或其他库预置在 `<html>` 上的 `class`、`style`、`data-tiger-color-scheme`，以及外部写入后不再匹配当前 scope 标记的外部 `data-tiger-theme-scope` 均原样保留；scheme 三件套只还原该 owner 自己仍持有的字段，外部在写入之后改过的值优先保留。
+- **影响**　① 依赖卸载后 `<html>` 仍带 `data-tiger-theme-scope`（尤其是已卸载 owner 的 scopeId）或带空 `class`/`style` 属性的查询、样式选择器与测试断言会失效；卸载完成后根上不再残留这些临时标记。② 外部与库同时改写 scheme 时，非当前 owner 的卸载和切 `auto` 不再用旧快照覆盖外部刚写入的 `color-scheme`/`dark`/`data-tiger-color-scheme`；最近一次非 auto 写入之后的正常还原规则不变。SSR 输出、公开导出与类型不变。
+- **迁移**　不要在主题 Provider 或 `createTigerThemeScope` 卸载后通过残留的 `data-tiger-theme-scope` 或空 `class`/`style` 判断或定位根节点，改为在自己的容器元素上维护标记或使用 `:root` / `document.documentElement`。测试里若断言卸载后的 `<html>` 快照，请按挂载前的 `<html>` 断言（没有预置 `class`/`style` 时预期为 `<html>`）。需要长期生效的自定义类、样式或 `data-tiger-color-scheme` 请在挂载 Provider 之前预置到 `<html>` 上，或由外部代码在库写入后显式设置。
+
 ## v3.0.3
 
 本次修复 Tigercat_Admin 消费 3.0.2 时汇总的上游问题。行为变化涉及工作流归约、Tailwind dark 变体、CronEditor、通知与 NotificationBell，新增的 prop 与导出见下面各段。
