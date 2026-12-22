@@ -4,11 +4,13 @@
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/vue'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import userEvent from '@testing-library/user-event'
 import { type TigerLocale } from '@expcat/tigercat-core'
+import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-vue/ConfigProvider'
 import { confirmModal } from '@expcat/tigercat-vue/Modal'
+import { LoadingBar } from '@expcat/tigercat-vue/LoadingBar'
 import { expectNoA11yViolationsIsolated, trackThemeStyleWrites } from '../utils'
 
 const LocaleDisplay = defineComponent({
@@ -717,6 +719,119 @@ describe('ConfigProvider', () => {
       await expectNoA11yViolationsIsolated(container)
       expect(document.documentElement.getAttribute('dir')).toBe('ltr')
       expect(document.documentElement.getAttribute('lang')).toBe('zh-CN')
+    })
+  })
+
+  describe('Document owner placement', () => {
+    const mainHtmlAttrs = () =>
+      document.documentElement.outerHTML.slice(
+        0,
+        document.documentElement.outerHTML.indexOf('<head>')
+      )
+
+    it('registers on the host document html, writes LoadingBar in its locale and restores on unmount', async () => {
+      const iframe = document.createElement('iframe')
+      document.body.appendChild(iframe)
+      const idoc = iframe.contentDocument!
+      idoc.documentElement.setAttribute('lang', 'en')
+      const slot = idoc.createElement('div')
+      idoc.body.appendChild(slot)
+      LoadingBar.start()
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-tiger-loading-bar-container]')).toBeTruthy()
+      )
+      LoadingBar.clear()
+      const mainBefore = mainHtmlAttrs()
+
+      const mountTarget = idoc.createElement('div')
+      idoc.body.appendChild(mountTarget)
+      const app = createApp({
+        render: () =>
+          h(
+            ConfigProvider,
+            { locale: zhCN, theme: 'vibrant', colorScheme: 'dark' },
+            { default: () => h(Teleport, { to: slot }, [h('span', 'inside')]) }
+          )
+      })
+      app.mount(mountTarget)
+
+      const ihtml = idoc.documentElement
+      expect(ihtml.getAttribute('lang')).toBe('zh-CN')
+      expect(ihtml.getAttribute('dir')).toBe('ltr')
+      expect(ihtml.getAttribute('data-tiger-theme')).toBe('vibrant')
+      expect(ihtml.getAttribute('data-tiger-color-scheme')).toBe('dark')
+      expect(ihtml.getAttribute('data-tiger-theme-scope')).toBeTruthy()
+      expect(ihtml.classList.contains('dark')).toBe(true)
+
+      LoadingBar.start({ container: slot })
+      await vi.waitFor(() =>
+        expect(idoc.querySelector('[data-tiger-loading-bar-container]')).toBeTruthy()
+      )
+      const barText =
+        idoc.querySelector('[data-tiger-loading-bar-container]')?.getAttribute('aria-label') ??
+        idoc.querySelector('[role="status"]')?.textContent
+      expect(barText).toBe(zhCN.common?.loadingText)
+      expect(barText).toBe('加载中...')
+      LoadingBar.clear()
+
+      app.unmount()
+      expect(ihtml.getAttribute('lang')).toBe('en')
+      expect(ihtml.getAttribute('dir')).toBeNull()
+      expect(ihtml.getAttribute('data-tiger-theme')).toBeNull()
+      expect(ihtml.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(ihtml.classList.contains('dark')).toBe(false)
+      expect(ihtml[Symbol.for('tigercat.documentOwners')]).toBeUndefined()
+      expect(mainHtmlAttrs()).toBe(mainBefore)
+      expect(idoc.querySelectorAll('style[data-tiger-theme-style]')).toHaveLength(0)
+      document.querySelectorAll('style[data-tiger-theme-style]').forEach((node) => node.remove())
+      iframe.remove()
+    })
+
+    it('writes only the outermost owner into a Teleport target document html', async () => {
+      const iframe = document.createElement('iframe')
+      document.body.appendChild(iframe)
+      const idoc = iframe.contentDocument!
+      idoc.documentElement.setAttribute('lang', 'en')
+      const slot = idoc.createElement('div')
+      idoc.body.appendChild(slot)
+      const mainBefore = mainHtmlAttrs()
+
+      const app = createApp({
+        render: () =>
+          h(Teleport, { to: slot }, [
+            h(ConfigProvider, { locale: zhCN, theme: 'vibrant' }, () => [
+              h(ConfigProvider, { theme: 'minimal' }, () => h('span', { id: 'nested-owner' }, 'n')),
+              h(ConfigProvider, { document: false }, () => h('span', 'df'))
+            ])
+          ])
+      })
+      const mountTarget = document.createElement('div')
+      document.body.appendChild(mountTarget)
+      app.mount(mountTarget)
+      await nextTick()
+
+      expect(idoc.documentElement.getAttribute('lang')).toBe('zh-CN')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBe('vibrant')
+      const owners = (
+        idoc.documentElement as HTMLElement & {
+          [key: symbol]: { owners: unknown[] } | undefined
+        }
+      )[Symbol.for('tigercat.documentOwners')]
+      expect(owners?.owners).toHaveLength(1)
+      const nestedHost = idoc.getElementById('nested-owner')?.closest('[data-tiger-config-root]')
+      expect(nestedHost?.getAttribute('data-tiger-theme')).toBe('minimal')
+      expect(nestedHost?.getAttribute('data-tiger-theme-scope')).toBeTruthy()
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBe('vibrant')
+      expect(mainHtmlAttrs()).toBe(mainBefore)
+
+      app.unmount()
+      expect(idoc.documentElement.getAttribute('lang')).toBe('en')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBeNull()
+      expect(idoc.documentElement.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(mainHtmlAttrs()).toBe(mainBefore)
+      expect(idoc.querySelectorAll('style[data-tiger-theme-style]')).toHaveLength(0)
+      iframe.remove()
+      mountTarget.remove()
     })
   })
 })

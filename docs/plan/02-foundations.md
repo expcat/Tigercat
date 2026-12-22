@@ -24,7 +24,6 @@
 | O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待               | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                       |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线          | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                  |
 | O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住            | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。 |
-| O312 | W2   | 双端 | ConfigProvider 的 owner 登记在全局 document 上     | I01-F41 | owner 挂到另一份文档时属性落到该文档的 html；嵌套 Provider 仍不写 html，同文档挂载与 SSR 不变。  |
 
 ## 实施与验证
 
@@ -138,14 +137,6 @@
 - **收益（实测依据）**　没有运行时收益。O026 的 unpacked 差 110,187 B（4,744,862 → 4,634,675 B）此前没有任何门禁守住，本项把它交给 `pnpm publish:check`。
 - **消费方与回归**　只改本地发布检查脚本，不改包产物、exports 与测试。`pnpm publish:check` 在当前 UTF-8 产物上继续通过，tarball 冒烟与四个示例的结果不变。
 - **本地验证**　`pnpm publish:check --skip-build`、`pnpm format:check`。
-
-### O312 ConfigProvider 把文档 owner 登记在运行代码的全局 document 上，与挂载位置无关
-
-- **现状**　两端 ConfigProvider 判断 document owner 时只看 `document` prop 与父级是否已是 owner（Vue `ConfigProvider.ts:82`、React `ConfigProvider.tsx:43`），创建 handle 时无参调用 Core 的 `createDocumentConfigHandle()`（Vue `:169`、React `:123`），root 落到运行代码的全局 `document.documentElement`（`packages/core/src/utils/document-config.ts:140`）。lang、dir、data-tiger-theme、data-tiger-color-scheme、dark 类、主题作用域属性与 locale 因此写在全局文档的 html 上，与 Provider 实际挂载到哪份文档无关。应用在 iframe 自己的 realm 里运行时自然登记到 iframe 的 html；主文档代码把 Provider 渲染进 iframe（React Portal、Vue Teleport 到 iframe 元素）时，owner 仍落在主文档的 html，iframe 的 html 没有 lang、direction 与 data-tiger-theme-scope，O309 的 LoadingBar 只能回退主文档的 locale。嵌套 Provider 因父级已是 owner 而不是 owner，不写任何 html，这个规则本任务不改。Core 的 `createDocumentConfigHandle(root?)` 与 `readDocumentOwnerLocale(root?)`（`document-config.ts:130`）已按根元素存取 owner，两份文档互不清除。来源是 O309 实现报告的范围外事实，用户于 2026-12-22 批准登记（公开行为变更，进破坏性版本）。
-- **实施**　方向已定（见 14 篇「开工前要先定方向」的「ConfigProvider 的文档归属」）：document owner 的判定不变（`document` 不为 false 且父级不是 owner），只改登记位置：owner 的 handle 以宿主的 `ownerDocument.documentElement` 为 root 创建，属性与 locale 落到宿主文档的 html；嵌套 Provider 仍不写 html，主题照旧走宿主 div 上的嵌套作用域。宿主未挂载时拿不到文档：React 在创建 handle 的 layout effect 里读 `hostRef.current`（宿主 div 是本组件的子 fiber，ref 先于本组件的 layout effect 挂上）；Vue 在 setup 阶段沿用现状登记到全局 document，宿主挂载后若在另一份文档则释放旧 handle、在该文档重建，同文档时不重建，写入次数与 O014 口径一致。挂载后宿主换文档的处理按最小改动做，做不到的写明已知限制。不改 Core，不新增公开导出，`document={false}` 的语义不变。同步改写 ConfigProvider 文档里「写到 html」的说明，重跑 `pnpm docs:api` 与 `pnpm mcp:build`。
-- **收益（以实测为准）**　经 `app.mount`、Portal 或 Teleport 挂到另一份文档的根 Provider 让该文档的 html 得到 lang、dir、data-tiger-theme 与主题作用域属性，O309 的 LoadingBar 在该文档读到它的 locale；同文档挂载的属性、写入顺序与快照还原不变，SSR 输出不变。
-- **消费方与回归**　O014、O015 的 provider 提交次数与嵌套 scope 生命周期；嵌套 Provider 不写任何 html；O176、O306 的反馈作用域；O309 的 LoadingBar 回退；Message 与 notification 仍读全局 document 的 owner；SSR `renderToString` 输出逐字节不变；`tests/vue/ConfigProvider.spec.ts`、`tests/react/ConfigProvider.spec.tsx` 既有用例。
-- **本地验证**　`pnpm exec vitest run tests/vue/ConfigProvider.spec.ts tests/react/ConfigProvider.spec.tsx`；Chromium 两端：主文档没有 Provider，设 zhCN 与主题的根 Provider 经 `app.mount`（Vue）或 Portal/Teleport（两端）挂进同源 iframe 的元素，iframe 的 html 带 lang="zh-CN"、dir、data-tiger-theme 与 data-tiger-theme-scope，主文档 html 不被写入，iframe 里的 LoadingBar 显示 zh-CN 文案；卸载后 iframe 的 html 还原；根 Provider 传 `document={false}` 时 iframe 的 html 不变；根 Provider 之下的嵌套 Provider 仍不写 iframe 的 html。
 
 ## 测试空档与折并
 

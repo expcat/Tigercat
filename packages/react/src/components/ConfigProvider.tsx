@@ -120,7 +120,7 @@ export const ConfigProvider: React.FC<ConfigProviderProps> = ({
 
   useLayoutEffect(() => {
     if (!isDocumentOwner) return
-    const handle = createDocumentConfigHandle()
+    const handle = createDocumentConfigHandle(hostRef.current?.ownerDocument.documentElement)
     documentHandleRef.current = handle
     return () => {
       handle.dispose()

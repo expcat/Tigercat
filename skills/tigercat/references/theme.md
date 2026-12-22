@@ -22,6 +22,9 @@ are present, `data-tiger-color-scheme="light"` wins over a `dark` class.
 provider owns `<html>`: theme, color scheme, `dir`, and `lang`. Nested providers update
 `useTigerConfig()` and apply an explicit theme to their subtree. Each root keeps its own scope.
 An earlier root unmounting does not clear a later sibling's `dir`.
+`<html>` is the document element of the document that holds this provider's host element
+(`app.mount`, Teleport, or Portal target), so a root provider mounted into an iframe writes
+the iframe's `<html>` and registers its locale owner there, not on the main document.
 
 `lang` on `<html>` is this layer's locale id (`locale.locale`). A locale overlay with no id
 does not replace an existing `lang`.

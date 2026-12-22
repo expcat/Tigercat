@@ -15,14 +15,14 @@ description: Compact generated Tigercat Basic props reference
 
 Note: 命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，它尚未结算的确认 Promise 会以 `Error: cancel` 拒绝一次（包括延迟返回的 `onOk` 尚未完成时）；外层 `ConfigProvider` 的确认不受影响。
 
-| Prop           | Type                   | Default | Notes                                                                                                   |
-| -------------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `locale?`      | `TigerLocaleInput`     | `-`     | Locale object, Promise, or loader. Nested providers merge onto the parent.                              |
-| `dir?`         | `TigerLocaleDirection` | `-`     | Explicit text direction. Wins over locale.direction and language-id inference.                          |
-| `theme?`       | `string`               | `-`     | Theme name applied to the document by the outermost provider                                            |
-| `colorScheme?` | `ColorScheme`          | `-`     | Color scheme. 'auto' follows the class/attr already on <html>; light when neither is set (SSR default). |
+| Prop           | Type                   | Default | Notes                                                                                                                    |
+| -------------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `locale?`      | `TigerLocaleInput`     | `-`     | Locale object, Promise, or loader. Nested providers merge onto the parent.                                               |
+| `dir?`         | `TigerLocaleDirection` | `-`     | Explicit text direction. Wins over locale.direction and language-id inference.                                           |
+| `theme?`       | `string`               | `-`     | Theme name applied to the host document's <html> by the outermost provider (nested providers scope it to their own host) |
+| `colorScheme?` | `ColorScheme`          | `-`     | Color scheme. 'auto' follows the class/attr already on <html>; light when neither is set (SSR default).                  |
 
 ### Remaining props (complete public API)
 
-- `document?`: `boolean`; default `-`. When false, this provider only supplies context and does not write <html>.
+- `document?`: `boolean`; default `-`. When false, this provider only supplies context and does not write <html> of its host document.
 - `iconRegistry?`: `IconRegistry`; default `-`. App-owned icon registry. Wins over the parent registry.

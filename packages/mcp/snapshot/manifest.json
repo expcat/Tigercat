@@ -202,7 +202,7 @@
     "skills/tigercat/references/examples/workflow-timeline.md": "f433fc8e794cf0ddb08b31d3acb3ea4ca1238752bd320eb1df87fafe1eb2752e",
     "skills/tigercat/references/examples/workflow-viewer.md": "aa81415ae89ed9d032cd678500548e8acd8ee7fd908b8358aa9e658cb6578af4",
     "skills/tigercat/references/getting-started.md": "829c37ff95ec04e3a4734cdb13f8490a008ef4d8fd5ebe8043296eb4f23e16ce",
-    "skills/tigercat/references/i18n.md": "2e13ec3bb78f5d782f1a2ee659d4a4d78a87ccb9c24439730b255485ae695995",
+    "skills/tigercat/references/i18n.md": "90fa9d69b38b5957128da2a3f4f226e71a0bb17fc784cfaa5dc695786012729b",
     "skills/tigercat/references/performance.md": "bfc47ba1d5357ac19fd935ed57be25e01feb9281c5eb1ba24198426d2c11dd99",
     "skills/tigercat/references/react/index.md": "861fded73c4cc79688b8905fc9c1e1cc9c690ad9a2c6b6fb78c964ee50150c3a",
     "skills/tigercat/references/recipes/building-apps.md": "14825807cad759ac81d9ccb826e247117019f7f353733f1fd29723409f918c79",
@@ -254,7 +254,7 @@
     "skills/tigercat/references/shared/props/color-swatch.md": "cbb3e7d521adcdccfcda425df172c57cade514a75aa52bbc544de9de56811478",
     "skills/tigercat/references/shared/props/comment-thread.md": "97d77f78df2fcafe5599f4349fffe8450331c5c20a20173bea31b69d27888865",
     "skills/tigercat/references/shared/props/composite.md": "962b60b225b8e07e2169cab543aeda05a0aabd791d809bd2f6b199174b1771be",
-    "skills/tigercat/references/shared/props/config-provider.md": "8682aca8170d0d06f7d2e939072120a1139b350bdb2bfe0e2eab04144bd1fee9",
+    "skills/tigercat/references/shared/props/config-provider.md": "a86fb4330bfb0bb00f2d8737b725801b960c5370555c449a8b52daf98da71113",
     "skills/tigercat/references/shared/props/container.md": "7b9f60a6c5a1e85848259ec4bdae1c3681c19f622122d5c33a6139bb1c5a0339",
     "skills/tigercat/references/shared/props/content.md": "b630da1876d86d36a354f69b53234a60fafb709e4d3853cc5c1dd5be25fe825e",
     "skills/tigercat/references/shared/props/context-menu-item.md": "a80a292b7e918a19726cbc8c4e5f2a28783bb811b7fef6ec6a1449cd2e60988f",
@@ -403,7 +403,7 @@
     "skills/tigercat/references/shared/props/workflow-timeline.md": "bf6692b0a976c9d1cb02b6987fb3fb8fad6c99853eee0d838ab6139dd1b7ac92",
     "skills/tigercat/references/shared/props/workflow-viewer.md": "3aed789f380293e73baa3ed3cdfdef239121aebf616a1242a998d849cd1c85ad",
     "skills/tigercat/references/ssr.md": "1b3c06ac99727223f5df52badb86d0b906c6191962a921928b03485032757ee2",
-    "skills/tigercat/references/theme.md": "197d3ab4f599d5dfdead30797a8b3caa01f227f11b95ddbe9317f018095f530a",
+    "skills/tigercat/references/theme.md": "fbcdbd6da5f071cac3c010086d6461cd83fdce8ccd2373e8d0fe6d6e9f4b7da9",
     "skills/tigercat/references/tokens.md": "2cf07f020d17dbed625a97b17b20cc64da54e77b80b08e72a030de3f8171e5a4",
     "skills/tigercat/references/vue/index.md": "93fc8a5e2fd0fea0dcf342275056521de5272108efc566c9bc136386f0c0f44c"
   }

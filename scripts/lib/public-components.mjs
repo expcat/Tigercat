@@ -193,7 +193,8 @@ export const FRAMEWORK_COMPONENTS = {
         name: 'theme?',
         type: 'string',
         defaultValue: '-',
-        description: 'Theme name applied to the document by the outermost provider'
+        description:
+          "Theme name applied to the host document's <html> by the outermost provider (nested providers scope it to their own host)"
       },
       {
         name: 'colorScheme?',
@@ -206,7 +207,8 @@ export const FRAMEWORK_COMPONENTS = {
         name: 'document?',
         type: 'boolean',
         defaultValue: '-',
-        description: 'When false, this provider only supplies context and does not write <html>.'
+        description:
+          'When false, this provider only supplies context and does not write <html> of its host document.'
       },
       {
         name: 'iconRegistry?',

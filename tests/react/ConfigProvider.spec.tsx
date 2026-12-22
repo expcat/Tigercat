@@ -5,6 +5,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createPortal } from 'react-dom'
 import {
   activateFeedbackScope,
   enqueueMessage,
@@ -18,6 +19,7 @@ import {
 import React from 'react'
 import { ConfigProvider, useTigerConfig } from '@expcat/tigercat-react/ConfigProvider'
 import { confirmModal } from '@expcat/tigercat-react/Modal'
+import { LoadingBar } from '@expcat/tigercat-react/LoadingBar'
 import { expectNoA11yViolationsIsolated, trackThemeStyleWrites } from '../utils/react'
 
 function LocaleDisplay() {
@@ -956,6 +958,168 @@ describe('ConfigProvider', () => {
       await expectNoA11yViolationsIsolated(container)
       expect(document.documentElement.getAttribute('dir')).toBe('ltr')
       expect(document.documentElement.getAttribute('lang')).toBe('zh-CN')
+    })
+  })
+
+  describe('Document owner placement', () => {
+    const mainHtmlAttrs = () =>
+      document.documentElement.outerHTML.slice(
+        0,
+        document.documentElement.outerHTML.indexOf('<head>')
+      )
+
+    it('registers on the iframe html under StrictMode, writes LoadingBar in its locale and restores on unmount', async () => {
+      const { zhCN } = await import('@expcat/tigercat-core/locales/zh-CN')
+      const iframe = document.createElement('iframe')
+      document.body.appendChild(iframe)
+      const idoc = iframe.contentDocument!
+      idoc.documentElement.setAttribute('lang', 'en')
+      const slot = idoc.createElement('div')
+      idoc.body.appendChild(slot)
+      const mainBefore = mainHtmlAttrs()
+      const flush = async () => {
+        await act(async () => {
+          await Promise.resolve()
+          await Promise.resolve()
+        })
+      }
+
+      const view = render(
+        <React.StrictMode>
+          {createPortal(
+            <ConfigProvider locale={zhCN} theme="vibrant" colorScheme="dark">
+              <span>inside</span>
+            </ConfigProvider>,
+            slot
+          )}
+        </React.StrictMode>
+      )
+
+      const ihtml = idoc.documentElement
+      expect(ihtml.getAttribute('lang')).toBe('zh-CN')
+      expect(ihtml.getAttribute('dir')).toBe('ltr')
+      expect(ihtml.getAttribute('data-tiger-theme')).toBe('vibrant')
+      expect(ihtml.getAttribute('data-tiger-color-scheme')).toBe('dark')
+      expect(ihtml.getAttribute('data-tiger-theme-scope')).toBeTruthy()
+      expect(ihtml.classList.contains('dark')).toBe(true)
+      const owners = (ihtml as HTMLElement & { [key: symbol]: { owners: unknown[] } | undefined })[
+        Symbol.for('tigercat.documentOwners')
+      ]
+      expect(owners?.owners).toHaveLength(1)
+
+      act(() => {
+        LoadingBar.start({ container: slot })
+      })
+      await act(async () => {
+        await vi.waitFor(() =>
+          expect(idoc.querySelector('[data-tiger-loading-bar-container]')).toBeTruthy()
+        )
+      })
+      await flush()
+      const barContainer = idoc.querySelector('[data-tiger-loading-bar-container]')
+      const barText =
+        barContainer?.getAttribute('aria-label') ??
+        idoc.querySelector('[role="status"]')?.textContent
+      expect(barText).toBe('加载中...')
+      act(() => {
+        LoadingBar.clear()
+      })
+      await flush()
+
+      view.unmount()
+      expect(ihtml.getAttribute('lang')).toBe('en')
+      expect(ihtml.getAttribute('dir')).toBeNull()
+      expect(ihtml.getAttribute('data-tiger-theme')).toBeNull()
+      expect(ihtml.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(ihtml.classList.contains('dark')).toBe(false)
+      expect(
+        (ihtml as unknown as Record<symbol, unknown>)[Symbol.for('tigercat.documentOwners')]
+      ).toBeUndefined()
+      expect(idoc.querySelectorAll('style[data-tiger-theme-style]')).toHaveLength(0)
+      expect(mainHtmlAttrs()).toBe(mainBefore)
+      iframe.remove()
+    })
+
+    it('leaves iframe html untouched for document={false} and for nested providers, and clears hidden owners', async () => {
+      const { zhCN } = await import('@expcat/tigercat-core/locales/zh-CN')
+      const iframe = document.createElement('iframe')
+      document.body.appendChild(iframe)
+      const idoc = iframe.contentDocument!
+      idoc.documentElement.setAttribute('lang', 'en')
+      const slot = idoc.createElement('div')
+      idoc.body.appendChild(slot)
+      const mainBefore = mainHtmlAttrs()
+      const ownerCount = () =>
+        (
+          idoc.documentElement as HTMLElement & {
+            [key: symbol]: { owners: unknown[] } | undefined
+          }
+        )[Symbol.for('tigercat.documentOwners')]?.owners.length ?? 0
+
+      const noDoc = render(
+        createPortal(
+          <ConfigProvider document={false} locale={zhCN} theme="vibrant">
+            <span>context only</span>
+          </ConfigProvider>,
+          slot
+        )
+      )
+      expect(idoc.documentElement.getAttribute('lang')).toBe('en')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBeNull()
+      expect(ownerCount()).toBe(0)
+      noDoc.unmount()
+
+      let showFallback!: (value: boolean) => void
+      const pending = new Promise<never>(() => {})
+      function MaybeSuspend({ suspend }: { suspend: boolean }): React.ReactElement {
+        if (suspend) throw pending
+        return <span>suspended content</span>
+      }
+      function Harness() {
+        const [suspend, setSuspend] = React.useState(false)
+        showFallback = setSuspend
+        return createPortal(
+          <>
+            <ConfigProvider locale={zhCN} theme="vibrant">
+              <ConfigProvider theme="minimal">
+                <span data-testid="nested-owner">nested</span>
+              </ConfigProvider>
+            </ConfigProvider>
+            <React.Activity mode={suspend ? 'hidden' : 'visible'}>
+              <ConfigProvider locale={{ locale: 'ja-JP' }} theme="modern">
+                <MaybeSuspend suspend={suspend} />
+              </ConfigProvider>
+            </React.Activity>
+          </>,
+          slot
+        )
+      }
+      const view = render(<Harness />)
+      expect(ownerCount()).toBe(2)
+      expect(idoc.documentElement.getAttribute('lang')).toBe('ja-JP')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBe('modern')
+      const nestedSpan = idoc.querySelector('[data-testid="nested-owner"]')
+      const nestedHost = nestedSpan?.closest('[data-tiger-config-root]')
+      expect(nestedHost?.getAttribute('data-tiger-theme')).toBe('minimal')
+      expect(nestedHost?.getAttribute('data-tiger-theme-scope')).toBeTruthy()
+
+      act(() => {
+        showFallback(true)
+      })
+      expect(ownerCount()).toBe(1)
+      expect(idoc.documentElement.getAttribute('lang')).toBe('zh-CN')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBe('vibrant')
+      expect(idoc.documentElement.getAttribute('lang')).toBe('zh-CN')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBe('vibrant')
+      expect(ownerCount()).toBe(1)
+      view.unmount()
+
+      expect(ownerCount()).toBe(0)
+      expect(idoc.documentElement.getAttribute('lang')).toBe('en')
+      expect(idoc.documentElement.getAttribute('data-tiger-theme')).toBeNull()
+      expect(idoc.documentElement.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(mainHtmlAttrs()).toBe(mainBefore)
+      iframe.remove()
     })
   })
 })
