@@ -400,7 +400,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   LoadingBar: {
     notes:
-      '`error` 和 `finish` 共用 `start` 计数。还有未结束的 `start` 时保持加载，全部结束再进入成功或失败然后隐藏。开始、失败、结束各说一次，百分比留在 `progressbar` 上。'
+      '`error` 和 `finish` 共用 `start` 计数。还有未结束的 `start` 时保持加载，全部结束再进入成功或失败然后隐藏。开始、失败、结束各说一次，百分比留在 `progressbar` 上。减少动态效果下，没有未结束的 `start` 时，`error` 会短暂挂入状态文本，不渲染进度条，随后清理宿主。'
   },
   Message: {
     notes:

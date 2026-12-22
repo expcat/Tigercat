@@ -57,8 +57,34 @@ describe('LoadingBar (Vue)', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     LoadingBar.clear()
     document.body.innerHTML = ''
+  })
+
+  it('renders then cleans a cold error status in reduced motion without a progressbar', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('prefers-reduced-motion'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn()
+      }))
+    )
+
+    LoadingBar.error()
+    await flushHost()
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1)
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('Loading failed')
+    expect(getContainer()).toBeNull()
+    expect(document.querySelectorAll('[data-tiger-imperative-host]')).toHaveLength(1)
+
+    vi.runAllTimers()
+    await flushHost()
+    expect(document.querySelector('[role="status"]')).toBeNull()
+    expect(document.querySelector('[data-tiger-imperative-host]')).toBeNull()
   })
 
   it('shows a top progressbar on start without a live region', async () => {

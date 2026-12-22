@@ -83,9 +83,11 @@ function LoadingBarHost() {
   )
 }
 
-function syncHost(container?: string | HTMLElement): void {
+function syncHost(container?: string | HTMLElement, preserveExisting = false): void {
   if (!isBrowser()) return
-  if (!getController().getState().visible) return
+  const state = getController().getState()
+  if (!state.visible && !state.notice) return
+  if (preserveExisting && host.isMounted()) return
   host.ensure(container)
 }
 
@@ -108,16 +110,12 @@ export const LoadingBar: LoadingBarApi = {
   finish(): void {
     if (!isBrowser()) return
     getController().finish()
-    if (getController().getState().visible) {
-      syncHost(getController().getState().container)
-    }
+    syncHost(getController().getState().container, true)
   },
   error(): void {
     if (!isBrowser()) return
     getController().error()
-    if (getController().getState().visible) {
-      syncHost(getController().getState().container)
-    }
+    syncHost(getController().getState().container, true)
   },
   clear(): void {
     if (!isBrowser()) return

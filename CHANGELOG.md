@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **LoadingBar 减少动态效果下的失败状态（双端，O175）**：没有未结束的 `start` 时，`error` 会短暂挂入 locale 对应的 `role="status"`，不渲染进度条并按既有 0 ms 清理节拍卸载；已挂载的显式容器保持同一宿主。Chromium 149 对根/子路径、en-US/zh-CN、三轮同页交互、宿主脱离文档与同步重启/清理做了基点对照；定向 32 例、覆盖率、special 38 例、a11y 45 例、MCP 23 例、SSR 及生成物检查通过。全量共 10,781 例，仅已知 Dropdown 用例首轮间歇失败，单文件 46 例重跑通过。48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,701 / 271,209 / 265,924 B。真实读屏器的准确播报与是否重复仍待 V-C22-01 人工验收。
+
 - **优化命令式反馈首次清理的按需加载（双端，O173）**：首次单独 `clear` 不再载入 Message、notification 与 LoadingBar 实现，SSR 根入口直接返回；已有加载 Promise 时的清理顺序、position/onClose 与 LoadingBar start 计数保持。公开 Core `clearNotifications(scope, position?)` 新增可选第二参数，省略时仍清空全部位置，传入时只清指定位置。以基点 `1a47c41f4` 和当前产物各跑 24 个独立探针，改后 SSR 根/子路径及 DOM 子路径均为 0 个新增框架文件，DOM 根仅载入 Root 代理与共享 chunk；四组打包 ESM 回归、冷启动 open/clear/open、12 个 SSR 首次 open 与 4 组 SSR clear 对照通过。全量 10,779 例、四项覆盖率、special 38 例、a11y 45 例、发布与生成物检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,701 / 271,198 / 265,907 B。
 
 - **修复 Vue 通知容器 outlet 生命周期（Vue，O172）**：每个声明式 NotificationContainer 在 setup 使用稳定的实例 outlet id，不再按位置共用登记；同位置多组通知均保留，换位和卸载不残留旧层，命令式 `portal:false` 路径不变。同位置双容器的 SSR 从只输出后一组改为输出两组，Chromium 149 水合无警告，两容器关闭与 action、`portal:false` 和 Provider 卸载均通过；不互斥组合的 SSR HTML 与基点逐字节一致。全量 10,779 例、四项覆盖率、special、a11y、feedback 820 例、生成物、MCP 和静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,166 / 265,854 B，Vue 较基点增加 60 B。
