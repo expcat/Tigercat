@@ -5,6 +5,7 @@ import {
   inject,
   nextTick,
   onMounted,
+  onScopeDispose,
   provide,
   ref,
   useId,
@@ -197,11 +198,13 @@ export const NumberKeyboard = defineComponent({
       })
     })
     useVueBodyScrollLock(overlayEnabled)
-    useVueEscapeKey({
-      enabled: overlayEnabled,
-      onEscape: () => setOpenSafe(false),
-      layerRef: sheetRef
-    })
+    onScopeDispose(
+      useVueEscapeKey({
+        enabled: overlayEnabled,
+        onEscape: () => setOpenSafe(false),
+        layerRef: sheetRef
+      })
+    )
 
     function setOpenSafe(next: boolean) {
       if (!overlayMode.value || effectiveDisabled.value || next === isOpen.value) return

@@ -9,18 +9,21 @@ import {
   defineComponent,
   h,
   nextTick,
+  ref,
   withModifiers
 } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
+import * as core from '@expcat/tigercat-core'
+import { enUS } from '@expcat/tigercat-core/locales/en-US'
+import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
+import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { Modal } from '@expcat/tigercat-vue/Modal'
-import { enUS } from '@expcat/tigercat-core/locales/en-US'
-import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
-import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
+import { FloatButtonGroup } from '@expcat/tigercat-vue/FloatButton'
 import { axe, expectNoA11yViolations } from '../utils'
 
 const deleteName = enUS.numberKeyboard!.deleteText!
@@ -389,6 +392,93 @@ describe('NumberKeyboard', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     await fireEvent.click(screen.getByRole('button', { name: confirmName }))
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('releases the Escape entry and keydown listener on open unmount without intercepting later Escape', async () => {
+    const depths = new Map<Document, number>()
+    const netBubbleKeydowns = new Map<Document, number>()
+    const realRegister = core.registerEscapeDismiss
+    const registerSpy = vi
+      .spyOn(core, 'registerEscapeDismiss')
+      .mockImplementation((doc, onEscape, getLayer) => {
+        const release = realRegister(doc, onEscape, getLayer)
+        depths.set(doc, (depths.get(doc) ?? 0) + 1)
+        return () => {
+          depths.set(doc, Math.max(0, (depths.get(doc) ?? 0) - 1))
+          release()
+        }
+      })
+
+    const realAdd = Document.prototype.addEventListener
+    const realRemove = Document.prototype.removeEventListener
+    const addSpy = vi.spyOn(Document.prototype, 'addEventListener').mockImplementation(function (
+      this: Document,
+      type,
+      listener,
+      options
+    ) {
+      const capture = typeof options === 'boolean' ? options : Boolean(options?.capture)
+      if (type === 'keydown' && !capture) {
+        netBubbleKeydowns.set(this, (netBubbleKeydowns.get(this) ?? 0) + 1)
+      }
+      return realAdd.call(this, type, listener, options)
+    } as never)
+    const removeSpy = vi
+      .spyOn(Document.prototype, 'removeEventListener')
+      .mockImplementation(function (this: Document, type, listener, options) {
+        const capture = typeof options === 'boolean' ? options : Boolean(options?.capture)
+        if (type === 'keydown' && !capture) {
+          netBubbleKeydowns.set(this, Math.max(0, (netBubbleKeydowns.get(this) ?? 0) - 1))
+        }
+        return realRemove.call(this, type, listener, options)
+      } as never)
+
+    const pressEsc = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      document.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    try {
+      const baseDepth = depths.get(document) ?? 0
+      const baseListeners = netBubbleKeydowns.get(document) ?? 0
+
+      const open = render(NumberKeyboard, { props: { defaultOpen: true } })
+      await nextTick()
+      await nextTick()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(depths.get(document) ?? 0).toBe(baseDepth + 1)
+      open.unmount()
+
+      expect(depths.get(document) ?? 0).toBe(baseDepth)
+      expect(netBubbleKeydowns.get(document) ?? 0).toBe(baseListeners)
+      expect(pressEsc()).toBe(false)
+
+      // A later FloatButtonGroup still owns Escape cleanly once opened.
+      const groupOpen = ref(false)
+      const group = render(
+        defineComponent({
+          setup: () => () =>
+            h(FloatButtonGroup, {
+              open: groupOpen.value,
+              'onUpdate:open': (value: boolean) => (groupOpen.value = value)
+            })
+        })
+      )
+      groupOpen.value = true
+      await nextTick()
+      const trigger = document.querySelector('[aria-expanded]') as HTMLElement
+      expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      await fireEvent.keyDown(document, { key: 'Escape' })
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      group.unmount()
+      expect(depths.get(document) ?? 0).toBe(baseDepth)
+      expect(netBubbleKeydowns.get(document) ?? 0).toBe(baseListeners)
+    } finally {
+      registerSpy.mockRestore()
+      addSpy.mockRestore()
+      removeSpy.mockRestore()
+    }
   })
 
   it('writes the committed string into FormItem', async () => {
