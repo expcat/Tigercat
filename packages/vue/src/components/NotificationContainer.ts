@@ -25,7 +25,7 @@ import {
   type NotificationPosition
 } from '@expcat/tigercat-core'
 import { createStatusIcon } from '../utils/icon-helpers'
-import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
+import { createOverlayOutletId, renderVueOverlayOutlet } from '../utils/overlay-outlet'
 import { useResolvedTigerLocale } from './tiger-config'
 import { isNodeOfAnyRealm } from '../utils/node-realm'
 
@@ -67,6 +67,7 @@ export const NotificationContainer = /* @__PURE__ */ defineComponent({
   },
   emits: ['close', 'pause', 'resume'],
   setup(props, { attrs, emit }) {
+    const outletId = createOverlayOutletId('notification')
     const locale = useResolvedTigerLocale()
     const containerClasses = computed(() =>
       classNames(
@@ -247,7 +248,7 @@ export const NotificationContainer = /* @__PURE__ */ defineComponent({
         },
         props.notifications.map(renderNotificationItem)
       )
-      return props.portal ? renderVueOverlayOutlet(`notification-${props.position}`, node) : node
+      return props.portal ? renderVueOverlayOutlet(outletId, node) : node
     }
   }
 })

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复 Vue 通知容器 outlet 生命周期（Vue，O172）**：每个声明式 NotificationContainer 在 setup 使用稳定的实例 outlet id，不再按位置共用登记；同位置多组通知均保留，换位和卸载不残留旧层，命令式 `portal:false` 路径不变。同位置双容器的 SSR 从只输出后一组改为输出两组，Chromium 149 水合无警告，两容器关闭与 action、`portal:false` 和 Provider 卸载均通过；不互斥组合的 SSR HTML 与基点逐字节一致。全量 10,779 例、四项覆盖率、special、a11y、feedback 820 例、生成物、MCP 和静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,166 / 265,854 B，Vue 较基点增加 60 B。
+
 - **修复 React Pagination 省略号跳页聚焦（React，O155）**：省略号按钮经点击或 Enter 聚焦同一容器的跳页输入，提交前不翻页，输入 30 并提交后仅发一次 `change(30, 10)`；双侧省略号与禁用路径均有回归用例。Chromium 149 验证根入口、子路径、Vue 对照及 List/Table 内置分页，SSR HTML 与基点逐字节一致，水合无警告且点击可聚焦。全量 10,777 例、四项覆盖率阈值、special、a11y、生成物和静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,106 / 265,854 B，React 较基点增加 6 B。
 
 - **Breadcrumb 折叠菜单保留名称与当前页语义（双端，O154）**：折叠项沿用原始 children/slot 和图标，显式 current 恢复 `aria-current="page"`。修复纯注释 VNode 与空 Fragment 被误判为内容的问题，两者与无内容项均保留 href 名称回退。组件 Note、props/examples 参考文档和 MCP 快照已同步。Chromium 149 验证名称、键盘、关闭回焦和显式 current 的原生链接行为，SSR 7,343 B 与基点逐字节一致，水合无警告。全量 10,775 例、四项覆盖率、special、a11y、生成物与静态检查通过，48 项体积预算全部通过，Core / Vue / React (full) gzip 为 265,674 / 271,106 / 265,848 B。真实读屏对折叠项名称与 `aria-current` 的播报等待人工验收。

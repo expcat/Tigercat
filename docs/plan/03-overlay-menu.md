@@ -12,21 +12,20 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                               | 来源    | 可观察验收                                                                                                                       |
-| ---- | ---- | ---- | ---------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
-| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
-| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
-| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
-| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
-| O172 | W2   | 双端 | Vue NotificationContainer 按位置共用 outlet 登记，挂载时相互覆盖并在换位后留下旧层 | C22-F01 | 同位置多通知实例与换位不覆盖登记，卸载无旧层。                                                                                   |
-| O173 | W2   | 双端 | 首次只调用 clear 仍载入三套反馈实现，SSR 的根代理也载入下一层                      | C22-F02 | 首次单独 clear 不加载实现；之后首次有效调用仍可用。                                                                              |
-| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
-| O175 | W2   | 双端 | 两端 LoadingBar 首次 error 在减少动态效果模式下没有状态节点                        | C22-F04 | 减少动态效果时首次 error 存在可读取的状态区。                                                                                    |
-| O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算                   | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                        |
-| O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器                      | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                              |
-| O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                        | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                         |
-| O299 | W2   | Vue  | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配                        | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
+| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                                                                                       |
+| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                  | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                 |
+| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content           | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                       |
+| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                   | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                               |
+| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                   | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
+| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器 | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
+| O173 | W2   | 双端 | 首次只调用 clear 仍载入三套反馈实现，SSR 的根代理也载入下一层    | C22-F02 | 首次单独 clear 不加载实现；之后首次有效调用仍可用。                                                                              |
+| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言               | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
+| O175 | W2   | 双端 | 两端 LoadingBar 首次 error 在减少动态效果模式下没有状态节点      | C22-F04 | 减少动态效果时首次 error 存在可读取的状态区。                                                                                    |
+| O176 | W2   | 双端 | ConfigProvider 卸载丢失命令式确认框，调用方的 Promise 一直未结算 | C22-F05 | 宿主卸载后确认 Promise 只结算一次，另记录 toast onClose。                                                                        |
+| O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器    | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                              |
+| O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记      | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                         |
+| O299 | W2   | Vue  | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配      | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
 
 ## 实施与验证
 
@@ -87,14 +86,6 @@
 - **收益（估算依据）**　双端 Tabs 各少一次相同夹具的独立挂载，合计 2 个 case。双端 Collapse 清掉 44 行重复 helper、本地清理钩子和 Vue 的 3 行空用替身，保留原行为用例。
 - **消费方与回归**　保留双端 Tabs/TabPane 与 Collapse/CollapsePanel 的受控、销毁、原生焦点、键盘、ARIA 和 axe 入口，保留 Core transition controller 的独立 API 测试直至公开面决定。保持示例、类型、SSR 和发布路径。React 已知 axe 失败归 O145。
 - **本地验证**　`pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts tests/react/Collapse.spec.tsx tests/vue/Collapse.spec.ts`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/Tabs.spec.tsx tests/vue/Tabs.spec.ts`。
-
-### O172 Vue NotificationContainer 按位置共用 outlet 登记，挂载时相互覆盖并在换位后留下旧层
-
-- **现状**　Vue NotificationContainer 每次渲染传入 `notification-${props.position}`。Core outlet 按 id upsert 和 remove，Vue 挂载桥在更新时写入当前 id，卸载只删除最后的 id。 定位于 `packages/vue/src/components/NotificationContainer.ts:249`、`packages/vue/src/utils/overlay-outlet.ts:66,117`、`packages/core/src/utils/overlay-outlet.ts:35`。
-- **实施**　让 Vue NotificationContainer 沿用 MessageContainer 的实例 id，在 setup 分配、在渲染与卸载期间保持稳定，位置仅决定容器布局。改动预计 2–4 行。复现场景由两实例共用 1 个登记变成各有 1 个，单实例换位及卸载后旧登记由 1 降为 0。
-- **收益（实测依据）**　同一个 Vue ConfigProvider 下，声明式容器丢失整组通知，移动位置后也可能保留已卸载的旧通知。
-- **消费方与回归**　覆盖声明式容器的默认 portal、`portal:false`、位置变化、Provider 卸载、关闭按钮与通知 action 的现有回归。命令式 FeedbackHost 已把同位置通知归入单个 `portal:false` 容器，现有队列顺序、动画及 ARIA 契约需要保留。公开入口及 Props 无改动。 `packages/vue/src/components/FeedbackHost.ts:112` `tests/vue/Notification.spec.ts`
-- **本地验证**　`pnpm exec vitest run tests/vue/Notification.spec.ts tests/vue/Message.spec.ts tests/react/Notification.spec.tsx`。
 
 ### O173 首次只调用 clear 仍载入三套反馈实现，SSR 的根代理也载入下一层
 
