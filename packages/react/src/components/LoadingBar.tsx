@@ -9,9 +9,11 @@ import {
   readDocumentOwnerLocale,
   type LoadingBarApi,
   type LoadingBarOptions,
-  type LoadingBarRuntimeState
+  type LoadingBarRuntimeState,
+  type TigerLocale
 } from '@expcat/tigercat-core'
 import { LoadingBarContainer } from './LoadingBarContainer'
+import { TigerConfigContext } from './tiger-config'
 
 export { LoadingBarContainer } from './LoadingBarContainer'
 export type { LoadingBarContainerProps } from './LoadingBarContainer'
@@ -34,7 +36,7 @@ const host = createImperativeHost<Root>({
   mount(element) {
     const root = createRoot(element)
     flushSync(() => {
-      root.render(<LoadingBarHost />)
+      root.render(<LoadingBarHost hostElement={element} />)
     })
     return root
   },
@@ -51,14 +53,24 @@ function getLoadingBarSnapshot(): LoadingBarRuntimeState {
   return getController().getState()
 }
 
-function LoadingBarHost() {
+function readHostLocale(hostElement: HTMLElement): Partial<TigerLocale> | undefined {
+  const doc = hostElement.ownerDocument
+  if (doc !== document) {
+    const targetLocale = readDocumentOwnerLocale(doc.documentElement)
+    if (targetLocale) return targetLocale
+  }
+  return readDocumentOwnerLocale()
+}
+
+function LoadingBarHost({ hostElement }: { hostElement: HTMLElement }) {
   const state = useSyncExternalStore(
     subscribeLoadingBar,
     getLoadingBarSnapshot,
     getLoadingBarSnapshot
   )
+  const locale = readHostLocale(hostElement)
 
-  const notice = getLoadingBarNoticeText(state.notice, readDocumentOwnerLocale() ?? undefined)
+  const notice = getLoadingBarNoticeText(state.notice, locale)
   if (!state.visible) {
     return notice ? (
       <span className="sr-only" role="status">
@@ -68,18 +80,20 @@ function LoadingBarHost() {
   }
 
   return (
-    <LoadingBarContainer
-      percentage={state.percentage}
-      status={state.status}
-      color={state.color}
-      height={state.height}
-      className={state.className}
-      style={state.style}
-      ariaLabel={state.ariaLabel}
-      minimumDisplayMs={state.minimumDisplayMs}
-      notice={notice}
-      noticeToken={state.noticeToken}
-    />
+    <TigerConfigContext.Provider value={{ locale }}>
+      <LoadingBarContainer
+        percentage={state.percentage}
+        status={state.status}
+        color={state.color}
+        height={state.height}
+        className={state.className}
+        style={state.style}
+        ariaLabel={state.ariaLabel}
+        minimumDisplayMs={state.minimumDisplayMs}
+        notice={notice}
+        noticeToken={state.noticeToken}
+      />
+    </TigerConfigContext.Provider>
   )
 }
 

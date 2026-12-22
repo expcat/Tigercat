@@ -12,18 +12,17 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                                               | 来源    | 可观察验收                                                                          |
-| ---- | ---- | ----- | ---------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------- |
-| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                    |
-| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                          |
-| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                  |
-| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                     |
-| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                           |
-| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                             |
-| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                            | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。  |
-| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve） | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。  |
-| O309 | W2   | 双端  | 跨文档 LoadingBar 的状态文本与 aria-label 仍取主文档的 locale                      | I01-F38 | 宿主不在全局 document 时读该文档的 owner locale，没有则回退主文档；主文档宿主不变。 |
-| O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                     | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                     |
+| 编号 | 波次 | 端    | 任务                                                                               | 来源    | 可观察验收                                                                         |
+| ---- | ---- | ----- | ---------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                   |
+| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                         |
+| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                 |
+| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                    |
+| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                          |
+| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                            |
+| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                            | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。 |
+| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve） | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。 |
+| O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                     | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                    |
 
 ## 实施与验证
 
@@ -108,14 +107,6 @@
 - **收益（以实测为准）**　以选定方向为准。
 - **消费方与回归**　O176 的卸载结算（只一次）、延迟 `onOk`、Cancel、`destroyAll`、D041 的旧请求处理、C16-F09。
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/react/ConfigProvider.spec.tsx tests/vue/Modal.spec.ts tests/vue/ConfigProvider.spec.ts`；Chromium 两端同 tick 点 OK 后卸载的结果。
-
-### O309 跨文档 LoadingBar 的状态文本与 aria-label 仍取主文档的 locale
-
-- **现状**　O177 让 LoadingBar 的宿主挂到另一份文档后，状态文本与容器的 aria-label 仍取主文档的 locale。Vue 的 `LoadingBar.ts:53` 与 React 的 `LoadingBar.tsx:61` 无参调用 `readDocumentOwnerLocale()`，固定读全局 `document.documentElement`；容器的 aria-label 经 `useResolvedTigerLocale()`（`LoadingBarContainer.ts:72`、`LoadingBarContainer.tsx:34`）落到 `useTigerConfig`（`tiger-config.ts:24`、`tiger-config.ts:17`），同样无参。Core 的 `readDocumentOwnerLocale(root?)`（`packages/core/src/utils/document-config.ts:130`）已接受根元素，owner 登记在各文档的 documentElement 上。调用方在 iframe 的 html 上注册 ConfigProvider 并设 zhCN 时，iframe 里的 LoadingBar 仍显示 Loading...。来源是 O177 实现报告的范围外发现，用户于 2026-12-22 选定方向 B。
-- **实施**　方向已定（见 14 篇「开工前要先定方向」的「跨文档 LoadingBar 的文案」）：宿主目标的 ownerDocument 不是全局 `document` 时，状态文本与 aria-label 改读该文档的 owner locale，即 `readDocumentOwnerLocale(target.ownerDocument.documentElement) ?? readDocumentOwnerLocale()`，该文档没有 owner 时回退主文档。不按 iframe 的 `lang` 猜语言（i18n.md 的契约），不改 Core，不新增公开导出。两端各自改接线：notice 在渲染时按宿主所在文档取 locale，容器接收该 locale 或按挂载节点的 ownerDocument 取。O177 补进 LoadingBar Note 的「状态文案与 aria-label 仍取主文档的 locale 配置」同步改写，重跑 `pnpm docs:api` 与 `pnpm mcp:build`。
-- **收益（以实测为准）**　iframe 里的 LoadingBar 文案与 aria-label 跟随该文档的 ConfigProvider locale；主文档宿主的文案不变。
-- **消费方与回归**　O177 的 iframe 宿主（原型链、位置、样式带入、finish/clear 清零）、O281 的命令式容器解析、主文档宿主、SSR；Message 与 notification 的 locale 不在本任务范围，读数不变。Vue LoadingBar 子路径的体积预算在 O305 后等于上限，本任务若超出，只把该项上调到下一个整 kB 并在 CHANGELOG 写明。
-- **本地验证**　`pnpm exec vitest run tests/vue/LoadingBar.spec.ts tests/react/LoadingBar.spec.tsx`；`pnpm test:group:feedback`；Chromium 两端宿主挂同源 iframe、iframe 的 html 上注册 ConfigProvider 并设 zhCN 时状态文本与 aria-label 为 zh-CN，主文档宿主仍为 en-US，iframe 没有 owner 时回退主文档。
 
 ### O310 Vue NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听
 
