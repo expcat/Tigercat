@@ -26,6 +26,7 @@
 | O262 | W4   | 文档·生成器 | generate test 的两个框架模板只替换包名和测试库名             | T03-F07 | 生成的两端测试模板继续使用正确框架包名与测试库。                    |
 | O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                  | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                 |
 | O264 | W4   | 文档·生成器 | MCP 任务关键字已限定为字母数字仍逐次转义                     | T03-F09 | MCP 匹配与脚本正则转义均保留原含义。                                |
+| O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过   | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。   |
 
 ## 实施与验证
 
@@ -126,6 +127,14 @@
 - **收益（实测依据）**　唯一调用的入参只含 `[a-z0-9]`，与转义正则匹配集合交集为空。可移除 3 行 helper 及每次 ASCII 关键字比较的一次 `replace`，整条路由耗时未量化。
 - **消费方与回归**　保留原始任务文本的单词边界、大小写匹配、CJK 关键字长度门槛及别名优先级。调用 `routeTigercatTask` 的工具、根入口和本地/HTTP 索引消费方继续共享原行为。
 - **本地验证**　`pnpm exec vitest run tests/mcp/mcp-routing.spec.ts`。
+
+### O311 quality:release 不跑 test:special，dist 用例缺失时静默跳过
+
+- **现状**　`pnpm test:special`（`package.json:39`）单独运行被默认 `pnpm test` 排除的 4 个命令式反馈 spec（`vitest.config.ts:93` 的 `FORK_ONLY_SPECS` 去掉 `cli.spec.ts`），`quality:release`（`package.json:61`）在 `pnpm build && pnpm test` 之后没有调用它，`.github/workflows` 的 4 个 workflow 都不跑测试。`tests/README.md:38` 写「coverage 后定向补跑被排除的 4 个 spec」，`scripts/README.md:23` 写「默认 `pnpm test` 已包含它们」，两处口径相反。`tests/core/imperative-side-effects.spec.ts:231`、`:424`、`:519` 的 dist 子进程用例用 `it.runIf(builtFeedbackDistReady())`，dist 缺失时静默跳过；O173 与 O305 的冷启动守卫都只在这些用例里。来源是 O305 验证报告的范围外发现，用户于 2026-12-22 批准登记。
+- **实施**　`quality:release` 在 `pnpm build` 之后加 `pnpm test:special`；dist 缺失时在该流程里显式失败而不是跳过（例如 `test:special` 设置一个要求 dist 存在的开关，开关打开时 `runIf` 的条件改为抛错），默认 `pnpm test` 与 coverage 的排除不变。`tests/README.md` 与 `scripts/README.md` 的口径改成同一句话。不改组件、测试分组与公开面，不改 CI workflow。
+- **收益（以实测为准）**　发布前门禁跑到 O173、O305 的冷启动守卫；dist 缺失时门禁失败而不是全绿。
+- **消费方与回归**　`quality:release` 的时长（`test:special` 约 25 秒）、coverage 的 fork 数不变、`pnpm test` 的默认收集不变。
+- **本地验证**　`pnpm build && pnpm test:special`（dist 用例全部执行、无跳过）；移走 `dist` 后 `pnpm test:special` 显式失败；`pnpm release:check`、`pnpm format:check`、`pnpm docs:links`。
 
 ## 测试空档与折并
 

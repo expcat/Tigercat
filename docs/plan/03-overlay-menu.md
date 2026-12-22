@@ -23,6 +23,8 @@
 | O306 | W2   | React | 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以） | I01-F35 | React 子组件布局 effect 里首次 confirmModal 不再同步拒绝，或文档写明要用 useEffect；两端首次挂载的口径一致。 |
 | O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                                | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。                           |
 | O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）     | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。                           |
+| O309 | W2   | 双端  | 跨文档 LoadingBar 的状态文本与 aria-label 仍取主文档的 locale                          | I01-F38 | 宿主不在全局 document 时读该文档的 owner locale，没有则回退主文档；主文档宿主不变。                          |
+| O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                         | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                                              |
 
 ## 实施与验证
 
@@ -115,6 +117,22 @@
 - **收益（以实测为准）**　以选定方向为准。
 - **消费方与回归**　O176 的卸载结算（只一次）、延迟 `onOk`、Cancel、`destroyAll`、D041 的旧请求处理、C16-F09。
 - **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/react/ConfigProvider.spec.tsx tests/vue/Modal.spec.ts tests/vue/ConfigProvider.spec.ts`；Chromium 两端同 tick 点 OK 后卸载的结果。
+
+### O309 跨文档 LoadingBar 的状态文本与 aria-label 仍取主文档的 locale
+
+- **现状**　O177 让 LoadingBar 的宿主挂到另一份文档后，状态文本与容器的 aria-label 仍取主文档的 locale。Vue 的 `LoadingBar.ts:53` 与 React 的 `LoadingBar.tsx:61` 无参调用 `readDocumentOwnerLocale()`，固定读全局 `document.documentElement`；容器的 aria-label 经 `useResolvedTigerLocale()`（`LoadingBarContainer.ts:72`、`LoadingBarContainer.tsx:34`）落到 `useTigerConfig`（`tiger-config.ts:24`、`tiger-config.ts:17`），同样无参。Core 的 `readDocumentOwnerLocale(root?)`（`packages/core/src/utils/document-config.ts:130`）已接受根元素，owner 登记在各文档的 documentElement 上。调用方在 iframe 的 html 上注册 ConfigProvider 并设 zhCN 时，iframe 里的 LoadingBar 仍显示 Loading...。来源是 O177 实现报告的范围外发现，用户于 2026-12-22 选定方向 B。
+- **实施**　方向已定（见 14 篇「开工前要先定方向」的「跨文档 LoadingBar 的文案」）：宿主目标的 ownerDocument 不是全局 `document` 时，状态文本与 aria-label 改读该文档的 owner locale，即 `readDocumentOwnerLocale(target.ownerDocument.documentElement) ?? readDocumentOwnerLocale()`，该文档没有 owner 时回退主文档。不按 iframe 的 `lang` 猜语言（i18n.md 的契约），不改 Core，不新增公开导出。两端各自改接线：notice 在渲染时按宿主所在文档取 locale，容器接收该 locale 或按挂载节点的 ownerDocument 取。O177 补进 LoadingBar Note 的「状态文案与 aria-label 仍取主文档的 locale 配置」同步改写，重跑 `pnpm docs:api` 与 `pnpm mcp:build`。
+- **收益（以实测为准）**　iframe 里的 LoadingBar 文案与 aria-label 跟随该文档的 ConfigProvider locale；主文档宿主的文案不变。
+- **消费方与回归**　O177 的 iframe 宿主（原型链、位置、样式带入、finish/clear 清零）、O281 的命令式容器解析、主文档宿主、SSR；Message 与 notification 的 locale 不在本任务范围，读数不变。Vue LoadingBar 子路径的体积预算在 O305 后等于上限，本任务若超出，只把该项上调到下一个整 kB 并在 CHANGELOG 写明。
+- **本地验证**　`pnpm exec vitest run tests/vue/LoadingBar.spec.ts tests/react/LoadingBar.spec.tsx`；`pnpm test:group:feedback`；Chromium 两端宿主挂同源 iframe、iframe 的 html 上注册 ConfigProvider 并设 zhCN 时状态文本与 aria-label 为 zh-CN，主文档宿主仍为 en-US，iframe 没有 owner 时回退主文档。
+
+### O310 Vue NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听
+
+- **现状**　`packages/vue/src/components/NumberKeyboard.ts:200` 调用 `useVueEscapeKey`（`packages/vue/src/utils/overlay.ts:113`）时丢弃了返回的清理函数，文件里没有 `onBeforeUnmount` 或 `onScopeDispose` 去调用它。打开状态下直接卸载时，DOM、滚动锁与 inert 正常清理，但残留 1 个 Escape 栈条目和 1 个挂在 `document` 上的原生 `keydown` 监听；同页后续的 FloatButtonGroup 打开时读到的作用域栈被这 1 条抬高。Drawer、FloatButton、ImagePreview、Modal、Spotlight、Tour 都保存返回值并在卸载时调用（`Drawer.ts:527`、`FloatButton.ts:390`、`ImagePreview.ts:184`、`Modal.ts:552`、`Spotlight.ts:329`、`Tour.ts:447`）。来源是 O299 实现报告的范围外发现，用户于 2026-12-22 批准登记。
+- **实施**　`onScopeDispose(useVueEscapeKey({...}))`，或与其他组件一致保存返回值并在 `onBeforeUnmount` 里调用。不改 Core，不改公开面。
+- **收益（以实测为准）**　打开状态卸载后，Escape 栈深度与 `document` 上的 `keydown` 监听数回到打开前。
+- **消费方与回归**　NumberKeyboard 的 Escape 关闭（含与 Modal、Drawer 嵌套时只关最内层）、O299 的 hydrate 首帧、卸载时的滚动锁与 inert 清理。
+- **本地验证**　`pnpm exec vitest run tests/vue/NumberKeyboard.spec.ts`；打开状态卸载前后 Escape 栈深度与 `keydown` 监听数的读数，以及卸载后再开 FloatButtonGroup 时 Escape 只关最内层。
 
 ## 测试空档与折并
 
