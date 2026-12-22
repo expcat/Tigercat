@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import React, { useInsertionEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import {
   activateFeedbackScope,
   createFeedbackScope,
@@ -40,23 +40,27 @@ export function FeedbackHost() {
   const scopeRef = useRef<FeedbackScope | null>(null)
   if (scopeRef.current === null) scopeRef.current = createFeedbackScope(depth)
   const scope = scopeRef.current
-  const activeSetupRef = useRef<object | null>(null)
+  const deactivateRef = useRef<(() => void) | null>(null)
+
+  useInsertionEffect(() => {
+    if (!isBrowser()) return
+    return activateFeedbackScope(document, scope)
+  }, [scope])
 
   useLayoutEffect(() => {
     if (!isBrowser()) return
     scope.depth = depth
-    const token = {}
-    activeSetupRef.current = token
     const deactivate = activateFeedbackScope(document, scope)
+    deactivateRef.current = deactivate
     return () => {
-      if (activeSetupRef.current === token) activeSetupRef.current = null
-      deactivate()
-      // Layout cleanup also runs for depth changes and Strict Mode's simulated
-      // unmount, both followed synchronously by this effect's setup before the
-      // microtask runs. Only a scope left inactive after that boundary is truly
-      // destroyed and cancels its pending confirmations.
+      deactivateRef.current = null
+      // Strict Mode replay and depth changes re-run layout setup before this
+      // microtask; Offscreen hides and real unmounts leave it inactive.
       queueMicrotask(() => {
-        if (activeSetupRef.current === null) destroyAllConfirmModals(scope)
+        if (!deactivateRef.current) {
+          deactivate()
+          destroyAllConfirmModals(scope)
+        }
       })
     }
   }, [scope, depth])

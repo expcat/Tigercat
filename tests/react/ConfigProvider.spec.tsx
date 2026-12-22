@@ -7,9 +7,11 @@ import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   activateFeedbackScope,
+  enqueueMessage,
   enqueueNotification,
   getActiveFeedbackScope,
   createIconRegistry,
+  resetDevWarnCache,
   type IconRegistry,
   type TigerLocale
 } from '@expcat/tigercat-core'
@@ -99,6 +101,211 @@ describe('ConfigProvider', () => {
       expect(getByText('Mounted')).toBeInTheDocument()
       unmount()
       expect(getActiveFeedbackScope()).toBeNull()
+    })
+
+    it('activates nested scopes before child layout effects on first mount and across Strict Mode replay', async () => {
+      const depths: (number | null)[] = []
+      const settled = vi.fn()
+      let request!: Promise<unknown>
+      function ConfirmInLayout() {
+        React.useLayoutEffect(() => {
+          depths.push(getActiveFeedbackScope()?.depth ?? null)
+          enqueueNotification(
+            getActiveFeedbackScope(),
+            { title: 'Layout notice', duration: 0 },
+            'info'
+          )
+          request = confirmModal({ title: 'Layout confirm' })
+          void request.then(settled, settled)
+        }, [])
+        return null
+      }
+
+      const view = render(
+        <ConfigProvider document={false}>
+          <ConfigProvider document={false}>
+            <ConfirmInLayout />
+          </ConfigProvider>
+        </ConfigProvider>
+      )
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(depths).toEqual([2])
+      expect(settled).not.toHaveBeenCalled()
+      expect(screen.getAllByRole('dialog', { name: 'Layout confirm' })).toHaveLength(1)
+      expect(screen.getByText('Layout notice')).toBeInTheDocument()
+
+      await act(async () => {
+        view.unmount()
+        await Promise.resolve()
+      })
+      await expect(request).rejects.toThrow('cancel')
+      expect(settled).toHaveBeenCalledTimes(1)
+      expect(getActiveFeedbackScope()).toBeNull()
+
+      const strictDepths: (number | null)[] = []
+      const strictSettled = vi.fn()
+      const strictRequests: Promise<unknown>[] = []
+      function StrictConfirmInLayout() {
+        React.useLayoutEffect(() => {
+          strictDepths.push(getActiveFeedbackScope()?.depth ?? null)
+          const next = confirmModal({ title: 'Strict layout confirm' })
+          strictRequests.push(next)
+          void next.then(strictSettled, strictSettled)
+        }, [])
+        return null
+      }
+      const strictView = render(
+        <React.StrictMode>
+          <ConfigProvider document={false}>
+            <ConfigProvider document={false}>
+              <StrictConfirmInLayout />
+            </ConfigProvider>
+          </ConfigProvider>
+        </React.StrictMode>
+      )
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(strictDepths).toEqual([2, 2])
+      expect(strictSettled).not.toHaveBeenCalled()
+      expect(screen.getAllByRole('dialog', { name: 'Strict layout confirm' })).toHaveLength(2)
+
+      await act(async () => {
+        strictView.unmount()
+        await Promise.resolve()
+      })
+      expect(strictSettled).toHaveBeenCalledTimes(2)
+      expect(getActiveFeedbackScope()).toBeNull()
+      await Promise.all(strictRequests.map((next) => expect(next).rejects.toThrow('cancel')))
+    })
+
+    it('still warns and rejects with host when layout effects call feedback without a provider', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      resetDevWarnCache()
+      const depths: (number | null)[] = []
+      let request!: Promise<unknown>
+      function OrphanChild() {
+        React.useLayoutEffect(() => {
+          depths.push(getActiveFeedbackScope()?.depth ?? null)
+          enqueueMessage(getActiveFeedbackScope(), { content: 'Orphan toast', duration: 0 }, 'info')
+          enqueueNotification(
+            getActiveFeedbackScope(),
+            { title: 'Orphan notice', duration: 0 },
+            'info'
+          )
+          request = confirmModal({ title: 'Orphan confirm' })
+        }, [])
+        return null
+      }
+
+      try {
+        const view = render(<OrphanChild />)
+        await expect(request).rejects.toThrow('host')
+        expect(depths).toEqual([null])
+        const warnings = warnSpy.mock.calls.map((args) => String(args[0]))
+        expect(
+          warnings.some((w) => w.includes('Message updates the queue rendered by ConfigProvider'))
+        ).toBe(true)
+        expect(
+          warnings.some((w) =>
+            w.includes('notification updates the queue rendered by ConfigProvider')
+          )
+        ).toBe(true)
+        expect(
+          warnings.some((w) => w.includes('confirmModal renders on the ConfigProvider modal host'))
+        ).toBe(true)
+        view.unmount()
+        expect(getActiveFeedbackScope()).toBeNull()
+      } finally {
+        warnSpy.mockRestore()
+        resetDevWarnCache()
+      }
+    })
+
+    it('keeps one stack entry per provider and restores outer scope on inner unmount', async () => {
+      const stackKey = Symbol.for('tigercat.feedbackScopes')
+      const stackLength = () =>
+        ((document.documentElement as HTMLElement & Record<symbol, unknown[]>)[stackKey] ?? [])
+          .length
+      const outerSettled = vi.fn()
+      const innerSettled = vi.fn()
+      const innerHookDepths: (number | null)[] = []
+      let innerRequest!: Promise<unknown>
+
+      function OpenOuterInLayout() {
+        React.useLayoutEffect(() => {
+          void confirmModal({ title: 'Outer layout confirm' }).then(outerSettled, outerSettled)
+        }, [])
+        return null
+      }
+      function OpenInnerInLayout() {
+        React.useLayoutEffect(() => {
+          innerHookDepths.push(getActiveFeedbackScope()?.depth ?? null)
+          innerRequest = confirmModal({ title: 'Inner layout confirm' })
+          void innerRequest.then(innerSettled, innerSettled)
+        }, [])
+        return null
+      }
+
+      const view = render(
+        <ConfigProvider document={false}>
+          <div>
+            <OpenOuterInLayout />
+          </div>
+        </ConfigProvider>
+      )
+      expect(stackLength()).toBe(1)
+      view.rerender(
+        <ConfigProvider document={false}>
+          <div>
+            <OpenOuterInLayout />
+            <ConfigProvider document={false}>
+              <OpenInnerInLayout />
+            </ConfigProvider>
+          </div>
+        </ConfigProvider>
+      )
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(innerHookDepths).toEqual([2])
+      expect(stackLength()).toBe(2)
+      expect(getActiveFeedbackScope()?.depth).toBe(2)
+      expect(screen.getByRole('dialog', { name: 'Outer layout confirm' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Inner layout confirm' })).toBeInTheDocument()
+      expect(outerSettled).not.toHaveBeenCalled()
+      expect(innerSettled).not.toHaveBeenCalled()
+
+      view.rerender(
+        <ConfigProvider document={false}>
+          <div>
+            <OpenOuterInLayout />
+          </div>
+        </ConfigProvider>
+      )
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      await expect(innerRequest).rejects.toThrow('cancel')
+      expect(innerSettled).toHaveBeenCalledTimes(1)
+      expect(outerSettled).not.toHaveBeenCalled()
+      expect(stackLength()).toBe(1)
+      expect(getActiveFeedbackScope()?.depth).toBe(1)
+
+      await act(async () => {
+        view.unmount()
+        await Promise.resolve()
+      })
+      expect(stackLength()).toBe(0)
+      expect(Object.prototype.hasOwnProperty.call(document.documentElement, stackKey)).toBe(false)
+      expect(getActiveFeedbackScope()).toBeNull()
+      expect(outerSettled).toHaveBeenCalledTimes(1)
     })
 
     it('rejects an inner confirm once when its provider unmounts without settling outer confirms', async () => {

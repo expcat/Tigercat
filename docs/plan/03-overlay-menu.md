@@ -12,19 +12,18 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                                                   | 来源    | 可观察验收                                                                                                   |
-| ---- | ---- | ----- | -------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                        | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                             |
-| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                                 | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                   |
-| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                         | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                           |
-| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                         | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                              |
-| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                       | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                    |
-| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                     | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                      |
-| O306 | W2   | React | 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以） | I01-F35 | React 子组件布局 effect 里首次 confirmModal 不再同步拒绝，或文档写明要用 useEffect；两端首次挂载的口径一致。 |
-| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                                | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。                           |
-| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve）     | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。                           |
-| O309 | W2   | 双端  | 跨文档 LoadingBar 的状态文本与 aria-label 仍取主文档的 locale                          | I01-F38 | 宿主不在全局 document 时读该文档的 owner locale，没有则回退主文档；主文档宿主不变。                          |
-| O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                         | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                                              |
+| 编号 | 波次 | 端    | 任务                                                                               | 来源    | 可观察验收                                                                          |
+| ---- | ---- | ----- | ---------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| O038 | W5   | 测试  | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                                    | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                    |
+| O128 | W5   | 测试  | 两端 Popover 重复用点击渲染验证字符串 title 与 content                             | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                          |
+| O131 | W5   | 测试  | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                                     | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                  |
+| O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                     | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                     |
+| O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                   | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                           |
+| O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                 | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                             |
+| O307 | W2   | 双端  | 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose                            | I01-F36 | 按用户选定的方向：卸载时每个未关闭 toast 的 onClose 恰好 0 或 1 次，并以文档了结。  |
+| O308 | W2   | React | 点 OK 后同一 tick 卸载 Provider 时命令式确认以 cancel 拒绝（Vue 以返回值 resolve） | I01-F37 | 按用户选定的方向：两端同 tick 点 OK 后卸载的结果一致，或文档写明差别；只结算一次。  |
+| O309 | W2   | 双端  | 跨文档 LoadingBar 的状态文本与 aria-label 仍取主文档的 locale                      | I01-F38 | 宿主不在全局 document 时读该文档的 owner locale，没有则回退主文档；主文档宿主不变。 |
+| O310 | W2   | Vue   | NumberKeyboard 打开时直接卸载残留 Escape 栈条目与 keydown 监听                     | I01-F39 | 卸载后 Escape 栈深度与 document 上的 keydown 监听数回到打开前。                     |
 
 ## 实施与验证
 
@@ -93,14 +92,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O306 React 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以）
-
-- **现状**　React 的 `FeedbackHost` 在自己的 `useLayoutEffect` 里才激活作用域（`packages/react/src/components/FeedbackHost.tsx:45`），而布局 effect 先子后父：子组件在 `useLayoutEffect` 里首次调用 `confirmModal` 时 `getActiveFeedbackScope()` 为 null（或外层作用域），`enqueueConfirmModal`（`packages/core/src/utils/feedback-scope.ts:262`）同步返回 `Promise.reject(new Error('host'))`；没有 Provider 时 `Message`、`notification` 走 `missingHost` 的开发模式警告。Vue 的 `FeedbackHost` 在 setup 里同步激活（`packages/vue/src/components/FeedbackHost.ts:76`），子组件 `onMounted` 里可以调用。C22 behavior 探针的 `duringChildHook` 读数因此是 React `[1]`、Vue `[2]`。现有 React 用例只用 passive `useEffect` 测过 notification（`tests/react/ConfigProvider.spec.tsx:87`）。来源是 O176 实现报告的范围外发现，用户于 2026-12-22 批准登记。
-- **实施**　先试让 React 在子组件布局 effect 之前激活作用域（例如 `FeedbackHost` 的 `useInsertionEffect`；它不能更新状态、refs 尚未附加、SSR 不运行，清理仍要区分 Strict Mode 重放与 depth 变化，并与 O176 的微任务销毁衔接）。实测 React 19.2.7 的提交顺序证明可行后再做；做不到就维持现状，在 ConfigProvider 的 Note 与 `command-apis.md` 写明 React 首次挂载时的命令式调用要用 `useEffect`。不改 Core，不新增公开导出。
-- **收益（以实测为准）**　React 子组件布局 effect 里的首次 `confirmModal` 不再同步拒绝，或文档写明差别。
-- **消费方与回归**　O176 的卸载结算（只结算一次、Strict Mode 与 depth 变化不取消）、SSR/hydration、Message 与 notification 的 `missingHost` 警告、嵌套 Provider 的活动深度、C22 `duringChildHook` 读数。
-- **本地验证**　`pnpm exec vitest run tests/react/ConfigProvider.spec.tsx tests/vue/ConfigProvider.spec.ts`；`pnpm test:group:feedback`；Chromium 两端子组件布局 effect 与 `onMounted` 里的首次调用（production 与 development）。
 
 ### O307 宿主卸载后 toast 的定时器不取消，到期仍触发一次 onClose
 
