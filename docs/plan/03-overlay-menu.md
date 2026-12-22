@@ -24,6 +24,7 @@
 | O177 | W2   | 双端 | 两端 LoadingBar 忽略同源 iframe 中显式传入的 HTMLElement 容器    | C22-F06 | 显式 iframe HTMLElement 在自身文档承载 LoadingBar。                                                                              |
 | O178 | W2   | 双端 | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记      | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                         |
 | O299 | W2   | Vue  | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配      | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
+| O305 | W2   | 双端 | 冷启动时根入口与子路径交错的命令让 clear 丢失                    | I01-F34 | 冷启动同一同步块内根 open → 子路径 clear → open 后只剩第二条；O173 的首次 clear 读数不变。                                       |
 
 ## 实施与验证
 
@@ -124,6 +125,14 @@
 - **收益（以实测为准）**　重放 D014 的初始打开用例，警告 2 → 0，记录初始、hydrate 与挂载后的节点、焦点、位置及隐藏字段。区分 hydrate 不匹配触发的替换和挂载后有意的 Teleport 交接。
 - **消费方与回归**　根入口和组件子路径均测试无 provider、有 provider 与嵌套宿主。覆盖内联、初始关闭后打开、Escape、滚动锁、关闭和卸载清理、按键取消及原生表单值。复用 D014、O033/O034/O275 的相关探针；两个浏览器文档的挂载位置单独核对。
 - **本地验证**　`pnpm exec vitest run tests/vue/NumberKeyboard.spec.ts tests/vue/overlay-outlet-dismiss.spec.ts tests/vue/portaled-overlay-lifecycle.spec.ts tests/vue/escape-key-document.spec.ts`；实际产物做 renderToString 与 Chromium hydrate 前后对照，实跑 NumberKeyboard 示例及相关 a11y、coverage。
+
+### O305 冷启动时根入口与子路径交错的命令让 clear 丢失
+
+- **现状**　O173（提交 `eff21d6ec`）让 Root 代理在实现尚未加载时直接清 Core 作用域，并要求「已有 open 在途时，clear 留在同一条执行顺序上」。在途状态按入口各记一份：根入口把命令排在它自己导入 Root 代理的 Promise 上，代理的在途标记要等命令到达代理才有值。页面冷启动、同一同步块内先从根入口 `open()`、再从子路径 `clear()`、再 `open()` 时，子路径到达代理的时代理仍是冷状态，clear 走快速路径清了空作用域后返回，两条消息都留下。O173 的验证报告（`.local/review/2026-12-11/log/O173-verify.md`「范围外诊断观察」）实测：根入口为先的两组合两端都丢掉 clear，基点 `1a47c41f4` 四组合都失败；子路径为先的两组合在 O173 后已正确。同入口的 open/clear/open 与暖态混用正确。来源是该验证报告的范围外观察，用户于 2026-12-22 批准登记。
+- **实施**　让根入口与 Root 代理看到同一份在途状态。可行做法：两端各加一个只在包内使用的共享模块，由生成根入口（`scripts/rewrite-framework-root-index.mjs` 的转发）与 `MessageRoot`、`NotificationRoot`、`LoadingBarRoot` 共同导入，根入口发起转发前先标记，代理的冷清理看到标记时仍排在加载之后；或由 Core 的活动作用域同步记下待处理命令。不用 `globalThis` 挂全局，不新增公开导出，保持 O173 的首次纯 clear 不加载实现。notification 的按位置清理与 LoadingBar 的 `clear` 一并核对。
+- **收益（实测依据）**　冷启动同一同步块内 根 `open` → 子路径 `clear` → 子路径 `open` 后只剩第二条（两端）；对称组合与同入口组合结果相同。
+- **消费方与回归**　O173 的 24 格首次 clear 读数（SSR 根与子路径、DOM 子路径 0 个新增框架文件，DOM 根 2 个）、同入口冷 open/clear/open、暖态根与子路径混用、按位置清理、onClose、LoadingBar 的 start 计数与立即关闭返回句柄、SSR 根的首次命令直接返回。O174（W5）会用真实发货隔离检查替换 special 套件里 12 个源码文本断言，本任务改生成根的逻辑时让它们继续成立，不删。
+- **本地验证**　`pnpm test:special`；Node（Happy DOM）用正式 dist 跑两端 × 根/子路径四组合的跨代理同步 open/clear/open（以 `.local/review/2026-12-11/scratch/O173-verify/esm-extra.mjs` 的跨代理变体为起点）与 `.local/review/2026-12-11/scratch/O173/esm-regression.mjs`；`node .local/review/2026-12-08/.measure/C22/review/commands.mjs` 的 24 格矩阵读数与 O173 验证报告相同。
 
 ## 测试空档与折并
 
