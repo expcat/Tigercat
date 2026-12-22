@@ -6,6 +6,7 @@ import {
   dismissConfirmModal,
   isBrowser,
   settleConfirmModalOk,
+  type DismissActionEvent,
   type ImperativeModalRecord,
   type MessagePosition,
   type NotificationPosition
@@ -48,7 +49,7 @@ function renderImperativeModal(
       cancelText: modal.cancelText,
       'data-tiger-confirm-kind': modal.kind,
       onOk: (event: unknown) => {
-        const result = modal.onOk?.(event as never)
+        const result = modal.onOk?.(event as DismissActionEvent)
         modal.okResult = result
         return result
       },

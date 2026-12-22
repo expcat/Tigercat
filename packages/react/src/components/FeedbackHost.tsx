@@ -127,16 +127,7 @@ function ImperativeModal({ modal, scope }: { modal: ImperativeModalRecord; scope
       cancelText={modal.cancelText}
       data-tiger-confirm-kind={modal.kind}
       onOk={(event): void | Promise<void> => {
-        let defaultPrevented = false
-        const dismissEvent: DismissActionEvent = {
-          preventDefault() {
-            defaultPrevented = true
-            event.preventDefault()
-          },
-          get defaultPrevented() {
-            return defaultPrevented
-          }
-        }
+        const dismissEvent = event as DismissActionEvent
         modal.okResult = modal.onOk?.(dismissEvent)
         return modal.okResult as void | Promise<void>
       }}

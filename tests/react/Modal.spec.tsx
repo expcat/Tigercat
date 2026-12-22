@@ -5,10 +5,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
-import { Modal } from '@expcat/tigercat-react/Modal'
+import { Modal, confirmModal, destroyAllModals } from '@expcat/tigercat-react/Modal'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Popover } from '@expcat/tigercat-react/Popover'
 import { Select } from '@expcat/tigercat-react/Select'
+import * as TigercatCore from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils/react'
@@ -484,6 +485,85 @@ describe('Modal', () => {
       rerender(<Modal open={false} title="Test Modal" onOpenChange={onOpenChange} />)
 
       expect(onOpenChange).not.toHaveBeenCalled()
+    })
+
+    it('passes the Modal-created Core event to imperative onOk and settles from it', async () => {
+      const createEvent = TigercatCore.createDismissActionEvent
+      const createdEvents: TigercatCore.DismissActionEvent[] = []
+      using spy = vi.spyOn(TigercatCore, 'createDismissActionEvent').mockImplementation(() => {
+        const event = createEvent()
+        createdEvents.push(event)
+        return event
+      })
+
+      render(<ConfigProvider />)
+      const reference = createEvent()
+      let received: TigercatCore.DismissActionEvent | undefined
+      let mode: 'sync' | 'async' | 'accept' = 'sync'
+      let finishAsync!: () => void
+      let pending!: Promise<unknown>
+      await act(async () => {
+        pending = confirmModal({
+          title: 'Imperative event',
+          onOk: (event) => {
+            received = event
+            if (mode === 'sync') {
+              event.preventDefault()
+              return undefined
+            }
+            if (mode === 'async') {
+              return new Promise<string>((resolve) => {
+                finishAsync = () => {
+                  event.preventDefault()
+                  resolve('ignored async')
+                }
+              })
+            }
+            return Promise.resolve('accepted')
+          }
+        })
+      })
+      const settled = vi.fn()
+      void pending.then(settled, settled)
+      const okButton = screen.getByRole('button', { name: 'OK' })
+
+      await userEvent.click(okButton)
+      expect(received).toBe(createdEvents[0])
+      expect(received).not.toBe(reference)
+      expect(received?.defaultPrevented).toBe(true)
+      for (const key of Object.getOwnPropertyNames(reference)) {
+        const describe = (target: object) => {
+          const descriptor = Object.getOwnPropertyDescriptor(target, key)!
+          return {
+            enumerable: descriptor.enumerable,
+            configurable: descriptor.configurable,
+            hasGet: typeof descriptor.get === 'function',
+            hasSet: descriptor.set !== undefined,
+            writable: descriptor.writable,
+            valueType: typeof descriptor.value
+          }
+        }
+        expect(describe(received!)).toEqual(describe(reference))
+      }
+      expect(screen.getByRole('dialog', { name: 'Imperative event' })).toBeInTheDocument()
+      expect(settled).not.toHaveBeenCalled()
+
+      mode = 'async'
+      await userEvent.click(okButton)
+      expect(received).toBe(createdEvents[1])
+      expect(received?.defaultPrevented).toBe(false)
+      await act(async () => finishAsync())
+      expect(received?.defaultPrevented).toBe(true)
+      expect(screen.getByRole('dialog', { name: 'Imperative event' })).toBeInTheDocument()
+      expect(settled).not.toHaveBeenCalled()
+
+      mode = 'accept'
+      await userEvent.click(okButton)
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Imperative event' })).not.toBeInTheDocument()
+      )
+      await expect(pending).resolves.toBe('accepted')
+      destroyAllModals()
     })
   })
 

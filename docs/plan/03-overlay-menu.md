@@ -20,7 +20,6 @@
 | O141 | W5   | 测试  | 合并 React NavigationMenu 指示条的两次相同挂载                                         | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                  |
 | O146 | W5   | 测试  | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器                       | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                        |
 | O174 | W5   | 测试  | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                                     | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                          |
-| O178 | W2   | 双端  | React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记                            | C22-F07 | 同步、异步 preventDefault 及事件形状与既有双端契约一致。                                                                         |
 | O299 | W2   | Vue   | 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配                            | I01-F28 | 初始打开的浮层保留服务端 HTML，hydrate 无 mismatch，挂载后的焦点、按键、隐藏字段与最终挂载位置一致；初始关闭和内联模式回归通过。 |
 | O305 | W2   | 双端  | 冷启动时根入口与子路径交错的命令让 clear 丢失                                          | I01-F34 | 冷启动同一同步块内根 open → 子路径 clear → open 后只剩第二条；O173 的首次 clear 读数不变。                                       |
 | O306 | W2   | React | 子组件在 useLayoutEffect 里首次调用命令式反馈得到 Error: host（Vue 的 onMounted 可以） | I01-F35 | React 子组件布局 effect 里首次 confirmModal 不再同步拒绝，或文档写明要用 useEffect；两端首次挂载的口径一致。                     |
@@ -94,14 +93,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O178 React 命令式 Modal 在已有 Core 确认事件外又维护一份取消标记
-
-- **现状**　两端 Modal 创建 Core `createDismissActionEvent()` 的简单对象，`settleDismissAction` 按同一对象当前的 `defaultPrevented`、回调返回 false 或 Promise 拒绝决定继续打开。Vue FeedbackHost 把该对象原样交给命令回调。 定位于 `packages/core/src/utils/confirm-action.ts:11,32`、`packages/vue/src/components/FeedbackHost.ts:49`、`packages/react/src/components/FeedbackHost.tsx:114`。
-- **实施**　两端命令接线透传 Modal 已创建的事件并存回 `okResult`。在命令宿主内部标注 Core 事件契约，处理 React 声明只公开 `preventDefault` 的类型边界与 Vue 的 `as never`，无需修改组件公开声明。React 每次命令确认由构造两个事件对象和两份布尔状态降为 Core 的一个对象和一份状态。
-- **收益（实测依据）**　两端回调契约已实测一致，预计可删掉 React 包装的 10 行局部标记和转发逻辑。
-- **消费方与回归**　两端的五种命令式 Modal、声明式 Modal 的公开 onOk 现有类型、异步确认、布局取消、取消和 destroyAll 的错误码。继续保留 delay/false/reject、事件和 a11y 的双端覆盖。 `packages/core/src/utils/feedback-scope.ts:234`
-- **本地验证**　`pnpm exec vitest run tests/react/Modal.spec.tsx tests/vue/Modal.spec.ts tests/core/w9-feedback-layout.spec.ts`。
 
 ### O299 服务端初始打开的 Vue NumberKeyboard 浮层在 hydrate 时不匹配
 
