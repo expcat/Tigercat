@@ -6,6 +6,22 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### React Rate 受控去重基准与具名 FormItem 绑定（O298）
+
+- **变化（受控去重基准）**　React `Rate` 在受控状态下，提交边界改为与**当前接受的外部值**按原值 `Object.is` 比较去重，不再由共享 `useControlledState` 按上一次提案去重。父级拒绝更新（保持 `value` 不变且不重渲染）时：
+  - 未被接受的不同提案现在可以再次发出。例如 `<Rate value={0} allowHalf />` 下连续按 ArrowRight、ArrowRight，两次各发出一次 `onChange(0.5)`（累计 `[0.5, 0.5]`），第三次按 ArrowLeft 提案为 `0`，等于当前接受值 `0`，不再补发 `onChange(0)`（基点同一序列累计为 `[0.5, 0]`）。三步的 `aria-valuenow` 始终为 `'0'`。
+  - 键盘和指针共用同一提交边界。父级拒绝时连续点击同一个未被接受的半星或整星位置，现在每次都会发出提案，而基点第二次起会被内部 ref 吞掉。
+  - 比较的是外部传入的 `value` **原值**，不是按 `count`/`step` 归一化后的显示值。例如 `value={4.9}`、非半星（`step=1`）且父级拒绝更新时，显示（`aria-valuenow`）因归一化已经是 `5`，但提案 `5` 不等于原值 `4.9`，每次按 End 都会发出一次 `onChange(5)`（累计 `[5, 5]`；基点第二次按 End 不发出）。
+- **FormItem 变化（新增的表单绑定）**　在 `<FormItem name="score">...</FormItem>` 内使用 React `Rate`：
+  - **之前**：React `Rate` 不消费 FormItem 上下文，表现为非受控组件——显示 `defaultValue`（默认 `0`），不读取也不回写表单字段，交互时 `Form onChange` 不触发，外部把字段值改为 `3` 时 `Rate` 也不跟随。
+  - **现在**：未显式传 `value` 时，`Rate` 读取 FormItem 字段值（有限数字或可解析为有限数字的字符串，空值或非数字按 `0` 处理）并显示它；交互时同时调用 `Rate` 的 `onChange` 和 FormItem 的字段更新（更新 Form 模型并触发 `change` 规则校验），去重同样按当前字段接受值执行。
+  - **显式 `value` 优先**：同时传入 `value` 与具名 `FormItem` 时，显示与去重以显式 `value` 为准（优先于字段值），但交互仍会调用 FormItem 的字段更新回调并触发 `change` 校验，这与 Slider、InputNumber 的既有模式一致。如果不希望 Form 字段被更新，不要把显式 `value` 的 `Rate` 放在具名 `FormItem` 内。
+  - **接线边界与父级拒绝方式**：本次只接入了字段的 `name`、`value` 与 `onChange`；`id`、label `for` 关联、FormItem `disabled`、`status`、`aria-describedby` 和 `onBlur` 校验触发尚未接入（需要 blur 校验时请在 FormItem 规则中配置相应的 change 触发，或在外层处理）。另外，Form 引擎在交互发生时会先更新内部模型再发出 `onChange`；父级若要拒绝更新，需在 `Form onChange` 中把拒绝后的值回写到受控的 `value` prop（形成新的模型引用且与内部模型不同），Form 才会用 `replaceValues` 覆盖内部模型并让 `Rate` 显示回到拒绝值，这与 Form 其他受控字段的行为一致。
+- **迁移**　
+  - `onChange` 处理需按值幂等：父级拒绝更新时，同一个未被接受的值可能被连续多次发出。不要在 `onChange` 中做依赖「每次按键恰好一次回调」的非幂等副作用（如自增计数、累加日志或触发一次弹窗）。原先依赖「被拒绝的提案会被内部 ref 记住从而抑制第二次重复提案」或依赖「按方向键回到原值时会补发一次当前值回调」的代码需要移除或改写（例如改为按 `onKeyDown` 监听显式按键意图，或用按钮显式触发保存）。
+  - 外部受控 `value` 尽量传 `step` 的整数倍；若传入 `4.9` 这类非步长整数倍的原值且不希望重复发出归一化提案，请在传入前先自行取整到 `step`。
+  - 希望 `Rate` 继续作为非受控组件（用 `defaultValue` 自管状态、不读写 Form 模型）时，把外层 `FormItem` 的 `name` 去掉（例如 `<FormItem label="评分"><Rate defaultValue={2} /></FormItem>`）。无 `name` 的 FormItem 行为与之前完全一致。
+
 ### Select 混排分组的选项归属（O090）
 
 - **变化**　混排数据里组之后的普通选项（以及 creatable 行）不再被归入前一组的 `role=group`，而是直接挂在 listbox（或虚拟列表窗口容器）下；label 相同的同名组也按来源组身份保持为各自独立的 `role=group`。公开 Core 函数 `selectRowGroupLabel` 与 `buildSelectListRows` 的签名和语义不变。

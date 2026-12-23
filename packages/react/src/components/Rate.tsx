@@ -18,10 +18,12 @@ import {
   getRateLabels,
   formatRateValueText,
   sliderNormalizeValue,
+  readFiniteFormNumber,
   type TigerLocale,
   type TigerLocaleRate
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { useFormItemControlContext } from './FormItemContext'
 import { useControlledState } from '../hooks/useControlledState'
 
 export interface RateProps
@@ -61,10 +63,23 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   ref
 ) {
   const config = useTigerConfig()
+  const formItemControl = useFormItemControlContext()
+  const formItemName = formItemControl?.name
+  const formItemOnChange = formItemControl?.onChange
+  const effectiveValue =
+    value !== undefined
+      ? value
+      : formItemName
+        ? (readFiniteFormNumber(formItemControl?.value) ?? 0)
+        : undefined
+  const emitChange = (next: number) => {
+    onChange?.(next)
+    formItemOnChange?.(next)
+  }
   const [currentValue, setCurrentValue] = useControlledState({
-    value,
+    value: effectiveValue,
     defaultValue,
-    onChange
+    onChange: emitChange
   })
   const [hoverValue, setHoverValue] = useState(0)
   const mergedLocale = useMemo(
@@ -107,6 +122,11 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
 
   const commit = (next: number) => {
     if (locked) return
+    if (effectiveValue !== undefined) {
+      if (Object.is(next, effectiveValue)) return
+      emitChange(next)
+      return
+    }
     setCurrentValue(next)
   }
 

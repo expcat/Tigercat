@@ -6,6 +6,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import React from 'react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
+import { Form } from '@expcat/tigercat-react/Form'
+import { FormItem } from '@expcat/tigercat-react/FormItem'
 import { Rate } from '@expcat/tigercat-react/Rate'
 import { rateHalfStarInnerClasses, rateInactiveColor } from '@expcat/tigercat-core'
 import { zhCN } from '../../packages/core/src/utils/i18n/locales/zh-CN'
@@ -119,6 +121,64 @@ describe('Rate', () => {
     const slider = container.querySelector('[role="slider"]') as HTMLElement
     fireEvent.keyDown(slider, { key: 'ArrowRight' })
     expect(onChange).toHaveBeenCalledWith(2.5)
+  })
+
+  it('dedupes rejected controlled proposals against the accepted value', () => {
+    const onChange = vi.fn()
+    const { container } = render(<Rate value={0} allowHalf onChange={onChange} />)
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft']) {
+      fireEvent.keyDown(slider, { key })
+      expect(slider).toHaveAttribute('aria-valuenow', '0')
+    }
+    expect(onChange.mock.calls.flat()).toEqual([0.5, 0.5])
+  })
+
+  it('dedupes named FormItem proposals against the accepted field value', () => {
+    const rateChange = vi.fn()
+    const formChange = vi.fn()
+    function Host() {
+      const [value, setValue] = React.useState({ score: 0 })
+      const [reject, setReject] = React.useState(true)
+      return (
+        <Form
+          value={value}
+          onChange={(next) => {
+            formChange(next)
+            const nextScore = typeof next.score === 'number' ? next.score : 0
+            setValue({ score: reject && nextScore === 0.5 ? 0 : nextScore })
+          }}>
+          <FormItem name="score" label="Score">
+            <Rate allowHalf onChange={rateChange} />
+          </FormItem>
+          <button type="button" onClick={() => setReject(false)}>
+            accept
+          </button>
+          <button type="button" onClick={() => setValue({ score: 3 })}>
+            external
+          </button>
+        </Form>
+      )
+    }
+    const { container } = render(<Host />)
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(rateChange.mock.calls.flat()).toEqual([0.5, 0.5])
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
+
+    fireEvent.click(screen.getByText('accept'))
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(rateChange.mock.calls.flat()).toEqual([0.5, 0.5, 0.5])
+    expect(slider).toHaveAttribute('aria-valuenow', '0.5')
+
+    fireEvent.click(screen.getByText('external'))
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(rateChange.mock.calls.flat()).toEqual([0.5, 0.5, 0.5, 2.5])
+    expect(slider).toHaveAttribute('aria-valuenow', '2.5')
   })
   it('locks on readOnly, stays focusable and prevents navigation scrolling', () => {
     const onChange = vi.fn()
