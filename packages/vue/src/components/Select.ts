@@ -53,7 +53,7 @@ import {
   createSelectScrollScheduler,
   getAnchoredOverlayTabTarget,
   focusAfterPaint,
-  selectRowGroupLabel,
+  isOptionGroup,
   shouldVirtualizeSelectList,
   withCreatedSelectOptions,
   shouldCreateSelectQuery,
@@ -410,6 +410,24 @@ export const Select = defineComponent({
     const flatSelectableOptions = computed(() => {
       const flat = flattenSelectOptions(filteredOptions.value)
       return creatableOption.value ? [...flat, creatableOption.value] : flat
+    })
+    const rowGroups = computed(() => {
+      const groups: ({ id: number; label: string } | undefined)[] = []
+      let rowIndex = 0
+      for (const item of filteredOptions.value) {
+        if (isOptionGroup(item)) {
+          const group = { id: rowIndex, label: item.label }
+          groups[rowIndex] = group
+          rowIndex += 1
+          for (let i = 0; i < item.options.length; i += 1) {
+            groups[rowIndex] = group
+            rowIndex += 1
+          }
+        } else {
+          rowIndex += 1
+        }
+      }
+      return groups
     })
     const selectedValues = computed(() => getSelectSelectedValues(selected.value, props.multiple))
     const placeholderText = computed(() =>
@@ -787,19 +805,24 @@ export const Select = defineComponent({
 
     function renderRows(
       rows: SelectListRow[],
-      fullRows: readonly SelectListRow[] = rows,
+      groupAt: readonly ({ id: number; label: string } | undefined)[],
       offset = 0
     ) {
       const nodes: VNode[] = []
-      let bucket: { key: string; label: string; header: boolean; children: VNode[] } | null = null
+      let bucket: {
+        key: string
+        group: { id: number; label: string }
+        header: boolean
+        children: VNode[]
+      } | null = null
       const flush = () => {
         if (!bucket) return
         nodes.push(
-          h('div', { key: bucket.key, role: 'group', 'aria-label': bucket.label }, [
+          h('div', { key: bucket.key, role: 'group', 'aria-label': bucket.group.label }, [
             h(
               'div',
               { class: bucket.header ? selectGroupLabelClasses : 'sr-only', 'aria-hidden': 'true' },
-              bucket.label
+              bucket.group.label
             ),
             ...bucket.children
           ])
@@ -809,13 +832,21 @@ export const Select = defineComponent({
       rows.forEach((row, localIndex) => {
         if (row.kind === 'group') {
           flush()
-          bucket = { key: row.key, label: row.label, header: true, children: [] }
+          bucket = {
+            key: row.key,
+            group: groupAt[offset + localIndex] ?? {
+              id: offset + localIndex,
+              label: row.label
+            },
+            header: true,
+            children: []
+          }
           return
         }
-        const label = selectRowGroupLabel(fullRows, offset + localIndex)
-        if (label && bucket?.label !== label) {
-          flush()
-          bucket = { key: `wrap-${row.key}`, label, header: false, children: [] }
+        const group = groupAt[offset + localIndex]
+        if (bucket && bucket.group !== group) flush()
+        if (group && !bucket) {
+          bucket = { key: `wrap-${row.key}`, group, header: false, children: [] }
         }
         const option = renderOptionRow(row)
         if (bucket) bucket.children.push(option)
@@ -1028,7 +1059,11 @@ export const Select = defineComponent({
                 ? { position: 'relative', top: `${window.offsetTop}px` }
                 : { transform: `translateY(${window.offsetTop}px)` }
             },
-            renderRows(rows.slice(window.startIndex, window.endIndex + 1), rows, window.startIndex)
+            renderRows(
+              rows.slice(window.startIndex, window.endIndex + 1),
+              rowGroups.value,
+              window.startIndex
+            )
           )
         ]
         if (activeRow >= 0 && (activeRow < window.startIndex || activeRow > window.endIndex)) {
@@ -1048,7 +1083,7 @@ export const Select = defineComponent({
                   transform: `translateY(${offset}px)`
                 }
               },
-              renderRows([rows[activeRow] as SelectListRow], rows, activeRow)
+              renderRows([rows[activeRow] as SelectListRow], rowGroups.value, activeRow)
             )
           )
         }
@@ -1084,7 +1119,7 @@ export const Select = defineComponent({
             'aria-multiselectable': props.multiple ? true : undefined,
             'aria-busy': props.loading || undefined
           },
-          renderRows(rows)
+          renderRows(rows, rowGroups.value)
         )
       } else {
         listNode = h(

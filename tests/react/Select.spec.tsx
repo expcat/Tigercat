@@ -564,4 +564,60 @@ describe('Select', () => {
     const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
     expect(options[0].id).toBe(activeId)
   })
+
+  it('keeps mixed ungrouped options and creatable rows outside role=group', () => {
+    const options = [
+      {
+        label: 'G1',
+        options: [
+          { label: 'a', value: 'a' },
+          { label: 'b', value: 'b' }
+        ]
+      },
+      { label: 'c', value: 'c' },
+      { label: 'd', value: 'd' }
+    ]
+    const { getByRole, queryByRole } = render(
+      <Select
+        options={options}
+        searchable
+        creatable
+        filterOption={() => true}
+        listHeight={1000}
+        aria-label="Mixed"
+      />
+    )
+    fireEvent.click(getByRole('combobox'))
+    const listbox = getByRole('listbox')
+    expect(getByRole('group', { name: 'G1' })).toContainElement(getByRole('option', { name: 'a' }))
+    expect(getByRole('group', { name: 'G1' })).toContainElement(getByRole('option', { name: 'b' }))
+    expect(getByRole('option', { name: 'c' }).parentElement).toBe(listbox)
+    expect(getByRole('option', { name: 'd' }).parentElement).toBe(listbox)
+
+    fireEvent.change(getByRole('combobox'), { target: { value: 'zz' } })
+    expect(getByRole('group', { name: 'G1' })).toContainElement(getByRole('option', { name: 'a' }))
+    expect(getByRole('option', { name: 'Create "zz"' }).parentElement).toBe(listbox)
+
+    fireEvent.change(getByRole('combobox'), { target: { value: '' } })
+    expect(getByRole('option', { name: 'c' }).parentElement).toBe(listbox)
+  })
+
+  it('keeps groups with the same label as separate role=group containers', () => {
+    const options = [
+      { label: 'G', options: [{ label: 'x1', value: 'x1' }] },
+      { label: 'solo', value: 'solo' },
+      { label: 'G', options: [{ label: 'x2', value: 'x2' }] }
+    ]
+    const { getByRole, getAllByRole } = render(
+      <Select options={options} listHeight={1000} aria-label="Same name" />
+    )
+    fireEvent.click(getByRole('combobox'))
+    const groups = getAllByRole('group')
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toContainElement(getByRole('option', { name: 'x1' }))
+    expect(groups[0]).not.toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).not.toContainElement(getByRole('option', { name: 'x1' }))
+    expect(getByRole('option', { name: 'solo' }).parentElement).toBe(getByRole('listbox'))
+  })
 })

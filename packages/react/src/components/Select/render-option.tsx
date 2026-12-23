@@ -12,10 +12,11 @@ import {
   scrollTopForVirtualAlign,
   getSelectRowIndexForOption,
   buildSelectListRows,
-  selectRowGroupLabel,
+  isOptionGroup,
   shouldVirtualizeSelectList,
   type SelectListRow,
-  type SelectOption
+  type SelectOption,
+  type SelectOptions
 } from '@expcat/tigercat-core'
 import { SelectCheckIcon } from './icons'
 import type { SelectRenderContext } from './types'
@@ -79,21 +80,49 @@ function OptionRow({
   )
 }
 
+interface SelectRowGroup {
+  id: number
+  label: string
+}
+
+function buildRowGroups(source: SelectOptions): (SelectRowGroup | undefined)[] {
+  const groups: (SelectRowGroup | undefined)[] = []
+  let rowIndex = 0
+  for (const item of source) {
+    if (isOptionGroup(item)) {
+      const group = { id: rowIndex, label: item.label }
+      groups[rowIndex] = group
+      rowIndex += 1
+      for (let i = 0; i < item.options.length; i += 1) {
+        groups[rowIndex] = group
+        rowIndex += 1
+      }
+    } else {
+      rowIndex += 1
+    }
+  }
+  return groups
+}
+
 function renderRows(
   ctx: SelectRenderContext,
   rows: SelectListRow[],
-  fullRows: readonly SelectListRow[] = rows,
+  groupAt: readonly (SelectRowGroup | undefined)[],
   offset = 0
 ) {
   const nodes: React.ReactNode[] = []
-  let bucket: { key: string; label: string; header: boolean; children: React.ReactNode[] } | null =
-    null
+  let bucket: {
+    key: string
+    group: SelectRowGroup
+    header: boolean
+    children: React.ReactNode[]
+  } | null = null
   const flush = () => {
     if (!bucket) return
     nodes.push(
-      <div key={bucket.key} role="group" aria-label={bucket.label}>
+      <div key={bucket.key} role="group" aria-label={bucket.group.label}>
         <div className={bucket.header ? selectGroupLabelClasses : 'sr-only'} aria-hidden="true">
-          {bucket.label}
+          {bucket.group.label}
         </div>
         {bucket.children}
       </div>
@@ -103,13 +132,21 @@ function renderRows(
   rows.forEach((row, localIndex) => {
     if (row.kind === 'group') {
       flush()
-      bucket = { key: row.key, label: row.label, header: true, children: [] }
+      bucket = {
+        key: row.key,
+        group: groupAt[offset + localIndex] ?? {
+          id: offset + localIndex,
+          label: row.label
+        },
+        header: true,
+        children: []
+      }
       return
     }
-    const label = selectRowGroupLabel(fullRows, offset + localIndex)
-    if (label && bucket?.label !== label) {
-      flush()
-      bucket = { key: `wrap-${row.key}`, label, header: false, children: [] }
+    const group = groupAt[offset + localIndex]
+    if (bucket && bucket.group !== group) flush()
+    if (group && !bucket) {
+      bucket = { key: `wrap-${row.key}`, group, header: false, children: [] }
     }
     const option = <OptionRow key={row.key} ctx={ctx} row={row} />
     if (bucket) bucket.children.push(option)
@@ -125,7 +162,15 @@ function listMaxStyle(listHeight: number): React.CSSProperties {
   }
 }
 
-function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: SelectListRow[] }) {
+function VirtualSelectRows({
+  ctx,
+  rows,
+  groupAt
+}: {
+  ctx: SelectRenderContext
+  rows: SelectListRow[]
+  groupAt: readonly (SelectRowGroup | undefined)[]
+}) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [mounted, setMounted] = useState(false)
@@ -222,7 +267,7 @@ function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: Sele
               ? { position: 'relative', top: `${offsetTop}px` }
               : { transform: `translateY(${offsetTop}px)` }
           }>
-          {renderRows(ctx, visible, rows, startIndex)}
+          {renderRows(ctx, visible, groupAt, startIndex)}
         </div>
         {activeOutside ? (
           <div
@@ -233,7 +278,7 @@ function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: Sele
               right: 0,
               transform: `translateY(${activeOffset}px)`
             }}>
-            {renderRows(ctx, [rows[activeRowIndex] as SelectListRow], rows, activeRowIndex)}
+            {renderRows(ctx, [rows[activeRowIndex] as SelectListRow], groupAt, activeRowIndex)}
           </div>
         ) : null}
       </div>
@@ -250,6 +295,7 @@ export function hasSelectOptionRows(ctx: SelectRenderContext): boolean {
 export function renderSelectPanelBody(ctx: SelectRenderContext): React.ReactNode {
   const rows = buildSelectListRows(ctx.filteredOptions, ctx.creatableOption)
   if (!rows.some((row) => row.kind === 'option')) return null
+  const groupAt = buildRowGroups(ctx.filteredOptions)
   if (
     ctx.virtual ||
     shouldVirtualizeSelectList({
@@ -259,7 +305,7 @@ export function renderSelectPanelBody(ctx: SelectRenderContext): React.ReactNode
       rows
     })
   ) {
-    return <VirtualSelectRows ctx={ctx} rows={rows} />
+    return <VirtualSelectRows ctx={ctx} rows={rows} groupAt={groupAt} />
   }
   return (
     <div
@@ -268,7 +314,7 @@ export function renderSelectPanelBody(ctx: SelectRenderContext): React.ReactNode
       {...ctx.listboxAria}
       aria-multiselectable={ctx.multiple ? true : undefined}
       aria-busy={ctx.loading || undefined}>
-      {renderRows(ctx, rows)}
+      {renderRows(ctx, rows, groupAt)}
     </div>
   )
 }

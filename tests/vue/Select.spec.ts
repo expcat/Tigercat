@@ -532,4 +532,57 @@ describe('Select', () => {
     expect(options[0].id).toBe(activeId)
     rectSpy.mockRestore()
   })
+
+  it('keeps mixed ungrouped options and creatable rows outside role=group', async () => {
+    const options = [
+      {
+        label: 'G1',
+        options: [
+          { label: 'a', value: 'a' },
+          { label: 'b', value: 'b' }
+        ]
+      },
+      { label: 'c', value: 'c' },
+      { label: 'd', value: 'd' }
+    ]
+    const { getByRole, getAllByRole, queryByRole } = render(Select, {
+      props: {
+        options,
+        searchable: true,
+        creatable: true,
+        filterOption: () => true,
+        listHeight: 1000,
+        'aria-label': 'Mixed'
+      }
+    })
+    await fireEvent.click(getByRole('combobox'))
+    expect(getAllByRole('group').map((node) => node.getAttribute('aria-label'))).toEqual(['G1'])
+    expect(getByRole('option', { name: 'c' }).parentElement).toBe(getByRole('listbox'))
+    expect(getByRole('option', { name: 'd' }).parentElement).toBe(getByRole('listbox'))
+
+    const input = document.body.querySelector('input[role="combobox"]') as HTMLInputElement
+    await fireEvent.update(input, 'zz')
+    expect(getAllByRole('group').map((node) => node.getAttribute('aria-label'))).toEqual(['G1'])
+    expect(getByRole('option', { name: 'Create "zz"' }).parentElement).toBe(getByRole('listbox'))
+    expect(queryByRole('option', { name: 'zz' })).toBeNull()
+  })
+
+  it('keeps groups with the same label as separate role=group containers', async () => {
+    const options = [
+      { label: 'G', options: [{ label: 'x1', value: 'x1' }] },
+      { label: 'solo', value: 'solo' },
+      { label: 'G', options: [{ label: 'x2', value: 'x2' }] }
+    ]
+    const { getByRole, getAllByRole } = render(Select, {
+      props: { options, listHeight: 1000, 'aria-label': 'Same name' }
+    })
+    await fireEvent.click(getByRole('combobox'))
+    const groups = getAllByRole('group')
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toContainElement(getByRole('option', { name: 'x1' }))
+    expect(groups[0]).not.toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).not.toContainElement(getByRole('option', { name: 'x1' }))
+    expect(getByRole('option', { name: 'solo' }).parentElement).toBe(getByRole('listbox'))
+  })
 })

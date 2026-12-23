@@ -6,6 +6,11 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### Select 混排分组的选项归属（O090）
+
+- **变化**　混排数据里组之后的普通选项（以及 creatable 行）不再被归入前一组的 `role=group`，而是直接挂在 listbox（或虚拟列表窗口容器）下；label 相同的同名组也按来源组身份保持为各自独立的 `role=group`。公开 Core 函数 `selectRowGroupLabel` 与 `buildSelectListRows` 的签名和语义不变。
+- **迁移**　混排数据里组之后的普通选项不再被归入前一组的 `role=group`（这是可观察的无障碍结构变化），依赖旧结构的调用方（如按 `.group > option` 或固定 `role=group` 数量查询 DOM / 写快照的选择器）需要调整为直接从 listbox 下查询无组选项；正常通过 props 与键盘交互使用 `<Select>` 的代码无需改动。
+
 ### 分组虚拟 Select 行高模型与虚拟列表吸顶组头（O089）
 
 - **变化**　Core 的 `SELECT_VIRTUAL_GROUP_HEIGHT`（sm / md / lg）统一为 **32**（与组头 class `py-2 text-xs` 的实际渲染高度一致，原 sm / md 为 24 / 28）。`getSelectVirtualWindow` 对含分组列表返回的 `offsetTop` 与 `totalHeight` 现按 32px 组头计算（例如 60 组 md 打开态的 `totalHeight` 由 **4080px** 变为 **4320px**），无组列表返回值不变；`getSelectActiveAlignScrollTop` 未改，`shouldVirtualizeSelectList` 因模型总高增大在临界 `listHeight`（sm 336–383、md 408–431）会更早返回 `true`。两端分组虚拟 Select 打开态的 SSR HTML 中，总高度占位 `height`（`totalHeight`）以及部分尺寸（如 sm）的切片结束边界随之变化；切片元素在 SSR 与客户端首帧仍输出 `transform: translateY(...)`，挂载后切换为 `position: relative; top`。组件内部改用实际可变行高对齐并在含分组列表做最小可见修正，同时修复了外层 `transform` 导致 sticky 组头失效的问题。
