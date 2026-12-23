@@ -39,6 +39,21 @@ describe('TagsInput', () => {
       expect(onAdd).toHaveBeenCalledWith('a')
     })
 
+    it('keeps trailing pending text and caret after pasting complete tags', async () => {
+      const onAdd = vi.fn()
+      const { getByRole } = render(TagsInput, { props: { onAdd } })
+      const input = getByRole('textbox') as HTMLInputElement
+      await fireEvent.update(input, 'hello')
+      input.setSelectionRange(1, 5)
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', 'A,tail')
+      await fireEvent.paste(input, { clipboardData: dataTransfer })
+      expect(onAdd).toHaveBeenCalledExactlyOnceWith('hA')
+      expect(input.value).toBe('tail')
+      expect(input.selectionStart).toBe(4)
+      expect(input.selectionEnd).toBe(4)
+    })
+
     it('rejects duplicates by default', async () => {
       const onAdd = vi.fn()
       const { getAllByText, getByRole } = render(TagsInput, {

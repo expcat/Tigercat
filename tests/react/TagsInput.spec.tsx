@@ -348,5 +348,20 @@ describe('TagsInput', () => {
       expect(input.value).toBe('dup')
       expect(onAdd).not.toHaveBeenCalled()
     })
+
+    it('keeps trailing pending text and caret after pasting complete tags', async () => {
+      const onAdd = vi.fn()
+      const { getByRole } = render(<TagsInput onAdd={onAdd} aria-label="Tags" />)
+      const input = getByRole('textbox') as HTMLInputElement
+      fireEvent.change(input, { target: { value: 'hello' } })
+      input.setSelectionRange(1, 5)
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', 'A,tail')
+      fireEvent.paste(input, { clipboardData: dataTransfer })
+      expect(onAdd).toHaveBeenCalledExactlyOnceWith('hA')
+      expect(input.value).toBe('tail')
+      expect(input.selectionStart).toBe(4)
+      expect(input.selectionEnd).toBe(4)
+    })
   })
 })

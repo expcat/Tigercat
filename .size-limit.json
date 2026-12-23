@@ -9,7 +9,7 @@
   {
     "name": "Vue (full)",
     "path": "packages/vue/dist/index.mjs",
-    "limit": "272 kB",
+    "limit": "273 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
