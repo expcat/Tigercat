@@ -99,6 +99,78 @@ describe('TagsInput', () => {
     })
   })
 
+  describe('Sorting tags', () => {
+    it('ignores external empty drops when read-only or disabled', async () => {
+      const snapshots: Array<{ tags: string[]; updates: number }> = []
+      for (const extra of [{ readOnly: true }, { disabled: true }]) {
+        const onUpdate = vi.fn()
+        const { getAllByRole, unmount } = render(TagsInput, {
+          props: { modelValue: ['a', 'b', 'c'], ...extra, 'onUpdate:modelValue': onUpdate }
+        })
+        await fireEvent.drop(getAllByRole('listitem')[2], { dataTransfer: new DataTransfer() })
+        snapshots.push({
+          tags: getAllByRole('listitem').map((item) => item.textContent ?? ''),
+          updates: onUpdate.mock.calls.length
+        })
+        unmount()
+      }
+      expect(snapshots).toEqual([
+        { tags: ['a', 'b', 'c'], updates: 0 },
+        { tags: ['a', 'b', 'c'], updates: 0 }
+      ])
+    })
+
+    it('ignores external numeric text/plain drops on interactive tags', async () => {
+      const onUpdate = vi.fn()
+      const { getAllByRole } = render(TagsInput, {
+        props: { modelValue: ['a', 'b', 'c'], 'onUpdate:modelValue': onUpdate }
+      })
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', '0')
+      await fireEvent.drop(getAllByRole('listitem')[2], { dataTransfer })
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(getAllByRole('listitem').map((item) => item.textContent)).toEqual(['a', 'b', 'c'])
+    })
+
+    it('ignores drops when dragged tag changes or instance becomes read-only', async () => {
+      const snapshots: Array<{ tags: string[]; updates: number }> = []
+      const controlled = render(TagsInput, {
+        props: {
+          modelValue: ['a', 'b', 'c'],
+          'onUpdate:modelValue': vi.fn()
+        }
+      })
+      const dt1 = new DataTransfer()
+      await fireEvent.dragStart(controlled.getAllByRole('listitem')[0], { dataTransfer: dt1 })
+      await controlled.rerender({ modelValue: ['x', 'b', 'c'] })
+      await fireEvent.drop(controlled.getAllByRole('listitem')[1], { dataTransfer: dt1 })
+      snapshots.push({
+        tags: controlled.getAllByRole('listitem').map((item) => item.textContent ?? ''),
+        updates: (controlled.emitted()['update:modelValue'] ?? []).length
+      })
+      controlled.unmount()
+
+      const onUpdate = vi.fn()
+      const uncontrolled = render(TagsInput, {
+        props: { defaultValue: ['a', 'b', 'c'], 'onUpdate:modelValue': onUpdate }
+      })
+      const dt2 = new DataTransfer()
+      await fireEvent.dragStart(uncontrolled.getAllByRole('listitem')[0], { dataTransfer: dt2 })
+      await uncontrolled.rerender({ readOnly: true })
+      await fireEvent.drop(uncontrolled.getAllByRole('listitem')[2], { dataTransfer: dt2 })
+      snapshots.push({
+        tags: uncontrolled.getAllByRole('listitem').map((item) => item.textContent ?? ''),
+        updates: onUpdate.mock.calls.length
+      })
+      uncontrolled.unmount()
+
+      expect(snapshots).toEqual([
+        { tags: ['x', 'b', 'c'], updates: 0 },
+        { tags: ['a', 'b', 'c'], updates: 0 }
+      ])
+    })
+  })
+
   describe('Accessibility', () => {
     it('owns the list containing the active tag after Backspace', async () => {
       const { getByRole, getAllByRole } = render(TagsInput, {
