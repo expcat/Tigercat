@@ -3,8 +3,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent } from '@testing-library/vue'
+import { render, fireEvent, screen, waitFor } from '@testing-library/vue'
+import { ref } from 'vue'
 import { Rate } from '@expcat/tigercat-vue/Rate'
+import { Form } from '@expcat/tigercat-vue/Form'
+import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { rateHalfStarInnerClasses, rateInactiveColor } from '@expcat/tigercat-core'
 import { renderWithProps, expectNoA11yViolationsIsolated } from '../utils'
 
@@ -250,5 +253,91 @@ describe('Rate', () => {
       const { container } = render(Rate)
       await expectNoA11yViolationsIsolated(container)
     })
+  })
+
+  it('binds a named FormItem field value and writes back on selection and submit', async () => {
+    const onSubmit = vi.fn()
+    const { container } = render({
+      components: { Form, FormItem, Rate },
+      setup() {
+        return { model: ref({ score: 3 }), onSubmit }
+      },
+      template: `
+        <Form v-model="model" @submit="onSubmit">
+          <FormItem name="score" label="Score"><Rate /></FormItem>
+          <button type="submit">Submit</button>
+        </Form>
+      `
+    })
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
+
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(slider).toHaveAttribute('aria-valuenow', '4')
+    await fireEvent.click(getStars(container)[1])
+    expect(slider).toHaveAttribute('aria-valuenow', '2')
+
+    await fireEvent.submit(slider.closest('form') as HTMLFormElement)
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({ valid: true, values: { score: 2 }, errors: [] })
+    )
+  })
+
+  it('links FormItem label, description, required and disabled to the slider and validates on blur', async () => {
+    const rules = [{ trigger: 'blur' as const, validator: () => 'Score needs review' }]
+    const { container, rerender } = render({
+      components: { Form, FormItem, Rate },
+      props: { itemDisabled: false },
+      setup(props) {
+        return { props, model: ref({ score: 3 }), rules }
+      },
+      template: `
+        <Form v-model="model">
+          <FormItem
+            name="score"
+            label="Score"
+            extra="Pick a rating"
+            required
+            :rules="rules"
+            :disabled="props.itemDisabled">
+            <Rate />
+          </FormItem>
+        </Form>
+      `
+    })
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    const label = screen.getByText('Score')
+    expect.soft(label.tagName).toBe('LABEL')
+    expect.soft(label).toHaveAttribute('for', slider.id)
+    expect.soft(slider).toHaveAttribute('aria-labelledby', label.id)
+    expect.soft(slider).toHaveAttribute('aria-required', 'true')
+    const extraId = container.querySelector('.tiger-schema-form__extra')?.id as string
+    expect(extraId).toBeTruthy()
+    expect.soft((slider.getAttribute('aria-describedby') ?? '').split(' ')).toContain(extraId)
+
+    await fireEvent.blur(slider)
+    let blurValidated = true
+    try {
+      await waitFor(() => {
+        expect(screen.queryByText('Score needs review')).not.toBeNull()
+      })
+    } catch {
+      blurValidated = false
+    }
+    expect.soft(blurValidated).toBe(true)
+    const error = screen.queryByText('Score needs review')
+    if (error) {
+      const ids = slider.getAttribute('aria-describedby')?.split(' ') ?? []
+      expect.soft(ids).toContain(error.id)
+      expect.soft(ids).toContain(extraId)
+    }
+
+    await rerender({ itemDisabled: true })
+    const disabledSlider = container.querySelector('[role="slider"]') as HTMLElement
+    expect.soft(disabledSlider).toHaveAttribute('aria-disabled', 'true')
+    expect.soft(disabledSlider).toHaveAttribute('tabindex', '-1')
+    await fireEvent.keyDown(disabledSlider, { key: 'ArrowRight' })
+    await fireEvent.click(getStars(container)[4])
+    expect.soft(disabledSlider).toHaveAttribute('aria-valuenow', '3')
   })
 })

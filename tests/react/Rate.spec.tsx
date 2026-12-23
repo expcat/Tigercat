@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
@@ -179,6 +179,85 @@ describe('Rate', () => {
     fireEvent.keyDown(slider, { key: 'ArrowLeft' })
     expect(rateChange.mock.calls.flat()).toEqual([0.5, 0.5, 0.5, 2.5])
     expect(slider).toHaveAttribute('aria-valuenow', '2.5')
+  })
+
+  it('binds a named FormItem field value and writes back on selection and submit', async () => {
+    const onSubmit = vi.fn()
+    function Host() {
+      const [model, setModel] = React.useState({ score: 3 })
+      return (
+        <Form value={model} onChange={setModel} onSubmit={onSubmit}>
+          <FormItem name="score" label="Score">
+            <Rate />
+          </FormItem>
+          <button type="submit">Submit</button>
+        </Form>
+      )
+    }
+    const { container } = render(<Host />)
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
+
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(slider).toHaveAttribute('aria-valuenow', '4')
+    fireEvent.click(getStars(container)[1])
+    expect(slider).toHaveAttribute('aria-valuenow', '2')
+
+    fireEvent.submit(slider.closest('form') as HTMLFormElement)
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({ valid: true, values: { score: 2 }, errors: [] })
+    )
+  })
+
+  it('links FormItem label, description, required and disabled to the slider and validates on blur', async () => {
+    const rules = [{ trigger: 'blur' as const, validator: () => 'Score needs review' }]
+    const { container, rerender } = render(
+      <Form value={{ score: 3 }}>
+        <FormItem name="score" label="Score" extra="Pick a rating" required rules={rules}>
+          <Rate />
+        </FormItem>
+      </Form>
+    )
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    const label = screen.getByText('Score')
+    expect.soft(label.tagName).toBe('LABEL')
+    expect.soft(label).toHaveAttribute('for', slider.id)
+    expect.soft(slider).toHaveAttribute('aria-labelledby', label.id)
+    expect.soft(slider).toHaveAttribute('aria-required', 'true')
+    const extraId = container.querySelector('.tiger-schema-form__extra')?.id as string
+    expect(extraId).toBeTruthy()
+    expect.soft((slider.getAttribute('aria-describedby') ?? '').split(' ')).toContain(extraId)
+
+    fireEvent.blur(slider)
+    let blurValidated = true
+    try {
+      await waitFor(() => {
+        expect(screen.queryByText('Score needs review')).not.toBeNull()
+      })
+    } catch {
+      blurValidated = false
+    }
+    expect.soft(blurValidated).toBe(true)
+    const error = screen.queryByText('Score needs review')
+    if (error) {
+      const ids = slider.getAttribute('aria-describedby')?.split(' ') ?? []
+      expect.soft(ids).toContain(error.id)
+      expect.soft(ids).toContain(extraId)
+    }
+
+    rerender(
+      <Form value={{ score: 3 }}>
+        <FormItem name="score" label="Score" disabled required rules={rules}>
+          <Rate />
+        </FormItem>
+      </Form>
+    )
+    const disabledSlider = container.querySelector('[role="slider"]') as HTMLElement
+    expect.soft(disabledSlider).toHaveAttribute('aria-disabled', 'true')
+    expect.soft(disabledSlider).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(disabledSlider, { key: 'ArrowRight' })
+    fireEvent.click(getStars(container)[4])
+    expect.soft(disabledSlider).toHaveAttribute('aria-valuenow', '3')
   })
   it('locks on readOnly, stays focusable and prevents navigation scrolling', () => {
     const onChange = vi.fn()

@@ -18,6 +18,7 @@ import {
   getRateLabels,
   formatRateValueText,
   sliderNormalizeValue,
+  mergeAriaDescribedBy,
   readFiniteFormNumber,
   type TigerLocale,
   type TigerLocaleRate
@@ -65,7 +66,7 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   const config = useTigerConfig()
   const formItemControl = useFormItemControlContext()
   const formItemName = formItemControl?.name
-  const formItemOnChange = formItemControl?.onChange
+  const formItemOnChange = formItemName ? formItemControl?.onChange : undefined
   const effectiveValue =
     value !== undefined
       ? value
@@ -92,12 +93,24 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   )
   const count = resolveRateCount(countProp)
   const isReadOnly = readOnly
-  const locked = disabled || isReadOnly
+  const effectiveDisabled = Boolean(disabled || (formItemName && formItemControl?.disabled))
+  const locked = effectiveDisabled || isReadOnly
   const step = allowHalf ? 0.5 : 1
   const normalized = sliderNormalizeValue(currentValue, 0, count, step)
   const displayValue = !locked && hoverValue > 0 ? hoverValue : normalized
   const isChar = character != null && character !== false
-  const emptyColor = disabled ? 'text-[var(--tiger-text-disabled)]' : rateInactiveColor
+  const emptyColor = effectiveDisabled ? 'text-[var(--tiger-text-disabled)]' : rateInactiveColor
+  const describedBy = mergeAriaDescribedBy(
+    typeof rest['aria-describedby'] === 'string' ? rest['aria-describedby'] : undefined,
+    formItemName ? formItemControl?.describedBy : undefined
+  )
+  const ariaLabelledby = rest['aria-labelledby']
+  const labelledby =
+    typeof ariaLabelledby === 'string' && ariaLabelledby.trim()
+      ? ariaLabelledby
+      : formItemName
+        ? formItemControl?.labelId
+        : undefined
 
   useEffect(() => {
     if (!locked || hoverValue === 0) return
@@ -183,16 +196,26 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
       ref={ref}
       className={classNames(rateBaseClasses, className)}
       role="slider"
-      aria-label={ariaLabel ?? labels.ariaLabel}
+      aria-label={labelledby ? undefined : (ariaLabel ?? labels.ariaLabel)}
       aria-valuemin={0}
       aria-valuemax={count}
       aria-valuenow={normalized}
       aria-valuetext={valueText}
-      aria-disabled={disabled || undefined}
+      aria-disabled={effectiveDisabled || undefined}
       aria-readonly={isReadOnly || undefined}
       aria-orientation="horizontal"
-      tabIndex={disabled ? -1 : 0}
+      tabIndex={effectiveDisabled ? -1 : 0}
       {...rest}
+      id={rest.id ?? (formItemName ? formItemControl?.id : undefined)}
+      aria-labelledby={labelledby}
+      aria-describedby={describedBy}
+      aria-required={
+        rest['aria-required'] ?? (formItemName && formItemControl?.required ? true : undefined)
+      }
+      onBlur={(event) => {
+        rest.onBlur?.(event)
+        if (formItemName) formItemControl?.onBlur?.()
+      }}
       onMouseLeave={(event) => {
         onMouseLeave?.(event)
         if (event.defaultPrevented || (locked && hoverValue === 0)) return
@@ -201,7 +224,7 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
       }}
       onKeyDown={(e) => {
         onKeyDown?.(e)
-        if (e.defaultPrevented || disabled) return
+        if (e.defaultPrevented || effectiveDisabled) return
         const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
         const next = rateKeyboardValue(e.key, normalized, count, step, rtl)
         if (next == null) return

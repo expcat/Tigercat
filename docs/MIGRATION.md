@@ -6,6 +6,40 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### 具名 FormItem 中的 Rate 字段绑定与表单关联（O315）
+
+- **变化**　在带 `name` 的 `FormItem` 内使用 `Rate` 且未显式传 `modelValue` / `value` 时，两端都读取并回写该字段值：显示取字段的有限数字或数字字符串（`''`、`null`、`undefined` 或非数字字符串归 `0`，不再使用 `defaultValue`），键盘或指针选择后写回表单字段并参与 change / blur 校验与提交。此前 Vue Rate 完全不消费 FormItem 上下文，具名 FormItem 内仍是内部非受控状态（初值为 `defaultValue` 或 0），交互只发 `update:modelValue` 与 `change` 而不写字段。同时两端补齐（React 为新增，Vue 随本次一并接入）FormItem 表单关联：滑块 `id` 取 FormItem 控件 id 使 `label[for]` 可点击聚焦并建立 `aria-labelledby` 关联（有 `aria-labelledby` 时不再重复输出默认 `aria-label`）、`aria-describedby` 合并 `extra` 描述与校验错误文案、`required` 输出 `aria-required="true"`、FormItem 或 Form 的 `disabled` 使滑块 `aria-disabled="true"`、`tabindex="-1"` 并锁定键盘与指针改值、失焦触发字段 blur 校验（先调用调用方自己的 `onBlur`）。`status` 与 `shakeTrigger` 仍不接入。
+- **不变的场景**　独立 `Rate`、`defaultValue` 非受控用法、显式 `value` / `modelValue`（含 `null`）的显示优先级均不变；无 `name` 的 `FormItem` 内 `Rate` 按本次验收字面保持原样，也不接 FormItem 的 `disabled`、label、`required`、`describedBy` 与 `onBlur` 关联（注意这与 Slider / Input 在无 `name` FormItem 内仍接 `disabled` 和 label 的行为不同，后续若统一契约需另行调整）。公开 props、事件签名与 O298 的受控去重（父级拒绝 0.5 时 R、R、L 只发 `[0.5, 0.5]`）不变。无 `name` 的 SSR HTML 与之前逐字节相同。
+- **迁移**　如果业务依赖旧版 Vue 具名 FormItem 内 Rate「不随字段初始化、只维护自己的内部评分」的非受控行为，请显式传 `v-model` / `modelValue`（React 传 `value`）自行管理显示值，或者去掉外层 `FormItem` 的 `name`。如果依赖旧版具名内 Vue Rate 不回写表单、提交值保持初始值，或测试断言具名内初值恒为 0、提交值不含 Rate 交互结果、报错时滑块 `aria-describedby` 不含错误 id，请更新测试预期或改用显式受控值 / 去掉 `name`。具名 FormItem 内显式传了 `modelValue` / `value` 时显示仍优先跟显式值（如 `value={2}` 字段为 3 时仍显示 2 颗星），但用户交互提交的提议值现在也会写入表单字段（与 Slider 一致），不需要写字段时请去掉 `name`。
+
+Vue：
+
+```vue
+<!-- 随字段 score 显示与回写（推荐） -->
+<FormItem name="score" label="Score" required>
+  <Rate />
+</FormItem>
+
+<!-- 仍需保留组件自己的内部值、不读写字段：显式 v-model 或去掉 name -->
+<FormItem label="内部评分展示">
+  <Rate v-model="localScore" :default-value="2" />
+</FormItem>
+```
+
+React：
+
+```tsx
+// 随字段 score 显示并回写（label / extra / required / disabled / blur 校验自动关联）
+<FormItem name="score" label="Score" required rules={[{ required: true }]}>
+  <Rate />
+</FormItem>
+
+// 仍需由外部自行管理值：显式传 value（显示优先），或去掉 FormItem 的 name 完全脱离字段绑定
+<FormItem label="内部评分展示">
+  <Rate value={localScore} onChange={setLocalScore} />
+</FormItem>
+```
+
 ### TagsInput 粘贴候选全部被拒且无末尾文本时的输入框内容（O314）
 
 - **变化**　双端 `TagsInput` 粘贴的候选全部被拒（重复、`max` 已满或 `beforeAdd` 返回 `false`）且剪贴板没有末尾未完成文本时，输入框由清空改为保留最后一个被拒候选、光标在末尾，与逐字输入一致。例如已有标签 `a` 时粘贴 `a,`，输入框由 `''`（光标 0）变为 `'a'`（光标 1）；已有 `['a','b']` 时粘贴 `a,b,` 由 `''` 变为 `'b'`。公开 API、props、事件签名与 Core `commitTagCandidates` 返回值均未变。

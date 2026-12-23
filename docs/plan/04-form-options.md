@@ -12,17 +12,16 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                                                   |
-| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                                                         |
-| O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                                        |
-| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                                     |
-| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                               |
-| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                                           |
-| O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                                      |
-| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                                 |
-| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。                            |
-| O315 | W2   | 双端 | 两端 Rate 补齐 FormItem 的接线                                 | I01-F44 | 两端具名 FormItem 内的 Rate 随字段值显示并回写，label、描述、required 与 disabled 关联到滑块，失焦触发校验；无 name 与显式 prop 的行为不变。 |
+| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
+| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
+| O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                             |
+| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                          |
+| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                    |
+| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                |
+| O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                           |
+| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                      |
+| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。 |
 
 ## 实施与验证
 
@@ -98,14 +97,6 @@
 - **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
 - **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
 - **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
-
-### O315 两端 Rate 补齐 FormItem 的接线
-
-- **现状**　O298 为覆盖「具名 FormItem 的父级拒绝」只给 React Rate 接了 FormItem 上下文的 `name` / `value` / `onChange`（`packages/react/src/components/Rate.tsx`），`id`、`labelId`（label 的关联）、`describedBy`、`required`、`disabled`、`onBlur`（失焦校验）没有接。Vue `packages/vue/src/components/Rate.ts` 完全没有消费 `FORM_ITEM_CONTROL_INJECTION_KEY`，具名 FormItem 内的 Vue Rate 仍是非受控、不读字段值、不回写表单。两端 Slider 消费上下文的方式是现成模式（Vue `packages/vue/src/components/Slider.ts:142–160`、`:194–229`、`:332–340`、`:421`；React `packages/react/src/components/Slider.tsx:231–257`、`:479`）。
-- **实施**　两端 Rate 按 Slider 的既有模式消费 FormItem 上下文：字段值（有限数字或数字字符串，空值归 0）与回写、根元素的 `id` 与 `aria-labelledby`、`aria-describedby`、`aria-required`、`disabled`、失焦时 `onBlur`。显式 `value` / `modelValue` 优先于字段值（O298 已定）。`status` 与 `shakeTrigger` 不接，Rate 没有输入外观与抖动结构，在报告里说明。不改公开 props、`VueFormItemControlContext` 的形状与安装入口。
-- **收益（以实测为准）**　两端具名 FormItem 内的 Rate 行为一致：随字段值显示、回写表单、label 关联到滑块、校验错误可被读屏关联、FormItem 的 `disabled` 生效、失焦触发校验。无性能收益。
-- **消费方与回归**　O298 的受控去重与具名 FormItem 用例、两端 Rate spec、两端 Form spec 里其他控件的 FormItem 用例；无 `name` 的 FormItem、显式 prop、非受控默认值、受控去重、SSR / hydrate、a11y。
-- **本地验证**　`pnpm exec vitest run tests/react/Rate.spec.tsx tests/vue/Rate.spec.ts tests/react/Form.spec.tsx tests/vue/Form.spec.ts`；Chromium 两端具名 FormItem 的显示、回写、label 关联、失焦校验与 disabled；`pnpm test:a11y`。
 
 ## 测试空档与折并
 
