@@ -162,7 +162,8 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
     const snapshotRef = useRef<ReturnType<typeof readMentionSnapshot>>(null)
     const pendingInputRef = useRef<{ text: string; cursor: number } | null>(null)
     const composingRef = useRef(false)
-    const pendingCaret = useRef<number | null>(null)
+    const pendingCaret = useRef<{ caret: number; value: string } | null>(null)
+    const [, setCaretCheck] = useState<object | null>(null)
     const dismissedRef = useRef(false)
     const liveTextRef = useRef(resolvedValue ?? defaultValue)
     const previousResultsRef = useRef<{
@@ -313,10 +314,12 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
     }, [applyQuery, currentValue, isReadOnly, prefix])
 
     useLayoutEffect(() => {
-      if (pendingCaret.current === null || !textareaRef.current) return
-      const caret = pendingCaret.current
-      textareaRef.current.setSelectionRange(caret, caret)
+      const pending = pendingCaret.current
+      if (!pending || !textareaRef.current) return
       pendingCaret.current = null
+      if (textareaRef.current.value === pending.value) {
+        textareaRef.current.setSelectionRange(pending.caret, pending.caret)
+      }
     })
 
     useEffect(() => {
@@ -357,11 +360,17 @@ export const Mentions = forwardRef<HTMLTextAreaElement, MentionsProps>(
         if (!controlled) {
           liveTextRef.current = next
           if (textareaRef.current) textareaRef.current.value = next
-          if (caret !== undefined) pendingCaret.current = caret
-        } else if (next === '') {
-          liveTextRef.current = currentValue
-          if (textareaRef.current && textareaRef.current.value !== currentValue) {
-            textareaRef.current.value = currentValue
+          if (caret !== undefined) pendingCaret.current = { caret, value: next }
+        } else {
+          if (caret !== undefined) {
+            pendingCaret.current = { caret, value: next }
+            setCaretCheck(pendingCaret.current)
+          }
+          if (next === '') {
+            liveTextRef.current = currentValue
+            if (textareaRef.current && textareaRef.current.value !== currentValue) {
+              textareaRef.current.value = currentValue
+            }
           }
         }
         requestValue(next)

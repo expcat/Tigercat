@@ -6,6 +6,28 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### 受控 React Mentions 同步接受后的光标位置（O302）
+
+- **变化**　受控 React `Mentions`（传了 `value`，或在带 `name` 的 `FormItem` 内使用）在父级**同步接受**提及插入并把新文本写回时，光标从「跳到正文末尾」改为「停在刚插入的提及之后」，与 Vue `Mentions` 一致。例如受控正文 `hello @a tail`、光标在 `@a` 后（位置 8）选择 `beta` 后，DOM 文本都是 `hello @beta  tail`，光标由 `[17,17]` 变为 `[12,12]`；正文开头、中间、其他前缀与指针点击选择同理。后续在该光标位置继续输入会紧接着刚插入的提及进行。
+- **不变的场景**　父级拒绝更新时仍保留原正文与原选区；延迟回写 `value`（如稍后异步 `setState`）时不恢复旧光标，光标仍与之前一样落在回写文本末尾；非受控（`defaultValue`）的插入光标恢复、清空按钮、外部主动更新 `value`、只读与禁用、`change` / `select` 事件次序与 payload、原生表单提交值均不变。父级拒绝且不重渲染时重复提交同一提案，事件通知次数与之前一致（每次都会发出 `change` 与 `select`，与 Vue 一致）。
+- **迁移**　如果你的业务依赖了旧行为「同步接受后光标停在正文末尾」（例如依赖用户紧接着在末尾输入后缀文本），需要自行在受控值回写完成后把光标移到末尾；若不依赖旧位置则无需调整。
+
+React：
+
+```tsx
+const ref = useRef<HTMLTextAreaElement>(null)
+const [value, setValue] = useState('hello @a tail')
+// 仅在确有需要把光标放到正文末尾时，在受控 value 回写后的布局 effect 中显式设置：
+useLayoutEffect(() => {
+  const el = ref.current
+  if (el && document.activeElement === el) {
+    el.setSelectionRange(el.value.length, el.value.length)
+  }
+}, [value])
+
+<Mentions ref={ref} value={value} onChange={setValue} options={options} />
+```
+
 ### 受控 React MaskInput 同步接受后的光标位置（O301）
 
 - **变化**　受控 React `MaskInput`（传了 `value`，或在带 `name` 的 `FormItem` 内使用）在父级**同步接受**编辑并把新值写回时，光标从「跳到格式化字符串末尾」改为「停在本次格式化结果的目标位置」，与 Vue `MaskInput` 一致。例如 `value="12/34"`、`mask="##/##"`、选中 `[1,3]` 粘贴 `9` 后，DOM 文本都是 `19/34`，光标由 `[5,5]` 变为 `[3,3]`；选区替换、中间插入、删除及连续输入同理。因光标位置修正，连续第二次输入、删除或退格会作用在正确光标处，后续显示文本与表单值随之与 Vue 一致（如 `12/34/56` 选中 `[1,4]` 连续输入 `8`、`7` 由 `18/47` 变为 `18/74`）。

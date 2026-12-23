@@ -12,19 +12,18 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                           | 来源    | 可观察验收                                                                                                                                   |
-| ---- | ---- | ----- | -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| O042 | W5   | 测试  | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                                                         |
-| O085 | W5   | 测试  | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                                        |
-| O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                                     |
-| O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                               |
-| O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                                           |
-| O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                                      |
-| O107 | W5   | 测试  | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                                 |
-| O272 | W5   | 测试  | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。                            |
-| O302 | W2   | React | React 受控 Mentions 同步接受后光标跳到正文末尾                 | I01-F31 | 同步接受中间插入的提及后，React 光标与 Vue 一样位于提及之后；拒绝或延迟接受不错位，D020 的选择身份、事件和表单值保持。                       |
-| O314 | W2   | 双端  | TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框             | I01-F43 | 粘贴全拒且无末尾文本时输入框与逐字路径一致保留被拒候选；部分成功仍保留末尾文本。                                                             |
-| O315 | W2   | 双端  | 两端 Rate 补齐 FormItem 的接线                                 | I01-F44 | 两端具名 FormItem 内的 Rate 随字段值显示并回写，label、描述、required 与 disabled 关联到滑块，失焦触发校验；无 name 与显式 prop 的行为不变。 |
+| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                                                   |
+| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                                                         |
+| O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                                        |
+| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                                     |
+| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                               |
+| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                                           |
+| O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                                      |
+| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                                 |
+| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。                            |
+| O314 | W2   | 双端 | TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框             | I01-F43 | 粘贴全拒且无末尾文本时输入框与逐字路径一致保留被拒候选；部分成功仍保留末尾文本。                                                             |
+| O315 | W2   | 双端 | 两端 Rate 补齐 FormItem 的接线                                 | I01-F44 | 两端具名 FormItem 内的 Rate 随字段值显示并回写，label、描述、required 与 disabled 关联到滑块，失焦触发校验；无 name 与显式 prop 的行为不变。 |
 
 ## 实施与验证
 
@@ -100,14 +99,6 @@
 - **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
 - **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
 - **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
-
-### O302 React 受控 Mentions 同步接受后光标跳到正文末尾
-
-- **现状**　D020 的对照中，在 `hello @a tail` 内选择 Beta，父级同步接受后双端正文为 `hello @beta  tail`，Vue 光标为 12、React 为 17。React 的 `pendingCaret` 只在非受控分支保存。用户 2026-12-16 批准此任务进入破坏性版本。
-- **实施**　在 React Mentions 的受控同步接纳路径恢复 `insertMention` 返回的光标，确认父组件延迟接纳或拒绝时的既有正文和选区。保留 D020 的活动身份、查询/触发会话、选择 payload 和事件次序，Vue 与非受控分支作对照。
-- **收益（以实测为准）**　受控同步接纳且在正文中间提及时，React 光标由正文末尾回到刚插入的提及后。记录每一步的文本、选区、焦点、回调和 FormData。
-- **消费方与回归**　覆盖双端根与 /Mentions、真实 Mentions 示例、具名 FormItem、多个前缀、键盘与指针选择、受控开关、拒绝/延迟接受。D019/D020 和 D021 的窗口行为均回归；真实读屏和输入法按用户要求跳过。
-- **本地验证**　`pnpm exec vitest run tests/react/Mentions.spec.tsx tests/vue/Mentions.spec.ts tests/core/mentions-utils.spec.ts`；正式与隔离包的 Chromium 接受/拒绝/延迟接受和 SSR/hydrate、E2E、a11y 与覆盖率。
 
 ### O314 TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框
 

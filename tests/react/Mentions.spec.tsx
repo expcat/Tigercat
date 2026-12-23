@@ -22,6 +22,12 @@ const namedOptions = [
   { label: '李四', value: 'lisi' }
 ]
 
+const betaOptions = [
+  { value: 'alpha', label: 'Alpha' },
+  { value: 'beta', label: 'Beta' },
+  { value: 'charlie', label: 'Charlie' }
+]
+
 async function openMention(
   textarea: HTMLTextAreaElement,
   value: string,
@@ -403,6 +409,83 @@ describe('Mentions', () => {
 })
 
 describe('Mentions controlled wrapper', () => {
+  it('restores the mention caret after a controlled parent accepts synchronously', async () => {
+    const events: string[] = []
+    function Bound() {
+      const [value, setValue] = useState('hello @a tail')
+      return (
+        <Mentions
+          aria-label="Members"
+          value={value}
+          options={betaOptions}
+          onChange={(next) => {
+            events.push('change:' + next)
+            setValue(next)
+          }}
+          onSelect={(option) => events.push('select:' + option.value)}
+        />
+      )
+    }
+    const { getByLabelText, getByText } = render(<Bound />)
+    const textarea = getByLabelText('Members') as HTMLTextAreaElement
+    const selectionSpy = vi.spyOn(textarea, 'setSelectionRange')
+    textarea.focus()
+    textarea.setSelectionRange(8, 8)
+    fireEvent.click(textarea)
+    await screen.findByRole('option', { name: 'Beta' })
+    selectionSpy.mockClear()
+
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' })
+    expect(textarea).toHaveAttribute(
+      'aria-activedescendant',
+      getByText('Beta').closest('[role="option"]')!.id
+    )
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+
+    expect(textarea.value).toBe('hello @beta  tail')
+    expect(textarea.selectionStart).toBe(12)
+    expect(textarea.selectionEnd).toBe(12)
+    expect(selectionSpy).toHaveBeenLastCalledWith(12, 12)
+    expect(document.activeElement).toBe(textarea)
+    expect(events).toEqual(['change:hello @beta  tail', 'select:beta'])
+  })
+
+  it('does not restore a pending caret when controlled acceptance is rejected, delayed or external', async () => {
+    const onChange = vi.fn()
+    const onSelect = vi.fn()
+    const props = {
+      options: betaOptions,
+      onChange,
+      onSelect,
+      'aria-label': 'Members'
+    }
+    const { getByLabelText, getByText, rerender } = render(
+      <Mentions {...props} value="hello @a tail" />
+    )
+    const textarea = getByLabelText('Members') as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(8, 8)
+    fireEvent.click(textarea)
+    await screen.findByRole('option', { name: 'Beta' })
+    const selectionSpy = vi.spyOn(textarea, 'setSelectionRange')
+
+    fireEvent.click(getByText('Beta'))
+    rerender(<Mentions {...props} value="hello @a tail" />)
+    expect(textarea.value).toBe('hello @a tail')
+    expect(selectionSpy).not.toHaveBeenCalled()
+
+    // Delayed acceptance on a later render must not replay the rejected edit's caret.
+    rerender(<Mentions {...props} value="hello @beta  tail" />)
+    expect(textarea.value).toBe('hello @beta  tail')
+    expect(selectionSpy).not.toHaveBeenCalled()
+
+    textarea.setSelectionRange(2, 2)
+    selectionSpy.mockClear()
+    rerender(<Mentions {...props} value="other @b tail" />)
+    expect(textarea.value).toBe('other @b tail')
+    expect(selectionSpy).not.toHaveBeenCalled()
+  })
+
   it('keeps bound value when the parent writes onChange', async () => {
     function Bound() {
       const [value, setValue] = useState('')
