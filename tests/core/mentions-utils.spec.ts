@@ -37,6 +37,24 @@ describe('mentions-utils', () => {
         prefix: '#'
       })
     })
+
+    it('prefers longest prefix without sorting or mutating the input array', () => {
+      const input = ['@', '@@', '#', '@@@']
+      const frozen = Object.freeze(input.slice())
+      expect(extractMentionQuery('hi @@@ali', 9, input)).toEqual({
+        query: 'ali',
+        startPos: 3,
+        prefix: '@@@'
+      })
+      expect(extractMentionQuery('@@x', 3, frozen)?.prefix).toBe('@@')
+      expect(parseMentions('@@a @@@b #c', frozen)).toEqual([
+        { prefix: '@@', value: 'a', start: 0, end: 3 },
+        { prefix: '@@@', value: 'b', start: 4, end: 8 },
+        { prefix: '#', value: 'c', start: 9, end: 11 }
+      ])
+      expect(input).toEqual(['@', '@@', '#', '@@@'])
+      expect(frozen).toEqual(['@', '@@', '#', '@@@'])
+    })
   })
 
   describe('filterMentionOptions', () => {

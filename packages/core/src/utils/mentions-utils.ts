@@ -86,9 +86,7 @@ export function extractMentionQuery(
   cursorPos: number,
   prefix: string | string[] = '@'
 ): MentionQuery | null {
-  const prefixes = normalizeMentionPrefixes(prefix)
-    .slice()
-    .sort((a, b) => b.length - a.length)
+  const prefixes = normalizeMentionPrefixes(prefix).sort((a, b) => b.length - a.length)
   if (prefixes.length === 0) return null
   const end = Math.max(0, Math.min(cursorPos, text.length))
   let start = end
@@ -171,9 +169,7 @@ export interface ParsedMention {
  * {@link isMentionSeparator} character. Round-trips with {@link insertMention}.
  */
 export function parseMentions(text: string, prefix: string | string[] = '@'): ParsedMention[] {
-  const prefixes = normalizeMentionPrefixes(prefix)
-    .slice()
-    .sort((a, b) => b.length - a.length)
+  const prefixes = normalizeMentionPrefixes(prefix).sort((a, b) => b.length - a.length)
   if (prefixes.length === 0) return []
   const result: ParsedMention[] = []
   let index = 0

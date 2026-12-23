@@ -18,7 +18,6 @@
 | O085 | W5   | 测试  | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                          |
 | O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                       |
 | O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                 |
-| O095 | W2   | 双端  | Mentions 提取与解析各复制一次已经新建的前缀数组                | C09-F09 | 提取与解析保留同一前缀优先级，不复制新建数组。                                                                                 |
 | O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                             |
 | O098 | W2   | 双端  | Transfer 滚动时重建整栏虚拟偏移表                              | C10-F03 | 只滚动 Transfer 不重建整栏偏移表，内容和行高变化仍失效。                                                                       |
 | O099 | W2   | 双端  | TreeSelect 多选标签逐键重扫树，React 父级更新还会重复求值      | C10-F04 | 多选标签只遍历一次，重复键、空名和异步标签仍正确。                                                                             |
@@ -77,14 +76,6 @@
 - **收益（估算依据）**　仅减少 1 个 Vitest 测试用例，保存原两条断言。尚未测量改后用时和覆盖率。
 - **消费方与回归**　涉及 Core 测试归位，不改公开工具或任何 React/Vue 生命周期、键盘、交互、a11y、类型或浏览器用例。保留 duplicate+max 的组合与拖动 moveTag 的可观察结果，重测全仓覆盖阈值。
 - **本地验证**　`pnpm exec vitest run tests/core/w9-forms.spec.ts tests/core/tags-input-utils.spec.ts`、`pnpm test:group:form`、`pnpm test:coverage:report`。
-
-### O095 Mentions 提取与解析各复制一次已经新建的前缀数组
-
-- **现状**　normalizeMentionPrefixes 用 filter 返回新数组，extractMentionQuery 和 parseMentions 再各做一次 slice 后才按长度排序，`packages/core/src/utils/mentions-utils.ts:54–57,84–101,173–177`。React 输入、同步与选择路径分别调用提取于 `packages/react/src/components/Mentions.tsx:218,262,347`，Vue 对应于 `packages/vue/src/components/Mentions.ts:311,351,403`。
-- **实施**　对本次新建的规范化数组直接排序。每次提取或公开解析少一次浅复制，长度 p 的前缀列表少复制 p 个数组槽，排序和最长前缀优先规则保持。改动两处表达式，无新增缓存。
-- **收益（估算依据）**　固定少一次源码层数组复制，默认单前缀的运行收益待测。
-- **消费方与回归**　检查传入前缀数组不可被排序，多个前缀可能交叠。消费方有双端 /Mentions、Core 根解析器，以及 `packages/core/src/utils/w9-form-enhancements.ts:84,95` 的光标前删除与插入扩展。Core 测试覆盖前缀和插入往返，`tests/core/mentions-utils.spec.ts:23–39,69–102`。
-- **本地验证**　`pnpm test:group:form`。
 
 ### O096 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖
 
