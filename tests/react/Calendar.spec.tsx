@@ -7,7 +7,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Calendar } from '@expcat/tigercat-react/Calendar'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
-import { toIsoDate } from '@expcat/tigercat-core'
+import { toIsoDate, type CalendarEvent } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
@@ -351,5 +351,109 @@ describe('Calendar date cells', () => {
     const weekNumbers = container.querySelectorAll('[data-week-number]')
     expect(weekNumbers).toHaveLength(6)
     for (const cell of weekNumbers) expect(cell).toHaveAttribute('role', 'rowheader')
+  })
+
+  it('reads each event date once per render and isolates cell event arrays across updates', () => {
+    let dateReads = 0
+    const events: CalendarEvent[] = Array.from({ length: 168 }, (_, i) => {
+      const raw = i % 2 === 0 ? '2024-06-10' : new Date(2024, 5, 10, 9)
+      const item: CalendarEvent = { title: 'E' + i, date: raw }
+      Object.defineProperty(item, 'date', {
+        enumerable: true,
+        get() {
+          dateReads++
+          return raw
+        }
+      })
+      return item
+    })
+    const seen: Array<{ iso: string; events: unknown[]; inCurrentMonth: boolean }> = []
+    const roundReads: number[] = []
+    const dateCellRender = (
+      _date: Date,
+      extra: {
+        iso: string
+        events: Array<{ title: string }>
+        inCurrentMonth: boolean
+      }
+    ) => {
+      seen.push({ iso: extra.iso, events: extra.events, inCurrentMonth: extra.inCurrentMonth })
+      if (seen.length % 42 === 1) roundReads.push(dateReads)
+      return null
+    }
+    const { rerender } = render(
+      <Calendar
+        value={new Date(2024, 5, 6)}
+        now={now}
+        events={events}
+        dateCellRender={dateCellRender}
+      />
+    )
+    const first = seen.find((s) => s.iso === '2024-06-10')
+    expect(first?.events).toHaveLength(168)
+    expect(first?.events[0]).toBe(events[0])
+    expect(first?.inCurrentMonth).toBe(true)
+    expect(new Set(seen.map((s) => s.events)).size).toBe(seen.length)
+    first!.events.length = 0
+
+    seen.length = 0
+    roundReads.length = 0
+    dateReads = 0
+    rerender(
+      <Calendar
+        value={new Date(2024, 5, 7)}
+        now={now}
+        events={events}
+        dateCellRender={dateCellRender}
+      />
+    )
+    expect(roundReads.length).toBeGreaterThanOrEqual(2)
+    expect(roundReads[0]).toBe(168)
+    for (let i = 1; i < roundReads.length; i++) {
+      expect(roundReads[i] - roundReads[i - 1]).toBe(168)
+    }
+    expect(seen.find((s) => s.iso === '2024-06-10')?.events).toHaveLength(168)
+    expect(seen.find((s) => s.iso === '2024-06-11')?.events).toHaveLength(0)
+  })
+
+  it('skips invalid event dates, keeps input order and refreshes replaced event arrays', () => {
+    const invalid = [
+      { title: 'BadNull', date: null as unknown as string },
+      { title: 'BadEmpty', date: '' },
+      { title: 'BadNaN', date: new Date(NaN) },
+      { title: 'BadString', date: 'not-a-date' }
+    ]
+    const initial = [
+      { key: 'dup', title: 'First', date: '2024-06-15', color: '#111111' },
+      { key: 'dup', title: 'Second', date: new Date(2024, 5, 15, 10), color: 'red' },
+      { key: 'pad', title: 'PadDay', date: '2024-05-31' },
+      ...invalid
+    ]
+    const extras: Record<string, { events: unknown[]; inCurrentMonth: boolean }> = {}
+    const renderCell = (date: Date, extra: { events: unknown[]; inCurrentMonth: boolean }) => {
+      extras[toIsoDate(date)] = extra
+      return null
+    }
+    const { rerender } = render(<Calendar value={testDate} now={now} events={initial} />)
+    const cell = dayButton('2024-06-15')
+    expect(cell.getAttribute('aria-label')).toBe('Saturday, June 15, 2024, 2 events. First, Second')
+    expect(cell.querySelectorAll('[aria-hidden="true"] span')).toHaveLength(2)
+
+    rerender(<Calendar value={testDate} now={now} events={initial} dateCellRender={renderCell} />)
+    expect(extras['2024-05-31']?.events).toHaveLength(1)
+    expect(extras['2024-05-31']?.inCurrentMonth).toBe(false)
+    expect(extras['2024-06-14']?.events).toHaveLength(0)
+
+    rerender(
+      <Calendar
+        value={testDate}
+        now={now}
+        events={[{ title: 'Replaced', date: '2024-06-15' }]}
+        dateCellRender={renderCell}
+      />
+    )
+    expect(dayButton('2024-06-15').getAttribute('aria-label')).toBe(
+      'Saturday, June 15, 2024, 1 events. Replaced'
+    )
   })
 })

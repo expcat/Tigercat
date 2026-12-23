@@ -1,9 +1,12 @@
 import React, { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { calendarWeekNumber, classNames } from '@expcat/tigercat-core'
-import type { CalendarMode, CalendarProps as CoreCalendarProps } from '@expcat/tigercat-core'
+import type {
+  CalendarDateCellExtra,
+  CalendarMode,
+  CalendarProps as CoreCalendarProps
+} from '@expcat/tigercat-core'
 import {
   appendCalendarEventCountLabel,
-  buildCalendarDateCellExtra,
   calendarDateCellBodyClasses,
   calendarDateCellDotClasses,
   calendarDateCellExtraClasses,
@@ -17,6 +20,7 @@ import {
   followCalendarValue,
   formatCalendarDayLabel,
   formatCalendarDayNumber,
+  formatDate,
   getCalendarEventDotStyle,
   formatMonthYear,
   getCalendarContainerClasses,
@@ -49,8 +53,11 @@ import {
   toCalendarDate,
   toIsoDate
 } from '@expcat/tigercat-core'
+import { createCalendarEventLookup } from '../../../core/src/internal/calendar-events'
 import { useControlledState } from '../hooks/useControlledState'
 import { useTigerConfig } from './tiger-config'
+
+const calendarEventDateUtils = { formatDate, toCalendarDate }
 
 export interface CalendarProps
   extends
@@ -326,6 +333,8 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
     )
   }
 
+  const getDayEvents =
+    mode === 'month' ? createCalendarEventLookup(calendarEventDateUtils, events) : null
   const rangeStart = rangeValue?.[0] ?? null
   const rangeEnd = rangeValue?.[1] ?? null
 
@@ -448,14 +457,14 @@ export const Calendar = forwardRef<HTMLDivElement, CalendarProps>(function Calen
                 )
                 const isTodayDate = today ? isSameDay(date, today) : false
                 const isDisabled = isCalendarDateDisabled(date, disabledDate)
-                const extra = buildCalendarDateCellExtra({
-                  date,
-                  events,
+                const extra: CalendarDateCellExtra = {
+                  iso,
+                  events: getDayEvents ? getDayEvents(date) : [],
                   inCurrentMonth: isCurrentMonth,
                   today: isTodayDate,
                   selected: isSelected,
                   disabled: isDisabled
-                })
+                }
                 const customCell = dateCellRender?.(date, extra)
                 const hasCustomCell = customCell != null && customCell !== false
                 const hasExtra = hasCustomCell || extra.events.length > 0

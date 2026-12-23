@@ -12,6 +12,7 @@ import {
 } from 'vue'
 import { calendarWeekNumber, classNames, coerceClassValue } from '@expcat/tigercat-core'
 import type {
+  CalendarDateCellExtra,
   CalendarEvent,
   CalendarMode,
   WeekStartsOn,
@@ -20,7 +21,6 @@ import type {
 } from '@expcat/tigercat-core'
 import {
   appendCalendarEventCountLabel,
-  buildCalendarDateCellExtra,
   calendarDateCellBodyClasses,
   calendarDateCellDotClasses,
   calendarDateCellExtraClasses,
@@ -34,6 +34,7 @@ import {
   followCalendarValue,
   formatCalendarDayLabel,
   formatCalendarDayNumber,
+  formatDate,
   getCalendarEventDotStyle,
   formatMonthYear,
   getCalendarContainerClasses,
@@ -67,8 +68,11 @@ import {
   toCalendarDate,
   toIsoDate
 } from '@expcat/tigercat-core'
+import { createCalendarEventLookup } from '../../../core/src/internal/calendar-events'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
+
+const calendarEventDateUtils = { formatDate, toCalendarDate }
 
 export interface VueCalendarProps extends Omit<
   CoreCalendarProps,
@@ -435,6 +439,7 @@ export const Calendar = defineComponent({
           )
         )
       } else {
+        const getDayEvents = createCalendarEventLookup(calendarEventDateUtils, props.events)
         const weekGridClass = getCalendarWeekGridClasses(!!props.fullscreen)
         const weekNumberClass = getCalendarWeekNumberClasses(!!props.fullscreen)
         const weekdayRow = h('div', { class: weekGridClass, role: 'row' }, [
@@ -466,14 +471,14 @@ export const Calendar = defineComponent({
               )
               const isTodayDate = today.value ? isSameDay(date, today.value) : false
               const isDisabled = isCalendarDateDisabled(date, props.disabledDate)
-              const extra = buildCalendarDateCellExtra({
-                date,
-                events: props.events,
+              const extra: CalendarDateCellExtra = {
+                iso,
+                events: getDayEvents(date),
                 inCurrentMonth: isCurrentMonth,
                 today: isTodayDate,
                 selected: isSelected,
                 disabled: isDisabled
-              })
+              }
               const customCell = slots.dateCell?.({ date, events: extra.events, extra })
               const hasExtra = Boolean(customCell) || extra.events.length > 0
               const eventTitles = extra.events.map((event) => event.title).filter(Boolean)

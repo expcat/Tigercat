@@ -20,7 +20,6 @@
 | O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                 |
 | O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                             |
 | O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                        |
-| O105 | W2   | 双端  | Calendar 在每个日期格重扫全部事件                              | C11-F01 | 同一月的事件按日期准备一次，格内顺序与时区一致。                                                                               |
 | O106 | W2   | 双端  | Vue Countdown 同批更新目标和格式时重复重建定时器               | C11-F06 | 同批更换目标和格式只重建一次倒计时，完成事件仍一次。                                                                           |
 | O107 | W5   | 测试  | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                   |
 | O272 | W5   | 测试  | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。              |
@@ -88,14 +87,6 @@
 - **收益（估算依据）**　少 2 个用例、1 次 Vue 挂载。已有独立采样的可删除右移 case 分别约 6.6/7.1 ms。实测的是现状每次 case，套件节省和删后覆盖率待核对。
 - **消费方与回归**　跨框架绑定保持成对验证。单项右移、左移、禁用、FormItem、SSR 标题和 axe 保留。React 的单项右移命中真实行，见 `tests/react/Transfer.spec.tsx:97`。Core `tree-utils` 的断言要纳入同一次定向回归。D001 滚动测试迁移只改归属，未计入本条的用例减少。源码 `it` 和实际 case 的数差是参数展开，详见测试表。
 - **本地验证**　`pnpm exec vitest run tests/core/tree-utils.spec.ts tests/core/tree-select-utils.spec.ts tests/react/Transfer.spec.tsx tests/vue/Transfer.spec.ts`、`pnpm test:coverage:report`。
-
-### O105 Calendar 在每个日期格重扫全部事件
-
-- **现状**　`packages/react/src/components/Calendar.tsx:436` 和 `packages/vue/src/components/Calendar.ts:448` 遍历 42 格，逐格构造 Vue `dateCell` slot 或 React `dateCellRender` 的参数。`packages/core/src/utils/calendar-utils.ts:137–164` 每格遍历所有事件，逐个调用同文件 :5 的日期规范化。在 168 个事件的采样输入下，每次渲染 Vue 规范化 7,056 次，React 的一次交互包含两次渲染共 14,112 次。
-- **实施**　Calendar 日网格开始前按现用 `toCalendarDate` 和 `yyyy-MM-dd` 规则构建一次事件 Map，格内直接查当日。无事件时直接走空数组，用读取时的数组副本保留格间隔离。对照减少约 97.6% 的事件日期规范化和本场景约 1.1 ms 的首提交耗时。跨更新继续读输入，避免引入依赖数组身份的缓存。
-- **收益（实测依据）**　168 个事件的构造输入下，双端触发到首个 DOM 更新的中位数由 1.30 降到 0.20 ms，P90 由 1.40 降到 0.30 ms。3 轮各 120 次，3 轮数据相同，报告精度 0.10 ms。
-- **消费方与回归**　两端 Calendar 的 `events`、React `dateCellRender`、Vue 日期格 slot、月首末补位格、圆点和无障碍事件计数。渲染中的回调若直接修改父级事件数组，会影响同轮后续格所见内容，需用现有回调契约核对读写顺序。DatePicker 嵌入 Calendar 时无事件输入，收益只记在 Calendar。
-- **本地验证**　`pnpm exec vitest run tests/{react/Calendar.spec.tsx,vue/Calendar.spec.ts,core/admin-upstream-utils.spec.ts}`。
 
 ### O106 Vue Countdown 同批更新目标和格式时重复重建定时器
 
