@@ -302,6 +302,68 @@ describe('Select', () => {
     ).toBe(true)
   })
 
+  it('distinguishes null and empty string field values in a named FormItem', async () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    function Harness() {
+      const [form, setForm] = useState<Record<string, unknown>>({ choice: null })
+      return (
+        <>
+          <button type="button" onClick={() => setForm({ choice: '' })}>
+            Set empty string
+          </button>
+          <Form value={form} onChange={setForm}>
+            <FormItem name="choice" label="City">
+              <Select options={emptyOptions} placeholder="Choose a value" />
+            </FormItem>
+          </Form>
+        </>
+      )
+    }
+    const { container, getByRole, getByText } = render(<Harness />)
+    const trigger = getByRole('combobox')
+    const hidden = () => container.querySelector('input[type="hidden"]') as HTMLInputElement
+    expect(trigger).toHaveTextContent('Choose a value')
+    expect(hidden().value).toBe('')
+    fireEvent.click(trigger)
+    expect(container.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(0)
+    fireEvent.click(getByText('Set empty string'))
+    expect(trigger).toHaveTextContent('Empty choice')
+    expect(getByRole('option', { name: 'Empty choice' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(getByRole('option', { name: 'Option 1' }))
+    expect(trigger).toHaveTextContent('Option 1')
+    expect(hidden().value).toBe('1')
+  })
+
+  it('keeps unset undefined fields and explicit Select props aligned with FormItem', () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    const { getByRole, rerender } = render(
+      <Form value={{}}>
+        <FormItem name="choice" label="City">
+          <Select options={emptyOptions} defaultValue="1" placeholder="Choose a value" />
+        </FormItem>
+      </Form>
+    )
+    expect(getByRole('combobox')).toHaveTextContent('Empty choice')
+
+    rerender(
+      <Form value={{ choice: '' }}>
+        <FormItem name="choice" label="City">
+          <Select options={emptyOptions} value={null} placeholder="Choose a value" />
+        </FormItem>
+      </Form>
+    )
+    expect(getByRole('combobox')).toHaveTextContent('Choose a value')
+
+    rerender(
+      <Form value={{ choice: '2' }}>
+        <FormItem name="choice" label="City">
+          <Select options={emptyOptions} value="" placeholder="Choose a value" />
+        </FormItem>
+      </Form>
+    )
+    expect(getByRole('combobox')).toHaveTextContent('Empty choice')
+  })
+
   it('serializes the current value through a hidden input', () => {
     const { container } = render(
       <Select options={testOptions} name="city" value="2" aria-label="Named" />

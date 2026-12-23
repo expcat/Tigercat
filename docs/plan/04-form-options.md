@@ -22,7 +22,6 @@
 | O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                                      |
 | O107 | W5   | 测试  | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                                 |
 | O272 | W5   | 测试  | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。                            |
-| O300 | W2   | 双端  | 具名 FormItem 中的 Select 把 null 字段值当作空串选项           | I01-F29 | 具名 FormItem 的 null 显示 Select 占位符，空字符串仍选中同值选项；原来的字段提交、其他表单控件与独立 Select 通过对照。                       |
 | O301 | W2   | React | React 受控 MaskInput 同步接受后光标跳到末尾                    | I01-F30 | 受控父组件同步接受时，选区替换和粘贴后的光标与 Vue 的已接受值一致；拒绝、延迟接受、非受控、事件与表单值保持。                                |
 | O302 | W2   | React | React 受控 Mentions 同步接受后光标跳到正文末尾                 | I01-F31 | 同步接受中间插入的提及后，React 光标与 Vue 一样位于提及之后；拒绝或延迟接受不错位，D020 的选择身份、事件和表单值保持。                       |
 | O314 | W2   | 双端  | TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框             | I01-F43 | 粘贴全拒且无末尾文本时输入框与逐字路径一致保留被拒候选；部分成功仍保留末尾文本。                                                             |
@@ -102,14 +101,6 @@
 - **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
 - **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
 - **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
-
-### O300 具名 FormItem 中的 Select 把 null 字段值当作空串选项
-
-- **现状**　D016 的 Chromium 对照中，具名 FormItem 的外部模型由 `null` 驱动且有 `value: ''` 选项时，React、Vue 均选中空串项；直接给 Select 传 `null` 显示占位符。两端 FormItem 提供给控件的值走了 `fieldValue ?? ''`。Core `coerceSelectFormValue` 已区分两值，React Select 控制器走 FormItem 时还需核对空值与初值的优先级。
-- **实施**　让 Select 的表单绑定读取原始字段值，避免影响共享 FormItem 对其他消费方的值规范化。`null` 使用 D016 已采用的单选空状态，空串继续按选项值匹配；区分缺省 `undefined`、显式受控 prop 和内部初值。用户于 2026-12-16 批准这个破坏性版本任务，迁移说明指出要继续选中空串选项须将字段值设为 `''`。
-- **收益（以实测为准）**　双端具名 Select 在有空串选项的同一组输入下区分 `null`、空串、数字 0 与字符串 'null'。记录真实显示、aria-selected、隐藏输入与 FormData、提交及 reset 后取值。
-- **消费方与回归**　对照直接受控与无 FormItem、无 name、未设置字段、分组选项、表单 reset/clear、内部初值和显式 prop 优先级。多选沿用现有空值约定；样本包含同表单的文本／原生控件及其他组合控件，防止值归一化迁移扩散。保留 D015 的行身份及 D016 的单选空状态和原生序列化。
-- **本地验证**　`pnpm exec vitest run tests/react/Select.spec.tsx tests/vue/Select.spec.ts tests/react/Form.spec.tsx tests/vue/Form.spec.ts tests/core/select-utils.spec.ts tests/core/form-item-value.spec.ts`；重放 D016 的真实出货包 Chromium、SSR/hydrate 矩阵及双端 Select/Form 示例；`pnpm test:a11y`、`pnpm test:coverage:report`。
 
 ### O301 React 受控 MaskInput 同步接受后光标跳到末尾
 

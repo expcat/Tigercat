@@ -264,6 +264,80 @@ describe('Select', () => {
     })
   })
 
+  it('distinguishes null and empty string field values in a named FormItem', async () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    const Wrapper = defineComponent({
+      setup() {
+        const model = ref<Record<string, unknown>>({ choice: null })
+        return () =>
+          h('div', [
+            h(
+              'button',
+              { type: 'button', onClick: () => (model.value = { choice: '' }) },
+              'Set empty string'
+            ),
+            h(
+              Form,
+              {
+                modelValue: model.value,
+                'onUpdate:modelValue': (next: Record<string, unknown>) => (model.value = next)
+              },
+              () =>
+                h(FormItem, { name: 'choice', label: 'City' }, () =>
+                  h(Select, { options: emptyOptions, placeholder: 'Choose a value' })
+                )
+            )
+          ])
+      }
+    })
+    const { container, getByRole, getByText } = render(Wrapper)
+    const trigger = getByRole('combobox')
+    const hidden = () => container.querySelector('input[type="hidden"]') as HTMLInputElement
+    expect(trigger.textContent).toContain('Choose a value')
+    expect(hidden().value).toBe('')
+    await fireEvent.click(trigger)
+    expect(container.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(0)
+    await fireEvent.click(getByText('Set empty string'))
+    expect(trigger.textContent).toContain('Empty choice')
+    expect(getByRole('option', { name: 'Empty choice' })).toHaveAttribute('aria-selected', 'true')
+    await fireEvent.click(getByRole('option', { name: 'Option 1' }))
+    expect(trigger.textContent).toContain('Option 1')
+    expect(hidden().value).toBe('1')
+  })
+
+  it('keeps unset undefined fields and explicit Select props aligned with FormItem', async () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    const model = ref<Record<string, unknown>>({})
+    const propValue = ref<string | null | undefined>(undefined)
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(Form, { modelValue: model.value }, () =>
+            h(FormItem, { name: 'choice', label: 'City' }, () =>
+              h(Select, {
+                options: emptyOptions,
+                modelValue: propValue.value,
+                defaultValue: '1',
+                placeholder: 'Choose a value'
+              })
+            )
+          )
+      }
+    })
+    const { getByRole } = render(Wrapper)
+    expect(getByRole('combobox').textContent).toContain('Empty choice')
+
+    model.value = { choice: '' }
+    propValue.value = null
+    await nextTick()
+    expect(getByRole('combobox').textContent).toContain('Choose a value')
+
+    model.value = { choice: '2' }
+    propValue.value = ''
+    await nextTick()
+    expect(getByRole('combobox').textContent).toContain('Empty choice')
+  })
+
   it('exposes focus / open / close', async () => {
     const Wrapper = defineComponent({
       setup() {

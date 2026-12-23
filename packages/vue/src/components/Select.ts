@@ -115,6 +115,7 @@ import { useTigerConfig } from './tiger-config'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { FORM_ITEM_RAW_VALUE_INJECTION_KEY } from '../internal/form-item-raw-value'
 
 function iconVNode(path: string, className: string) {
   return h(
@@ -250,6 +251,11 @@ export const Select = defineComponent({
       FORM_ITEM_CONTROL_INJECTION_KEY,
       null
     )
+    const formItemRawValue = inject(FORM_ITEM_RAW_VALUE_INJECTION_KEY, null)
+    const readFormValue = (): unknown => {
+      const raw = formItemRawValue?.value
+      return raw !== undefined ? raw : formItemControl?.value.value
+    }
     const isReadOnly = computed(() => props.readOnly)
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getSelectLabels(mergedLocale.value, props.labels))
@@ -260,11 +266,7 @@ export const Select = defineComponent({
     const localValue = ref<SelectModelValue>(
       normalizeSelectValue(
         props.modelValue ??
-          coerceSelectFormValue(
-            formItemControl?.value.value,
-            sourceOptions.value,
-            props.multiple
-          ) ??
+          coerceSelectFormValue(readFormValue(), sourceOptions.value, props.multiple) ??
           props.defaultValue ??
           (props.multiple ? [] : undefined),
         props.multiple,
@@ -294,11 +296,7 @@ export const Select = defineComponent({
         return normalizeSelectValue(props.modelValue, props.multiple, true)
       }
       if (formItemControl?.name.value) {
-        const coerced = coerceSelectFormValue(
-          formItemControl.value.value,
-          sourceOptions.value,
-          props.multiple
-        )
+        const coerced = coerceSelectFormValue(readFormValue(), sourceOptions.value, props.multiple)
         return normalizeSelectValue(
           coerced === undefined ? (props.multiple ? [] : null) : coerced,
           props.multiple,
@@ -317,7 +315,7 @@ export const Select = defineComponent({
     )
 
     watch(
-      () => [props.modelValue, formItemControl?.value.value] as const,
+      () => [props.modelValue, readFormValue()] as const,
       ([model, formValue]) => {
         const next =
           model !== undefined

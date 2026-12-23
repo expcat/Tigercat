@@ -6,6 +6,30 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### 具名 FormItem 中的 Select 区分 null 与空串（O300）
+
+- **变化**　在带 `name` 的 `FormItem` 内使用单选 `Select` 且未显式传 `modelValue` / `value` 时，Select 现在读取原始字段值：字段为 `null` 时显示占位符（表示未选择），即使选项里有 `value: ''` 也不会选中它；字段为 `''` 时仍正常选中 `value: ''` 的选项。此前 FormItem 会把 `null` 经 `?? ''` 转成空串再传给 Select，导致 `null` 与 `''` 都选中空串项。
+- **不变的部分**　字段值为 `undefined`（未设置字段）时仍回退到原有路径，行为与之前一致；数字 `0`、字符串 `'null'`、多选（`''` 仍按既有约定归为 `[]`）、无 `name` 的 FormItem、独立 Select 与显式 `modelValue` / `value` 优先级均不变。原生表单序列化不变：字段为 `null` 时 Select 的隐藏 input 值与 `FormData` 中对应项仍为 `''`（如 `[['choice', '']]`），但 Form 模型与提交回调 `values` 中该字段保持 `null`（或 `''`）。`null` 状态下该字段的 SSR HTML 由渲染空串选项选中态改为渲染占位符，`''` 与有值时 SSR HTML 不变，hydrate 无警告。
+- **迁移**　如果业务需要用空串选项表示一个有效选择，请把字段的初始值、接口默认值和 reset 目标值显式设为 `''`，不要依赖 `null` 去选中它；希望表示「未选择」时继续使用 `null`。
+
+Vue：
+
+```diff
+ const form = reactive({
+-  choice: null as string | null // 旧版会误选中 value: '' 的选项
++  choice: '' as string // 需要选中空串选项时显式给 ''
+ })
+// 只想表示未选择时保持：
+// const form = reactive({ choice: null as string | null })
+```
+
+React：
+
+```diff
+-const [values, setValues] = useState({ choice: null as string | null })
++const [values, setValues] = useState({ choice: '' as string }) // 选中空串项；未选择用 null
+```
+
 ### React Rate 受控去重基准与具名 FormItem 绑定（O298）
 
 - **变化（受控去重基准）**　React `Rate` 在受控状态下，提交边界改为与**当前接受的外部值**按原值 `Object.is` 比较去重，不再由共享 `useControlledState` 按上一次提案去重。父级拒绝更新（保持 `value` 不变且不重渲染）时：

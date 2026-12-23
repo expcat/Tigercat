@@ -40,6 +40,7 @@ import {
   type InputStatus
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
+import { FORM_ITEM_RAW_VALUE_INJECTION_KEY } from '../internal/form-item-raw-value'
 import { FormContextKey, type FormContext } from './Form'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 export { FORM_ITEM_CONTROL_INJECTION_KEY } from './FormItemContext'
@@ -50,10 +51,18 @@ const FormItemControlHost = defineComponent({
     control: {
       type: Object as PropType<VueFormItemControlContext>,
       required: true
+    },
+    getRawValue: {
+      type: Function as PropType<() => unknown>,
+      required: true
     }
   },
   setup(props, { slots }) {
     provide(FORM_ITEM_CONTROL_INJECTION_KEY, props.control)
+    provide(
+      FORM_ITEM_RAW_VALUE_INJECTION_KEY,
+      computed(() => props.getRawValue())
+    )
     return () => slots.default?.()
   }
 })
@@ -284,6 +293,9 @@ export const FormItem = defineComponent({
       if (!props.name) return undefined
       return formContext.value?.getFieldValue(props.name) ?? ''
     })
+    const rawFieldValue = computed(() =>
+      props.name ? formContext.value?.getFieldValue(props.name) : undefined
+    )
     const effectiveFieldId = computed(() => fieldId)
 
     const controlContext: VueFormItemControlContext = {
@@ -472,7 +484,10 @@ export const FormItem = defineComponent({
             fieldChildren.length > 0
               ? h(
                   FormItemControlHost,
-                  { control: controlContext },
+                  {
+                    control: controlContext,
+                    getRawValue: () => rawFieldValue.value
+                  },
                   { default: () => fieldChildren }
                 )
               : null,
