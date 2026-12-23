@@ -6,6 +6,12 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### 分组虚拟 Select 行高模型与虚拟列表吸顶组头（O089）
+
+- **变化**　Core 的 `SELECT_VIRTUAL_GROUP_HEIGHT`（sm / md / lg）统一为 **32**（与组头 class `py-2 text-xs` 的实际渲染高度一致，原 sm / md 为 24 / 28）。`getSelectVirtualWindow` 对含分组列表返回的 `offsetTop` 与 `totalHeight` 现按 32px 组头计算（例如 60 组 md 打开态的 `totalHeight` 由 **4080px** 变为 **4320px**），无组列表返回值不变；`getSelectActiveAlignScrollTop` 未改，`shouldVirtualizeSelectList` 因模型总高增大在临界 `listHeight`（sm 336–383、md 408–431）会更早返回 `true`。两端分组虚拟 Select 打开态的 SSR HTML 中，总高度占位 `height`（`totalHeight`）以及部分尺寸（如 sm）的切片结束边界随之变化；切片元素在 SSR 与客户端首帧仍输出 `transform: translateY(...)`，挂载后切换为 `position: relative; top`。组件内部改用实际可变行高对齐并在含分组列表做最小可见修正，同时修复了外层 `transform` 导致 sticky 组头失效的问题。
+- **影响**　直接调用公开 `getSelectVirtualWindow` 计算分组虚拟布局偏移或占位高度的外部代码，拿到的分组 `offsetTop` / `totalHeight` 会比旧版大（差额来自每个组头模型高度差 8px 或 4px）；`shouldVirtualizeSelectList` 在 sm / md 临界 `listHeight` 的返回由 `false` 变 `true`。渲染结果层面，虚拟 Select 的 sticky 组头现在在滚动容器内正常吸顶，不再随切片 `transform` 被限制在单个切片底部并下移遮挡选项；键盘和打开定位后活动项落在视窗内且不被组头遮挡。无组列表的虚拟窗口、对齐与 DOM 不变。
+- **迁移**　若你的代码直接调用 `getSelectVirtualWindow` 对分组列表自行定位或计算总高，按 **32px** 组头高度重算行偏移与容器高度（或直接改用返回值中的 `offsetTop` / `totalHeight`，不要自行叠加旧的 24 / 28px 组头常量）；若依赖了分组虚拟 Select 打开态 SSR HTML 中特定的 `totalHeight` 像素值或 sm 窗口末尾多出的那一行选项，更新快照断言。正常通过两端 `<Select>` 组件使用的场景无需改动业务代码。
+
 ### D001 未编号的公开名
 
 Core 根入口移除了 `logicalEdge`。Vue 和 React 应用都可在使用固定列的位置直接计算逻辑边。

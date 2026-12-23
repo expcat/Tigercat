@@ -11,7 +11,12 @@ import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
 import { Modal } from '@expcat/tigercat-react/Modal'
-import type { SelectOptionSlotContext } from '@expcat/tigercat-core'
+import {
+  getSelectVirtualRowHeight,
+  scrollTopForVirtualAlign,
+  variableSizeStrategy,
+  type SelectOptionSlotContext
+} from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils/react'
@@ -510,6 +515,41 @@ describe('Select', () => {
     expect(matches).toHaveLength(1)
     expect(matches[0]).toHaveTextContent('Option 0')
     expect(matches[0]).toHaveAttribute('data-active')
+  })
+
+  it('aligns End in grouped virtual list using variable row offsets', async () => {
+    const groups = Array.from({ length: 60 }, (_, i) => ({
+      label: `Group ${i}`,
+      options: [{ label: `Option ${i}`, value: `v${i}` }]
+    }))
+    const { getByRole } = render(
+      <Select options={groups} virtual listHeight={256} size="md" aria-label="Grouped virtual" />
+    )
+    const trigger = getByRole('combobox')
+    fireEvent.click(trigger)
+    await waitFor(() => expect(getByRole('listbox')).toBeInTheDocument())
+    const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+    list.scrollTop = 0
+    fireEvent.keyDown(trigger, { key: 'End' })
+    const rows = groups.flatMap((group) => [
+      { kind: 'group' as const },
+      { kind: 'option' as const }
+    ])
+    const strategy = variableSizeStrategy(
+      (index) => getSelectVirtualRowHeight('md', rows[index]?.kind),
+      rows.length
+    )
+    const lastRowIndex = rows.length - 1
+    const expected = scrollTopForVirtualAlign({
+      scrollTop: 0,
+      viewport: 256,
+      offset: strategy.getItemOffset(lastRowIndex),
+      size: strategy.getItemHeight(lastRowIndex),
+      align: 'auto'
+    })
+    expect(expected).toBe(4064)
+    expect(list.scrollTop).toBe(expected)
+    expect(getByRole('option', { name: 'Option 59' })).toHaveAttribute('data-active')
   })
 
   it('does not render a detached active row when active is inside the window', () => {

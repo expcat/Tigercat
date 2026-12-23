@@ -8,7 +8,8 @@ import {
   getPickerOptionAria,
   getSelectVirtualRowHeight,
   getSelectVirtualWindow,
-  getSelectActiveAlignScrollTop,
+  variableSizeStrategy,
+  scrollTopForVirtualAlign,
   getSelectRowIndexForOption,
   buildSelectListRows,
   selectRowGroupLabel,
@@ -127,6 +128,7 @@ function listMaxStyle(listHeight: number): React.CSSProperties {
 function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: SelectListRow[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
+  const [mounted, setMounted] = useState(false)
   const rafRef = useRef<number | undefined>(undefined)
   const activeRowIndex = getSelectRowIndexForOption(rows, ctx.activeIndex)
   const { startIndex, endIndex, offsetTop, totalHeight } = getSelectVirtualWindow({
@@ -149,20 +151,46 @@ function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: Sele
   })()
 
   useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
     const el = containerRef.current
     if (!el || ctx.activeIndex < 0) return
     const rowIndex = getSelectRowIndexForOption(rows, ctx.activeIndex)
-    const next = getSelectActiveAlignScrollTop({
+    if (rowIndex < 0) return
+    const strategy = variableSizeStrategy(
+      (i) => getSelectVirtualRowHeight(ctx.size, rows[i]?.kind),
+      rows.length
+    )
+    const hasGroup = rows.some((row) => row.kind === 'group')
+    let groupHeight = 0
+    for (let i = rowIndex - 1; hasGroup && i >= 0; i -= 1) {
+      if (rows[i]?.kind === 'group') {
+        groupHeight = getSelectVirtualRowHeight(ctx.size, 'group')
+        break
+      }
+    }
+    let next = scrollTopForVirtualAlign({
       scrollTop: el.scrollTop,
-      listHeight: ctx.listHeight,
-      rowIndex,
-      itemHeight: activeHeight || getSelectVirtualRowHeight(ctx.size, 'option')
+      viewport: ctx.listHeight,
+      offset: strategy.getItemOffset(rowIndex),
+      size: strategy.getItemHeight(rowIndex),
+      align: 'auto'
     })
+    if (hasGroup && ctx.listHeight > 0) {
+      const itemEnd = strategy.getItemOffset(rowIndex) + strategy.getItemHeight(rowIndex)
+      if (strategy.getItemOffset(rowIndex) < next + groupHeight) {
+        next = Math.max(0, strategy.getItemOffset(rowIndex) - groupHeight)
+      } else if (itemEnd > next + ctx.listHeight) {
+        next = Math.max(0, itemEnd - ctx.listHeight)
+      }
+    }
     if (next !== el.scrollTop) {
       el.scrollTop = next
       setScrollTop(next)
     }
-  }, [activeHeight, ctx.activeIndex, ctx.listHeight, rows])
+  }, [activeHeight, ctx.activeIndex, ctx.listHeight, ctx.size, rows])
 
   useEffect(
     () => () => {
@@ -188,7 +216,12 @@ function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: Sele
         rafRef.current = requestAnimationFrame(() => setScrollTop(top))
       }}>
       <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
-        <div style={{ transform: `translateY(${offsetTop}px)` }}>
+        <div
+          style={
+            mounted
+              ? { position: 'relative', top: `${offsetTop}px` }
+              : { transform: `translateY(${offsetTop}px)` }
+          }>
           {renderRows(ctx, visible, rows, startIndex)}
         </div>
         {activeOutside ? (

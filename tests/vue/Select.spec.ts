@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { Select } from '@expcat/tigercat-vue/Select'
@@ -11,7 +11,12 @@ import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { Modal } from '@expcat/tigercat-vue/Modal'
-import type { SelectOptionSlotContext } from '@expcat/tigercat-core'
+import {
+  getSelectVirtualRowHeight,
+  scrollTopForVirtualAlign,
+  variableSizeStrategy,
+  type SelectOptionSlotContext
+} from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
@@ -458,6 +463,54 @@ describe('Select', () => {
       expect(matches).toHaveLength(1)
       expect(matches[0]).toHaveTextContent('Option 0')
       expect(matches[0]).toHaveAttribute('data-active')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('aligns End in grouped virtual list using variable row offsets', async () => {
+    const groups = Array.from({ length: 60 }, (_, i) => ({
+      label: `Group ${i}`,
+      options: [{ label: `Option ${i}`, value: `v${i}` }]
+    }))
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(20, 20, 240, 32))
+    try {
+      const { getByRole } = render(Select, {
+        props: {
+          options: groups,
+          virtual: true,
+          listHeight: 256,
+          size: 'md',
+          'aria-label': 'Grouped virtual'
+        }
+      })
+      await fireEvent.click(getByRole('combobox'))
+      await nextTick()
+      const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+      list.scrollTop = 0
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'End' })
+      await nextTick()
+      const rows = groups.flatMap((group) => [
+        { kind: 'group' as const },
+        { kind: 'option' as const }
+      ])
+      const strategy = variableSizeStrategy(
+        (index) => getSelectVirtualRowHeight('md', rows[index]?.kind),
+        rows.length
+      )
+      const lastRowIndex = rows.length - 1
+      const expected = scrollTopForVirtualAlign({
+        scrollTop: 0,
+        viewport: 256,
+        offset: strategy.getItemOffset(lastRowIndex),
+        size: strategy.getItemHeight(lastRowIndex),
+        align: 'auto'
+      })
+      expect(expected).toBe(4064)
+      expect(list.scrollTop).toBe(expected)
+      expect(getByRole('option', { name: 'Option 59' })).toHaveAttribute('data-active')
     } finally {
       rectSpy.mockRestore()
     }

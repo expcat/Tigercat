@@ -15,6 +15,7 @@ import {
   getSelectRootClasses,
   getSelectSelectedValues,
   getSelectTriggerKeyIntent,
+  getSelectVirtualRowHeight,
   isSelectValueEmpty,
   normalizeSelectOptions,
   normalizeSelectValue,
@@ -25,6 +26,7 @@ import {
   resolveSelectDisplayText,
   resolveSelectFilteredOptions,
   serializeSelectFormValues,
+  selectGroupLabelClasses,
   shouldShowSelectClear,
   type SelectModelValue,
   type SelectOptions,
@@ -360,6 +362,21 @@ describe('select-utils', () => {
   })
 
   describe('virtual rows and chrome', () => {
+    it('keeps virtual group row height aligned with selectGroupLabelClasses', () => {
+      // selectGroupLabelClasses is py-2 (16px) + text-xs (16px line-height) = 32px for every size.
+      expect(selectGroupLabelClasses).toContain('py-2')
+      expect(selectGroupLabelClasses).toContain('text-xs')
+      const sizes = [
+        { size: 'sm' as const, optionHeight: 32 },
+        { size: 'md' as const, optionHeight: 40 },
+        { size: 'lg' as const, optionHeight: 48 }
+      ]
+      for (const { size, optionHeight } of sizes) {
+        expect(getSelectVirtualRowHeight(size, 'group')).toBe(32)
+        expect(getSelectVirtualRowHeight(size, 'option')).toBe(optionHeight)
+      }
+    })
+
     it('flattens groups and creatable into one window', () => {
       const rows = buildSelectListRows([{ label: 'G', options: [{ label: 'A', value: 'a' }] }], {
         label: 'new',

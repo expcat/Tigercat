@@ -84,9 +84,10 @@ const SELECT_VIRTUAL_ITEM_HEIGHT: Record<ComponentSize, number> = {
   lg: 48
 }
 
+// Must match the rendered height of selectGroupLabelClasses (py-2 text-xs = 32px).
 const SELECT_VIRTUAL_GROUP_HEIGHT: Record<ComponentSize, number> = {
-  sm: 24,
-  md: 28,
+  sm: 32,
+  md: 32,
   lg: 32
 }
 

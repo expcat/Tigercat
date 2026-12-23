@@ -7,6 +7,7 @@ import {
   watch,
   nextTick,
   onBeforeUnmount,
+  onMounted,
   useId,
   type PropType,
   type CSSProperties,
@@ -47,7 +48,8 @@ import {
   resolveSelectFilteredOptions,
   getSelectVirtualRowHeight,
   getSelectVirtualWindow,
-  getSelectActiveAlignScrollTop,
+  variableSizeStrategy,
+  scrollTopForVirtualAlign,
   createSelectScrollScheduler,
   getAnchoredOverlayTabTarget,
   focusAfterPaint,
@@ -284,6 +286,7 @@ export const Select = defineComponent({
       virtualScrollTop.value = top
     })
     const virtualScrollRef = ref<HTMLElement | null>(null)
+    const virtualMounted = ref(false)
     const activeValue = ref<string | number | undefined>(undefined)
 
     const selected = computed(() => {
@@ -662,20 +665,54 @@ export const Select = defineComponent({
       }
     )
 
-    watch(activeIndex, (idx) => {
-      if (idx < 0) return
+    onMounted(() => {
+      virtualMounted.value = true
+    })
+
+    function alignVirtualActiveRow(anyList: boolean) {
       const el = virtualScrollRef.value
-      if (!el) return
+      const idx = activeIndex.value
+      if (!el || idx < 0) return
       const rows = buildSelectListRows(filteredOptions.value, creatableOption.value)
+      const hasGroup = rows.some((row) => row.kind === 'group')
+      if (!anyList && !hasGroup) return
       const rowIndex = getSelectRowIndexForOption(rows, idx)
-      const itemH = getSelectVirtualRowHeight(props.size, rows[rowIndex]?.kind ?? 'option')
-      const next = getSelectActiveAlignScrollTop({
+      if (rowIndex < 0) return
+      const strategy = variableSizeStrategy(
+        (i) => getSelectVirtualRowHeight(props.size, rows[i]?.kind),
+        rows.length
+      )
+      let groupHeight = 0
+      for (let i = rowIndex - 1; hasGroup && i >= 0; i -= 1) {
+        if (rows[i]?.kind === 'group') {
+          groupHeight = getSelectVirtualRowHeight(props.size, 'group')
+          break
+        }
+      }
+      let next = scrollTopForVirtualAlign({
         scrollTop: el.scrollTop,
-        listHeight: props.listHeight,
-        rowIndex,
-        itemHeight: itemH
+        viewport: props.listHeight,
+        offset: strategy.getItemOffset(rowIndex),
+        size: strategy.getItemHeight(rowIndex),
+        align: 'auto'
       })
+      if (hasGroup && props.listHeight > 0) {
+        const offset = strategy.getItemOffset(rowIndex)
+        const itemEnd = offset + strategy.getItemHeight(rowIndex)
+        if (offset < next + groupHeight) next = Math.max(0, offset - groupHeight)
+        else if (itemEnd > next + props.listHeight) next = Math.max(0, itemEnd - props.listHeight)
+      }
       if (next !== el.scrollTop) el.scrollTop = next
+    }
+
+    watch(activeIndex, () => alignVirtualActiveRow(true))
+
+    watch(isOpen, (open) => {
+      if (open) nextTick(() => alignVirtualActiveRow(false))
+    })
+
+    watch([() => props.listHeight, () => props.size], () => {
+      alignVirtualActiveRow(false)
     })
 
     onBeforeUnmount(() => {
@@ -986,7 +1023,11 @@ export const Select = defineComponent({
         const innerChildren = [
           h(
             'div',
-            { style: { transform: `translateY(${window.offsetTop}px)` } },
+            {
+              style: virtualMounted.value
+                ? { position: 'relative', top: `${window.offsetTop}px` }
+                : { transform: `translateY(${window.offsetTop}px)` }
+            },
             renderRows(rows.slice(window.startIndex, window.endIndex + 1), rows, window.startIndex)
           )
         ]
