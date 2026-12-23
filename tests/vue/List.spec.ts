@@ -61,6 +61,29 @@ describe('List', () => {
     expect(screen.getByText('No items')).toBeInTheDocument()
   })
 
+  it('renders empty state only after loading finishes when data is empty', async () => {
+    const { container, rerender } = render(List, {
+      props: { dataSource: [], loading: true, emptyText: 'No items' }
+    })
+
+    expect(screen.queryByText('No items')).not.toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(container.querySelector('[inert]')).toBeTruthy()
+    expect(container.querySelector('[data-tiger-list-skeleton]')).toBeTruthy()
+
+    await rerender({ dataSource: [], loading: false, emptyText: 'No items' })
+    expect(screen.getByText('No items')).toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(container.querySelector('[inert]')).toBeNull()
+    expect(container.querySelector('[data-tiger-list-skeleton]')).toBeNull()
+
+    await rerender({ dataSource: [], loading: true, emptyText: 'No items' })
+    expect(screen.queryByText('No items')).not.toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(container.querySelector('[inert]')).toBeTruthy()
+    expect(container.querySelector('[data-tiger-list-skeleton]')).toBeTruthy()
+  })
+
   it('isolates mounted row controls while loading and restores them afterwards', async () => {
     const user = userEvent.setup()
     const onItemClick = vi.fn()

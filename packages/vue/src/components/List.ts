@@ -413,7 +413,7 @@ export const List = defineComponent({
       if (props.virtual && props.grid) {
         devWarn('List.virtualGrid', 'List: `virtual` is ignored when `grid` is set.')
       }
-      if (paginatedData.value.length === 0) {
+      if (paginatedData.value.length === 0 && !props.loading) {
         return h('div', { class: listEmptyStateClasses }, [
           h(Empty, {
             description: props.emptyText ?? mergedLocale.value?.common?.emptyText,

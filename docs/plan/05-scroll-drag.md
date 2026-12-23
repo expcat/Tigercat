@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                   |
 | ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
-| O080 | W2   | 双端 | Vue List 空数据加载时提前插入 Empty                                              | C05-F04 | Vue 空数据 loading 不提前渲染 Empty，结束后可见。            |
 | O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。            |
 | O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。        |
 | O156 | W2   | 双端 | ScrollSpy 渲染 section 数据属性时重新解析未读的滚动根                            | C20-F01 | 渲染 section 属性时不读取无关滚动根。                        |
@@ -63,14 +62,6 @@
 - **收益（估算依据）**　Core `drag` 58→54、Vue `useDrag` 13→11，React 保留 9 条。基线 B00 相关文件窗口为 54.722、24.286、29.237 ms，都是改动前文件窗口，未把用例削减折算成可省的毫秒。
 - **消费方与回归**　双端都保留真实 DOM 接线与数据传输。React `:155,179,219` 分别覆盖 props/class、原生 DragEvent 和 StrictMode。Vue `:37,144,158,171` 分别覆盖旧 ARIA 不输出、跨容器、同一对象更新 disabled 与 Vue DOM 事件名。Core 移动数组的纯算法可独立于这些用例验证。两个 hook 的 `moveBetween` 胶水同样未覆盖，现有 Core 测试仍保留结果断言。组件级键盘、a11y、浏览器、Demo、SSR/发布类型照原验证入口执行。 `tests/react/useDrag.spec.tsx:155` · `tests/vue/useDrag.spec.ts:144` · `tests/core/drag.spec.ts:320`
 - **本地验证**　`pnpm exec vitest run`、`pnpm exec vitest run tests/core/drag.spec.ts tests/react/useDrag.spec.tsx tests/vue/useDrag.spec.ts`、`pnpm test:coverage:report`。
-
-### O080 Vue List 空数据加载时提前插入 Empty
-
-- **现状**　`packages/vue/src/components/List.ts:414` 只判断空分页结果便渲染 Empty，而 `packages/react/src/components/List.tsx:348` 同时要求 `!loading`。两端 loading 容器会设置 busy/inert 并插入 skeleton，Vue 见 `packages/vue/src/components/List.ts:520`。
-- **实施**　Vue 的 Empty 条件加 `!props.loading`，保留既有 busy/inert 与 skeleton。loading 结束且仍为空时才显示原 emptyText。减少空数据加载时一次 Empty 构造，未测时间或字节。不改变非空加载及其他渲染。
-- **收益（实测依据）**　：局限于当前分页结果为空且 loading 为真。跨框架差异及 busy DOM 已在双端成品中复现，视觉与用户影响取决于页面样式。
-- **消费方与回归**　依赖 loading 期间查询 Empty DOM 的 Vue 测试或样式会观察到变化。验证常规、virtual、grid 分支及响应式结束 loading，确保 SSR 和已有 aria 接线不倒退。无导出或生成物改动。
-- **本地验证**　`pnpm exec vitest run tests/react/List.spec.tsx tests/vue/List.spec.ts`。
 
 ### O081 Masonry 默认渲染的两组断言重复挂载相同输入
 
