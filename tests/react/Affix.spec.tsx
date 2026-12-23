@@ -483,6 +483,65 @@ describe('Affix', () => {
     expect(screen.getByTestId('affix-z-live')).toHaveStyle({ position: 'fixed' })
   })
 
+  it('reads flow and root once per event when IntersectionObserver is missing', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const root = document.createElement('div')
+    root.style.overflow = 'auto'
+    document.body.appendChild(root)
+    let flowTop = -30
+    const handleChange = vi.fn()
+    let rects = 0
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        rects += 1
+        if (this === root) return new DOMRect(20, 0, 440, 320)
+        if (this.dataset.testid === 'affix-no-io') return new DOMRect(20, flowTop, 200, 40)
+        return new DOMRect(0, 0, 0, 0)
+      })
+    const { unmount } = render(
+      <Affix target={root} offsetTop={12} data-testid="affix-no-io" onChange={handleChange}>
+        Content
+      </Affix>
+    )
+    const content = screen.getByTestId('affix-no-io')
+    expect(content).toHaveStyle({ position: 'fixed', top: '12px', left: '20px' })
+    expect(handleChange.mock.calls).toEqual([[true]])
+    rects = 0
+    act(() => {
+      root.dispatchEvent(new Event('scroll'))
+    })
+    expect(rects).toBe(2)
+    expect(content).toHaveStyle({ position: 'fixed', top: '12px', left: '20px' })
+    expect(handleChange.mock.calls).toEqual([[true]])
+
+    act(() => {
+      MockResizeObserver.instances
+        .filter((observer) => !observer.disconnect.mock.calls.length)
+        .filter((observer) => observer.observe.mock.calls.some(([el]) => el === content))
+        .forEach((observer) => observer.trigger(200, 40))
+    })
+    expect(rects).toBe(4)
+    expect(content).toHaveStyle({ position: 'fixed', width: '200px' })
+
+    flowTop = 80
+    act(() => {
+      root.dispatchEvent(new Event('scroll'))
+    })
+    expect(content.style.position).toBe('')
+    expect(handleChange.mock.calls).toEqual([[true], [false]])
+
+    rects = 0
+    unmount()
+    act(() => {
+      root.dispatchEvent(new Event('scroll'))
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(rects).toBe(0)
+    rectSpy.mockRestore()
+    root.remove()
+  })
+
   describe('Accessibility', () => {
     it('keeps focusable content when pinned', async () => {
       const { container } = render(

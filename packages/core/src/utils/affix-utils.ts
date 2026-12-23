@@ -370,13 +370,11 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
           options.getOffsetBottom(),
           options.getZIndex()
         )
-        if (next.affixed) pinFromFlow(true)
-        else unpin(true)
+        emitState(next, true)
       }
       const eventTarget = getScrollRootEventTarget(resolved)
       eventTarget?.addEventListener('scroll', onScrollLayout, { passive: true })
       window.addEventListener('resize', onScrollLayout, { passive: true })
-      onScrollLayout()
       stopObserver = () => {
         eventTarget?.removeEventListener('scroll', onScrollLayout)
         window.removeEventListener('resize', onScrollLayout)
@@ -388,11 +386,11 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
         root,
         onToggle: applyToggle
       })
+      scrollTarget = getScrollRootEventTarget(resolved)
+      scrollTarget?.addEventListener('scroll', onLayoutWhilePinned, { passive: true })
+      window.addEventListener('resize', onLayoutWhilePinned, { passive: true })
     }
 
-    scrollTarget = getScrollRootEventTarget(resolved)
-    scrollTarget?.addEventListener('scroll', onLayoutWhilePinned, { passive: true })
-    window.addEventListener('resize', onLayoutWhilePinned, { passive: true })
     observeFlow()
     const flow = getFlowRect()
     if (flow && resolved) {
@@ -403,8 +401,7 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
         options.getOffsetBottom(),
         options.getZIndex()
       )
-      if (next.affixed) pinFromFlow(true)
-      else unpin(true)
+      emitState(next, true)
     }
   }
 
