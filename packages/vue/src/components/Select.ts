@@ -981,9 +981,36 @@ export const Select = defineComponent({
           rows,
           scrollTop: virtualScrollTop.value,
           listHeight: props.listHeight,
-          size: props.size,
-          activeRowIndex: activeRow
+          size: props.size
         })
+        const innerChildren = [
+          h(
+            'div',
+            { style: { transform: `translateY(${window.offsetTop}px)` } },
+            renderRows(rows.slice(window.startIndex, window.endIndex + 1), rows, window.startIndex)
+          )
+        ]
+        if (activeRow >= 0 && (activeRow < window.startIndex || activeRow > window.endIndex)) {
+          let offset = 0
+          for (let i = 0; i < activeRow; i++) {
+            offset += getSelectVirtualRowHeight(props.size, rows[i]?.kind)
+          }
+          innerChildren.push(
+            h(
+              'div',
+              {
+                style: {
+                  position: 'absolute',
+                  top: '0',
+                  left: '0',
+                  right: '0',
+                  transform: `translateY(${offset}px)`
+                }
+              },
+              renderRows([rows[activeRow] as SelectListRow], rows, activeRow)
+            )
+          )
+        }
         listNode = h(
           'div',
           {
@@ -999,17 +1026,11 @@ export const Select = defineComponent({
             }
           },
           [
-            h('div', { style: { height: `${window.totalHeight}px`, position: 'relative' } }, [
-              h(
-                'div',
-                { style: { transform: `translateY(${window.offsetTop}px)` } },
-                renderRows(
-                  rows.slice(window.startIndex, window.endIndex + 1),
-                  rows,
-                  window.startIndex
-                )
-              )
-            ])
+            h(
+              'div',
+              { style: { height: `${window.totalHeight}px`, position: 'relative' } },
+              innerChildren
+            )
           ]
         )
       } else if (hasOptions) {

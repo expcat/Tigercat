@@ -434,4 +434,49 @@ describe('Select', () => {
     const reopened = document.body.querySelector('input[role="combobox"]') as HTMLInputElement
     expect(reopened.value).toBe('')
   })
+
+  it('mounts only viewport rows plus a detached active row when active is far offscreen', async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ label: `Option ${i}`, value: `${i}` }))
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(20, 20, 240, 32))
+    const { getByRole, getAllByRole } = render(Select, {
+      props: { options: many, virtual: true, listHeight: 256, 'aria-label': 'Far active' }
+    })
+    try {
+      await fireEvent.click(getByRole('combobox'))
+      const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      list.scrollTop = 39000
+      await fireEvent.scroll(list)
+      await waitFor(() => {
+        expect(getAllByRole('option')).toHaveLength(18)
+      })
+      const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
+      const matches = getAllByRole('option').filter((node) => node.id === activeId)
+      expect(activeId).toBeTruthy()
+      expect(matches).toHaveLength(1)
+      expect(matches[0]).toHaveTextContent('Option 0')
+      expect(matches[0]).toHaveAttribute('data-active')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('does not render a detached active row when active is inside the window', async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ label: `Option ${i}`, value: `${i}` }))
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(20, 20, 240, 32))
+    const { getByRole, getAllByRole } = render(Select, {
+      props: { options: many, virtual: true, listHeight: 256, 'aria-label': 'Near active' }
+    })
+    await fireEvent.click(getByRole('combobox'))
+    const options = getAllByRole('option')
+    expect(options).toHaveLength(12)
+    expect(options.filter((node) => node.hasAttribute('data-active'))).toHaveLength(1)
+    const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
+    expect(options[0].id).toBe(activeId)
+    rectSpy.mockRestore()
+  })
 })

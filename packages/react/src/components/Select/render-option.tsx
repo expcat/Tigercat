@@ -133,11 +133,20 @@ function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: Sele
     rows,
     scrollTop,
     listHeight: ctx.listHeight,
-    size: ctx.size,
-    activeRowIndex
+    size: ctx.size
   })
   const activeHeight =
     activeRowIndex >= 0 ? getSelectVirtualRowHeight(ctx.size, rows[activeRowIndex]?.kind) : 0
+  const activeOutside =
+    activeRowIndex >= 0 && (activeRowIndex < startIndex || activeRowIndex > endIndex)
+  const activeOffset = (() => {
+    if (!activeOutside) return 0
+    let offset = 0
+    for (let i = 0; i < activeRowIndex; i += 1) {
+      offset += getSelectVirtualRowHeight(ctx.size, rows[i]?.kind)
+    }
+    return offset
+  })()
 
   useEffect(() => {
     const el = containerRef.current
@@ -182,6 +191,18 @@ function VirtualSelectRows({ ctx, rows }: { ctx: SelectRenderContext; rows: Sele
         <div style={{ transform: `translateY(${offsetTop}px)` }}>
           {renderRows(ctx, visible, rows, startIndex)}
         </div>
+        {activeOutside ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              transform: `translateY(${activeOffset}px)`
+            }}>
+            {renderRows(ctx, [rows[activeRowIndex] as SelectListRow], rows, activeRowIndex)}
+          </div>
+        ) : null}
       </div>
     </div>
   )
