@@ -961,6 +961,7 @@
       "createToastQueue",
       "createTooltipDelayGroup",
       "createTouchDragTracker",
+      "createTransferWindowResolver",
       "createTreeEdgeScroll",
       "createTreeKeyIdSet",
       "createTypeaheadBuffer",

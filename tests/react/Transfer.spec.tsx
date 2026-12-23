@@ -3,9 +3,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import React from 'react'
+import React, { useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Transfer } from '@expcat/tigercat-react/Transfer'
@@ -14,6 +14,20 @@ import { FormItem } from '@expcat/tigercat-react/FormItem'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { axe, expectNoA11yViolations } from '../utils/react'
+
+const windowBuilds = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('../../packages/core/src/utils/virtual-list-utils', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/core/src/utils/virtual-list-utils')>()
+  return {
+    ...actual,
+    variableSizeStrategy: (...args: Parameters<typeof actual.variableSizeStrategy>) => {
+      windowBuilds.count++
+      return actual.variableSizeStrategy(...args)
+    }
+  }
+})
 
 const dataSource = [
   { key: '1', label: 'Item 1' },
@@ -221,6 +235,72 @@ describe('Transfer', () => {
         </ConfigProvider>
       )
       expect(screen.getByRole('group', { name: '來源清單' })).toBeInTheDocument()
+    })
+
+    it('reuses the virtual window strategy across 30 source scrolls and rebuilds on invalidation', () => {
+      const data = Array.from({ length: 20000 }, (_, index) => ({
+        key: String(index),
+        label: 'Row ' + index,
+        description: index % 3 === 0 ? 'Detail ' + index : ''
+      }))
+      function Host() {
+        const [tick, setTick] = useState(0)
+        const [size, setSize] = useState<'sm' | 'md' | 'lg'>('md')
+        return (
+          <>
+            <button onClick={() => setTick(tick + 1)}>tick {tick}</button>
+            <button onClick={() => setSize(size === 'sm' ? 'lg' : 'sm')}>size {size}</button>
+            <Transfer dataSource={data} size={size} />
+          </>
+        )
+      }
+      windowBuilds.count = 0
+      render(<Host />)
+      expect(windowBuilds.count).toBe(1)
+      const source = screen.getByRole('group', { name: 'Source items' })
+      windowBuilds.count = 0
+      for (let index = 0; index < 30; index++) {
+        source.scrollTop = Math.floor((20000000 * index) / 29)
+        fireEvent.scroll(source)
+      }
+      expect(windowBuilds.count).toBe(0)
+      fireEvent.click(screen.getByRole('button', { name: /tick/ }))
+      expect(windowBuilds.count).toBe(0)
+      windowBuilds.count = 0
+      fireEvent.click(screen.getByRole('button', { name: /size/ }))
+      expect(windowBuilds.count).toBe(1)
+    })
+
+    it('updates the virtual window after mutating a description in place on the same array', () => {
+      const data = Array.from({ length: 200 }, (_, index) => ({
+        key: String(index),
+        label: 'Row ' + index,
+        description: index === 0 ? 'initial description' : ''
+      }))
+      const { rerender } = render(<Transfer dataSource={data} />)
+      const source = screen.getByRole('group', { name: 'Source items' }) as HTMLElement
+      source.scrollTop = 5000
+      fireEvent.scroll(source)
+      const spacer = source.firstElementChild as HTMLElement
+      const initialHeight = spacer.style.height
+      const initialTransform = spacer.firstElementChild?.style.transform
+
+      data[0].description = ''
+      rerender(<Transfer dataSource={data} />)
+      expect(spacer.style.height).not.toBe(initialHeight)
+      expect(spacer.firstElementChild?.style.transform).not.toBe(initialTransform)
+      const clearedHeight = spacer.style.height
+
+      data[10].description = 'new description'
+      rerender(<Transfer dataSource={data} />)
+      expect(spacer.style.height).not.toBe(clearedHeight)
+
+      windowBuilds.count = 0
+      for (let index = 0; index < 10; index++) {
+        source.scrollTop = 1000 + index * 500
+        fireEvent.scroll(source)
+      }
+      expect(windowBuilds.count).toBe(0)
     })
   })
 })

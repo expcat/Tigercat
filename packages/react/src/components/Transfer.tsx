@@ -21,6 +21,7 @@ import {
   coerceArrayFormValue,
   canMoveTransferItems,
   classNames,
+  createTransferWindowResolver,
   dedupeTransferKeys,
   emptyTransferSelectedKeys,
   filterTransferItems,
@@ -29,7 +30,6 @@ import {
   getInputClasses,
   getTransferItemClasses,
   getTransferPanelBodyStyle,
-  getTransferVirtualWindow,
   transferListNeedsWindow,
   getTransferLabels,
   getTransferSelectAllState,
@@ -63,22 +63,42 @@ import {
   type InputStatus
 } from '@expcat/tigercat-core'
 import type { ComponentSize } from '@expcat/tigercat-core'
+import type { VirtualRange } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+
+type TransferWindowResolver = (scrollTop: number) => VirtualRange
+
+function transferDescriptionSignature(items: readonly TransferItem[]): string {
+  let signature = ''
+  for (const item of items) signature += item.description ? '1' : '0'
+  return signature
+}
+
+function useTransferWindowResolver(
+  items: TransferItem[],
+  size: ComponentSize
+): TransferWindowResolver | null {
+  const signature = transferDescriptionSignature(items)
+  return useMemo(() => {
+    void signature
+    return transferListNeedsWindow(items, size) ? createTransferWindowResolver(items, size) : null
+  }, [items, size, signature])
+}
 
 function TransferItemList({
   items,
-  size,
+  rangeResolver,
   ariaLabel,
   renderItem
 }: {
   items: TransferItem[]
-  size: ComponentSize
+  rangeResolver: TransferWindowResolver | null
   ariaLabel: string
   renderItem: (item: TransferItem) => React.ReactNode
 }) {
   const [scrollTop, setScrollTop] = useState(0)
-  const needsWindow = transferListNeedsWindow(items, size)
-  const range = needsWindow ? getTransferVirtualWindow(items, scrollTop, size) : null
+  const range = rangeResolver ? rangeResolver(scrollTop) : null
+  const needsWindow = range !== null
   const scrollerRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = scrollerRef.current
@@ -315,6 +335,8 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
     () => filterTransferItems(targetItems, targetSearch, filterOption),
     [targetItems, targetSearch, filterOption]
   )
+  const sourceRangeResolver = useTransferWindowResolver(filteredSource, size)
+  const targetRangeResolver = useTransferWindowResolver(filteredTarget, size)
 
   const sourceSelection = partitionTransferSelection(selected.source, filteredSource)
   const targetSelection = partitionTransferSelection(selected.target, filteredTarget)
@@ -419,7 +441,7 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
         {visibleItems.length > 0 ? (
           <TransferItemList
             items={visibleItems}
-            size={size}
+            rangeResolver={panel === 'source' ? sourceRangeResolver : targetRangeResolver}
             ariaLabel={labels.itemsAriaLabel.replace('{title}', title)}
             renderItem={(item) => {
               const isSelected = hasTransferKey(selectedKeys, item.key)

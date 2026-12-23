@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/vue'
-import { createSSRApp, h } from 'vue'
+import { createSSRApp, defineComponent, h, ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Transfer } from '@expcat/tigercat-vue/Transfer'
@@ -13,6 +13,20 @@ import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { axe, expectNoA11yViolations } from '../utils'
+
+const windowBuilds = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('../../packages/core/src/utils/virtual-list-utils', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/core/src/utils/virtual-list-utils')>()
+  return {
+    ...actual,
+    variableSizeStrategy: (...args: Parameters<typeof actual.variableSizeStrategy>) => {
+      windowBuilds.count++
+      return actual.variableSizeStrategy(...args)
+    }
+  }
+})
 
 const dataSource = [
   { key: '1', label: 'Item 1' },
@@ -278,6 +292,96 @@ describe('Transfer', () => {
     it('should have no accessibility violations', async () => {
       const { container } = render(Transfer, { props: { dataSource } })
       await expectNoA11yViolations(container)
+    })
+
+    it('reuses per-panel virtual window strategies across 30 source scrolls and rebuilds on invalidation', async () => {
+      const data = Array.from({ length: 30000 }, (_, index) => ({
+        key: String(index),
+        label: 'Row ' + index,
+        description: index % 3 === 0 ? 'Detail ' + index : ''
+      }))
+      const initialValue = Array.from({ length: 15000 }, (_, index) => String(index + 15000))
+      const Host = defineComponent({
+        setup() {
+          const tick = ref(0)
+          const size = ref<'sm' | 'lg'>('sm')
+          return () =>
+            h('div', [
+              h('button', { onClick: () => tick.value++ }, 'tick ' + tick.value),
+              h(
+                'button',
+                { onClick: () => (size.value = size.value === 'sm' ? 'lg' : 'sm') },
+                'size ' + size.value
+              ),
+              h(Transfer, { dataSource: data, modelValue: initialValue, size: size.value })
+            ])
+        }
+      })
+      windowBuilds.count = 0
+      const { container, getByRole } = render(Host)
+      expect(windowBuilds.count).toBe(2)
+      const source = getByRole('group', { name: 'Source items' })
+      const target = getByRole('group', { name: 'Target items' })
+      windowBuilds.count = 0
+      for (let index = 0; index < 30; index++) {
+        source.scrollTop = Math.floor((20000000 * index) / 29)
+        await fireEvent.scroll(source)
+      }
+      expect(windowBuilds.count).toBe(0)
+      for (let index = 0; index < 30; index++) {
+        target.scrollTop = Math.floor((20000000 * index) / 29)
+        await fireEvent.scroll(target)
+      }
+      expect(windowBuilds.count).toBe(0)
+      await fireEvent.click(getByRole('button', { name: /tick/ }))
+      expect(windowBuilds.count).toBe(0)
+      windowBuilds.count = 0
+      await fireEvent.click(getByRole('button', { name: /size/ }))
+      expect(windowBuilds.count).toBe(2)
+      expect(container).toBeTruthy()
+    })
+
+    it('updates the virtual window after mutating descriptions in place on the same array', async () => {
+      const data = Array.from({ length: 200 }, (_, index) => ({
+        key: String(index),
+        label: 'Row ' + index,
+        description: index === 0 ? 'initial description' : ''
+      }))
+      const tick = ref(0)
+      const { container } = render(
+        defineComponent({
+          setup() {
+            return () =>
+              h('div', [
+                h('button', { onClick: () => tick.value++ }, 'tick'),
+                h(Transfer, { dataSource: data, 'data-tick': tick.value })
+              ])
+          }
+        })
+      )
+      const source = container.querySelector('[aria-label="Source items"]') as HTMLElement
+      source.scrollTop = 5000
+      await fireEvent.scroll(source)
+      const spacer = source.firstElementChild as HTMLElement
+      const initialHeight = spacer.style.height
+      const initialTransform = spacer.firstElementChild?.style.transform
+
+      data[0].description = ''
+      await fireEvent.click(container.querySelector('button')!)
+      expect(spacer.style.height).not.toBe(initialHeight)
+      expect(spacer.firstElementChild?.style.transform).not.toBe(initialTransform)
+      const clearedHeight = spacer.style.height
+
+      data[10].description = 'new description'
+      await fireEvent.click(container.querySelector('button')!)
+      expect(spacer.style.height).not.toBe(clearedHeight)
+
+      windowBuilds.count = 0
+      for (let index = 0; index < 10; index++) {
+        source.scrollTop = 1000 + index * 500
+        await fireEvent.scroll(source)
+      }
+      expect(windowBuilds.count).toBe(0)
     })
   })
 })

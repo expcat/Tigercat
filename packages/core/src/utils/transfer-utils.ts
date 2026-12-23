@@ -46,11 +46,22 @@ export function getTransferVirtualWindow(
   viewport = TRANSFER_PANEL_BODY_HEIGHT,
   overscan = 5
 ): VirtualRange {
+  return createTransferWindowResolver(items, size, viewport, overscan)(scrollTop)
+}
+
+export function createTransferWindowResolver(
+  items: readonly { description?: string }[],
+  size: ComponentSize = 'md',
+  viewport = TRANSFER_PANEL_BODY_HEIGHT,
+  overscan = 5
+): (scrollTop: number) => VirtualRange {
+  const itemCount = items.length
   const strategy = variableSizeStrategy(
     (index) => getTransferRowHeight(size, Boolean(items[index]?.description)),
-    items.length
+    itemCount
   )
-  return strategy.getRange(scrollTop, viewport, items.length, overscan)
+  return (scrollTop: number): VirtualRange =>
+    strategy.getRange(scrollTop, viewport, itemCount, overscan)
 }
 
 export const transferEmptyClasses = 'px-3 py-8 text-center text-[var(--tiger-text-secondary)]'

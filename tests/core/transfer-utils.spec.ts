@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
+  createTransferWindowResolver,
   defaultTransferFilter,
   filterTransferItems,
+  getTransferVirtualWindow,
   moveTransferItems,
   partitionTransferSelection,
   splitTransferData,
@@ -91,5 +93,27 @@ describe('defaultTransferFilter', () => {
     expect(defaultTransferFilter('核心', item)).toBe(true)
     expect(filterTransferItems([item], '监控')).toEqual([])
     expect(toggleTransferKey([1], '1')).toEqual([])
+  })
+})
+
+describe('createTransferWindowResolver', () => {
+  it('matches getTransferVirtualWindow at 60 scroll positions across sizes and viewports', () => {
+    const items: TransferItem[] = Array.from({ length: 20000 }, (_, index) => ({
+      key: index,
+      label: 'Row ' + index,
+      description: index % 3 === 0 ? 'Detail ' + index : ''
+    }))
+    const maxScroll = {
+      sm: 36 * 20000 + 18 * Math.ceil(20000 / 3) - 256,
+      md: 44 * 20000 + 18 * Math.ceil(20000 / 3) - 256,
+      lg: 52 * 20000 + 18 * Math.ceil(20000 / 3) - 256
+    }
+    for (const size of ['sm', 'md', 'lg'] as const) {
+      const resolveWindow = createTransferWindowResolver(items, size)
+      for (let index = 0; index < 60; index++) {
+        const top = Math.floor((maxScroll[size] * index) / 59)
+        expect(resolveWindow(top)).toEqual(getTransferVirtualWindow(items, top, size))
+      }
+    }
   })
 })
