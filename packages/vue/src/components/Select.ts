@@ -916,6 +916,16 @@ export const Select = defineComponent({
           ...comboboxProps
         })
       } else {
+        const tagPresentation = props.multiple
+          ? resolveSelectTags({
+              value: selected.value,
+              options: sourceOptions.value,
+              createdOptions: liveCreated.value,
+              optionCache: optionCache.value,
+              maxTagCount: props.maxTagCount,
+              moreCountText: labels.value.moreCountText
+            })
+          : null
         trigger = h(
           'div',
           {
@@ -928,24 +938,9 @@ export const Select = defineComponent({
             ...comboboxProps
           },
           [
-            props.multiple &&
-            resolveSelectTags({
-              value: selected.value,
-              options: sourceOptions.value,
-              createdOptions: liveCreated.value,
-              optionCache: optionCache.value,
-              maxTagCount: props.maxTagCount,
-              moreCountText: labels.value.moreCountText
-            }).tags.length > 0
+            tagPresentation && tagPresentation.tags.length > 0
               ? h('span', { class: selectTagListClasses }, [
-                  ...resolveSelectTags({
-                    value: selected.value,
-                    options: sourceOptions.value,
-                    createdOptions: liveCreated.value,
-                    optionCache: optionCache.value,
-                    maxTagCount: props.maxTagCount,
-                    moreCountText: labels.value.moreCountText
-                  }).tags.map((tag) =>
+                  ...tagPresentation.tags.map((tag) =>
                     h('span', { key: tag.key, class: selectTagClasses }, [
                       h('span', { class: 'truncate' }, tag.label),
                       h(
@@ -967,48 +962,16 @@ export const Select = defineComponent({
                       )
                     ])
                   ),
-                  ...(resolveSelectTags({
-                    value: selected.value,
-                    options: sourceOptions.value,
-                    createdOptions: liveCreated.value,
-                    optionCache: optionCache.value,
-                    maxTagCount: props.maxTagCount,
-                    moreCountText: labels.value.moreCountText
-                  }).collapsedCount > 0
+                  ...(tagPresentation.collapsedCount > 0
                     ? [
                         h(
                           'span',
                           {
                             class: selectTagClasses,
-                            'aria-label': resolveSelectTags({
-                              value: selected.value,
-                              options: sourceOptions.value,
-                              createdOptions: liveCreated.value,
-                              optionCache: optionCache.value,
-                              maxTagCount: props.maxTagCount,
-                              moreCountText: labels.value.moreCountText
-                            }).collapsedLabel
+                            'aria-label': tagPresentation.collapsedLabel
                           },
-                          slots.maxTagPlaceholder?.({
-                            items: resolveSelectTags({
-                              value: selected.value,
-                              options: sourceOptions.value,
-                              createdOptions: liveCreated.value,
-                              optionCache: optionCache.value,
-                              maxTagCount: props.maxTagCount,
-                              moreCountText: labels.value.moreCountText
-                            }).collapsedItems
-                          }) ??
-                            collapsedTagSummary(
-                              resolveSelectTags({
-                                value: selected.value,
-                                options: sourceOptions.value,
-                                createdOptions: liveCreated.value,
-                                optionCache: optionCache.value,
-                                maxTagCount: props.maxTagCount,
-                                moreCountText: labels.value.moreCountText
-                              }).collapsedItems
-                            )
+                          slots.maxTagPlaceholder?.({ items: tagPresentation.collapsedItems }) ??
+                            collapsedTagSummary(tagPresentation.collapsedItems)
                         )
                       ]
                     : [])

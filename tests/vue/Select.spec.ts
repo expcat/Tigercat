@@ -13,6 +13,7 @@ import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { Modal } from '@expcat/tigercat-vue/Modal'
 import {
   getSelectVirtualRowHeight,
+  resolveSelectTags,
   scrollTopForVirtualAlign,
   variableSizeStrategy,
   type SelectOptionSlotContext
@@ -584,5 +585,58 @@ describe('Select', () => {
     expect(groups[1]).toContainElement(getByRole('option', { name: 'x2' }))
     expect(groups[1]).not.toContainElement(getByRole('option', { name: 'x1' }))
     expect(getByRole('option', { name: 'solo' }).parentElement).toBe(getByRole('listbox'))
+  })
+
+  it('resolves multi-select tag labels once per render when tags collapse', async () => {
+    const labels = ['Alpha', 'Beta', 'Gamma']
+    let labelReads = 0
+    const cachedOptions = labels.map((text, index) => {
+      const option = { value: String(index + 1), label: '' }
+      Object.defineProperty(option, 'label', {
+        enumerable: true,
+        get() {
+          labelReads += 1
+          return text
+        }
+      })
+      return option
+    })
+    const options = ref(cachedOptions)
+    const tick = ref(0)
+    const Host = defineComponent({
+      setup() {
+        return () =>
+          h(Select, {
+            options: options.value,
+            multiple: true,
+            modelValue: ['1', '2', '3'],
+            maxTagCount: 1,
+            'aria-label': 'Cached people',
+            'data-tick': tick.value
+          })
+      }
+    })
+    const { container } = render(Host)
+    await nextTick()
+
+    options.value = []
+    await nextTick()
+
+    const beforeDirect = labelReads
+    resolveSelectTags({
+      value: ['1', '2', '3'],
+      options: [],
+      optionCache: new Map(cachedOptions.map((option) => [option.value, option])),
+      maxTagCount: 1
+    })
+    const directReads = labelReads - beforeDirect
+
+    labelReads = 0
+    tick.value += 1
+    await nextTick()
+
+    expect(labelReads).toBeLessThanOrEqual(directReads)
+    expect(container.querySelector('[role="combobox"]')).toHaveTextContent('Alpha')
+    expect(container.querySelector('[aria-label="+2 more"]')).toHaveTextContent('Beta, Gamma')
   })
 })
