@@ -237,7 +237,8 @@ export const TagsInput = forwardRef<HTMLInputElement, TagsInputProps>(function T
       return
     }
     const result = commitCandidates(pasted.candidates, pasted.pending)
-    setInputText(result.added.length > 0 ? pasted.pending : result.pending || pasted.pending)
+    const fallback = pasted.pending || (pasted.candidates.at(-1) ?? '')
+    setInputText(result.added.length > 0 ? pasted.pending : result.pending || fallback)
   }
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {

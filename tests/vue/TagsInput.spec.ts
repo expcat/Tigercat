@@ -54,6 +54,21 @@ describe('TagsInput', () => {
       expect(input.selectionEnd).toBe(4)
     })
 
+    it('keeps the rejected candidate after pasting a duplicate with a trailing delimiter', async () => {
+      const onUpdate = vi.fn()
+      const onAdd = vi.fn()
+      const { getByRole } = render(TagsInput, {
+        props: { defaultValue: ['a'], 'onUpdate:modelValue': onUpdate, onAdd }
+      })
+      const input = getByRole('textbox') as HTMLInputElement
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', 'a,')
+      await fireEvent.paste(input, { clipboardData: dataTransfer })
+      expect(input.value).toBe('a')
+      expect(onUpdate).not.toHaveBeenCalled()
+      expect(onAdd).not.toHaveBeenCalled()
+    })
+
     it('rejects duplicates by default', async () => {
       const onAdd = vi.fn()
       const { getAllByText, getByRole } = render(TagsInput, {

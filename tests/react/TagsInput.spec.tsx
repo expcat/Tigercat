@@ -363,5 +363,20 @@ describe('TagsInput', () => {
       expect(input.selectionStart).toBe(4)
       expect(input.selectionEnd).toBe(4)
     })
+
+    it('keeps the rejected candidate after pasting a duplicate with a trailing delimiter', () => {
+      const onChange = vi.fn()
+      const onAdd = vi.fn()
+      const { getByRole } = render(
+        <TagsInput defaultValue={['a']} onChange={onChange} onAdd={onAdd} aria-label="Tags" />
+      )
+      const input = getByRole('textbox') as HTMLInputElement
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', 'a,')
+      fireEvent.paste(input, { clipboardData: dataTransfer })
+      expect(input.value).toBe('a')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onAdd).not.toHaveBeenCalled()
+    })
   })
 })

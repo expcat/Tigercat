@@ -249,7 +249,8 @@ export const TagsInput = defineComponent({
         return
       }
       const result = commitCandidates(pasted.candidates, pasted.pending)
-      inputText.value = result.added.length > 0 ? pasted.pending : result.pending || pasted.pending
+      const fallback = pasted.pending || (pasted.candidates.at(-1) ?? '')
+      inputText.value = result.added.length > 0 ? pasted.pending : result.pending || fallback
       if (inputRef.value) inputRef.value.value = inputText.value
     }
 

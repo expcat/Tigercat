@@ -22,7 +22,6 @@
 | O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                                      |
 | O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                                 |
 | O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。                            |
-| O314 | W2   | 双端 | TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框             | I01-F43 | 粘贴全拒且无末尾文本时输入框与逐字路径一致保留被拒候选；部分成功仍保留末尾文本。                                                             |
 | O315 | W2   | 双端 | 两端 Rate 补齐 FormItem 的接线                                 | I01-F44 | 两端具名 FormItem 内的 Rate 随字段值显示并回写，label、描述、required 与 disabled 关联到滑块，失焦触发校验；无 name 与显式 prop 的行为不变。 |
 
 ## 实施与验证
@@ -99,14 +98,6 @@
 - **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
 - **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
 - **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
-
-### O314 TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框
-
-- **现状**　双端 `handlePaste` 调用 `commitCandidates(pasted.candidates, pasted.pending)`，回退传的是剪贴板切分后的末尾文本（React `packages/react/src/components/TagsInput.tsx:239–240`、Vue `packages/vue/src/components/TagsInput.ts:251–252`）；Core `commitTagCandidates`（`packages/core/src/utils/tags-input-utils.ts:149–173`）在候选全部被拒时返回这个回退值，所以已有标签 `a` 时粘贴 `a,`，输入框变成空串。逐字路径 `handleInputChange` 传的是 `pending || candidates.at(-1)`（React `:173–174`、Vue `:190–191`），`a,` 全拒时输入框保留 `a`，React 既有用例 `keeps the pending text when a duplicate is committed with a delimiter` 明确断言了这一点。O091 验证在两端、受控与非受控、真实剪贴板与合成 paste 下确认重复、`max` 已满、`beforeAdd` 拒绝三种全拒场景的输入都变成末尾文本（粘贴 `a,` 为空，粘贴 `a,tail` 为 `tail`）。
-- **实施**　粘贴路径全拒时与逐字路径同构：`commitCandidates` 的回退改为 `pasted.pending || pasted.candidates.at(-1)`，候选全部被拒且剪贴板没有末尾未完成文本时，把最后一个被拒候选放回输入框（光标在末尾），拒绝提示文案不变；部分成功仍按 O091 保留末尾文本，`pasted.pending` 非空时维持现状（`a,tail` 全拒仍为 `tail`）。不改 Core `commitTagCandidates` 的签名与返回值。
-- **收益（以实测为准）**　两条提交路径对全拒的回退一致，粘贴重复标签不再丢掉正在输入的文本。无性能收益。
-- **消费方与回归**　O091（部分成功保留末尾文本）、两端 TagsInput spec 的粘贴与逐字用例、`tests/core/tags-input-utils.spec.ts`；受控与非受控、`addOnBlur`、Enter 提交重复、重复 / `max` 已满 / `beforeAdd` 拒绝三种提示文案、光标位置、SSR。
-- **本地验证**　`pnpm exec vitest run tests/core/tags-input-utils.spec.ts tests/react/TagsInput.spec.tsx tests/vue/TagsInput.spec.ts`；Chromium 两端真实剪贴板与合成 paste：已有 `a` 时粘贴 `a,` 输入框为 `a`，粘贴 `a,tail` 仍为 `tail`，逐字输入 `a,` 仍为 `a`。
 
 ### O315 两端 Rate 补齐 FormItem 的接线
 
