@@ -17,6 +17,7 @@ import {
   isTreeNodeExpandable,
   coerceTreeSelectFormValue,
   countTreeNodes,
+  rememberTreeSelectLabel,
   isTreeSelectValueEmpty,
   normalizeTreeSelectValue,
   shouldApplyTreeSelectDefaultExpandAll,
@@ -97,6 +98,70 @@ describe('tree-select helpers', () => {
     expect(coerceTreeSelectFormValue(undefined, true)).toBeUndefined()
     expect(getTreeSelectDisplayLabel([{ key: '', label: 'Blank' }], '')).toBe('')
     expect(getTreeSelectDisplayLabel([{ key: 0, label: 'Zero' }], 0)).toBe('Zero')
+  })
+
+  it('scans the tree at most once for multiple display labels', () => {
+    let keyReads = 0
+    let nodeCount = 0
+    const makeLevel = (prefix: string, depth: number): TreeNode[] => {
+      nodeCount += 4
+      return Array.from({ length: 4 }, (_, i) => {
+        const key = `${prefix}-${i}`
+        return {
+          get key() {
+            keyReads += 1
+            return key
+          },
+          label: key.toUpperCase(),
+          ...(depth > 0 ? { children: makeLevel(`${prefix}${i}`, depth - 1) } : {})
+        }
+      })
+    }
+    const data = makeLevel('k', 3)
+    expect(getTreeSelectDisplayLabel(data, ['k321-0', 'k012-3', 'k123-0', 'missing'])).toBe(
+      'K321-0, K012-3, K123-0, missing'
+    )
+    expect(nodeCount).toBe(340)
+    expect(keyReads).toBeLessThanOrEqual(nodeCount)
+  })
+
+  it('keeps value order, duplicates, first DFS match, empty labels, and typed keys', () => {
+    const data: TreeNode[] = [
+      { key: 'outer', label: 'Outer', children: [{ key: 'dup', label: 'First in DFS' }] },
+      { key: 'dup', label: 'Root later' },
+      { key: 1, label: 'Numeric one' },
+      { key: '1', label: '' },
+      { key: 'empty-label', label: '' }
+    ]
+    const cache = new Map<string | number, string>([['1', 'Cached for empty string label']])
+    expect(getTreeSelectDisplayLabel(data, ['1', 'dup', 1, 'dup', 'empty-label', '1'], cache)).toBe(
+      ', First in DFS, Numeric one, First in DFS, , '
+    )
+    expect(getTreeSelectDisplayLabel(data, [])).toBe('')
+  })
+
+  it('falls back to typed then raw cache then String(key), including nullish labels and values', () => {
+    const data: TreeNode[] = [
+      { key: 'nullish-label', label: undefined as unknown as string },
+      { key: 'null-label', label: null as unknown as string },
+      { key: 'null', label: 'String null node' },
+      { key: 'undefined', label: 'String undefined node' }
+    ]
+    const cache = new Map<string | number, string>()
+    cache.set('nullish-label', 'Raw label')
+    rememberTreeSelectLabel(cache, 'nullish-label', 'Typed label')
+    cache.set('null-label', '')
+    cache.set(9, 'Raw nine')
+    rememberTreeSelectLabel(cache, 9, 'Typed nine')
+    expect(
+      getTreeSelectDisplayLabel(
+        data,
+        ['nullish-label', 'null-label', 9, 10, null, undefined, 'null'] as unknown as (
+          string | number
+        )[],
+        cache
+      )
+    ).toBe('Typed label, , Typed nine, 10, null, undefined, String null node')
   })
 
   it('applies defaultExpandAll only when the tree becomes non-empty', () => {

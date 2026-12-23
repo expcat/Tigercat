@@ -293,9 +293,28 @@ export function getTreeSelectDisplayLabel(
 ): string {
   if (isTreeSelectValueEmpty(value, Array.isArray(value))) return ''
   if (Array.isArray(value)) {
+    const pending = new Set<string | null | undefined>()
+    for (const key of value) pending.add(key == null ? key : treeKeyId(key))
+    const found = new Map<string | null | undefined, TreeNode>()
+    const visit = (nodes: TreeNode[]): boolean => {
+      for (const node of nodes) {
+        const key = node.key
+        const id = key == null ? key : treeKeyId(key)
+        if (pending.delete(id)) {
+          found.set(id, node)
+          if (pending.size === 0) return true
+        }
+        if (node.children && node.children.length > 0 && visit(node.children)) return true
+      }
+      return false
+    }
+    if (pending.size > 0) visit(data)
     return value
       .map(
-        (key) => findNode(data, key)?.label ?? readTreeSelectCachedLabel(cache, key) ?? String(key)
+        (key) =>
+          found.get(key == null ? key : treeKeyId(key))?.label ??
+          readTreeSelectCachedLabel(cache, key) ??
+          String(key)
       )
       .join(', ')
   }

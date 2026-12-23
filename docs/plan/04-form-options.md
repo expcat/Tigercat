@@ -19,7 +19,6 @@
 | O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                       |
 | O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                 |
 | O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                             |
-| O099 | W2   | 双端  | TreeSelect 多选标签逐键重扫树，React 父级更新还会重复求值      | C10-F04 | 多选标签只遍历一次，重复键、空名和异步标签仍正确。                                                                             |
 | O100 | W2   | 双端  | Transfer 渲染时重复分割同一栏的已选项                          | C10-F05 | 同一栏选择集合只分割一次，两端移动结果相同。                                                                                   |
 | O101 | W2   | 双端  | Cascader 搜索扁平化随 React 挂载和双端配置身份重做             | C10-F06 | 真实配置变化才重建 Cascader 扁平索引，懒加载与搜索有效。                                                                       |
 | O103 | W2   | 双端  | TreeSelect 为判断是否有节点在挂载时遍历整树                    | C10-F10 | 挂载空/非空树时不为判空全树遍历。                                                                                              |
@@ -83,14 +82,6 @@
 - **收益（估算依据）**　各移除一次渲染、聚焦和输入 setup，保留受控绑定。
 - **消费方与回归**　保留无封装选择 payload、原生表单值、输入、焦点、导航和独立 a11y。无封装点击测试位于 `tests/react/AutoComplete.spec.tsx:100–118`、`tests/vue/AutoComplete.spec.ts:95–105`。两文件各三次 axe helper，`BASELINE.md:6417,6488`。全仓 branches 基线 76.59%，门槛 76%，`BASELINE.md:5003–5010`。
 - **本地验证**　`pnpm test:group:form`、`pnpm test:coverage:report`。
-
-### O099 TreeSelect 多选标签逐键重扫树，React 父级更新还会重复求值
-
-- **现状**　React TreeSelect 在 `packages/react/src/components/TreeSelect/state.ts:259` 每 render 求标签。Vue 在 `packages/vue/src/components/TreeSelect.ts:310–314` 的 computed 中求值。9 次 React 更新各 1 次标签求值、中位 6.6 ms（6.4–6.7），Vue 为 0 次。
-- **实施**　Core TreeSelect 多键求值只遍历一次，记录请求 key 的首个匹配，全部找到可提前结束。保留单值快捷路径、选值顺序、重复项、typed key、空 label 和缓存的 typed→raw→`String(key)` 回退。Node 的 100 个末端 key，中位 4,210 节点 5.56→0.14 ms（5.50–5.67→0.14–0.15），10,020 节点 13.29→0.32 ms（13.20–13.54→0.32–0.33）。靠前两个 key 的现状和试作均小于 0.001 ms。对 React/Cascader 暂无独立改动收益依据。若后续对 React 做按输入缓存，需同时核实 label cache、loadedOptions 以及同引用数据更新的失效条件。
-- **收益（实测依据）**　多选且 key 位于较后位置时明显。Cascader 同类渲染差异可见，本样本中成本很小。
-- **消费方与回归**　Core 根导出、双端 `/TreeSelect`、FormItem 和异步数据回填。React 多选规范化在受控状态处理再执行，有效数组可保留身份，但过滤或标量转数组可分配新数组，见 `packages/core/src/utils/tree-select-utils.ts:171–190`、`packages/react/src/components/TreeSelect/state.ts:161–165`。Vue 的深层响应与 React 闭包缓存分别保留。
-- **本地验证**　`pnpm exec vitest run tests/core/tree-select-utils.spec.ts tests/core/tree-utils.spec.ts tests/react/TreeSelect.spec.tsx tests/vue/TreeSelect.spec.ts`。
 
 ### O100 Transfer 渲染时重复分割同一栏的已选项
 
