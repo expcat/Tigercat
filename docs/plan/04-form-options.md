@@ -20,7 +20,6 @@
 | O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                 |
 | O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                             |
 | O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                        |
-| O106 | W2   | 双端  | Vue Countdown 同批更新目标和格式时重复重建定时器               | C11-F06 | 同批更换目标和格式只重建一次倒计时，完成事件仍一次。                                                                           |
 | O107 | W5   | 测试  | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                   |
 | O272 | W5   | 测试  | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。              |
 | O298 | W2   | React | React Rate 的受控值去重使用了父组件未接受的提案                | I01-F27 | 父级持续传 0 并拒绝更新时，半星模式连续按右、右、左只发出两次 0.5，显示仍为 0；指针、外部更新、FormItem 与非受控模式回归通过。 |
@@ -87,14 +86,6 @@
 - **收益（估算依据）**　少 2 个用例、1 次 Vue 挂载。已有独立采样的可删除右移 case 分别约 6.6/7.1 ms。实测的是现状每次 case，套件节省和删后覆盖率待核对。
 - **消费方与回归**　跨框架绑定保持成对验证。单项右移、左移、禁用、FormItem、SSR 标题和 axe 保留。React 的单项右移命中真实行，见 `tests/react/Transfer.spec.tsx:97`。Core `tree-utils` 的断言要纳入同一次定向回归。D001 滚动测试迁移只改归属，未计入本条的用例减少。源码 `it` 和实际 case 的数差是参数展开，详见测试表。
 - **本地验证**　`pnpm exec vitest run tests/core/tree-utils.spec.ts tests/core/tree-select-utils.spec.ts tests/react/Transfer.spec.tsx tests/vue/Transfer.spec.ts`、`pnpm test:coverage:report`。
-
-### O106 Vue Countdown 同批更新目标和格式时重复重建定时器
-
-- **现状**　`packages/vue/src/components/Countdown.ts:96–145` 的目标 watch 和格式/间隔 watch 都调用先清后建的 `setupTimer`。React `packages/react/src/components/Countdown.tsx:94–120` 将三者放同一 effect，由返回的清理函数释放 interval。Chromium 虚拟时钟设 `interval=1000`，正剩余时间下以每 100 ms 改一次输入，共 20 次，交替设置 `HH:mm:ss` 和 `mm:ss`。
-- **实施**　Vue 的目标 watch 保留剩余、总量和 finished 的刷新，把重建交给监听已解析目标、间隔及格式的一条 watch，同批键值只调用一次。保留 onMounted 及 `packages/vue/src/components/Countdown.ts:178` 清理。20 次同批更新可少约 49% 的创建/清除，当前没有真实页面帧耗时数据。
-- **收益（实测依据）**　20 次同批更新目标和格式时 Vue 41 次创建、40 次清除，React 21 次创建、20 次清除，差额是每批额外一次重建。
-- **消费方与回归**　Vue Countdown 生命周期、`change/finish`、依赖真实 tick 的 a11y 通知、数码和进度显示。持续以小于 interval 的周期改目标会后移下一 tick，当前行为契约涉及 cadence。同批格式去重不改变该策略。
-- **本地验证**　`pnpm exec vitest run tests/{core/countdown-utils.spec.ts,react/Countdown.spec.tsx,vue/Countdown.spec.ts}`。
 
 ### O107 Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言
 

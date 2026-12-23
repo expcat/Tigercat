@@ -127,7 +127,6 @@ export const Countdown = defineComponent({
         remaining.value = getCountdownRemaining(props.value)
         total.value = Math.max(remaining.value, 0)
         finished = remaining.value <= 0
-        setupTimer()
       }
     )
 
@@ -140,7 +139,7 @@ export const Countdown = defineComponent({
     )
 
     watch(
-      () => [props.interval, props.format] as const,
+      [() => parseCountdownTimestamp(props.value), () => props.interval, () => props.format],
       () => setupTimer()
     )
 
