@@ -85,6 +85,10 @@ function useTransferWindowResolver(
   }, [items, size, signature])
 }
 
+function transferKeysSignature(keys: readonly (string | number)[]): string {
+  return JSON.stringify(keys.map(transferKeyId))
+}
+
 function TransferItemList({
   items,
   rangeResolver,
@@ -338,10 +342,36 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
   const sourceRangeResolver = useTransferWindowResolver(filteredSource, size)
   const targetRangeResolver = useTransferWindowResolver(filteredTarget, size)
 
-  const sourceSelection = partitionTransferSelection(selected.source, filteredSource)
-  const targetSelection = partitionTransferSelection(selected.target, filteredTarget)
-  const canMoveRight = canMoveTransferItems(sourceSelection.visible, dataSource, !canMutate)
-  const canMoveLeft = canMoveTransferItems(targetSelection.visible, dataSource, !canMutate)
+  const sourceKeysSig = transferKeysSignature(selected.source)
+  const targetKeysSig = transferKeysSignature(selected.target)
+  const sourceSelection = useMemo(() => {
+    void sourceKeysSig
+    return partitionTransferSelection(selected.source, filteredSource)
+  }, [selected.source, sourceKeysSig, filteredSource])
+  const targetSelection = useMemo(() => {
+    void targetKeysSig
+    return partitionTransferSelection(selected.target, filteredTarget)
+  }, [selected.target, targetKeysSig, filteredTarget])
+  const canMoveRight = useMemo(
+    () => canMoveTransferItems(sourceSelection.visible, dataSource, !canMutate),
+    [sourceSelection, dataSource, canMutate]
+  )
+  const canMoveLeft = useMemo(
+    () => canMoveTransferItems(targetSelection.visible, dataSource, !canMutate),
+    [targetSelection, dataSource, canMutate]
+  )
+  const sourceSelectedCount = useMemo(() => {
+    void sourceKeysSig
+    return filteredSource === sourceItems
+      ? sourceSelection.visible.length
+      : partitionTransferSelection(selected.source, sourceItems).visible.length
+  }, [selected.source, sourceKeysSig, sourceSelection, filteredSource, sourceItems])
+  const targetSelectedCount = useMemo(() => {
+    void targetKeysSig
+    return filteredTarget === targetItems
+      ? targetSelection.visible.length
+      : partitionTransferSelection(selected.target, targetItems).visible.length
+  }, [selected.target, targetKeysSig, targetSelection, filteredTarget, targetItems])
 
   function updateSearch(panel: keyof TransferSearchValue, nextValue: string) {
     setSearch({ ...search, [panel]: nextValue })
@@ -400,10 +430,11 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
     title: string,
     allItems: TransferItem[],
     visibleItems: TransferItem[],
-    query: string
+    query: string,
+    selection: { visible: (string | number)[]; hidden: (string | number)[] },
+    selectedCount: number
   ) {
     const selectedKeys = selected[panel]
-    const selectedCount = partitionTransferSelection(selectedKeys, allItems).visible.length
     const selectState = getTransferSelectAllState(visibleItems, selectedKeys)
     return (
       <div className={transferPanelClasses} role="group" aria-label={title}>
@@ -478,7 +509,7 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
           </div>
         )}
         {(() => {
-          const hidden = partitionTransferSelection(selectedKeys, visibleItems).hidden
+          const { hidden } = selection
           if (hidden.length === 0) return null
           const clearText = mergedLocale?.common?.clearText ?? 'Clear'
           return (
@@ -543,7 +574,15 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
           />
         )
       ) : null}
-      {renderPanel('source', labels.sourceTitle, sourceItems, filteredSource, sourceSearch)}
+      {renderPanel(
+        'source',
+        labels.sourceTitle,
+        sourceItems,
+        filteredSource,
+        sourceSearch,
+        sourceSelection,
+        sourceSelectedCount
+      )}
       <div className={transferOperationClasses}>
         <Button
           type="button"
@@ -564,7 +603,15 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
           <Icon name="chevron-left" className={transferMoveToSourceIconClasses} aria-hidden />
         </Button>
       </div>
-      {renderPanel('target', labels.targetTitle, targetItems, filteredTarget, targetSearch)}
+      {renderPanel(
+        'target',
+        labels.targetTitle,
+        targetItems,
+        filteredTarget,
+        targetSearch,
+        targetSelection,
+        targetSelectedCount
+      )}
     </div>
   )
 })

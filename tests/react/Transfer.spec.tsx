@@ -16,6 +16,23 @@ import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { axe, expectNoA11yViolations } from '../utils/react'
 
 const windowBuilds = vi.hoisted(() => ({ count: 0 }))
+const selectionCalls = vi.hoisted(() => ({ partition: 0, canMove: 0 }))
+
+vi.mock('../../packages/core/src/utils/transfer-utils', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/core/src/utils/transfer-utils')>()
+  return {
+    ...actual,
+    partitionTransferSelection: (...args: Parameters<typeof actual.partitionTransferSelection>) => {
+      selectionCalls.partition++
+      return actual.partitionTransferSelection(...args)
+    },
+    canMoveTransferItems: (...args: Parameters<typeof actual.canMoveTransferItems>) => {
+      selectionCalls.canMove++
+      return actual.canMoveTransferItems(...args)
+    }
+  }
+})
 
 vi.mock('../../packages/core/src/utils/virtual-list-utils', async (importOriginal) => {
   const actual =
@@ -302,5 +319,86 @@ describe('Transfer', () => {
       }
       expect(windowBuilds.count).toBe(0)
     })
+  })
+
+  it('does not repartition selections or recheck moveability on scrolls and unrelated updates', () => {
+    const data = Array.from({ length: 2000 }, (_, index) => ({
+      key: String(index),
+      label: 'Row ' + index
+    }))
+    const targetValue = Array.from({ length: 1000 }, (_, i) => String(i + 1000))
+    const selectedKeys = { source: ['999'], target: ['1999'] }
+    function Host() {
+      const [tick, setTick] = useState(0)
+      return (
+        <>
+          <button onClick={() => setTick(tick + 1)}>tick {tick}</button>
+          <Transfer
+            dataSource={data}
+            value={targetValue}
+            selectedKeys={selectedKeys}
+            data-tick={tick}
+          />
+        </>
+      )
+    }
+    render(<Host />)
+    const source = screen.getByRole('group', { name: 'Source items' })
+    selectionCalls.partition = 0
+    selectionCalls.canMove = 0
+    for (let index = 1; index <= 30; index++) {
+      source.scrollTop = Math.floor((source.scrollHeight * index) / 31)
+      fireEvent.scroll(source)
+    }
+    for (let index = 0; index < 9; index++) {
+      fireEvent.click(screen.getByRole('button', { name: /^tick/ }))
+    }
+    expect(selectionCalls.partition).toBe(0)
+    expect(selectionCalls.canMove).toBe(0)
+  })
+
+  it('keeps full-list titles, hidden selection hints and in-place selected key edits consistent', () => {
+    const selectedKeys: { source: (string | number)[]; target: (string | number)[] } = {
+      source: ['1', '3'],
+      target: []
+    }
+    const searchValue = { source: 'Item 1', target: '' }
+    const view = render(
+      <Transfer
+        dataSource={dataSource}
+        searchable
+        selectedKeys={selectedKeys}
+        searchValue={searchValue}
+      />
+    )
+    const sourcePanel = () => screen.getByRole('group', { name: 'Source' })
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (2/5)')
+    expect(sourcePanel().querySelector('[role="status"]')?.textContent).toBe(
+      '1 selected hidden by search'
+    )
+
+    selectedKeys.source.push('2')
+    view.rerender(
+      <Transfer
+        dataSource={dataSource}
+        selectedKeys={selectedKeys}
+        searchValue={searchValue}
+        data-tick="1"
+      />
+    )
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
+    expect(sourcePanel().querySelector('[role="status"]')?.textContent).toBe(
+      '2 selected hidden by search'
+    )
+
+    view.rerender(
+      <Transfer
+        dataSource={dataSource}
+        selectedKeys={selectedKeys}
+        searchValue={{ source: '', target: '' }}
+      />
+    )
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
+    expect(sourcePanel().querySelector('[role="status"]')).toBeNull()
   })
 })

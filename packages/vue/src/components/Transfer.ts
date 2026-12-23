@@ -146,6 +146,36 @@ function transferDescriptionSignature(items: readonly TransferItem[]): string {
   return signature
 }
 
+function transferKeysSignature(keys: readonly (string | number)[]): string {
+  return JSON.stringify(keys.map(transferKeyId))
+}
+
+function createPanelPartitionCache() {
+  let signature = ''
+  let cachedVisible: TransferItem[] | undefined
+  let cachedAll: TransferItem[] | undefined
+  let cached: { hidden: (string | number)[]; selectedCount: number } | undefined
+
+  return (selectedKeys: (string | number)[], visible: TransferItem[], all: TransferItem[]) => {
+    const nextSignature = transferKeysSignature(selectedKeys)
+    if (cached && nextSignature === signature && visible === cachedVisible && all === cachedAll) {
+      return cached
+    }
+    signature = nextSignature
+    cachedVisible = visible
+    cachedAll = all
+    const part = partitionTransferSelection(selectedKeys, visible)
+    cached = {
+      hidden: part.hidden,
+      selectedCount:
+        visible === all
+          ? part.visible.length
+          : partitionTransferSelection(selectedKeys, all).visible.length
+    }
+    return cached
+  }
+}
+
 function createPanelWindowCache(
   filtered: { readonly value: TransferItem[] },
   getSize: () => ComponentSize
@@ -318,6 +348,8 @@ export const Transfer = markFormItemGroupControl(
       const targetSelection = computed(() =>
         partitionTransferSelection(selected.value.target, filteredTarget.value)
       )
+      const getSourcePanelSelection = createPanelPartitionCache()
+      const getTargetPanelSelection = createPanelPartitionCache()
       const canMoveRight = computed(() =>
         canMoveTransferItems(sourceSelection.value.visible, props.dataSource, !canMutate.value)
       )
@@ -421,10 +453,11 @@ export const Transfer = markFormItemGroupControl(
         title: string,
         allItems: TransferItem[],
         visibleItems: TransferItem[],
-        query: string
+        query: string,
+        panelSelection: { hidden: (string | number)[]; selectedCount: number }
       ) {
         const selectedKeys = selected.value[panel]
-        const selectedCount = partitionTransferSelection(selectedKeys, allItems).visible.length
+        const { hidden, selectedCount } = panelSelection
         const selectState = getTransferSelectAllState(visibleItems, selectedKeys)
         return h('div', { class: transferPanelClasses, role: 'group', 'aria-label': title }, [
           h('div', { class: transferPanelHeaderClasses }, [
@@ -501,7 +534,6 @@ export const Transfer = markFormItemGroupControl(
             ]
           ),
           (() => {
-            const hidden = partitionTransferSelection(selectedKeys, visibleItems).hidden
             if (hidden.length === 0) return null
             const clearText = mergedLocale.value?.common?.clearText ?? 'Clear'
             return h(
@@ -597,7 +629,12 @@ export const Transfer = markFormItemGroupControl(
               labels.value.sourceTitle,
               computedData.value.sourceItems,
               filteredSource.value,
-              search.value.source ?? ''
+              search.value.source ?? '',
+              getSourcePanelSelection(
+                selected.value.source,
+                filteredSource.value,
+                computedData.value.sourceItems
+              )
             ),
             h('div', { class: transferOperationClasses }, [
               h(
@@ -644,7 +681,12 @@ export const Transfer = markFormItemGroupControl(
               labels.value.targetTitle,
               computedData.value.targetItems,
               filteredTarget.value,
-              search.value.target ?? ''
+              search.value.target ?? '',
+              getTargetPanelSelection(
+                selected.value.target,
+                filteredTarget.value,
+                computedData.value.targetItems
+              )
             )
           ]
         )

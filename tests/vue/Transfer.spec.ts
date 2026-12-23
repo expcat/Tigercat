@@ -15,6 +15,19 @@ import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { axe, expectNoA11yViolations } from '../utils'
 
 const windowBuilds = vi.hoisted(() => ({ count: 0 }))
+const partitionCalls = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('../../packages/core/src/utils/transfer-utils', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/core/src/utils/transfer-utils')>()
+  return {
+    ...actual,
+    partitionTransferSelection: (...args: Parameters<typeof actual.partitionTransferSelection>) => {
+      partitionCalls.count++
+      return actual.partitionTransferSelection(...args)
+    }
+  }
+})
 
 vi.mock('../../packages/core/src/utils/virtual-list-utils', async (importOriginal) => {
   const actual =
@@ -383,5 +396,86 @@ describe('Transfer', () => {
       }
       expect(windowBuilds.count).toBe(0)
     })
+  })
+
+  it('does not partition selections during 30 source scrolls or 9 unrelated parent updates', async () => {
+    const data = Array.from({ length: 2000 }, (_, index) => ({
+      key: String(index),
+      label: 'Row ' + index
+    }))
+    const tick = ref(0)
+    const selectedKeys = { source: ['999'], target: ['1999'] }
+    const modelValue = Array.from({ length: 1000 }, (_, i) => String(i + 1000))
+    const { container } = render(
+      defineComponent({
+        setup() {
+          return () =>
+            h('div', [
+              h('button', { onClick: () => tick.value++ }, 'tick ' + tick.value),
+              h(Transfer, {
+                dataSource: data,
+                modelValue,
+                selectedKeys,
+                'data-tick': tick.value
+              })
+            ])
+        }
+      })
+    )
+    const source = container.querySelector('[aria-label="Source items"]') as HTMLElement
+    partitionCalls.count = 0
+    for (let index = 1; index <= 30; index++) {
+      source.scrollTop = Math.floor((20000000 * index) / 31)
+      await fireEvent.scroll(source)
+    }
+    expect(partitionCalls.count).toBe(0)
+
+    const tickButton = container.querySelector('button')!
+    for (let index = 0; index < 9; index++) {
+      await fireEvent.click(tickButton)
+    }
+    expect(partitionCalls.count).toBe(0)
+  })
+
+  it('keeps full-list titles, hidden hints and in-place selected key edits consistent', async () => {
+    const selectedKeys: { source: (string | number)[]; target: (string | number)[] } = {
+      source: ['1', '3'],
+      target: []
+    }
+    const searchValueRef = ref({ source: 'Item 1', target: '' })
+    const tick = ref(0)
+    const { container } = render(
+      defineComponent({
+        setup() {
+          return () =>
+            h('div', [
+              h('button', { onClick: () => tick.value++ }, 'tick'),
+              h(Transfer, {
+                dataSource,
+                selectedKeys,
+                searchValue: searchValueRef.value,
+                'data-tick': tick.value
+              })
+            ])
+        }
+      })
+    )
+    const sourcePanel = () => container.querySelector('[aria-label="Source"]') as HTMLElement
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (2/5)')
+    expect(sourcePanel().querySelector('[role="status"]')?.textContent).toBe(
+      '1 selected hidden by search'
+    )
+
+    selectedKeys.source.push('2')
+    await fireEvent.click(container.querySelector('button')!)
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
+    expect(sourcePanel().querySelector('[role="status"]')?.textContent).toBe(
+      '2 selected hidden by search'
+    )
+
+    searchValueRef.value = { source: '', target: '' }
+    await fireEvent.click(container.querySelector('button')!)
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
+    expect(sourcePanel().querySelector('[role="status"]')).toBeNull()
   })
 })
