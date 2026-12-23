@@ -14,7 +14,6 @@ import {
   classNames,
   anchorNestedListClasses,
   createAnchorObserver,
-  createSectionScrollModel,
   sectionScrollBehavior,
   createProgrammaticScrollLock,
   findAnchorLinkElement,
@@ -323,10 +322,10 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
     [activeLink, orientation, registerLink, unregisterLink, handleLinkClick]
   )
 
-  const sectionModel = useMemo(
-    () => createSectionScrollModel({ activeHref: activeLink }),
-    [activeLink]
-  )
+  const sectionBehavior = useMemo(() => {
+    void activeLink
+    return sectionScrollBehavior()
+  }, [activeLink])
 
   const nav = (
     <nav
@@ -335,8 +334,8 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
       className={wrapperClasses}
       style={style}
       aria-label={navLabel}
-      data-tiger-section-behavior={sectionScrollBehavior(sectionModel.reducedMotion)}
-      data-tiger-section-active={sectionModel.activeHref}>
+      data-tiger-section-behavior={sectionBehavior}
+      data-tiger-section-active={activeLink}>
       {showInk && (
         <div className={getAnchorInkContainerClasses(orientation)}>
           <div ref={inkRef} className={getAnchorInkActiveClasses(orientation)} />

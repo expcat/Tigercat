@@ -136,6 +136,23 @@ describe('ScrollSpy', () => {
       expect(nav).toHaveAttribute('data-tiger-section-behavior', 'smooth')
     })
 
+    it('does not call getContainer getter when re-rendering section attributes', async () => {
+      const getContainer = vi.fn(() => scrollContainer)
+      const { container, rerender } = render(ScrollSpy, {
+        props: { items, activeKey: 'intro', getContainer }
+      })
+      await nextTick()
+      expect(container.querySelector('nav')).toHaveAttribute('data-tiger-section-active', '#intro')
+
+      getContainer.mockClear()
+      await rerender({ items, activeKey: 'usage', getContainer })
+      expect(getContainer).not.toHaveBeenCalled()
+
+      await rerender({ items, activeKey: 'usage', getContainer, class: 'unrelated-update' })
+      expect(getContainer).not.toHaveBeenCalled()
+      expect(container.querySelector('nav')).toHaveAttribute('data-tiger-section-active', '#usage')
+    })
+
     it('does not change the rendered active item in controlled mode after click', async () => {
       renderScrollSpy({ activeKey: 'intro' })
       await fireEvent.click(screen.getByText('Usage'))

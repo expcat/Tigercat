@@ -3,7 +3,6 @@ import {
   classNames,
   createProgrammaticScrollLock,
   createScrollSpyObserver,
-  createSectionScrollModel,
   sectionScrollBehavior,
   createScrollSpyPayload,
   flattenScrollSpyItems,
@@ -198,14 +197,11 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
   }
 
   const activeItem = getScrollSpyItemByKey(items, currentActiveKey)
-  const sectionModel = useMemo(
-    () =>
-      createSectionScrollModel({
-        activeHref: typeof activeItem?.href === 'string' ? activeItem.href : '',
-        container: getContainer
-      }),
-    [activeItem?.href, getContainer]
-  )
+  const sectionBehavior = useMemo(() => {
+    void activeItem?.href
+    void getContainer
+    return sectionScrollBehavior()
+  }, [activeItem?.href, getContainer])
 
   return (
     <nav
@@ -214,8 +210,8 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
       className={classNames(getScrollSpyRootClasses(sticky, className))}
       style={getScrollSpyRootStyle(sticky, offset, style as Record<string, string | number>)}
       aria-label={ariaLabel ?? labels.ariaLabel}
-      data-tiger-section-behavior={sectionScrollBehavior(sectionModel.reducedMotion)}
-      data-tiger-section-active={sectionModel.activeHref}>
+      data-tiger-section-behavior={sectionBehavior}
+      data-tiger-section-active={activeItem?.href ?? ''}>
       {renderItems(items)}
     </nav>
   )

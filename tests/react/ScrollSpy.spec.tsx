@@ -118,6 +118,21 @@ describe('ScrollSpy', () => {
       expect(nav).toHaveAttribute('data-tiger-section-behavior', 'smooth')
     })
 
+    it('does not read getContainer for section attributes when activeKey re-renders', () => {
+      const getContainer = vi.fn(() => scrollContainer)
+      const { rerender } = render(
+        <ScrollSpy items={items} activeKey="intro" getContainer={getContainer} />
+      )
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-tiger-section-active', '#intro')
+
+      getContainer.mockClear()
+      rerender(<ScrollSpy items={items} activeKey="usage" getContainer={getContainer} />)
+
+      // Only the subscription containerKey resolves the container once; section attributes add none.
+      expect(getContainer).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-tiger-section-active', '#usage')
+    })
+
     it('keeps a controlled disabled activeKey without notifying the parent', () => {
       const onActiveKeyChange = vi.fn()
       const probe: ScrollSpyItem[] = [

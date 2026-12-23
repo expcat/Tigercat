@@ -17,7 +17,6 @@
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
 | O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。            |
 | O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。        |
-| O156 | W2   | 双端 | ScrollSpy 渲染 section 数据属性时重新解析未读的滚动根                            | C20-F01 | 渲染 section 属性时不读取无关滚动根。                        |
 | O157 | W2   | 双端 | Affix 无 IntersectionObserver 时同一次滚动重复读三次位置                         | C20-F02 | 无 IO 的单次滚动只读一次位置，固定状态仍正确。               |
 | O158 | W2   | 双端 | Affix、Anchor、BackTop 和 ScrollSpy 的 iframe 容器回退到外部窗口                 | C20-F03 | 四个组件在 iframe 解析并监听实际容器，卸载均清理。           |
 | O159 | W2   | 双端 | 支持 scrollend 时程序化滚动锁仍接收无操作的 scroll                               | C20-F04 | 使用 scrollend 时程序化锁不订阅空 scroll；无支持时回退有效。 |
@@ -78,14 +77,6 @@
 - **收益（估算依据）**　：可少传一个与 gap 无关的属性，并去掉一次 Vue 类型警告。当前警告和实际边框状态已实测，尚未改测试。
 - **消费方与回归**　当前测试既不声明也不验证边框意图，仅验证 gap。删除属性会将测试场景从意外带边框变为默认无边框。生产组件、API、示例和生成物不变。
 - **本地验证**　`pnpm exec vitest run tests/vue/List.spec.ts`、`pnpm test:coverage:report`。
-
-### O156 ScrollSpy 渲染 section 数据属性时重新解析未读的滚动根
-
-- **现状**　`packages/core/src/utils/section-scroll-utils.ts:20–30` 无条件解析根。`packages/react/src/components/Anchor.tsx:326–339` 只传当前 href，实际读取 href 与 reduced motion。
-- **实施**　在三处组件用现有 `sectionScrollBehavior` 和已有 active href 生成属性。React 保留原 motion 采样时机，Vue 保持 render 求值。预计少 3 处 Core model 构造和两处 container 传递。JS、DOM 提交与字节收益未单列。
-- **收益（实测依据）**　两端 ScrollSpy 与 React Anchor 可移除三处仅供渲染的模型构造。每次构造少一次滚动根解析，选择器输入少一次文档查询，getter 输入少一次调用。
-- **消费方与回归**　ScrollSpy 两端有受控 key 与滚动回写，React Anchor 有 imperative `scrollTo`、SSR 和 reduced motion 分支。保留两端 ScrollSpy data 属性、React Anchor data 属性与其公开 helper 消费者。Vue Anchor 的 data 属性差异未找到生产选择器、CSS 或组件行为消费。
-- **本地验证**　`pnpm exec vitest run tests/core/w9-t07.spec.ts tests/react/w9-t07.spec.tsx tests/react/{Anchor,ScrollSpy}.spec.tsx tests/vue/{Anchor,ScrollSpy}.spec.ts`。
 
 ### O157 Affix 无 IntersectionObserver 时同一次滚动重复读三次位置
 
