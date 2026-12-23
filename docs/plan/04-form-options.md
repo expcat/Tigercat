@@ -19,7 +19,6 @@
 | O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                       |
 | O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                 |
 | O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                             |
-| O103 | W2   | 双端  | TreeSelect 为判断是否有节点在挂载时遍历整树                    | C10-F10 | 挂载空/非空树时不为判空全树遍历。                                                                                              |
 | O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                        |
 | O105 | W2   | 双端  | Calendar 在每个日期格重扫全部事件                              | C11-F01 | 同一月的事件按日期准备一次，格内顺序与时区一致。                                                                               |
 | O106 | W2   | 双端  | Vue Countdown 同批更新目标和格式时重复重建定时器               | C11-F06 | 同批更换目标和格式只重建一次倒计时，完成事件仍一次。                                                                           |
@@ -81,14 +80,6 @@
 - **收益（估算依据）**　各移除一次渲染、聚焦和输入 setup，保留受控绑定。
 - **消费方与回归**　保留无封装选择 payload、原生表单值、输入、焦点、导航和独立 a11y。无封装点击测试位于 `tests/react/AutoComplete.spec.tsx:100–118`、`tests/vue/AutoComplete.spec.ts:95–105`。两文件各三次 axe helper，`BASELINE.md:6417,6488`。全仓 branches 基线 76.59%，门槛 76%，`BASELINE.md:5003–5010`。
 - **本地验证**　`pnpm test:group:form`、`pnpm test:coverage:report`。
-
-### O103 TreeSelect 为判断是否有节点在挂载时遍历整树
-
-- **现状**　Vue `packages/vue/src/components/TreeSelect.ts:378–396` 的 `immediate` watch 在 `setup` 对 `props.treeData` 做 `countTreeNodes`，先数全树才判断默认全展开、是否受控。React `packages/react/src/components/TreeSelect/state.ts:476–493` 的 mount effect 做同样的计数，还会因其已有其它依赖更新而重跑。4,210 节点关闭挂载，双端各 1 次全树计数（React/Vue 0.2/0.1 ms），各 1 次可见解析。
-- **实施**　现有调用处传根数组长度给仅检查 0 和大于 0 的 helper，并同步将局部的“历史节点数”命名改成历史根长度。对有效树 `treeData.length > 0` 与节点总数大于 0 等价。保留 React 的当前 treeData 依赖以及 Vue 对 `props.treeData` 的原 watch 触发面，避免改变加载或切换受控时机。保留真正展开时的 `getAllKeys`，整个关闭挂载的 full count 从 1→0 次。
-- **收益（实测依据）**　每次可省一轮 DFS，浏览器的 4,210 节点计数约 0.1–0.2 ms。实际执行 `defaultExpandAll` 时仍需收集展开 key。
-- **消费方与回归**　初始空树异步获取数据、清空再填、换数据、变 `defaultExpandAll` 或 `expandedKeys`、SSR 与键盘。Vue Cascader `watch(isOpen,{immediate:true})` 的回调闭合时先返回，随后 `watch([columns,...])` 建立基线会算根列 1 次，无全树 DFS，空搜索不读取扁平化。打开且已有 3 段值时 Vue 列求值 2 次，React 3 次，单轮探针均低于或接近 0.1 ms。Vue Cascader 两处参见 `packages/vue/src/components/Cascader.ts:636–669`，React controller 参见 `packages/react/src/components/Cascader/state.ts:225–240`。
-- **本地验证**　`pnpm exec vitest run tests/core/tree-select-utils.spec.ts tests/react/TreeSelect.spec.tsx tests/vue/TreeSelect.spec.ts`。
 
 ### O104 Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复
 

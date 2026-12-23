@@ -23,7 +23,6 @@ import {
   calculateCheckedState,
   coerceTreeSelectFormValue,
   commitTreeSelectNode,
-  countTreeNodes,
   createLoadGuard,
   filterTreeNodes,
   getAutoExpandKeys,
@@ -253,7 +252,7 @@ export const TreeSelect = defineComponent({
     const loadedIds = new Set<string>()
     const loadingIds = new Set<string>()
     let seeded = false
-    let seenTreeCount = 0
+    let seenRootLength = 0
     const formNamed = Boolean(formItemControl?.name.value)
     const localValue = ref<TreeSelectValue>(
       normalizeTreeSelectValue(
@@ -379,13 +378,13 @@ export const TreeSelect = defineComponent({
     watch(
       () => props.treeData,
       (data) => {
-        const nextCount = countTreeNodes(data)
+        const nextRootLength = data.length
         const apply = shouldApplyTreeSelectDefaultExpandAll(
-          seenTreeCount,
-          nextCount,
+          seenRootLength,
+          nextRootLength,
           props.defaultExpandAll
         )
-        seenTreeCount = nextCount
+        seenRootLength = nextRootLength
         if (!apply || props.expandedKeys !== undefined) return
         localExpanded.value = getTreeSelectOpenExpandedKeys({
           treeData: data,

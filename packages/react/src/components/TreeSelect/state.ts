@@ -4,7 +4,6 @@ import {
   calculateCheckedState,
   coerceTreeSelectFormValue,
   commitTreeSelectNode,
-  countTreeNodes,
   createLoadGuard,
   decideAfterBranchLoad,
   filterTreeNodes,
@@ -200,7 +199,7 @@ export function useTreeSelectController(props: TreeSelectProps) {
   const labelCacheRef = useRef(new Map<string | number, string>())
   const loadGuardRef = useRef(createLoadGuard())
   const loadedIdsRef = useRef(new Set<string>())
-  const treeCountRef = useRef(0)
+  const treeRootLengthRef = useRef(0)
   const seededRef = useRef(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLElement>(null)
@@ -476,13 +475,13 @@ export function useTreeSelectController(props: TreeSelectProps) {
   }, [defaultValue, formItemControl, multiple, value])
 
   useEffect(() => {
-    const nextCount = countTreeNodes(treeData)
+    const nextRootLength = treeData.length
     const apply = shouldApplyTreeSelectDefaultExpandAll(
-      treeCountRef.current,
-      nextCount,
+      treeRootLengthRef.current,
+      nextRootLength,
       defaultExpandAll
     )
-    treeCountRef.current = nextCount
+    treeRootLengthRef.current = nextRootLength
     if (!apply || expandedKeys !== undefined) return
     setLocalExpanded((current) =>
       getTreeSelectOpenExpandedKeys({

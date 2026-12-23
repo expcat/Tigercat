@@ -4,8 +4,9 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
+import * as core from '@expcat/tigercat-core'
 import type { TreeNode } from '@expcat/tigercat-core'
 import { TreeSelect } from '@expcat/tigercat-vue/TreeSelect'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -425,5 +426,67 @@ describe('TreeSelect', () => {
     const { container, getByRole } = render(Wrapper)
     await fireEvent.click(getByRole('combobox'))
     await expectNoA11yViolations(container)
+  })
+
+  it('does not count tree nodes on mount or defaultExpandAll updates', async () => {
+    const countSpy = vi.spyOn(core, 'countTreeNodes')
+    const openKeysSpy = vi.spyOn(core, 'getTreeSelectOpenExpandedKeys')
+    const { getByRole, rerender } = render(TreeSelect, {
+      props: { treeData, open: true, 'aria-label': 'Uncontrolled' }
+    })
+    await rerender({ defaultExpandAll: true })
+    await nextTick()
+    expect(countSpy).not.toHaveBeenCalled()
+    expect(openKeysSpy).toHaveBeenCalled()
+    expect(getByRole('combobox')).toBeInTheDocument()
+    countSpy.mockRestore()
+    openKeysSpy.mockRestore()
+  })
+
+  it('applies defaultExpandAll only when root data turns non-empty and uncontrolled', async () => {
+    const fruitRow = () =>
+      Array.from(document.querySelectorAll('[role="treeitem"]')).find((row) =>
+        row.textContent?.includes('Fruits')
+      ) ?? null
+    const view = render(TreeSelect, {
+      props: { treeData: [], defaultExpandAll: true, open: true, 'aria-label': 'Async' }
+    })
+    expect(fruitRow()).toBeNull()
+
+    await view.rerender({ treeData })
+    await nextTick()
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'true')
+    expect(document.body.textContent).toContain('Apple')
+
+    await fireEvent.click(
+      document.querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')!
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    await view.rerender({ treeData: treeData.map((node) => ({ ...node })) })
+    await nextTick()
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+
+    await view.rerender({ treeData: [] })
+    await nextTick()
+    await view.rerender({ treeData })
+    await nextTick()
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'true')
+    view.unmount()
+
+    const controlled = render(TreeSelect, {
+      props: { treeData: [], defaultExpandAll: true, open: true, expandedKeys: [] }
+    })
+    await controlled.rerender({ treeData })
+    await nextTick()
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    controlled.unmount()
+
+    const lateToggle = render(TreeSelect, {
+      props: { treeData, defaultExpandAll: false, open: true }
+    })
+    await lateToggle.rerender({ defaultExpandAll: true })
+    await nextTick()
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    lateToggle.unmount()
   })
 })

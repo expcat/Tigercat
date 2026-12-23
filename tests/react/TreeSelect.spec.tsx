@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React, { useRef } from 'react'
+import * as core from '@expcat/tigercat-core'
 import type { TreeNode } from '@expcat/tigercat-core'
 import { TreeSelect, type TreeSelectRef } from '@expcat/tigercat-react/TreeSelect'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -391,5 +392,99 @@ describe('TreeSelect', () => {
     )
     fireEvent.click(getByRole('combobox'))
     await expectNoA11yViolations(container)
+  })
+
+  it('does not count tree nodes on mount, expand toggle or selection updates', () => {
+    const countSpy = vi.spyOn(core, 'countTreeNodes')
+    const openKeysSpy = vi.spyOn(core, 'getTreeSelectOpenExpandedKeys')
+    const { getByRole, rerender } = render(
+      <TreeSelect treeData={treeData} defaultOpen aria-label="Uncontrolled" />
+    )
+    rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen aria-label="Uncontrolled" />
+    )
+    rerender(
+      <TreeSelect
+        treeData={treeData}
+        defaultExpandAll
+        defaultOpen
+        multiple
+        value="apple"
+        aria-label="Uncontrolled"
+      />
+    )
+    rerender(
+      <TreeSelect
+        treeData={treeData}
+        defaultExpandAll
+        defaultOpen
+        multiple
+        value="banana"
+        aria-label="Uncontrolled"
+      />
+    )
+    expect(countSpy).not.toHaveBeenCalled()
+    expect(openKeysSpy).toHaveBeenCalled()
+    expect(getByRole('combobox')).toBeInTheDocument()
+    countSpy.mockRestore()
+    openKeysSpy.mockRestore()
+  })
+
+  it('applies defaultExpandAll only when root data turns non-empty and uncontrolled', () => {
+    const fruitRow = () =>
+      Array.from(document.querySelectorAll('[role="treeitem"]')).find((row) =>
+        row.textContent?.includes('Fruits')
+      ) ?? null
+    const view = render(
+      <TreeSelect treeData={[]} defaultExpandAll defaultOpen aria-label="Async" />
+    )
+    expect(fruitRow()).toBeNull()
+
+    view.rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen aria-label="Async" />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'true')
+    expect(document.body.textContent).toContain('Apple')
+
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')!)
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    view.rerender(
+      <TreeSelect
+        treeData={treeData.map((node) => ({ ...node }))}
+        defaultExpandAll
+        defaultOpen
+        aria-label="Async"
+      />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+
+    view.rerender(<TreeSelect treeData={[]} defaultExpandAll defaultOpen aria-label="Async" />)
+    view.rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen aria-label="Async" />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'true')
+    view.unmount()
+
+    const controlled = render(
+      <TreeSelect
+        treeData={[]}
+        defaultExpandAll
+        defaultOpen
+        expandedKeys={[]}
+        aria-label="Controlled"
+      />
+    )
+    controlled.rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen expandedKeys={[]} />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    controlled.unmount()
+
+    const lateToggle = render(
+      <TreeSelect treeData={treeData} defaultExpandAll={false} defaultOpen />
+    )
+    lateToggle.rerender(<TreeSelect treeData={treeData} defaultExpandAll defaultOpen />)
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    lateToggle.unmount()
   })
 })
