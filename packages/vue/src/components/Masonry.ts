@@ -182,8 +182,12 @@ export const Masonry = defineComponent({
       })
     )
     watch(
-      () => [isResponsiveMap(props.columns), isResponsiveMap(props.gap)] as const,
-      () => bindRoot()
+      () => [isResponsiveMap(props.columns), isResponsiveMap(props.gap)],
+      () => {
+        if (typeof ResizeObserver === 'undefined' && rootRef.value) {
+          containerWidth.value = rootRef.value.getBoundingClientRect().width
+        }
+      }
     )
 
     expose({

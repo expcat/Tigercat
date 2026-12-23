@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                   |
 | ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
 | O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                 |
-| O079 | W2   | 双端 | Vue Masonry 数值或响应式列配置变化都会重绑根观察器                               | C05-F03 | 只改列数时复用根观察器，真实宽度变化仍响应。                 |
 | O080 | W2   | 双端 | Vue List 空数据加载时提前插入 Empty                                              | C05-F04 | Vue 空数据 loading 不提前渲染 Empty，结束后可见。            |
 | O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。            |
 | O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。        |
@@ -64,14 +63,6 @@
 - **收益（估算依据）**　Core `drag` 58→54、Vue `useDrag` 13→11，React 保留 9 条。基线 B00 相关文件窗口为 54.722、24.286、29.237 ms，都是改动前文件窗口，未把用例削减折算成可省的毫秒。
 - **消费方与回归**　双端都保留真实 DOM 接线与数据传输。React `:155,179,219` 分别覆盖 props/class、原生 DragEvent 和 StrictMode。Vue `:37,144,158,171` 分别覆盖旧 ARIA 不输出、跨容器、同一对象更新 disabled 与 Vue DOM 事件名。Core 移动数组的纯算法可独立于这些用例验证。两个 hook 的 `moveBetween` 胶水同样未覆盖，现有 Core 测试仍保留结果断言。组件级键盘、a11y、浏览器、Demo、SSR/发布类型照原验证入口执行。 `tests/react/useDrag.spec.tsx:155` · `tests/vue/useDrag.spec.ts:144` · `tests/core/drag.spec.ts:320`
 - **本地验证**　`pnpm exec vitest run`、`pnpm exec vitest run tests/core/drag.spec.ts tests/react/useDrag.spec.tsx tests/vue/useDrag.spec.ts`、`pnpm test:coverage:report`。
-
-### O079 Vue Masonry 数值或响应式列配置变化都会重绑根观察器
-
-- **现状**　`packages/vue/src/components/Masonry.ts:224` 的 watch getter 每次返回新数组，即使 `isResponsiveMap` 的两个布尔值未变也触发 `bindRoot`。`packages/vue/src/components/Masonry.ts:156` 先断开根观察器、直接读一次 rect，再由 `packages/core/src/utils/responsive.ts:116` 同步读一次 rect 并创建 border-box 观察器。真实浏览器以单个稳定子项测试 `3→4`、`4→{xs:1,md:3}`、`{xs:1,md:3}→{xs:2,md:4}`，Vue 每次 1 次创建和断开、3 次根 rect。
-- **实施**　保留挂载时无条件观察根和响应式 `columnCount`/`gapPx`。有 ResizeObserver 时无需因配置变化重绑。保留无 ResizeObserver 环境中配置变化时手动重读当前根宽度的现有降级语义。预计每次配置更新避免 1 次根 observer 断开和新建以及两次同步根 rect。原生投递次数与耗时待测。
-- **收益（估算依据）**　：只影响 columns/gap 变化时，现状的创建、断开及 rect 数量已实测。实际耗时和修改后节省待测。
-- **消费方与回归**　影响 Vue Masonry 配置变更与容器断点切换。无 RO 降级不能随手删除，SSR 无根节点、卸载清理、数字与 map 互换均需保留。React 不需因空依赖数组额外增加监听。无公开导出或生成物变更。
-- **本地验证**　`pnpm exec vitest run tests/vue/Masonry.spec.ts tests/core/masonry-utils.spec.ts`。
 
 ### O080 Vue List 空数据加载时提前插入 Empty
 

@@ -187,6 +187,44 @@ describe('Masonry', () => {
       const root = container.querySelector('[data-masonry]') as HTMLElement
       expect(root.style.columnGap === '8px' || root.style.columnGap === '32px').toBe(true)
     })
+
+    it('keeps the root ResizeObserver and stops reading root rects when numeric columns change', async () => {
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+
+      try {
+        const { container, rerender, unmount } = render(Masonry, {
+          props: { columns: 3, gap: 16 },
+          slots: { default: () => itemNodes(LABELS) }
+        })
+        await nextTick()
+        await nextTick()
+
+        const root = container.querySelector('[data-masonry]') as HTMLElement
+        const rootObserver = MockResizeObserver.instances.find(({ observe }) =>
+          observe.mock.calls.some(([target]) => target === root)
+        )!
+        const countAfterMount = MockResizeObserver.instances.length
+
+        rootObserver.disconnect.mockClear()
+        rectSpy.mockClear()
+
+        await rerender({ columns: 4, gap: 16 })
+        await nextTick()
+
+        expect(MockResizeObserver.instances).toHaveLength(countAfterMount)
+        expect(rootObserver.disconnect).not.toHaveBeenCalled()
+        expect(rectSpy.mock.contexts.filter((ctx) => ctx === root)).toHaveLength(0)
+        expect(root.style.columnCount).toBe('4')
+
+        unmount()
+        expect(rootObserver.disconnect).toHaveBeenCalledTimes(1)
+      } finally {
+        rectSpy.mockRestore()
+        vi.unstubAllGlobals()
+      }
+    })
   })
 
   describe('Layout event', () => {

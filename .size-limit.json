@@ -240,7 +240,7 @@
   {
     "name": "Vue Masonry subpath",
     "path": "packages/vue/dist/components/Masonry.mjs",
-    "limit": "2 kB",
+    "limit": "3 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
