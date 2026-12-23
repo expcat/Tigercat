@@ -229,13 +229,21 @@ export function useCascaderController(props: CascaderProps) {
     [activePath, hasLoadData, options]
   )
   const isSearchMode = Boolean(searchable) && searchQuery.length > 0
-  const flattened = useMemo(
-    () => (searchable ? flattenCascaderOptions(options, [], [], changeOnSelect, separator) : []),
-    [changeOnSelect, options, searchable, separator]
-  )
+  const searchEnabled = Boolean(searchable)
+  const getFlattened = useMemo(() => {
+    let cached: CascaderFlattenedOption[] | null = null
+    return () => {
+      if (!cached) {
+        cached = searchEnabled
+          ? flattenCascaderOptions(options, [], [], changeOnSelect, separator)
+          : []
+      }
+      return cached
+    }
+  }, [changeOnSelect, options, searchEnabled, separator])
   const searchResults = useMemo(
-    () => (isSearchMode ? filterCascaderOptions(flattened, searchQuery, searchable) : []),
-    [flattened, isSearchMode, searchQuery, searchable]
+    () => (isSearchMode ? filterCascaderOptions(getFlattened(), searchQuery, searchable) : []),
+    [getFlattened, isSearchMode, searchQuery, searchable]
   )
 
   const displayLabel = getCascaderDisplayLabel(options, selected, separator, labelCacheRef.current)

@@ -10,6 +10,7 @@ import { Cascader, type CascaderRef } from '@expcat/tigercat-react/Cascader'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
+import * as TigercatCore from '@expcat/tigercat-core'
 import { arSA } from '@expcat/tigercat-core/locales/ar-SA'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils/react'
@@ -226,6 +227,102 @@ describe('Cascader', () => {
     await user.click(getByRole('combobox'))
     expect(getByRole('combobox')).toHaveValue('West')
     expect(getByRole('option', { name: 'Zhejiang / Hangzhou / West Lake' })).toBeInTheDocument()
+  })
+
+  it('flattens lazily and rebuilds only when index inputs change', () => {
+    using flattenSpy = vi.spyOn(TigercatCore, 'flattenCascaderOptions')
+    const options = [
+      {
+        label: 'Alpha',
+        value: 'a',
+        children: [
+          { label: 'Child One', value: 'a1' },
+          { label: 'Child Two', value: 'a2' }
+        ]
+      },
+      { label: 'Beta', value: 'b' }
+    ]
+    const { getByRole, getAllByRole, rerender } = render(
+      <Cascader options={options} searchable={{ limit: 50 }} aria-label="Lazy search" />
+    )
+    fireEvent.click(getByRole('combobox'))
+    expect(flattenSpy).toHaveBeenCalledTimes(0)
+
+    const input = getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Child' } })
+    expect(flattenSpy).toHaveBeenCalledTimes(1)
+    expect(getAllByRole('option')).toHaveLength(2)
+
+    rerender(<Cascader options={options} searchable={{ limit: 50 }} aria-label="Lazy search" />)
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.change(input, { target: { value: 'Child Two' } })
+    expect(flattenSpy).toHaveBeenCalledTimes(1)
+    expect(getByRole('option', { name: 'Alpha / Child Two' })).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: 'Child' } })
+    rerender(
+      <Cascader
+        options={options}
+        searchable={{ limit: 50 }}
+        separator=" > "
+        aria-label="Lazy search"
+      />
+    )
+    expect(flattenSpy).toHaveBeenCalledTimes(2)
+    expect(getByRole('option', { name: 'Alpha > Child One' })).toBeInTheDocument()
+
+    rerender(
+      <Cascader
+        options={options}
+        searchable={{ limit: 50 }}
+        separator=" > "
+        changeOnSelect
+        aria-label="Lazy search"
+      />
+    )
+    expect(flattenSpy).toHaveBeenCalledTimes(3)
+    fireEvent.change(input, { target: { value: 'Beta' } })
+    expect(flattenSpy).toHaveBeenCalledTimes(3)
+    expect(getByRole('option', { name: 'Beta' })).toBeInTheDocument()
+  })
+
+  it('applies filter, limit and render to refreshed search data', () => {
+    const filter = (_input: string, path: { label: string }[]) =>
+      path[path.length - 1].label.startsWith('Child')
+    const renderLabel = (input: string, path: { label: string }[]) =>
+      input + ':' + path.map((item) => item.label).join('/')
+    const initial = [{ label: 'Root', value: 'r', children: [{ label: 'Child A', value: 'ca' }] }]
+    const { getByRole, getAllByRole, rerender } = render(
+      <Cascader
+        options={initial}
+        searchable={{ filter, limit: 1, render: renderLabel }}
+        aria-label="Custom search"
+      />
+    )
+    fireEvent.click(getByRole('combobox'))
+    fireEvent.change(getByRole('combobox'), { target: { value: 'c' } })
+    expect(getAllByRole('option')).toHaveLength(1)
+    expect(getByRole('option', { name: 'c:Root/Child A' })).toBeInTheDocument()
+
+    const next = [
+      {
+        label: 'Root',
+        value: 'r',
+        children: [
+          { label: 'Child A', value: 'ca' },
+          { label: 'Child B', value: 'cb' }
+        ]
+      }
+    ]
+    rerender(
+      <Cascader
+        options={next}
+        searchable={{ filter, limit: 2, render: renderLabel }}
+        aria-label="Custom search"
+      />
+    )
+    expect(getAllByRole('option')).toHaveLength(2)
+    expect(getByRole('option', { name: 'c:Root/Child B' })).toBeInTheDocument()
   })
 
   it('reads FormItem and validates the committed path', async () => {

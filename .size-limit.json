@@ -16,7 +16,7 @@
   {
     "name": "React (full)",
     "path": "packages/react/dist/index.mjs",
-    "limit": "267 kB",
+    "limit": "268 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",

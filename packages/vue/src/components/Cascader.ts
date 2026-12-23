@@ -269,9 +269,10 @@ export const Cascader = defineComponent({
     const columns = computed(() =>
       getCascaderColumns(options.value, activePath.value, hasLoadData.value)
     )
-    const isSearchMode = computed(() => Boolean(props.searchable) && searchQuery.value.length > 0)
+    const searchEnabled = computed(() => Boolean(props.searchable))
+    const isSearchMode = computed(() => searchEnabled.value && searchQuery.value.length > 0)
     const flattened = computed(() =>
-      props.searchable
+      searchEnabled.value
         ? flattenCascaderOptions(options.value, [], [], props.changeOnSelect, props.separator)
         : []
     )
