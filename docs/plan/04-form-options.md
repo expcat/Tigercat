@@ -31,6 +31,7 @@
 | O300 | W2   | 双端  | 具名 FormItem 中的 Select 把 null 字段值当作空串选项           | I01-F29 | 具名 FormItem 的 null 显示 Select 占位符，空字符串仍选中同值选项；原来的字段提交、其他表单控件与独立 Select 通过对照。         |
 | O301 | W2   | React | React 受控 MaskInput 同步接受后光标跳到末尾                    | I01-F30 | 受控父组件同步接受时，选区替换和粘贴后的光标与 Vue 的已接受值一致；拒绝、延迟接受、非受控、事件与表单值保持。                  |
 | O302 | W2   | React | React 受控 Mentions 同步接受后光标跳到正文末尾                 | I01-F31 | 同步接受中间插入的提及后，React 光标与 Vue 一样位于提及之后；拒绝或延迟接受不错位，D020 的选择身份、事件和表单值保持。         |
+| O314 | W2   | 双端  | TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框             | I01-F43 | 粘贴全拒且无末尾文本时输入框与逐字路径一致保留被拒候选；部分成功仍保留末尾文本。                                               |
 
 ## 实施与验证
 
@@ -178,6 +179,14 @@
 - **收益（以实测为准）**　受控同步接纳且在正文中间提及时，React 光标由正文末尾回到刚插入的提及后。记录每一步的文本、选区、焦点、回调和 FormData。
 - **消费方与回归**　覆盖双端根与 /Mentions、真实 Mentions 示例、具名 FormItem、多个前缀、键盘与指针选择、受控开关、拒绝/延迟接受。D019/D020 和 D021 的窗口行为均回归；真实读屏和输入法按用户要求跳过。
 - **本地验证**　`pnpm exec vitest run tests/react/Mentions.spec.tsx tests/vue/Mentions.spec.ts tests/core/mentions-utils.spec.ts`；正式与隔离包的 Chromium 接受/拒绝/延迟接受和 SSR/hydrate、E2E、a11y 与覆盖率。
+
+### O314 TagsInput 粘贴的候选全部被拒时被拒文本不回到输入框
+
+- **现状**　双端 `handlePaste` 调用 `commitCandidates(pasted.candidates, pasted.pending)`，回退传的是剪贴板切分后的末尾文本（React `packages/react/src/components/TagsInput.tsx:239–240`、Vue `packages/vue/src/components/TagsInput.ts:251–252`）；Core `commitTagCandidates`（`packages/core/src/utils/tags-input-utils.ts:149–173`）在候选全部被拒时返回这个回退值，所以已有标签 `a` 时粘贴 `a,`，输入框变成空串。逐字路径 `handleInputChange` 传的是 `pending || candidates.at(-1)`（React `:173–174`、Vue `:190–191`），`a,` 全拒时输入框保留 `a`，React 既有用例 `keeps the pending text when a duplicate is committed with a delimiter` 明确断言了这一点。O091 验证在两端、受控与非受控、真实剪贴板与合成 paste 下确认重复、`max` 已满、`beforeAdd` 拒绝三种全拒场景的输入都变成末尾文本（粘贴 `a,` 为空，粘贴 `a,tail` 为 `tail`）。
+- **实施**　粘贴路径全拒时与逐字路径同构：`commitCandidates` 的回退改为 `pasted.pending || pasted.candidates.at(-1)`，候选全部被拒且剪贴板没有末尾未完成文本时，把最后一个被拒候选放回输入框（光标在末尾），拒绝提示文案不变；部分成功仍按 O091 保留末尾文本，`pasted.pending` 非空时维持现状（`a,tail` 全拒仍为 `tail`）。不改 Core `commitTagCandidates` 的签名与返回值。
+- **收益（以实测为准）**　两条提交路径对全拒的回退一致，粘贴重复标签不再丢掉正在输入的文本。无性能收益。
+- **消费方与回归**　O091（部分成功保留末尾文本）、两端 TagsInput spec 的粘贴与逐字用例、`tests/core/tags-input-utils.spec.ts`；受控与非受控、`addOnBlur`、Enter 提交重复、重复 / `max` 已满 / `beforeAdd` 拒绝三种提示文案、光标位置、SSR。
+- **本地验证**　`pnpm exec vitest run tests/core/tags-input-utils.spec.ts tests/react/TagsInput.spec.tsx tests/vue/TagsInput.spec.ts`；Chromium 两端真实剪贴板与合成 paste：已有 `a` 时粘贴 `a,` 输入框为 `a`，粘贴 `a,tail` 仍为 `tail`，逐字输入 `a,` 仍为 `a`。
 
 ## 测试空档与折并
 
