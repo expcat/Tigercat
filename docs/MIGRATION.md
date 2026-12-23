@@ -6,6 +6,21 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### 受控 React MaskInput 同步接受后的光标位置（O301）
+
+- **变化**　受控 React `MaskInput`（传了 `value`，或在带 `name` 的 `FormItem` 内使用）在父级**同步接受**编辑并把新值写回时，光标从「跳到格式化字符串末尾」改为「停在本次格式化结果的目标位置」，与 Vue `MaskInput` 一致。例如 `value="12/34"`、`mask="##/##"`、选中 `[1,3]` 粘贴 `9` 后，DOM 文本都是 `19/34`，光标由 `[5,5]` 变为 `[3,3]`；选区替换、中间插入、删除及连续输入同理。因光标位置修正，连续第二次输入、删除或退格会作用在正确光标处，后续显示文本与表单值随之与 Vue 一致（如 `12/34/56` 选中 `[1,4]` 连续输入 `8`、`7` 由 `18/47` 变为 `18/74`）。
+- **不变的场景**　父级拒绝更新时仍保留原值与原选区；延迟一拍或更晚回写 `value` 时不恢复旧光标（光标与之前一样停在末尾）；非受控（`defaultValue`）、外部主动更新 `value`、只读与禁用、单次编辑的 `onChange` / `onComplete` 次数与 payload、隐藏 input 与原生表单提交值均不变。两处细节也与 Vue 对齐：同值粘贴（结果掩码串等于当前显示串，不触发 `onChange`）时光标移到格式化位置；合成 `compositionend` 时光标取本次掩码计算的目标位置。另在父级拒绝且完全不重渲染时连续提交完全相同的提案，改后每次都会发出 `onChange`（与 Vue 一致），旧版内部去重可能只发第一次。
+- **迁移**　如果你的受控逻辑依赖了「同步接受后光标总在末尾」这一旧行为（例如紧接着在末尾继续输入下一个字符，或手动读取光标位置拼接字符串），请改为按格式化结果的位置处理；若业务确实需要把光标放到末尾或其他位置，请在受控状态更新后用 ref 显式调用 `input.setSelectionRange(pos, pos)`。注意遮罩输入的 `value` 支持传入 raw 数字字符串（如 `"1234"`）或带掩码字符串（如 `"12/34"`），两种写法的光标行为一致。
+
+React：
+
+```tsx
+const inputRef = useRef<HTMLInputElement>(null)
+// 若必须在同步接受后强制把光标放到末尾（长度按实际格式化字符串计算）：
+// 在受控 value 更新后的 useLayoutEffect 中执行
+inputRef.current?.setSelectionRange(inputRef.current.value.length, inputRef.current.value.length)
+```
+
 ### 具名 FormItem 中的 Select 区分 null 与空串（O300）
 
 - **变化**　在带 `name` 的 `FormItem` 内使用单选 `Select` 且未显式传 `modelValue` / `value` 时，Select 现在读取原始字段值：字段为 `null` 时显示占位符（表示未选择），即使选项里有 `value: ''` 也不会选中它；字段为 `''` 时仍正常选中 `value: ''` 的选项。此前 FormItem 会把 `null` 经 `?? ''` 转成空串再传给 Select，导致 `null` 与 `''` 都选中空串项。
