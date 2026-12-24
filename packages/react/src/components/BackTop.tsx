@@ -78,12 +78,20 @@ export const BackTop = forwardRef<HTMLButtonElement, BackTopProps>(function Back
   const controllerRef = useRef<ReturnType<typeof createBackTopVisibilityController> | undefined>(
     undefined
   )
+  const boundTargetRef = useRef<EventTarget | null>(null)
+  const firstVisibilityEffectRef = useRef(true)
 
   useEffect(() => {
+    void resolvedKey
     const root = resolveScrollRoot(target, { from: hostRef.current })
     const eventTarget = getScrollRootEventTarget(root)
     const scrollNode = root.target
     if (!eventTarget || !scrollNode) return undefined
+    if (boundTargetRef.current === eventTarget && controllerRef.current) return undefined
+    if (boundTargetRef.current && controllerRef.current) {
+      boundTargetRef.current.removeEventListener('scroll', controllerRef.current.schedule)
+    }
+    controllerRef.current?.cancel()
 
     const visibilityController = createBackTopVisibilityController({
       target: scrollNode as HTMLElement | Window,
@@ -91,17 +99,29 @@ export const BackTop = forwardRef<HTMLButtonElement, BackTopProps>(function Back
       onChange: setVisible
     })
     controllerRef.current = visibilityController
+    boundTargetRef.current = eventTarget
     eventTarget.addEventListener('scroll', visibilityController.schedule, { passive: true })
     visibilityController.update()
-
-    return () => {
-      eventTarget.removeEventListener('scroll', visibilityController.schedule)
-      visibilityController.cancel()
-      controllerRef.current = undefined
-    }
+    return undefined
   }, [resolvedKey, target])
 
   useEffect(() => {
+    return () => {
+      const controller = controllerRef.current
+      if (boundTargetRef.current && controller) {
+        boundTargetRef.current.removeEventListener('scroll', controller.schedule)
+      }
+      controller?.cancel()
+      controllerRef.current = undefined
+      boundTargetRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    if (firstVisibilityEffectRef.current) {
+      firstVisibilityEffectRef.current = false
+      return
+    }
     controllerRef.current?.update()
   }, [visibilityHeight])
 

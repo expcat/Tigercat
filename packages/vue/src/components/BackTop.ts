@@ -151,6 +151,9 @@ export const BackTop = defineComponent({
     })
 
     watch(resolvedKey, () => {
+      const root = resolveRoot()
+      const eventTarget = getScrollRootEventTarget(root)
+      if (boundTarget && eventTarget === boundTarget && visibilityController) return
       bind()
     })
 
