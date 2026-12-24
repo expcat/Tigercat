@@ -89,6 +89,54 @@ describe('ScrollSpy', () => {
       expect(screen.getByText('API').closest('li')).toHaveAttribute('data-depth', '1')
     })
 
+    it('uses the first matched depth for duplicate keys while distinguishing key types', () => {
+      const duplicateItems: ScrollSpyItem[] = [
+        {
+          key: 'root',
+          href: '#intro',
+          label: 'Root',
+          children: [
+            {
+              key: 'dup',
+              href: '#usage',
+              label: 'First dup',
+              children: [
+                {
+                  key: 1,
+                  href: '#api',
+                  label: 'Num 1',
+                  children: [{ key: 1, href: '#dup-num', label: 'Dup num deep' }]
+                }
+              ]
+            },
+            { key: '1', href: '#str1-early', label: 'String 1 early' }
+          ]
+        },
+        {
+          key: 'second',
+          href: '#second',
+          label: 'Second',
+          children: [
+            { key: 'dup', href: '#dup-late', label: 'Second dup' },
+            { key: '1', href: '#str1-late', label: 'String 1 late' }
+          ]
+        }
+      ]
+      render(
+        <ScrollSpy items={duplicateItems} activeKey="dup" getContainer={() => scrollContainer} />
+      )
+
+      expect(screen.getByText('Root').closest('li')).toHaveAttribute('data-depth', '0')
+      expect(screen.getByText('First dup').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('Num 1').closest('li')).toHaveAttribute('data-depth', '2')
+      expect(screen.getByText('Dup num deep').closest('li')).toHaveAttribute('data-depth', '2')
+      expect(screen.getByText('String 1 early').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('Second').closest('li')).toHaveAttribute('data-depth', '0')
+      expect(screen.getByText('Second dup').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('String 1 late').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('First dup')).toHaveAttribute('aria-current', 'location')
+    })
+
     it('marks disabled items with aria-disabled', () => {
       renderScrollSpy()
       expect(screen.getByText('Disabled')).toHaveAttribute('aria-disabled', 'true')

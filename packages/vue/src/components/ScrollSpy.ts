@@ -118,6 +118,14 @@ export const ScrollSpy = defineComponent({
       currentActiveKey.value === undefined ? '' : getScrollSpyKeyString(currentActiveKey.value)
     )
     const flatItems = computed(() => flattenScrollSpyItems(props.items))
+    const depthMap = computed(() => {
+      const map = new Map<string, number>()
+      for (const flat of flatItems.value) {
+        const key = getScrollSpyKeyString(flat.key)
+        if (!map.has(key)) map.set(key, flat.depth)
+      }
+      return map
+    })
     const hostRef = ref<HTMLElement | null>(null)
     let stopObserver: (() => void) | null = null
     const resolveContainer = () =>
@@ -213,9 +221,7 @@ export const ScrollSpy = defineComponent({
         items.map((item) => {
           const keyString = getScrollSpyKeyString(item.key)
           const isActive = keyString === activeKeyString.value
-          const depth =
-            flatItems.value.find((flat) => getScrollSpyKeyString(flat.key) === keyString)?.depth ??
-            0
+          const depth = depthMap.value.get(keyString) ?? 0
           const safeHref = resolveLinkHref(item.href, { disabled: item.disabled })
           const hasHref = Boolean(safeHref)
           const tag = hasHref ? 'a' : 'span'

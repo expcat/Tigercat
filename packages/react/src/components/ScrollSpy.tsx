@@ -90,6 +90,14 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
     }
   })
   const flatItems = useMemo(() => flattenScrollSpyItems(items), [items])
+  const depthMap = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const flat of flatItems) {
+      const key = getScrollSpyKeyString(flat.key)
+      if (!map.has(key)) map.set(key, flat.depth)
+    }
+    return map
+  }, [flatItems])
   const activeKeyRef = useRef(currentActiveKey)
   activeKeyRef.current = currentActiveKey
 
@@ -173,8 +181,7 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
           const isActive =
             currentActiveKey !== undefined && keyString === getScrollSpyKeyString(currentActiveKey)
           const hasChildren = Boolean(item.children?.length)
-          const depth =
-            flatItems.find((flat) => getScrollSpyKeyString(flat.key) === keyString)?.depth ?? 0
+          const depth = depthMap.get(keyString) ?? 0
           const safeHref = resolveLinkHref(item.href, { disabled: item.disabled })
           const itemProps = {
             className: getScrollSpyItemClasses(isActive, item.disabled),
