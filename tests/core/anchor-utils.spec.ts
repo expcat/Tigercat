@@ -542,3 +542,41 @@ describe('anchor-utils', () => {
     })
   })
 })
+
+describe('createAnchorObserver across realms', () => {
+  it('finds headings in the root document and binds resize on its window with teardown', () => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    try {
+      const fwin = frame.contentWindow!
+      const fdoc = frame.contentDocument!
+      const heading = fdoc.createElement('h2')
+      heading.id = 'frame-heading'
+      fdoc.body.appendChild(heading)
+      const add = vi.spyOn(fwin, 'addEventListener')
+      const remove = vi.spyOn(fwin, 'removeEventListener')
+      vi.stubGlobal('IntersectionObserver', undefined)
+      const onChange = vi.fn()
+
+      const stop = createAnchorObserver(['#frame-heading'], {
+        rootWindow: fwin,
+        holdUntilScroll: false,
+        onChange
+      })
+      expect(add.mock.calls.some(([type]) => type === 'scroll')).toBe(true)
+      expect(add.mock.calls.some(([type]) => type === 'resize')).toBe(true)
+      fwin.dispatchEvent(new fwin.Event('resize'))
+      expect(onChange).toHaveBeenCalledWith('#frame-heading')
+      stop()
+      expect(remove.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(
+        add.mock.calls.filter(([type]) => type === 'scroll').length
+      )
+      expect(remove.mock.calls.filter(([type]) => type === 'resize')).toHaveLength(
+        add.mock.calls.filter(([type]) => type === 'resize').length
+      )
+      vi.unstubAllGlobals()
+    } finally {
+      frame.remove()
+    }
+  })
+})

@@ -122,6 +122,13 @@ export const ScrollSpy = defineComponent({
     let stopObserver: (() => void) | null = null
     const resolveContainer = () =>
       resolveScrollSpyContainer(props.getContainer, hostRef.value, props.items)
+    const resolveContainerDoc = () => {
+      const container = resolveContainer()
+      if (!container) return hostRef.value?.ownerDocument ?? null
+      return (container as Window).window === container
+        ? (container as Window).document
+        : ((container as HTMLElement).ownerDocument ?? null)
+    }
     const scrollLock = createProgrammaticScrollLock(() => resolveContainer())
 
     const emitActive = (item: ScrollSpyItem, source: ScrollSpyChangePayload['source']) => {
@@ -153,7 +160,7 @@ export const ScrollSpy = defineComponent({
         event.preventDefault()
         return
       }
-      if (!shouldActivateScrollSpyClick(item, event)) return
+      if (!shouldActivateScrollSpyClick(item, event, resolveContainerDoc())) return
 
       event.preventDefault()
       emit('click', item, event)

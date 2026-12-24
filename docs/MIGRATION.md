@@ -6,6 +6,12 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### Affix、Anchor、BackTop、ScrollSpy 跨文档滚动根解析（O158）
+
+- **变化**　传入另一份文档的 `Window`、滚动 `Element`、`Document`（或返回它们的 getter）作为 `target` / `getContainer` 时，Affix、Anchor（含 AnchorLink 点击）、BackTop、ScrollSpy 与 Core `resolveScrollRoot` 不再回退到应用窗口，而是解析并监听该所属文档的窗口（`defaultView`）或元素；事件目标、`innerHeight`、`scrollY`、标题 ID 查找、`scrollTo` 与 history/hash 写入也按该所属窗口和文档执行。同源 iframe 内省略 `target` / `getContainer` 且宿主不在任何 overflow 祖先内时，窗口根回退到所属 iframe 的 `Window` 而非父窗口（宿主在 overflow 祖先内时仍解析到该祖先，不变）。
+- **不变的场景**　同文档的根解析、非法 / 空字符串 selector、`null`、跨域不可访问 `Window` 回退全局窗口（新增一次 devWarn）与 SSR 语义不变；`ScrollRootInput` 类型与包级导出清单不变；`createWindowScrollRoot` 等 Core helper 仅追加可选参数，不传时行为同前。
+- **迁移**　正常跨文档用法无需修改代码，升级到修复后的解析行为即可。若业务代码或测试此前依赖「传入 iframe 的 Window / Document / Element 会监听应用窗口」这一旧回退行为，或断言 `isSameScrollRoot` 把父窗口根与 iframe 窗口根判为相同（现返回 `false`），请更新预期为目标 iframe 的窗口或元素。字符串 selector 在提供 `from` 时会在 `from.ownerDocument` 中查找；跨文档根建议直接传 Element / Window / Document 或其 getter。另注意：宿主在文档 A 而 Affix 滚动根在 iframe 文档 B 时，受 CSS `position: fixed` 相对宿主文档视口定位的限制，Affix 不会固定到 B 的视口（监听与根解析仍在 B）。
+
 ### 具名 FormItem 中的 Rate 字段绑定与表单关联（O315）
 
 - **变化**　在带 `name` 的 `FormItem` 内使用 `Rate` 且未显式传 `modelValue` / `value` 时，两端都读取并回写该字段值：显示取字段的有限数字或数字字符串（`''`、`null`、`undefined` 或非数字字符串归 `0`，不再使用 `defaultValue`），键盘或指针选择后写回表单字段并参与 change / blur 校验与提交。此前 Vue Rate 完全不消费 FormItem 上下文，具名 FormItem 内仍是内部非受控状态（初值为 `defaultValue` 或 0），交互只发 `update:modelValue` 与 `change` 而不写字段。同时两端补齐（React 为新增，Vue 随本次一并接入）FormItem 表单关联：滑块 `id` 取 FormItem 控件 id 使 `label[for]` 可点击聚焦并建立 `aria-labelledby` 关联（有 `aria-labelledby` 时不再重复输出默认 `aria-label`）、`aria-describedby` 合并 `extra` 描述与校验错误文案、`required` 输出 `aria-required="true"`、FormItem 或 Form 的 `disabled` 使滑块 `aria-disabled="true"`、`tabindex="-1"` 并锁定键盘与指针改值、失焦触发字段 blur 校验（先调用调用方自己的 `onBlur`）。`status` 与 `shakeTrigger` 仍不接入。

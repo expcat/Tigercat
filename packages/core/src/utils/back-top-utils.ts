@@ -6,6 +6,7 @@ import type { BackTopPosition } from '../types/back-top'
 import type { ViewportOffset, ViewportPlacement } from '../types/viewport'
 import { classNames } from './class-names'
 import { isBrowser } from './env'
+import { isWindowOfAnyRealm } from './node-realm'
 import { prefersReducedMotion } from './transition'
 import { overlayZIndexClass } from './floating'
 import {
@@ -37,7 +38,7 @@ export interface BackTopVisibilityController {
 const DEFAULT_VISIBILITY_HEIGHT = 400
 
 function isWindowTarget(target: HTMLElement | Window): target is Window {
-  return isBrowser() && target === window
+  return isBrowser() && isWindowOfAnyRealm(target)
 }
 
 function requestDefaultFrame(callback: BackTopFrameCallback): number {

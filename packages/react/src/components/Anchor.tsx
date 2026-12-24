@@ -227,7 +227,12 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
 
   const handleLinkClick = useCallback(
     (href: string, event: React.MouseEvent, targetAttr?: string) => {
-      const hasTargetElement = Boolean(getAnchorTargetElement(href))
+      const container = resolveContainer()
+      const doc =
+        container && (container as Window).window === container
+          ? (container as Window).document
+          : ((container as HTMLElement | null)?.ownerDocument ?? null)
+      const hasTargetElement = Boolean(getAnchorTargetElement(href, doc))
       const canHandle = shouldHandleAnchorClick(event.nativeEvent, {
         target: targetAttr,
         hasTargetElement
@@ -244,7 +249,7 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
       const finalHref = applyActive(href)
       scrollLockRef.current.lock()
       scrollTo(finalHref)
-      replaceAnchorHash(finalHref)
+      replaceAnchorHash(finalHref, doc)
     },
     [applyActive, onClick, scrollTo]
   )
@@ -258,15 +263,20 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
   }, [getCurrentAnchor, applyActive])
 
   const resolved = resolveScrollRoot(getContainer, { from: anchorRef.current })
-  const resolvedKey = resolved.isWindow ? 'window' : resolved.target
+  const resolvedKey = resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
+  const rootWindow = resolved.isWindow
+    ? (resolved.target as Window | null)
+    : ((resolved.target as Element | null)?.ownerDocument?.defaultView ?? null)
 
   useEffect(() => {
     const container = resolveContainer()
-    const root = container === window ? null : (container as Element)
+    const isWin = Boolean(container && (container as Window).window === container)
+    const root = isWin ? null : (container as Element)
     const stop = createAnchorObserver(links, {
       offsetTop: scrollOffset,
       bounds,
       root,
+      rootWindow,
       onChange: (newActiveLink) => {
         if (scrollLockRef.current.isLocked()) return
         applyActive(newActiveLink)
@@ -275,7 +285,7 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
     return () => {
       stop()
     }
-  }, [bounds, links, scrollOffset, resolvedKey, applyActive])
+  }, [bounds, links, scrollOffset, resolvedKey, rootWindow, applyActive])
 
   useEffect(() => {
     const scrollLock = scrollLockRef.current

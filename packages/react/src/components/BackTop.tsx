@@ -72,7 +72,7 @@ export const BackTop = forwardRef<HTMLButtonElement, BackTopProps>(function Back
     else if (ref) ref.current = node
   }
   const resolved = resolveScrollRoot(target, { from: hostRef.current })
-  const resolvedKey = resolved.isWindow ? 'window' : resolved.target
+  const resolvedKey = resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
   const visibilityHeightRef = useRef(visibilityHeight)
   visibilityHeightRef.current = visibilityHeight
   const controllerRef = useRef<ReturnType<typeof createBackTopVisibilityController> | undefined>(

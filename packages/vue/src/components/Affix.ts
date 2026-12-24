@@ -73,7 +73,7 @@ export const Affix = defineComponent({
 
     const resolvedTargetKey = computed(() => {
       const resolved = resolveScrollRoot(props.target)
-      return resolved.isWindow ? 'window' : resolved.target
+      return resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
     })
 
     onMounted(() => {

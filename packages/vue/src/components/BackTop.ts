@@ -104,7 +104,7 @@ export const BackTop = defineComponent({
     const resolveRoot = () => resolveScrollRoot(props.target, { from: hostRef.value })
     const resolvedKey = computed(() => {
       const root = resolveRoot()
-      return root.isWindow ? 'window' : root.target
+      return root.isWindow ? (root.target ?? 'window') : root.target
     })
     let visibilityController: BackTopVisibilityController | undefined
     let boundTarget: EventTarget | null = null

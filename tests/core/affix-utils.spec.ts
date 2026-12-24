@@ -158,3 +158,70 @@ describe('createAffixController without IntersectionObserver', () => {
     root.remove()
   })
 })
+
+describe('createAffixController across realms', () => {
+  it('listens and unlistens scroll and resize on an iframe window root', () => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    const fwin = frame.contentWindow!
+    const fdoc = frame.contentDocument!
+    const scroller = fdoc.createElement('div')
+    scroller.style.overflowY = 'auto'
+    const sentinel = fdoc.createElement('div')
+    const content = fdoc.createElement('div')
+    scroller.append(sentinel, content)
+    fdoc.body.appendChild(scroller)
+    vi.stubGlobal('IntersectionObserver', undefined)
+
+    const adds: Array<{ target: EventTarget; type: string }> = []
+    const removes: Array<{ target: EventTarget; type: string }> = []
+    const wrap = (proto: EventTarget, kind: 'add' | 'remove') => {
+      const key = kind === 'add' ? 'addEventListener' : 'removeEventListener'
+      const orig = proto[key].bind(proto) as EventTarget['addEventListener']
+      vi.spyOn(proto, key).mockImplementation(function (
+        this: EventTarget,
+        type: string,
+        ...rest: unknown[]
+      ) {
+        if (type === 'scroll' || type === 'resize') {
+          ;(kind === 'add' ? adds : removes).push({ target: this, type })
+        }
+        return (orig as (...a: unknown[]) => void)(type, ...rest)
+      })
+    }
+    wrap(fwin, 'add')
+    wrap(fwin, 'remove')
+
+    try {
+      const controller = createAffixController({
+        getSentinel: () => sentinel as unknown as HTMLElement,
+        getContent: () => content as unknown as HTMLElement,
+        getPlaceholder: () => null,
+        getTarget: () => fwin,
+        getOffsetTop: () => 0,
+        getOffsetBottom: () => undefined,
+        getZIndex: () => 10,
+        onState: () => {}
+      })
+      controller.bind()
+      expect(adds).toEqual(
+        expect.arrayContaining([
+          { target: fwin, type: 'scroll' },
+          { target: fwin, type: 'resize' }
+        ])
+      )
+      expect(adds.every((entry) => entry.target === fwin)).toBe(true)
+      controller.unbind()
+      expect(
+        removes
+          .filter((entry) => entry.target === fwin)
+          .map((entry) => entry.type)
+          .sort()
+      ).toEqual(['resize', 'scroll'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+      frame.remove()
+    }
+  })
+})

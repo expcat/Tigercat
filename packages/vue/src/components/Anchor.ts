@@ -249,6 +249,22 @@ export const Anchor = defineComponent({
     const labelSet = computed(() => getAnchorLabels(mergedLocale.value, props.labels))
 
     const resolveContainer = () => resolveAnchorScrollContainer(props.getContainer, anchorRef.value)
+    const resolveRootWindow = () => {
+      const root = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
+      if (root.isWindow && root.target) return root.target as Window
+      return (
+        (root.target as Element | null)?.ownerDocument?.defaultView ??
+        anchorRef.value?.ownerDocument?.defaultView ??
+        null
+      )
+    }
+    const resolveContainerDoc = () => {
+      const container = resolveContainer()
+      if (!container) return anchorRef.value?.ownerDocument ?? null
+      return (container as Window).window === container
+        ? (container as Window).document
+        : ((container as HTMLElement).ownerDocument ?? null)
+    }
     const scrollLock = createProgrammaticScrollLock(() => resolveContainer())
     const scrollOffset = computed(() => props.targetOffset ?? props.offsetTop)
     const links = computed(() => sortAnchorHrefsByDocumentOrder(linkEntries.value))
@@ -283,11 +299,14 @@ export const Anchor = defineComponent({
     const setupObserver = () => {
       stopObserver?.()
       const container = resolveContainer()
-      const root = container === window ? null : (container as Element)
+      const rootWindow = resolveRootWindow()
+      const isWin = Boolean(container && (container as Window).window === container)
+      const root = isWin ? null : (container as Element)
       stopObserver = createAnchorObserver(links.value, {
         offsetTop: scrollOffset.value,
         bounds: props.bounds,
         root,
+        rootWindow,
         onChange: (newActiveLink) => {
           if (scrollLock.isLocked()) return
           applyActive(newActiveLink)
@@ -300,7 +319,8 @@ export const Anchor = defineComponent({
     }
 
     const handleLinkClick = (href: string, event: Event, targetAttr?: string) => {
-      const hasTargetElement = Boolean(getAnchorTargetElement(href))
+      const doc = resolveContainerDoc()
+      const hasTargetElement = Boolean(getAnchorTargetElement(href, doc))
       const canHandle = shouldHandleAnchorClick(event as MouseEvent, {
         target: targetAttr,
         hasTargetElement
@@ -317,7 +337,7 @@ export const Anchor = defineComponent({
       const finalHref = applyActive(href)
       scrollLock.lock()
       scrollTo(finalHref)
-      replaceAnchorHash(finalHref)
+      replaceAnchorHash(finalHref, doc)
     }
 
     const updateInkPosition = () => {
@@ -338,7 +358,7 @@ export const Anchor = defineComponent({
 
     const resolvedKey = computed(() => {
       const resolved = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
-      return resolved.isWindow ? 'window' : resolved.target
+      return resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
     })
 
     watch(activeLink, () => {

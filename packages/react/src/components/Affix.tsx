@@ -71,7 +71,7 @@ export const Affix = forwardRef<AffixHandle, AffixProps>(function Affix(
   }
 
   const resolved = resolveScrollRoot(target)
-  const resolvedKey = resolved.isWindow ? 'window' : resolved.target
+  const resolvedKey = resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
 
   useLayoutEffect(() => {
     controllerRef.current?.bind()

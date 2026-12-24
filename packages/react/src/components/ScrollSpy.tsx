@@ -149,7 +149,12 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
         event.preventDefault()
         return
       }
-      if (!shouldActivateScrollSpyClick(item, event.nativeEvent)) return
+      const clickContainer = resolveContainer()
+      const clickDoc =
+        clickContainer && (clickContainer as Window).window === clickContainer
+          ? (clickContainer as Window).document
+          : ((clickContainer as HTMLElement | null)?.ownerDocument ?? null)
+      if (!shouldActivateScrollSpyClick(item, event.nativeEvent, clickDoc)) return
 
       event.preventDefault()
       onClick?.(item, event)
