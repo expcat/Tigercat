@@ -12,21 +12,22 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端          | 任务                                                         | 来源    | 可观察验收                                                          |
-| ---- | ---- | ----------- | ------------------------------------------------------------ | ------- | ------------------------------------------------------------------- |
-| O252 | W5   | 测试        | Vue Modal 的同一次示例打开在两个桌面 spec 重复               | T01-F02 | Vue Modal 桌面冒烟只打开一次，iframe 内出现、父壳直属 dialog 为零。 |
-| O253 | W5   | 测试        | 两端 Spotlight 的遮罩点击可以借用 Escape 的关闭记录通过      | T01-F03 | Escape 与遮罩各发一次关闭；去掉遮罩点击时第二断言失败。             |
-| O254 | W5   | 测试        | React W9 T07 单独收集一例只调用共享 Core 函数的测试          | T01-F04 | 共享计算只在 Core 验一次，React W9 接线用例保留。                   |
-| O255 | W5   | 测试        | Vue NotificationBell 两例用同一未读项重复挂载与打开          | T01-F05 | 单次打开覆盖同一未读项与事件，保留真实 Bell 交互。                  |
-| O256 | W5   | 测试        | 主题测试 helper 只有导入，帧调度器两个类型无人消费           | T01-F06 | 四个未发包名字从 tests/utils 退出，无悬空导入。                     |
-| O258 | W4   | 文档·生成器 | add 跳过 5 个随包示例组件，包内另有 9 个命令不可达的示例文件 | T03-F02 | 安装包 add 能复制五个现存家族，双端编号 Demo 的路由与 ID 保持有效。 |
-| O259 | W4   | 文档·生成器 | MCP 本地多组件路由会重复读取共享的框架引用                   | T03-F04 | 同一请求内共享框架引用只读一次，顺序与错误传递相同。                |
-| O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access         | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。       |
-| O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                 | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                        |
-| O262 | W4   | 文档·生成器 | generate test 的两个框架模板只替换包名和测试库名             | T03-F07 | 生成的两端测试模板继续使用正确框架包名与测试库。                    |
-| O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                  | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                 |
-| O264 | W4   | 文档·生成器 | MCP 任务关键字已限定为字母数字仍逐次转义                     | T03-F09 | MCP 匹配与脚本正则转义均保留原含义。                                |
-| O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过   | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。   |
+| 编号 | 波次 | 端          | 任务                                                              | 来源    | 可观察验收                                                                                  |
+| ---- | ---- | ----------- | ----------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| O252 | W5   | 测试        | Vue Modal 的同一次示例打开在两个桌面 spec 重复                    | T01-F02 | Vue Modal 桌面冒烟只打开一次，iframe 内出现、父壳直属 dialog 为零。                         |
+| O253 | W5   | 测试        | 两端 Spotlight 的遮罩点击可以借用 Escape 的关闭记录通过           | T01-F03 | Escape 与遮罩各发一次关闭；去掉遮罩点击时第二断言失败。                                     |
+| O254 | W5   | 测试        | React W9 T07 单独收集一例只调用共享 Core 函数的测试               | T01-F04 | 共享计算只在 Core 验一次，React W9 接线用例保留。                                           |
+| O255 | W5   | 测试        | Vue NotificationBell 两例用同一未读项重复挂载与打开               | T01-F05 | 单次打开覆盖同一未读项与事件，保留真实 Bell 交互。                                          |
+| O256 | W5   | 测试        | 主题测试 helper 只有导入，帧调度器两个类型无人消费                | T01-F06 | 四个未发包名字从 tests/utils 退出，无悬空导入。                                             |
+| O258 | W4   | 文档·生成器 | add 跳过 5 个随包示例组件，包内另有 9 个命令不可达的示例文件      | T03-F02 | 安装包 add 能复制五个现存家族，双端编号 Demo 的路由与 ID 保持有效。                         |
+| O259 | W4   | 文档·生成器 | MCP 本地多组件路由会重复读取共享的框架引用                        | T03-F04 | 同一请求内共享框架引用只读一次，顺序与错误传递相同。                                        |
+| O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                               |
+| O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                |
+| O262 | W4   | 文档·生成器 | generate test 的两个框架模板只替换包名和测试库名                  | T03-F07 | 生成的两端测试模板继续使用正确框架包名与测试库。                                            |
+| O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                       | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                                         |
+| O264 | W4   | 文档·生成器 | MCP 任务关键字已限定为字母数字仍逐次转义                          | T03-F09 | MCP 匹配与脚本正则转义均保留原含义。                                                        |
+| O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过        | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。                           |
+| O323 | W5   | 测试        | Vue Transfer 三万条策略复用用例在 coverage 高负载下偶发超默认超时 | I01-F52 | Vue Transfer 策略复用大列表用例设显式超时，全量 coverage 不再因该用例 5s 默认超时偶发失败。 |
 
 ## 实施与验证
 
@@ -135,6 +136,14 @@
 - **收益（以实测为准）**　发布前门禁跑到 O173、O305 的冷启动守卫；dist 缺失时门禁失败而不是全绿。
 - **消费方与回归**　`quality:release` 的时长（`test:special` 约 25 秒）、coverage 的 fork 数不变、`pnpm test` 的默认收集不变。
 - **本地验证**　`pnpm build && pnpm test:special`（dist 用例全部执行、无跳过）；移走 `dist` 后 `pnpm test:special` 显式失败；`pnpm release:check`、`pnpm format:check`、`pnpm docs:links`。
+
+### O323 Vue Transfer 三万条策略复用用例在 coverage 高负载下偶发超默认超时
+
+- **现状**　`tests/vue/Transfer.spec.ts` 的 `reuses per-panel virtual window strategies across 30 source scrolls and rebuilds on invalidation` 构造 30,000 条 `dataSource` 与 15,000 个 `modelValue`，默认用 vitest 5,000 ms 超时。O166 验证（2026-12-24）首轮 `pnpm test:coverage` 多 worker 高负载下该用例耗时 6,306 ms 超默认超时失败（其余 10,875 条全过）；该文件单独重跑 22/22 通过（耗时约 1.24 s），空闲环境全量 `pnpm test:coverage` 复跑也通过。此前派工说明里的已知间歇清单只列了 `Dropdown.spec.ts` 与 `Transfer.spec.ts:310`（或附近行号），未覆盖这一条。来源是 O166 验证报告的范围外发现，按用户「默认登记」规则登记。
+- **实施**　给这条重负载用例单独设置显式用例级超时（例如第三参数或选项 `timeout` 设为 15,000 或 20,000 ms，须明显高于已观测的 6,306 ms 高负载峰值并留余量；以当前 vitest 版本 `it(name, fn, timeout)` 或 `it(name, { timeout }, fn)` 实际签名核对后写对）。不改全局 `testTimeout`、不改 `vitest.config.ts` 的覆盖率阈值与排除规则、不减少 30,000 / 15,000 数据规模、不放宽任何 `windowBuilds.count` 断言。顺带只读核对 `tests/vue/Transfer.spec.ts` 与 `tests/react/Transfer.spec.tsx` 中是否还有同量级（≥10,000 项、多次 scroll 模拟）的用例依赖默认 5,000 ms 超时，若存在同样只在该用例上补显式超时并在报告列出；不要给轻量用例统一放宽超时。
+- **收益（以实测为准）**　消除该用例在 `pnpm test:coverage` 多 worker 负载下的 5 s 超时抖动，不改变任何覆盖分母与断言强度（用例总数净增 0，覆盖断言 0 删改）。
+- **消费方与回归**　`tests/vue/Transfer.spec.ts` 与 `tests/react/Transfer.spec.tsx` 全部用例通过；默认 `pnpm test`、`pnpm test:coverage` 与 `tests/README.md` 分组收集范围不变；生产源码 `packages/` 与 `vitest.config.ts` 不改。
+- **本地验证**　`pnpm exec vitest run tests/vue/Transfer.spec.ts tests/react/Transfer.spec.tsx`、连续 2 次 `pnpm test:coverage:report`（或 `pnpm test:coverage`）确认四项覆盖率阈值 statements 83% / functions 84% / branches 76% / lines 85% 通过且该用例不再超时。
 
 ## 测试空档与折并
 
