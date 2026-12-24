@@ -47,6 +47,7 @@
 | O317 | W2   | 双端  | 滚动根的自动迁移契约：输入引用不变而解析结果变化时两端一致                       | I01-F46 | 稳定 getter 的返回值或祖先 overflow 变化后，重渲染时两端都迁移到新根并清理旧根；不渲染时都不迁移；O158 的 112 场景不变。 |
 | O318 | W2   | React | Anchor 与 ScrollSpy 每次 render 构造一个不用的滚动锁                             | I01-F47 | 每次 render 不再调用 createProgrammaticScrollLock；点击锁定、scrollend 解锁与卸载 dispose 的读数不变。                   |
 | O319 | W2   | Vue   | ScrollArea 跳过结构相同的视图状态提交                                            | I01-F48 | 同值 scroll 事件不再提交视图状态，公开 onScroll 的次数、时机与 payload 与基点逐项相同；拖动与 native bars 回归通过。     |
+| O322 | W2   | 双端  | Anchor 在溢出祖先内挂载后重绑同一滚动根                                          | I01-F51 | 挂在 overflow 祖先的 Anchor 只订阅一次同一滚动根。                                                                       |
 
 ## 实施与验证
 
@@ -315,6 +316,14 @@
 - **收益（以实测为准）**　同值事件的视图提交开销消除（p95 0.8 → 0.1 ms 量级，mean 0.95 → 0.20 ms）；整组 p95 不承诺。
 - **消费方与回归**　`tests/vue/ScrollArea.spec.ts`、thumb 拖动、ResizeObserver 改尺寸、双轴 gutter、RTL、JS 回调里同步改位置、native bars、SSR / hydrate、O161 的键盘步进。
 - **本地验证**　`pnpm exec vitest run tests/vue/ScrollArea.spec.ts tests/core/scroll-area-utils.spec.ts`；Chromium 复跑 O161 的 `vc20-probe.mjs`、`vc20-run-matrix.mjs`、`vc20-paired.mjs`。
+
+### O322 Anchor 在溢出祖先内挂载后重绑同一滚动根
+
+- **现状**　O162 实现对话的旁证（2026-12-24，Chromium 149.0.7827.55，正式包）：两端 Anchor `（`affix: false`、两条 links、省略 `getContainer`）挂在 400×300 px overflow 祖先内时，挂载的 scroll 监听序列是 `+outer, -outer, +outer`，卸载 `-outer`、净监听为空；根入口与 `/Anchor`子路径相同，基点与 O162 改后相同。BackTop 的同类现象已由 O162 消除。读数在 O162 实现报告第 5 节`（`.local/review/2026-12-11/log/O162-impl.md`，不入 git）。
+- **实施**　沿用 O162 的口径：挂载后比较解析出的根与当前已绑定的根，相同就不重绑，重绑只在解析根身份变化时发生。先定位首渲染解析到 window、宿主 ref 就绪后解析到祖先的这一跳，让首次绑定等到宿主就绪，或在重绑前比较根身份；两端做法一致，不改 Core 公开函数与 O158 的跨文档规则，O317 的更新后重解析保留。
+- **收益（以实测为准）**　同一夹具下两端 Anchor 的挂载监听序列由 `+outer, -outer, +outer` 变为 `+outer`。
+- **消费方与回归**　Anchor 的 links 更新、`affix` 模式、`getContainer` 的元素 / selector / getter 输入、滚动激活、点击锚点后的程序化滚动锁（O318）、SSR、卸载清理；O158 的 112 场景与 V-C20-03 夹具、O317 的迁移对照。
+- **本地验证**　`pnpm exec vitest run tests/react/Anchor.spec.tsx tests/vue/Anchor.spec.ts`；Chromium 复跑 O162 实现报告第 5 节的 Anchor 夹具；`pnpm test:group:navigation`。
 
 ## 测试空档与折并
 
