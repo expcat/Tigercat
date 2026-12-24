@@ -310,5 +310,26 @@ describe('ScrollArea', () => {
       const { container } = renderOverflowing({}, { scrollHeight: 0, clientHeight: 0 })
       expect(container.querySelector('[data-scroll-area-scrollbar="y"]')).toBeNull()
     })
+
+    it('steps horizontal keys from live metrics before scroll or resize callbacks run', () => {
+      const { viewport } = renderOverflowing(
+        { axis: 'horizontal' },
+        { scrollWidth: 600, clientWidth: 200, scrollHeight: 200, clientHeight: 200 }
+      )
+      // Synced state sits at progress 0; metrics change in the same task before callbacks run.
+      for (const [key, value] of Object.entries({
+        scrollLeft: 51,
+        scrollWidth: 600,
+        clientWidth: 199
+      })) {
+        Object.defineProperty(viewport, key, { configurable: true, writable: true, value })
+      }
+      act(() => {
+        viewport.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })
+        )
+      })
+      expect(viewport.scrollLeft).toBe(11)
+    })
   })
 })

@@ -39,6 +39,7 @@ import {
   prefersReducedMotion,
   scrollAreaMotionBehavior,
   mergeTigerLocale,
+  logicalInlineScrollPosition,
   observeScrollAreaSize,
   physicalInlineScrollFromLogical,
   readInlineDirection,
@@ -480,9 +481,13 @@ export const ScrollArea = defineComponent({
                 if (delta.axis === 'y') applyScroll('y', viewport.scrollTop + delta.delta)
                 else {
                   const logical =
-                    scrollState.value.x.progress *
-                      Math.max(viewport.scrollWidth - viewport.clientWidth, 0) +
-                    delta.delta
+                    logicalInlineScrollPosition(
+                      viewport.scrollLeft,
+                      viewport.scrollWidth,
+                      viewport.clientWidth,
+                      readInlineDirection(viewport),
+                      readInlineScrollModel(viewport)
+                    ) + delta.delta
                   applyScroll('x', logical)
                 }
               }

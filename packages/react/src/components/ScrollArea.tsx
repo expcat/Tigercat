@@ -31,6 +31,7 @@ import {
   getScrollAreaThumbStyle,
   getScrollAreaViewportClasses,
   isScrollAreaAxisEnabled,
+  logicalInlineScrollPosition,
   mergeTigerLocale,
   observeScrollAreaSize,
   physicalInlineScrollFromLogical,
@@ -384,14 +385,13 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
     if (delta.axis === 'y') applyScroll('y', viewport.scrollTop + delta.delta)
     else {
       const logical =
-        computeScrollAreaState(
-          readScrollAreaMetrics(viewport),
-          minThumbSize,
+        logicalInlineScrollPosition(
+          viewport.scrollLeft,
+          viewport.scrollWidth,
+          viewport.clientWidth,
           readInlineDirection(viewport),
           readInlineScrollModel(viewport)
-        ).x.progress *
-          Math.max(viewport.scrollWidth - viewport.clientWidth, 0) +
-        delta.delta
+        ) + delta.delta
       applyScroll('x', logical)
     }
   }
