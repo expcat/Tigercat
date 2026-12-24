@@ -475,7 +475,6 @@ export function createProgrammaticScrollLock(
   }
 
   const onScroll = (): void => {
-    if (listeningScrollEnd) return
     scheduleIdle()
   }
 
@@ -487,9 +486,10 @@ export function createProgrammaticScrollLock(
     if (!attachedTarget) {
       return
     }
-    attachedTarget.removeEventListener('scroll', onScroll)
     if (listeningScrollEnd) {
       attachedTarget.removeEventListener('scrollend', onScrollEnd)
+    } else {
+      attachedTarget.removeEventListener('scroll', onScroll)
     }
     attachedTarget = null
     listeningScrollEnd = false
@@ -522,9 +522,10 @@ export function createProgrammaticScrollLock(
       const win = getContainerWindow(container) ?? window
       attachedTarget = target
       listeningScrollEnd = 'onscrollend' in win
-      target.addEventListener('scroll', onScroll, { passive: true })
       if (listeningScrollEnd) {
         target.addEventListener('scrollend', onScrollEnd)
+      } else {
+        target.addEventListener('scroll', onScroll, { passive: true })
       }
     }
 

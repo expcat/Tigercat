@@ -345,6 +345,55 @@ describe('anchor-utils', () => {
       restore()
     })
 
+    it('subscribes only to scrollend when supported and ignores scroll until scrollend', () => {
+      Object.defineProperty(window, 'onscrollend', {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+        value: null
+      })
+      const target = document.createElement('div')
+      const add = vi.spyOn(target, 'addEventListener')
+      const remove = vi.spyOn(target, 'removeEventListener')
+      const lock = createProgrammaticScrollLock(() => target)
+      lock.lock()
+      expect(add.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(0)
+      expect(add.mock.calls.filter(([type]) => type === 'scrollend')).toHaveLength(1)
+      target.dispatchEvent(new Event('scroll'))
+      vi.advanceTimersByTime(500)
+      expect(lock.isLocked()).toBe(true)
+      target.dispatchEvent(new Event('scrollend'))
+      expect(lock.isLocked()).toBe(false)
+      expect(remove.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(0)
+      expect(remove.mock.calls.filter(([type]) => type === 'scrollend')).toHaveLength(1)
+      lock.dispose()
+    })
+
+    it('subscribes only to scroll and unlocks after idle when scrollend is unsupported', () => {
+      const restore = hideScrollEnd()
+      try {
+        const target = document.createElement('div')
+        const add = vi.spyOn(target, 'addEventListener')
+        const remove = vi.spyOn(target, 'removeEventListener')
+        const lock = createProgrammaticScrollLock(() => target)
+        lock.lock()
+        expect('onscrollend' in window).toBe(false)
+        expect(add.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(1)
+        expect(add.mock.calls.filter(([type]) => type === 'scrollend')).toHaveLength(0)
+        vi.advanceTimersByTime(100)
+        target.dispatchEvent(new Event('scroll'))
+        vi.advanceTimersByTime(149)
+        expect(lock.isLocked()).toBe(true)
+        vi.advanceTimersByTime(1)
+        expect(lock.isLocked()).toBe(false)
+        expect(remove.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(1)
+        expect(remove.mock.calls.filter(([type]) => type === 'scrollend')).toHaveLength(0)
+        lock.dispose()
+      } finally {
+        restore()
+      }
+    })
+
     it('unlocks on scrollend when the event exists', () => {
       Object.defineProperty(window, 'onscrollend', {
         configurable: true,
