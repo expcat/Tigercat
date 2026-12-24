@@ -190,6 +190,12 @@ describe('marquee-utils', () => {
       expect(getMarqueeContentClasses({ clone: false })).not.toContain(marqueeCloneClasses)
     })
 
+    it('keeps reduced-motion overflow and clone hiding in the utilities layer', () => {
+      expect(getMarqueeRootClasses()).toContain('motion-reduce:overflow-auto')
+      expect(getMarqueeContentClasses({ clone: true })).toContain('motion-reduce:hidden')
+      expect(getMarqueeContentClasses({ clone: false })).not.toContain('motion-reduce:hidden')
+    })
+
     it('writes duration, copies, and gap as CSS variables', () => {
       const style = getMarqueeTrackStyle({ duration: 8000, gap: 12, repeat: 3 })
       expect(style[MARQUEE_DURATION_VAR]).toBe('8000ms')

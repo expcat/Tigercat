@@ -28,8 +28,9 @@ export const MARQUEE_GAP_VAR = '--tiger-marquee-gap'
 export const MARQUEE_INLINE_SIGN_VAR = '--tiger-marquee-inline-sign'
 export const MARQUEE_COPY_INDEX_VAR = '--tiger-marquee-copy-index'
 
-/** Root overflow clip */
-export const marqueeRootClasses = 'tiger-marquee overflow-hidden max-w-full'
+/** Root overflow clip (manual scroll under reduced motion) */
+export const marqueeRootClasses =
+  'tiger-marquee overflow-hidden max-w-full motion-reduce:overflow-auto'
 
 /** Pause via :hover as a CSS complement to JS state */
 export const marqueePauseHoverClasses = 'tiger-marquee-pause-hover'
@@ -62,7 +63,7 @@ export const marqueeContentClasses = 'tiger-marquee-content flex shrink-0 items-
 export const marqueeContentVerticalClasses = 'flex-col items-stretch'
 
 /** Duplicate copies used only for the seamless loop */
-export const marqueeCloneClasses = 'tiger-marquee-clone'
+export const marqueeCloneClasses = 'tiger-marquee-clone motion-reduce:hidden'
 
 /** Edge fade overlays. They do not receive pointer events. */
 export const marqueeFadeClasses = 'tiger-marquee-fade'

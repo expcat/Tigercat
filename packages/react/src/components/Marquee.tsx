@@ -6,14 +6,17 @@ import {
   getMarqueeRootClasses,
   getMarqueeTrackClasses,
   getMarqueeTrackStyle,
+  isBrowser,
   isMarqueeFocusInside,
   isMarqueePaused,
+  prefersReducedMotion,
   resolveMarqueeAriaLabel,
   resolveMarqueeDirection,
   resolveMarqueePauseOnFocus,
   resolveMarqueePauseOnHover,
   resolveMarqueeRegion,
   resolveMarqueeRepeat,
+  subscribePrefersReducedMotion,
   type MarqueeProps as CoreMarqueeProps
 } from '@expcat/tigercat-core'
 import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
@@ -52,6 +55,7 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     ref
   ) => {
     const trackRef = useRef<HTMLDivElement>(null)
+    const rootRef = useRef<HTMLDivElement | null>(null)
     const cloneSyncRef = useRef<ReturnType<typeof createMarqueeCloneSync> | null>(null)
     const [hovered, setHovered] = useState(false)
     const [focused, setFocused] = useState(false)
@@ -88,6 +92,27 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     useLayoutEffect(() => {
       cloneSyncRef.current?.syncOnCommit(copies)
     })
+
+    useLayoutEffect(() => {
+      if (!isBrowser()) return
+      let wasReduced = prefersReducedMotion()
+      return subscribePrefersReducedMotion((reduced) => {
+        if (wasReduced && !reduced && rootRef.current) {
+          rootRef.current.scrollLeft = 0
+          rootRef.current.scrollTop = 0
+        }
+        wasReduced = reduced
+      })
+    }, [])
+
+    const setRootRef = useCallback(
+      (node: HTMLDivElement | null) => {
+        rootRef.current = node
+        if (typeof ref === 'function') ref(node)
+        else if (ref) ref.current = node
+      },
+      [ref]
+    )
 
     const handleMouseEnter = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
@@ -126,7 +151,7 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     return (
       <div
         {...domProps}
-        ref={ref}
+        ref={setRootRef}
         role={region.role}
         aria-label={region.ariaLabel}
         aria-labelledby={typeof ariaLabelledByAttr === 'string' ? ariaLabelledByAttr : undefined}

@@ -9,14 +9,17 @@ import {
   getMarqueeRootClasses,
   getMarqueeTrackClasses,
   getMarqueeTrackStyle,
+  isBrowser,
   isMarqueeFocusInside,
   isMarqueePaused,
   mergeStyleValues,
+  prefersReducedMotion,
   resolveMarqueeDirection,
   resolveMarqueePauseOnFocus,
   resolveMarqueePauseOnHover,
   resolveMarqueeRegion,
   resolveMarqueeRepeat,
+  subscribePrefersReducedMotion,
   type MarqueeDirection,
   type MarqueeGap,
   type TigerLocale,
@@ -140,11 +143,22 @@ export const Marquee = defineComponent({
     }
   },
   setup(props, { slots, attrs }) {
+    const rootRef = ref<HTMLElement | null>(null)
     const trackRef = ref<HTMLElement | null>(null)
     let cloneSync: ReturnType<typeof createMarqueeCloneSync> | undefined
+    let stopMotion: (() => void) | undefined
     onMounted(() => {
       cloneSync = createMarqueeCloneSync(trackRef.value)
       cloneSync.syncOnCommit(resolveMarqueeRepeat(props.repeat))
+      if (!isBrowser()) return
+      let wasReduced = prefersReducedMotion()
+      stopMotion = subscribePrefersReducedMotion((reduced) => {
+        if (wasReduced && !reduced && rootRef.value) {
+          rootRef.value.scrollLeft = 0
+          rootRef.value.scrollTop = 0
+        }
+        wasReduced = reduced
+      })
     })
     onUpdated(() => {
       cloneSync?.syncOnCommit(resolveMarqueeRepeat(props.repeat))
@@ -152,6 +166,8 @@ export const Marquee = defineComponent({
     onBeforeUnmount(() => {
       cloneSync?.stop()
       cloneSync = undefined
+      stopMotion?.()
+      stopMotion = undefined
     })
 
     const hovered = ref(false)
@@ -213,6 +229,7 @@ export const Marquee = defineComponent({
         'div',
         {
           ...attrs,
+          ref: rootRef,
           class: classNames(
             getMarqueeRootClasses({
               direction,
