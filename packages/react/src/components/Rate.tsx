@@ -93,7 +93,7 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   )
   const count = resolveRateCount(countProp)
   const isReadOnly = readOnly
-  const effectiveDisabled = Boolean(disabled || (formItemName && formItemControl?.disabled))
+  const effectiveDisabled = Boolean(disabled || formItemControl?.disabled)
   const locked = effectiveDisabled || isReadOnly
   const step = allowHalf ? 0.5 : 1
   const normalized = sliderNormalizeValue(currentValue, 0, count, step)
@@ -102,15 +102,13 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   const emptyColor = effectiveDisabled ? 'text-[var(--tiger-text-disabled)]' : rateInactiveColor
   const describedBy = mergeAriaDescribedBy(
     typeof rest['aria-describedby'] === 'string' ? rest['aria-describedby'] : undefined,
-    formItemName ? formItemControl?.describedBy : undefined
+    formItemControl?.describedBy
   )
   const ariaLabelledby = rest['aria-labelledby']
   const labelledby =
     typeof ariaLabelledby === 'string' && ariaLabelledby.trim()
       ? ariaLabelledby
-      : formItemName
-        ? formItemControl?.labelId
-        : undefined
+      : formItemControl?.labelId
 
   useEffect(() => {
     if (!locked || hoverValue === 0) return
@@ -206,15 +204,13 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
       aria-orientation="horizontal"
       tabIndex={effectiveDisabled ? -1 : 0}
       {...rest}
-      id={rest.id ?? (formItemName ? formItemControl?.id : undefined)}
+      id={rest.id ?? formItemControl?.id}
       aria-labelledby={labelledby}
       aria-describedby={describedBy}
-      aria-required={
-        rest['aria-required'] ?? (formItemName && formItemControl?.required ? true : undefined)
-      }
+      aria-required={rest['aria-required'] ?? (formItemControl?.required ? true : undefined)}
       onBlur={(event) => {
         rest.onBlur?.(event)
-        if (formItemName) formItemControl?.onBlur?.()
+        formItemControl?.onBlur?.()
       }}
       onMouseLeave={(event) => {
         onMouseLeave?.(event)

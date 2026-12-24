@@ -259,6 +259,48 @@ describe('Rate', () => {
     fireEvent.click(getStars(container)[4])
     expect.soft(disabledSlider).toHaveAttribute('aria-valuenow', '3')
   })
+
+  it('links an unnamed FormItem label, description, required and disabled without field writes', () => {
+    const formChange = vi.fn()
+    const rateChange = vi.fn()
+    const model = { other: 4 }
+    const renderItem = (disabled: boolean, value?: number) => (
+      <Form value={model} onChange={formChange}>
+        <FormItem label="Rating" extra="Pick a rating" required disabled={disabled}>
+          <Rate defaultValue={2} value={value} onChange={rateChange} />
+        </FormItem>
+      </Form>
+    )
+    const { container, rerender } = render(renderItem(false))
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    const label = screen.getByText('Rating')
+    expect.soft(label.tagName).toBe('LABEL')
+    expect.soft(slider.id).toBeTruthy()
+    expect.soft(label).toHaveAttribute('for', slider.id)
+    expect.soft(slider).toHaveAttribute('aria-labelledby', label.id)
+    expect.soft(slider).toHaveAttribute('aria-required', 'true')
+    const extraId = container.querySelector('.tiger-schema-form__extra')?.id as string
+    expect.soft(extraId).toBeTruthy()
+    expect.soft((slider.getAttribute('aria-describedby') ?? '').split(' ')).toContain(extraId)
+
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect.soft(rateChange).toHaveBeenCalledWith(3)
+    expect.soft(slider).toHaveAttribute('aria-valuenow', '3')
+    expect.soft(formChange).not.toHaveBeenCalled()
+
+    rerender(renderItem(false, 1))
+    expect.soft(slider).toHaveAttribute('aria-valuenow', '1')
+
+    rerender(renderItem(true))
+    expect.soft(slider).toHaveAttribute('aria-disabled', 'true')
+    expect.soft(slider).toHaveAttribute('tabindex', '-1')
+    rateChange.mockClear()
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    fireEvent.click(getStars(container)[4])
+    expect.soft(rateChange).not.toHaveBeenCalled()
+    expect.soft(formChange).not.toHaveBeenCalled()
+    expect.soft(model).toEqual({ other: 4 })
+  })
   it('locks on readOnly, stays focusable and prevents navigation scrolling', () => {
     const onChange = vi.fn()
     const { container } = render(<Rate defaultValue={4.5} allowHalf readOnly onChange={onChange} />)

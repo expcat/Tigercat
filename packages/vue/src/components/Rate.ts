@@ -67,7 +67,7 @@ export const Rate = defineComponent({
     const labels = computed(() => getRateLabels(mergedLocale.value, props.labels))
     const starCount = computed(() => resolveRateCount(props.count))
     const effectiveDisabled = computed(
-      () => props.disabled || Boolean(formItemName.value && formItemControl?.disabled.value)
+      () => props.disabled || Boolean(formItemControl?.disabled.value)
     )
     const isReadOnly = computed(() => props.readOnly)
     const locked = computed(() => effectiveDisabled.value || isReadOnly.value)
@@ -217,16 +217,12 @@ export const Rate = defineComponent({
         typeof attrsRecord['aria-labelledby'] === 'string'
           ? (attrsRecord['aria-labelledby'] as string)
           : undefined
-      const labelledby = attrLabelledby?.trim()
-        ? attrLabelledby
-        : formItemName.value
-          ? formItemControl?.labelId.value
-          : undefined
+      const labelledby = attrLabelledby?.trim() ? attrLabelledby : formItemControl?.labelId.value
       const describedBy = mergeAriaDescribedBy(
         typeof attrsRecord['aria-describedby'] === 'string'
           ? (attrsRecord['aria-describedby'] as string)
           : undefined,
-        formItemName.value ? formItemControl?.describedBy.value : undefined
+        formItemControl?.describedBy.value
       )
 
       return h(
@@ -244,15 +240,14 @@ export const Rate = defineComponent({
           'aria-readonly': isReadOnly.value || undefined,
           'aria-orientation': 'horizontal',
           tabindex: effectiveDisabled.value ? -1 : 0,
-          id: attrsRecord.id ?? (formItemName.value ? formItemControl?.id.value : undefined),
+          id: attrsRecord.id ?? formItemControl?.id.value,
           'aria-labelledby': labelledby,
           'aria-describedby': describedBy,
           'aria-required':
-            attrsRecord['aria-required'] ??
-            (formItemName.value && formItemControl?.required.value ? true : undefined),
+            attrsRecord['aria-required'] ?? (formItemControl?.required.value ? true : undefined),
           onBlur: (event: FocusEvent) => {
             callUnknownEventHandler(attrs.onBlur, event)
-            if (formItemName.value) formItemControl?.onBlur()
+            formItemControl?.onBlur()
           },
           onKeydown: handleKeydown,
           onMouseleave: handleMouseLeave

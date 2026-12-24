@@ -340,4 +340,50 @@ describe('Rate', () => {
     await fireEvent.click(getStars(container)[4])
     expect.soft(disabledSlider).toHaveAttribute('aria-valuenow', '3')
   })
+
+  it('links an unnamed FormItem label, description, required and disabled without field writes', async () => {
+    const formUpdate = vi.fn()
+    const rateChange = vi.fn()
+    const { container, rerender } = render({
+      components: { Form, FormItem, Rate },
+      props: { itemDisabled: false, value: undefined as number | undefined },
+      setup(props) {
+        return { props, formUpdate, rateChange, model: { other: 4 } }
+      },
+      template: `
+        <Form :model-value="model" @update:model-value="formUpdate">
+          <FormItem label="Rating" extra="Pick a rating" required :disabled="props.itemDisabled">
+            <Rate :default-value="2" :model-value="props.value" @change="rateChange" />
+          </FormItem>
+        </Form>
+      `
+    })
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    const label = screen.getByText('Rating')
+    expect.soft(label.tagName).toBe('LABEL')
+    expect.soft(slider.id).toBeTruthy()
+    expect.soft(label).toHaveAttribute('for', slider.id)
+    expect.soft(slider).toHaveAttribute('aria-labelledby', label.id)
+    expect.soft(slider).toHaveAttribute('aria-required', 'true')
+    const extraId = container.querySelector('.tiger-schema-form__extra')?.id as string
+    expect.soft(extraId).toBeTruthy()
+    expect.soft((slider.getAttribute('aria-describedby') ?? '').split(' ')).toContain(extraId)
+
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect.soft(rateChange).toHaveBeenCalledWith(3)
+    expect.soft(slider).toHaveAttribute('aria-valuenow', '3')
+    expect.soft(formUpdate).not.toHaveBeenCalled()
+
+    await rerender({ itemDisabled: false, value: 1 })
+    expect.soft(slider).toHaveAttribute('aria-valuenow', '1')
+
+    await rerender({ itemDisabled: true, value: undefined })
+    expect.soft(slider).toHaveAttribute('aria-disabled', 'true')
+    expect.soft(slider).toHaveAttribute('tabindex', '-1')
+    rateChange.mockClear()
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    await fireEvent.click(getStars(container)[4])
+    expect.soft(rateChange).not.toHaveBeenCalled()
+    expect.soft(formUpdate).not.toHaveBeenCalled()
+  })
 })
