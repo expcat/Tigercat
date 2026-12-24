@@ -8,6 +8,7 @@ import { render, fireEvent } from '@testing-library/vue'
 import { VirtualList } from '@expcat/tigercat-vue/VirtualList'
 import type { VirtualListHandle } from '@expcat/tigercat-vue/VirtualList'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
+import { MockResizeObserver } from '../utils/mock-observers'
 
 describe('VirtualList', () => {
   const defaultProps = {
@@ -301,5 +302,55 @@ describe('VirtualList', () => {
       expect(container.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(0)
       await expectNoA11yViolations(container)
     })
+  })
+  it('disconnects each instance container observation on unmount', () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    try {
+      const mounted = [0, 1, 2].map(() =>
+        render(VirtualList, {
+          props: { itemCount: 20, itemHeight: 40, height: 100 }
+        })
+      )
+      const activeCount = () =>
+        MockResizeObserver.instances.filter((item) => item.disconnect.mock.calls.length === 0)
+          .length
+
+      expect(MockResizeObserver.instances).toHaveLength(3)
+      expect(activeCount()).toBe(3)
+      mounted.forEach(({ container }) => {
+        const target = container.firstElementChild
+        expect(
+          MockResizeObserver.instances.some((item) => item.observe.mock.calls[0]?.[0] === target)
+        ).toBe(true)
+      })
+
+      const disconnectTotals = [1, 2, 3]
+      mounted.forEach(({ unmount }, index) => {
+        expect(() => unmount()).not.toThrow()
+        expect(activeCount()).toBe(2 - index)
+        expect(
+          MockResizeObserver.instances.reduce(
+            (sum, item) => sum + item.disconnect.mock.calls.length,
+            0
+          )
+        ).toBe(disconnectTotals[index])
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('mounts and unmounts without errors when ResizeObserver is unavailable', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    try {
+      const { container, unmount } = render(VirtualList, {
+        props: { itemCount: 20, itemHeight: 40, height: 100 }
+      })
+      expect(container.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(0)
+      expect(() => unmount()).not.toThrow()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

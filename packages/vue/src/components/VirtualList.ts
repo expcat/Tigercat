@@ -1,4 +1,13 @@
-import { defineComponent, h, ref, computed, onMounted, onUpdated, PropType } from 'vue'
+import {
+  defineComponent,
+  h,
+  ref,
+  computed,
+  onMounted,
+  onBeforeUnmount,
+  onUpdated,
+  PropType
+} from 'vue'
 import {
   callUnknownEventHandler,
   virtualListContainerClasses,
@@ -175,9 +184,15 @@ export const VirtualList = defineComponent({
       if (changed) measureVersion.value += 1
     }
 
+    let stopObserveSize: (() => void) | null = null
+
     onMounted(() => {
       measureVisible()
-      if (containerRef.value) observeSize(containerRef.value, readPort)
+      if (containerRef.value) stopObserveSize = observeSize(containerRef.value, readPort)
+    })
+    onBeforeUnmount(() => {
+      stopObserveSize?.()
+      stopObserveSize = null
     })
     onUpdated(measureVisible)
 
