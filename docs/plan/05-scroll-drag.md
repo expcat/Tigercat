@@ -310,7 +310,7 @@
 
 ### O322 Anchor 在溢出祖先内挂载后重绑同一滚动根
 
-- **现状**　O162 实现对话的旁证（2026-12-24，Chromium 149.0.7827.55，正式包）：两端 Anchor `（`affix: false`、两条 links、省略 `getContainer`）挂在 400×300 px overflow 祖先内时，挂载的 scroll 监听序列是 `+outer, -outer, +outer`，卸载 `-outer`、净监听为空；根入口与 `/Anchor`子路径相同，基点与 O162 改后相同。BackTop 的同类现象已由 O162 消除。读数在 O162 实现报告第 5 节`（`.local/review/2026-12-11/log/O162-impl.md`，不入 git）。
+- **现状**　O162 实现对话的旁证（2026-12-24，Chromium 149.0.7827.55，正式包）：两端 Anchor（`affix: false`、两条 links、省略 `getContainer`）挂在 400×300 px overflow 祖先内时，挂载的 scroll 监听序列是 `+outer, -outer, +outer`，卸载 `-outer`、净监听为空；根入口与 `/Anchor` 子路径相同，基点与 O162 改后相同。BackTop 的同类现象已由 O162 消除。读数在 O162 实现报告第 5 节（`.local/review/2026-12-11/log/O162-impl.md`，不入 git）。
 - **实施**　沿用 O162 的口径：挂载后比较解析出的根与当前已绑定的根，相同就不重绑，重绑只在解析根身份变化时发生。先定位首渲染解析到 window、宿主 ref 就绪后解析到祖先的这一跳，让首次绑定等到宿主就绪，或在重绑前比较根身份；两端做法一致，不改 Core 公开函数与 O158 的跨文档规则，O317 的更新后重解析保留。
 - **收益（以实测为准）**　同一夹具下两端 Anchor 的挂载监听序列由 `+outer, -outer, +outer` 变为 `+outer`。
 - **消费方与回归**　Anchor 的 links 更新、`affix` 模式、`getContainer` 的元素 / selector / getter 输入、滚动激活、点击锚点后的程序化滚动锁（O318）、SSR、卸载清理；O158 的 112 场景与 V-C20-03 夹具、O317 的迁移对照。
