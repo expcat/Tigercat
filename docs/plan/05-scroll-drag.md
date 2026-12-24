@@ -41,6 +41,7 @@
 | O322 | W2   | 双端  | Anchor 在溢出祖先内挂载后重绑同一滚动根                                          | I01-F51 | 挂在 overflow 祖先的 Anchor 只订阅一次同一滚动根。                                                                                                    |
 | O324 | W2   | 双端  | Carousel 无可推进目标时停止自动播放空转节拍                                      | I01-F53 | 单页与有限末页且 autoplay 开启时不再产生 rAF tick；原地扩页恢复可推进后按间隔翻页，受控拒绝与暂停行为不回退。                                         |
 | O325 | W2   | 双端  | Marquee 在 reduced-motion 下无命名纯文本手动滚动区不可 Tab 聚焦                  | I01-F54 | reduce 下可手动滚动的纯文本 Marquee 无需显式 aria-label 也能被键盘聚焦滚动，且 axe 无 scrollable-region-focusable 违规；非 reduce 与 SSR 契约不回退。 |
+| O326 | W2   | React | React Tree 同一任务内同步连续触发懒加载会发起两次 loadData                       | I01-F55 | React Tree 节点懒加载在同一 JS 任务内连续触发多次只调用一次 loadData，与 Vue 及跨帧点击一致。                                                         |
 
 ## 实施与验证
 
@@ -261,6 +262,14 @@
 - **收益（以实测为准）**　上述 4/112 命中组合在 reduce 下键盘可聚焦并可用方向键/PageDown 手动滚动内容，`axe` `scrollable-region-focusable` 违规由 4 组降为 0 组；非 reduce 下 Tab 焦点序列与基点一致。
 - **消费方与回归**　Marquee 的 `ariaLabel` / `labels.ariaLabel` / `aria-labelledby`（含空白字符串不回退硬编码英文名的现有契约）、`direction`（left/right/up/down）、`repeat`、`pauseOnHover`/`pauseOnFocus`/`paused`、克隆 `aria-hidden`/`inert` 不被破坏、有原生可 Tab 子项时不产生多余焦点停靠（若采用「仅在无后代可聚焦且溢出时加 tabindex」需实测动态子项变化）、SSR HTML 与 hydrate 零警告、非 reduce 模式行为与基点一致。
 - **本地验证**　`pnpm exec vitest run tests/core/marquee-utils.spec.ts tests/vue/Marquee.spec.ts tests/react/Marquee.spec.tsx`；`TIGER_A11Y=1` Marquee 相关测试；Chromium 正式 dist 在 `prefers-reduced-motion: reduce` 下跑 O170 验证的 112 组矩阵与 axe，并实测键盘 Tab 聚焦 + 方向键/PageDown 滚动与恢复非 reduce 后的状态清理。
+
+### O326 React Tree 同一任务内同步连续触发懒加载会发起两次 loadData
+
+- **现状**　React `packages/react/src/components/Tree/state.ts` 的 `handleExpand`（约 :428–438）与 `requestLoad`（约 :398–415）在判断门控时读取 React state 闭包里的 `loadingIds` / `computedExpanded`。两次点击若发生在同一 JS 同步任务内（React 尚未重渲染提交新 state），第二次 `handleExpand` 读到的 `loadingIds` 仍是空，`gateBranchLoad` 放行并再次调用 `loadData(node)`；同时 `loadGuardRef.current.begin(id)` 第二次调用覆盖第一次句柄，使首次 Promise resolve 时 `isCurrent(load)` 为 false 被丢弃（虽不污染树数据，但多调了一次 `loadData`）。O180 验证在改后正式 dist 实测：树 `[{key:1,label:'A',isLeaf:false}]`、`loadData` 返回不 resolve 的 Promise 并计数，React 同一同步任务内连续两次 `row.click()` 得 `calls = 2`，Vue 同场景 `calls = 1`；跨渲染帧点击时两端均为 `calls = 1`。基点与 O180 改后行为一致。
+- **实施**　在 React Tree 内维护一个同步可读的在途懒加载 key 集合 ref（例如 `inFlightLoadIdsRef = useRef<Set<string>>(new Set())`），在 `requestLoad` 发起请求前**同步**写入 `id`，在请求 settle（resolve / reject，且只对当前句柄或对应 id 的在途登记）以及组件卸载时**同步**删除；`handleExpand` 与 `requestLoad`（及其他触发 `requestLoad` 的入口，如 select-to-load 若有）在调 `gateBranchLoad` 或进入前检查该同步 ref，已存在则直接返回。同步 ref 必须与 React state 的 `loadingIds` 和 `loadGuardRef` 生命周期保持一致（不要只用 `loadGuardRef` 句柄存在判断而破坏现有取消/重试语义，先读清 `loadGuard` 的实现与 `completeLoadRef`）。不修改 Core 公开 API。
+- **收益（以实测为准）**　React Tree 同一 JS 同步任务内连续 N 次点击同一未加载节点，`loadData` 调用次数由 N 降为 1；跨帧点击、加载完成后再次展开、失败后的重试行为保持与基点一致。
+- **消费方与回归**　React Tree `loadData` 正常 resolve 后子节点写入与 `loadingIds` 清理、reject 后 `devWarn` 与 `loading` 状态清理、失败后手动重试、受控 `expandedKeys` 拒绝更新、加载中收起再展开、组件卸载后在途请求 resolve/reject 不 setState 也不误报、非懒加载节点点击展开/收起、`loadData` 变化时闭包刷新；顺带核对 Vue 对应路径已有防重入不回退。
+- **本地验证**　`pnpm exec vitest run tests/react/Tree.spec.tsx tests/react/Tree*.spec.tsx`；补充单测：同一同步任务内对未加载节点触发两次展开（含 `fireEvent.click` 同步连点与直接调用实例/键盘路径），断言 `loadData` 只调用 1 次且 resolve 后子节点正常写入、reject 后可再次触发加载。
 
 ## 测试空档与折并
 
