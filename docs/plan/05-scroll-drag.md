@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                 |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                        |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                   |
-| O180 | W2   | 双端  | Tree 懒加载的 busy 状态落到键带前缀的另一行                                      | C23-F02 | 键含前缀时 busy 只落到正在加载的树行。                                                                                                                |
 | O181 | W2   | 双端  | React Tree 把未命中按键两次写入字母导航缓冲                                      | C23-F03 | 一个未命中字符只写入一次缓冲，后续字母查找正确。                                                                                                      |
 | O182 | W2   | 双端  | Vue VirtualList 卸载后仍保留滚动容器的尺寸观察                                   | C23-F04 | Vue 动态列表卸载时断开实际滚动容器的尺寸观察。                                                                                                        |
 | O183 | W2   | 双端  | InfiniteScroll 在一次重试未完成时仍再次调用加载回调                              | C23-F05 | 连续重试只发一个请求；失败后再点能发第二个。                                                                                                          |
@@ -86,14 +85,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O180 Tree 懒加载的 busy 状态落到键带前缀的另一行
-
-- **现状**　React `packages/react/src/components/Tree/state.ts:282,386–407` 为请求存 `treeKeyId(node.key)` 之后将其作为 `loadingKeys`。Vue `packages/vue/src/components/Tree.ts:365,427–444` 做同一转换后发送数组。
-- **实施**　在两端向 Core 投影传原始加载键，仍在请求门禁处使用 typed key，或在组件内用同一次编码的键记录投影。优先在边界解码现有集合，复用 `parseTreeKeyId` 对数字/字符串的规则，保持旧 Core 调用方式。本复现纠正两个行状态，暂无可归因执行时间收益。
-- **收益（实测依据）**　请求未完成时，真实加载行缺少 spinner 和 `aria-busy`，另一行可误报加载。
-- **消费方与回归**　双端包根、`/Tree`、懒加载 Demo、普通及虚拟行、键盘展开发起请求、失败后允许重试、替换树后的旧 Promise 与 SSR。React 的 `tests/react/Tree.spec.tsx:836` 只断言拒绝后 spinner 不在，Vue 同样缺 pending 的 busy 正例。TreeSelect 共用部分懒加载 helper，自行管理加载行，不走这个视图入口。
-- **本地验证**　`pnpm exec vitest run tests/core/tree-controller.spec.ts tests/react/Tree.spec.tsx tests/vue/Tree.spec.ts`。
 
 ### O181 React Tree 把未命中按键两次写入字母导航缓冲
 

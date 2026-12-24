@@ -367,7 +367,7 @@ export const Tree = defineComponent({
         selectedKeys: computedSelected.value,
         checkedState: computedChecked.value,
         matchedKeys: matchedKeys.value,
-        loadingKeys: [...loadingIds.value],
+        loadingKeys: Array.from(loadingIds.value, parseTreeKeyId),
         activeKey: activeKey.value,
         checkable: props.checkable,
         selectable: selection.value.selectable,

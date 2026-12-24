@@ -289,7 +289,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
         selectedKeys: computedSelected,
         checkedState: computedChecked,
         matchedKeys,
-        loadingKeys: loadingIds,
+        loadingKeys: Array.from(loadingIds, parseTreeKeyId),
         checkable,
         selectable: selection.selectable,
         hasLoadData

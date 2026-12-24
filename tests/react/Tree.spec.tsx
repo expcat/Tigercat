@@ -1088,4 +1088,37 @@ describe('Tree', () => {
     expect(stale).not.toHaveBeenCalled()
     expect(fresh).toHaveBeenCalledTimes(1)
   })
+  it('marks only the pending row busy when typed key ids collide', async () => {
+    for (const [numKey, strKey] of [
+      [1, 'n:1'],
+      ['x', 's:x']
+    ] as const) {
+      let resolveLoad!: (children: TreeNode[]) => void
+      const loadData = vi.fn(
+        () =>
+          new Promise<TreeNode[]>((resolve) => {
+            resolveLoad = resolve
+          })
+      )
+      const treeData: TreeNode[] = [
+        { key: numKey, label: 'Branch A', isLeaf: false },
+        { key: strKey, label: 'Branch B', isLeaf: false }
+      ]
+      const { getByText, unmount } = render(<Tree treeData={treeData} loadData={loadData} />)
+      fireEvent.click(getByText('Branch A').closest('[role="treeitem"]')!)
+      await waitFor(() => expect(loadData).toHaveBeenCalledTimes(1))
+      const rowA = getByText('Branch A').closest('[role="treeitem"]')!
+      const rowB = getByText('Branch B').closest('[role="treeitem"]')!
+      expect(rowA).toHaveAttribute('aria-busy', 'true')
+      expect(rowA.querySelector('svg.animate-spin')).not.toBeNull()
+      expect(rowB).not.toHaveAttribute('aria-busy')
+      expect(rowB.querySelector('svg.animate-spin')).toBeNull()
+      await act(async () => {
+        resolveLoad([{ key: 'child', label: 'Loaded child', isLeaf: true }])
+      })
+      await waitFor(() => expect(rowA).not.toHaveAttribute('aria-busy'))
+      expect(rowB).not.toHaveAttribute('aria-busy')
+      unmount()
+    }
+  })
 })

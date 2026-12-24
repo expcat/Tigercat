@@ -121,7 +121,7 @@
   {
     "name": "React Tree subpath",
     "path": "packages/react/dist/components/Tree.mjs",
-    "limit": "9 kB",
+    "limit": "10 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",
