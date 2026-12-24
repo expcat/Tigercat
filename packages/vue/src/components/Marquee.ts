@@ -234,15 +234,15 @@ export const Marquee = defineComponent({
           'data-marquee-pause-on-hover': pauseOnHover ? 'true' : 'false',
           'data-marquee-pause-on-focus': pauseOnFocus ? 'true' : 'false',
           onMouseenter: (event: MouseEvent) => {
-            if (pauseOnHover) hovered.value = true
+            hovered.value = true
             callAttrHandler(attrsRecord.onMouseenter, event)
           },
           onMouseleave: (event: MouseEvent) => {
-            if (pauseOnHover) hovered.value = false
+            hovered.value = false
             callAttrHandler(attrsRecord.onMouseleave, event)
           },
           onFocusin: (event: FocusEvent) => {
-            if (pauseOnFocus) focused.value = true
+            focused.value = true
             callAttrHandler(attrsRecord.onFocusin, event)
           },
           onFocusout: (event: FocusEvent) => {

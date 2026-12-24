@@ -496,26 +496,22 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     }
 
     const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {
-      if (pauseOnHover && autoplayEnabled) setHovered(true)
+      setHovered(true)
       onMouseEnter?.(event)
     }
 
     const handleMouseLeave = (event: React.MouseEvent<HTMLDivElement>) => {
-      if (pauseOnHover && autoplayEnabled) setHovered(false)
+      setHovered(false)
       onMouseLeave?.(event)
     }
 
     const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
-      if (pauseOnFocus && autoplayEnabled) setFocused(true)
+      setFocused(true)
       onFocus?.(event)
     }
 
     const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
-      if (
-        pauseOnFocus &&
-        autoplayEnabled &&
-        !isCarouselFocusInside(event.currentTarget, event.relatedTarget)
-      ) {
+      if (!isCarouselFocusInside(event.currentTarget, event.relatedTarget)) {
         setFocused(false)
       }
       onBlur?.(event)

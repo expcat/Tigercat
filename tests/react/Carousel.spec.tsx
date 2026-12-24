@@ -368,6 +368,50 @@ describe('Carousel', () => {
       expect(onChange).not.toHaveBeenCalled()
     })
 
+    it('does not keep stale hover or focus pause when options are re-enabled after leaving', async () => {
+      const onChange = vi.fn()
+      const renderWith = (pauseOnHover: boolean, pauseOnFocus: boolean) => (
+        <Carousel
+          autoplay
+          autoplaySpeed={1000}
+          pauseOnHover={pauseOnHover}
+          pauseOnFocus={pauseOnFocus}
+          onChange={onChange}>
+          {slides()}
+        </Carousel>
+      )
+      const { container, rerender } = render(renderWith(true, true))
+      const root = container.querySelector('[data-tiger-carousel]') as HTMLElement
+      const btn = screen.getByRole('button', { name: 'Slide 1 action' })
+
+      await fireEvent.mouseEnter(root)
+      rerender(renderWith(false, true))
+      await fireEvent.mouseLeave(root)
+      rerender(renderWith(true, true))
+      act(() => {
+        vi.advanceTimersByTime(1100)
+      })
+      expect(onChange).toHaveBeenCalledWith(1, 0)
+
+      await fireEvent.focusIn(btn)
+      rerender(renderWith(true, false))
+      await fireEvent.focusOut(root, { relatedTarget: document.body })
+      rerender(renderWith(true, true))
+      act(() => {
+        vi.advanceTimersByTime(1100)
+      })
+      expect(onChange).toHaveBeenCalledWith(2, 1)
+
+      onChange.mockClear()
+      rerender(renderWith(false, false))
+      await fireEvent.mouseEnter(root)
+      rerender(renderWith(true, false))
+      act(() => {
+        vi.advanceTimersByTime(1100)
+      })
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
     it('does not start autoplay when reduced motion is requested', () => {
       vi.stubGlobal(
         'matchMedia',

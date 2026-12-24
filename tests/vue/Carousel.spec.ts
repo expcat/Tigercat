@@ -401,6 +401,43 @@ describe('Carousel', () => {
       vi.advanceTimersByTime(2000)
       expect(onChange).not.toHaveBeenCalled()
     })
+
+    it('does not keep stale hover or focus pause when options are re-enabled after leaving', async () => {
+      const onChange = vi.fn()
+      const { container, rerender } = render(Carousel, {
+        props: {
+          autoplay: true,
+          autoplaySpeed: 1000,
+          pauseOnHover: true,
+          pauseOnFocus: true,
+          onChange
+        },
+        slots: { default: () => slideNodes() }
+      })
+      const root = container.querySelector('[data-tiger-carousel]') as HTMLElement
+      const btn = screen.getByRole('button', { name: 'Slide 1 action' })
+
+      await fireEvent.mouseEnter(root)
+      await rerender({ pauseOnHover: false })
+      await fireEvent.mouseLeave(root)
+      await rerender({ pauseOnHover: true })
+      vi.advanceTimersByTime(1100)
+      expect(onChange).toHaveBeenCalledWith(1, 0)
+
+      await fireEvent.focusIn(btn)
+      await rerender({ pauseOnFocus: false })
+      await fireEvent.focusOut(root, { relatedTarget: document.body })
+      await rerender({ pauseOnFocus: true })
+      vi.advanceTimersByTime(1100)
+      expect(onChange).toHaveBeenCalledWith(2, 1)
+
+      onChange.mockClear()
+      await rerender({ pauseOnHover: false, pauseOnFocus: false })
+      await fireEvent.mouseEnter(root)
+      await rerender({ pauseOnHover: true })
+      vi.advanceTimersByTime(1100)
+      expect(onChange).not.toHaveBeenCalled()
+    })
   })
 
   describe('Fade', () => {

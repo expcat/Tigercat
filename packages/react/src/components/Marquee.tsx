@@ -91,26 +91,26 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
 
     const handleMouseEnter = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
-        if (resolvedPauseOnHover) setHovered(true)
+        setHovered(true)
         onMouseEnter?.(event)
       },
-      [onMouseEnter, resolvedPauseOnHover]
+      [onMouseEnter]
     )
 
     const handleMouseLeave = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
-        if (resolvedPauseOnHover) setHovered(false)
+        setHovered(false)
         onMouseLeave?.(event)
       },
-      [onMouseLeave, resolvedPauseOnHover]
+      [onMouseLeave]
     )
 
     const handleFocus = useCallback(
       (event: React.FocusEvent<HTMLDivElement>) => {
-        if (resolvedPauseOnFocus) setFocused(true)
+        setFocused(true)
         onFocus?.(event)
       },
-      [onFocus, resolvedPauseOnFocus]
+      [onFocus]
     )
 
     const handleBlur = useCallback(

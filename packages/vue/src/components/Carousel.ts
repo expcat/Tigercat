@@ -711,23 +711,19 @@ export const Carousel = defineComponent({
           'aria-roledescription': labels.value.roleDescription,
           'aria-label': region.ariaLabel,
           onMouseenter: (event: MouseEvent) => {
-            if (props.pauseOnHover && autoplayEnabled.value) hovered.value = true
+            hovered.value = true
             invokeListener(attrsRecord.onMouseenter, event)
           },
           onMouseleave: (event: MouseEvent) => {
-            if (props.pauseOnHover && autoplayEnabled.value) hovered.value = false
+            hovered.value = false
             invokeListener(attrsRecord.onMouseleave, event)
           },
           onFocusin: (event: FocusEvent) => {
-            if (props.pauseOnFocus && autoplayEnabled.value) focused.value = true
+            focused.value = true
             invokeListener(attrsRecord.onFocusin, event)
           },
           onFocusout: (event: FocusEvent) => {
-            if (
-              props.pauseOnFocus &&
-              autoplayEnabled.value &&
-              !isCarouselFocusInside(event.currentTarget, event.relatedTarget)
-            ) {
+            if (!isCarouselFocusInside(event.currentTarget, event.relatedTarget)) {
               focused.value = false
             }
             invokeListener(attrsRecord.onFocusout, event)
