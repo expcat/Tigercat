@@ -1,7 +1,6 @@
 import React, { forwardRef, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   getMarqueeCloneAttributes,
-  syncMarqueeClones,
   getMarqueeContentClasses,
   getMarqueeContentStyle,
   getMarqueeRootClasses,
@@ -17,6 +16,7 @@ import {
   resolveMarqueeRepeat,
   type MarqueeProps as CoreMarqueeProps
 } from '@expcat/tigercat-core'
+import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
 
 export interface MarqueeProps
   extends
@@ -52,6 +52,7 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     ref
   ) => {
     const trackRef = useRef<HTMLDivElement>(null)
+    const cloneSyncRef = useRef<ReturnType<typeof createMarqueeCloneSync> | null>(null)
     const [hovered, setHovered] = useState(false)
     const [focused, setFocused] = useState(false)
     const resolvedDirection = resolveMarqueeDirection(direction)
@@ -76,7 +77,16 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
       labelledBy
     })
     useLayoutEffect(() => {
-      return syncMarqueeClones(trackRef.current)
+      const controller = createMarqueeCloneSync(trackRef.current)
+      cloneSyncRef.current = controller
+      return () => {
+        controller.stop()
+        if (cloneSyncRef.current === controller) cloneSyncRef.current = null
+      }
+    }, [])
+
+    useLayoutEffect(() => {
+      cloneSyncRef.current?.syncOnCommit(copies)
     })
 
     const handleMouseEnter = useCallback(

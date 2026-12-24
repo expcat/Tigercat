@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                    |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                           |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                      |
-| O166 | W2   | 双端  | Marquee 只切换暂停状态也会重建所有克隆和内容监听                                 | C21-F03 | 单纯暂停不重建克隆与监听，真实内容变更仍同步。                                                                           |
 | O167 | W2   | 双端  | Carousel 的两帧过渡任务会在卸载和后续翻页后继续执行                              | C21-F04 | 卸载或第二次翻页后旧两帧任务不再改 DOM。                                                                                 |
 | O168 | W2   | 双端  | 暂停选项关闭期间离开 Carousel 或 Marquee 会留下过期暂停状态                      | C21-F05 | 暂停选项关闭时离开再打开，不遗留旧暂停状态。                                                                             |
 | O169 | W2   | 双端  | Carousel 的 fade 向后切页沿用滚动预摆位并跳过透明度过渡                          | C21-F06 | fade 向后也有 opacity 过渡，reduce 或 speed=0 仍即时。                                                                   |
@@ -90,14 +89,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O166 Marquee 只切换暂停状态也会重建所有克隆和内容监听
-
-- **现状**　`packages/react/src/components/Marquee.tsx:78–80` 的 layout effect 每次提交执行，`packages/vue/src/components/Marquee.ts:142–152` 每次 onUpdated 执行。两处都断开旧监听，再由 `packages/core/src/utils/marquee-utils.ts:296–306,314–331` 复制全部 source 并观察同一个元素。重复数 2/16 时，一次仅改 `paused` 的提交分别深复制 1/15 次并断开、注册各 1 次，MutationObserver 无 source 通知。
-- **实施**　同一 source 在挂载时连接一次观察器。源节点变动时由监听同步。克隆份数变动时由 React 依赖和 Vue 后置 watch 同步并初始化新克隆。有原生观察器时复用现有观察器，静态单份可不注册，保留无观察器时的提交同步。对照先只改变触发时机，没有加入单份优化。300 节点、默认两份的 p50 基线是 React 0.20 ms、Vue 0.10–0.20 ms，对照均低于 0.10 ms。小工作量收益接近测量分辨率。
-- **收益（实测依据）**　在 Chromium 的单 Marquee 提交探针中，300 个稳定 span、16 份内容时，同一暂停切换使 React 的 p50 从 1.70–1.80 ms 降到计时器分辨率之内，Vue 从 1.80 ms 降到 0.10 ms。对照只改挂载更新时机，生产收益待正式回归。
-- **消费方与回归**　React/Vue 的 `marquee/02` 手动暂停示例，两端 `Marquee.spec` 的子树 React/Vue 本地更新、clone 焦点与无重复 ID、`tests/core/marquee-utils.spec.ts` 的样式与边界。异步 observer 与布局前同步的差异需覆盖 SSR 水合、无 MutationObserver 和表单属性值只变 property 的节点，后者可能依赖现有提交时复制。保留受控 `paused`、内部焦点切换、DOM/内容就绪时机和 CSS reduced motion。 复核补充（2026-12-10）：表单节点只改 `value` property 不触发 MutationObserver，克隆要到下一次提交才同步，现有合同不要求立即同步；候选不再随提交复制后，这份滞后同步也会消失，无观察器时的提交同步仍要保留。
-- **本地验证**　`pnpm exec vitest run tests/core/marquee-utils.spec.ts tests/react/Marquee.spec.tsx tests/vue/Marquee.spec.ts`（Marquee 的 spec 在 basic 组，`pnpm test:group:layout` 不含）。
 
 ### O167 Carousel 的两帧过渡任务会在卸载和后续翻页后继续执行
 

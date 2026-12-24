@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Marquee } from '@expcat/tigercat-react/Marquee'
@@ -244,6 +244,38 @@ describe('Marquee', () => {
       const next = getRoot(container)
       fireEvent.mouseEnter(next)
       expect(next).toHaveAttribute('data-marquee-paused', 'false')
+    })
+
+    it('does not reconnect the observer or deep-copy clones when only paused changes', () => {
+      const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe')
+      const disconnectSpy = vi.spyOn(MutationObserver.prototype, 'disconnect')
+      const cloneSpy = vi.spyOn(Element.prototype, 'cloneNode')
+      try {
+        const { container, rerender } = render(
+          <Marquee repeat={3} paused={false}>
+            <span>Live</span>
+          </Marquee>
+        )
+        expect(container.querySelectorAll('[data-marquee-clone]')).toHaveLength(2)
+        observeSpy.mockClear()
+        disconnectSpy.mockClear()
+        cloneSpy.mockClear()
+
+        rerender(
+          <Marquee repeat={3} paused>
+            <span>Live</span>
+          </Marquee>
+        )
+
+        expect(getRoot(container)).toHaveAttribute('data-marquee-paused', 'true')
+        expect(observeSpy).not.toHaveBeenCalled()
+        expect(disconnectSpy).not.toHaveBeenCalled()
+        expect(cloneSpy.mock.calls.some(([deep]) => deep)).toBe(false)
+      } finally {
+        observeSpy.mockRestore()
+        disconnectSpy.mockRestore()
+        cloneSpy.mockRestore()
+      }
     })
 
     it('does not resume a stale focus pause after pauseOnFocus is turned back on', () => {

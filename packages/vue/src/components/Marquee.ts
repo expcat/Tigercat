@@ -9,7 +9,6 @@ import {
   getMarqueeRootClasses,
   getMarqueeTrackClasses,
   getMarqueeTrackStyle,
-  syncMarqueeClones,
   isMarqueeFocusInside,
   isMarqueePaused,
   mergeStyleValues,
@@ -23,6 +22,7 @@ import {
   type TigerLocale,
   type TigerLocaleMarquee
 } from '@expcat/tigercat-core'
+import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
 import { styleProp } from '../utils/style-prop'
 export interface VueMarqueeProps {
   direction?: MarqueeDirection
@@ -141,15 +141,17 @@ export const Marquee = defineComponent({
   },
   setup(props, { slots, attrs }) {
     const trackRef = ref<HTMLElement | null>(null)
-    let stopCloneSync = (): void => {}
-    const syncClones = (): void => {
-      stopCloneSync()
-      stopCloneSync = syncMarqueeClones(trackRef.value)
-    }
-    onMounted(syncClones)
-    onUpdated(syncClones)
+    let cloneSync: ReturnType<typeof createMarqueeCloneSync> | undefined
+    onMounted(() => {
+      cloneSync = createMarqueeCloneSync(trackRef.value)
+      cloneSync.syncOnCommit(resolveMarqueeRepeat(props.repeat))
+    })
+    onUpdated(() => {
+      cloneSync?.syncOnCommit(resolveMarqueeRepeat(props.repeat))
+    })
     onBeforeUnmount(() => {
-      stopCloneSync()
+      cloneSync?.stop()
+      cloneSync = undefined
     })
 
     const hovered = ref(false)
