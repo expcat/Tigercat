@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                 |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                        |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                   |
-| O171 | W2   | 双端  | React Carousel 缩短后恢复页数会跳回已经截断的非受控索引                          | C21-F08 | 缩短再恢复页数后，非受控轮播保持已钳制的位置。                                                                                                        |
 | O180 | W2   | 双端  | Tree 懒加载的 busy 状态落到键带前缀的另一行                                      | C23-F02 | 键含前缀时 busy 只落到正在加载的树行。                                                                                                                |
 | O181 | W2   | 双端  | React Tree 把未命中按键两次写入字母导航缓冲                                      | C23-F03 | 一个未命中字符只写入一次缓冲，后续字母查找正确。                                                                                                      |
 | O182 | W2   | 双端  | Vue VirtualList 卸载后仍保留滚动容器的尺寸观察                                   | C23-F04 | Vue 动态列表卸载时断开实际滚动容器的尺寸观察。                                                                                                        |
@@ -87,14 +86,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O171 React Carousel 缩短后恢复页数会跳回已经截断的非受控索引
-
-- **现状**　React `packages/react/src/components/Carousel.tsx:144–149,303–309,344–366` 始终经 postState 截断读取。缩短时 `clamped === currentIndexRef.current`，只更新 requestedIndexRef，未更新 `packages/react/src/hooks/useControlledState.ts:53–58,84–94` 持有的非受控值。Chromium 500 ms、循环、400 px 轨道在转向 C 开始后缩短，React 当下仍有 1 个 transform transition，DOM 顺序 AB，后来静止于 C。
-- **实施**　在 React Carousel 的状态层区分存储索引和展示截断值，页数缩短时真正写回非受控索引，布局更新同步重置失效的窗口阶段。保持受控下父值为权威、状态变动与主动请求的事件契约，以及静止与中途读取的窗口差别。复用现有 Core 夹断和窗口计算。回避改写共享受控 hook 的全局行为。
-- **收益（实测依据）**　相同三页非受控轮播，在选中 C 后缩到 A/B 并再恢复 C，React 显示 C→B→C，Vue 显示 C→B→B。设 speed=0 仍有差异。两端受控 `currentIndex={2}` 都显示 C→B→C。
-- **消费方与回归**　直接消费者为 React Carousel、`carousel/02` ref 控制和更新子项的父组件。保留受控→非受控交接、命令方法、`onBeforeChange/onChange/onCurrentIndexChange` 顺序、零/单页、页数增加时的合法受控值、无限/有限及 RTL。Vue `tests/vue/Carousel.spec.ts:146–189` 的缩长回归已存在。React `tests/react/Carousel.spec.tsx:121–139,209–228,391–460` 覆盖另外三条状态路径。
-- **本地验证**　`pnpm exec vitest run tests/core/carousel-utils.spec.ts tests/react/Carousel.spec.tsx tests/vue/Carousel.spec.ts`。
 
 ### O180 Tree 懒加载的 busy 状态落到键带前缀的另一行
 

@@ -333,6 +333,114 @@ describe('Carousel', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Go to slide 1' }))
       expect(onBeforeChange).not.toHaveBeenCalled()
     })
+
+    it('keeps the clamped uncontrolled index after slides shrink and grow again', () => {
+      const onBeforeChange = vi.fn()
+      const onCurrentIndexChange = vi.fn()
+      const onChange = vi.fn()
+      const callbacks = { onBeforeChange, onCurrentIndexChange, onChange }
+      const { container, rerender } = render(
+        <Carousel speed={0} {...callbacks}>
+          {slides().slice(0, 3)}
+        </Carousel>
+      )
+      const activeSlide = () =>
+        container.querySelector('[data-tiger-carousel-slide="active"]') as HTMLElement
+      const slideByLabel = (label: string) =>
+        Array.from(container.querySelectorAll('[data-tiger-carousel-slide]')).find(
+          (node) => node.getAttribute('aria-label') === label
+        ) as HTMLElement
+
+      fireEvent.click(screen.getByRole('button', { name: 'Go to slide 3' }))
+      expect(activeSlide()).toHaveAttribute('aria-label', 'Slide 3 of 3')
+      expect(onChange).toHaveBeenLastCalledWith(2, 0)
+
+      onBeforeChange.mockClear()
+      onCurrentIndexChange.mockClear()
+      onChange.mockClear()
+
+      rerender(
+        <Carousel speed={0} {...callbacks}>
+          {slides().slice(0, 2)}
+        </Carousel>
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 2 of 2')
+      expect(activeSlide()).toHaveAttribute('aria-label', 'Slide 2 of 2')
+
+      rerender(
+        <Carousel speed={0} {...callbacks}>
+          {slides().slice(0, 3)}
+        </Carousel>
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 2 of 3')
+      expect(activeSlide()).toHaveAttribute('aria-label', 'Slide 2 of 3')
+      expect(slideByLabel('Slide 2 of 3')).not.toHaveAttribute('aria-hidden')
+      expect(slideByLabel('Slide 1 of 3')).toHaveAttribute('aria-hidden', 'true')
+      expect(slideByLabel('Slide 1 of 3')).toHaveAttribute('data-tiger-carousel-slide', 'inactive')
+      expect(slideByLabel('Slide 3 of 3')).toHaveAttribute('aria-hidden', 'true')
+      expect(slideByLabel('Slide 3 of 3')).toHaveAttribute('data-tiger-carousel-slide', 'inactive')
+      expect(onBeforeChange).not.toHaveBeenCalled()
+      expect(onCurrentIndexChange).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Go to slide 3' }))
+      expect(onBeforeChange.mock.calls).toEqual([[1, 2]])
+      expect(onCurrentIndexChange.mock.calls).toEqual([[2]])
+      expect(onChange.mock.calls).toEqual([[2, 1]])
+      expect(onBeforeChange.mock.invocationCallOrder[0]).toBeLessThan(
+        onCurrentIndexChange.mock.invocationCallOrder[0]
+      )
+      expect(onCurrentIndexChange.mock.invocationCallOrder[0]).toBeLessThan(
+        onChange.mock.invocationCallOrder[0]
+      )
+      expect(activeSlide()).toHaveAttribute('aria-label', 'Slide 3 of 3')
+    })
+
+    it('settles on the clamped slide without stale transition state when slides shrink mid-transition', () => {
+      const { container, rerender } = render(
+        <Carousel speed={500} infinite>
+          {slides()}
+        </Carousel>
+      )
+      const track = container.querySelector('[data-tiger-carousel-track]') as HTMLElement
+      const activeSlide = () =>
+        container.querySelector('[data-tiger-carousel-slide="active"]') as HTMLElement
+
+      fireEvent.click(screen.getByRole('button', { name: 'Go to slide 3' }))
+      expect(activeSlide()).toHaveAttribute('aria-label', 'Slide 3 of 3')
+      expect(track.style.transform).toBe('translate3d(-200%, 0, 0)')
+      expect(track).not.toHaveClass('tiger-carousel-track-instant')
+
+      rerender(
+        <Carousel speed={500} infinite>
+          {slides().slice(0, 2)}
+        </Carousel>
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 2 of 2')
+      expect(activeSlide()).toHaveTextContent('Slide 2 link')
+      expect(activeSlide()).toHaveAttribute('aria-label', 'Slide 2 of 2')
+      expect(track.style.transform).toBe('translate3d(0%, 0, 0)')
+      expect(track.firstElementChild).toBe(activeSlide())
+      expect(track).toHaveClass('tiger-carousel-track-instant')
+
+      rerender(
+        <Carousel speed={500} infinite>
+          {slides()}
+        </Carousel>
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 2 of 3')
+      expect(activeSlide()).toHaveTextContent('Slide 2 link')
+      expect(track.style.transform).toBe('translate3d(0%, 0, 0)')
+
+      act(() => {
+        vi.advanceTimersByTime(64)
+      })
+      expect(track).not.toHaveClass('tiger-carousel-track-instant')
+      fireEvent.transitionEnd(track)
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 2 of 3')
+      expect(activeSlide()).toHaveTextContent('Slide 2 link')
+      expect(track.style.transform).toBe('translate3d(0%, 0, 0)')
+    })
   })
 
   describe('Autoplay', () => {
