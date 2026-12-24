@@ -171,6 +171,31 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     const trackRef = useRef<HTMLDivElement | null>(null)
     const wrappingRef = useRef(false)
     const pendingTransitionRef = useRef<CarouselWindowTransition | null>(null)
+    const transitionFramesRef = useRef<{ outer?: number; inner?: number } | null>(null)
+    const cancelTransitionFrames = useCallback(() => {
+      const chain = transitionFramesRef.current
+      transitionFramesRef.current = null
+      if (chain?.outer) cancelAnimationFrame(chain.outer)
+      if (chain?.inner) cancelAnimationFrame(chain.inner)
+    }, [])
+    const scheduleTransitionFrames = useCallback(
+      (settle: () => void, valid?: () => boolean) => {
+        cancelTransitionFrames()
+        const chain: { outer?: number; inner?: number } = {}
+        transitionFramesRef.current = chain
+        chain.outer = requestAnimationFrame(() => {
+          chain.outer = undefined
+          if (transitionFramesRef.current !== chain) return
+          chain.inner = requestAnimationFrame(() => {
+            chain.inner = undefined
+            if (transitionFramesRef.current !== chain) return
+            transitionFramesRef.current = null
+            if (!valid || valid()) settle()
+          })
+        })
+      },
+      [cancelTransitionFrames]
+    )
     const requestedIndexRef = useRef(
       controlledCurrentIndex !== undefined ? controlledCurrentIndex : defaultCurrentIndex
     )
@@ -223,37 +248,45 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     const reducedMotionRef = useRef(reducedMotion)
     reducedMotionRef.current = reducedMotion
 
-    const applyWindowPlan = useCallback((plan: CarouselWindowTransition) => {
-      pendingTransitionRef.current = null
-      // Reduced motion forces a 0ms duration through the shared CSS rule, so
-      // a wrap must not wait for a transitionend that never fires.
-      const duration = speedRef.current <= 0 || reducedMotionRef.current ? 0 : speedRef.current
-      if (plan.fromOffset === plan.toOffset || duration === 0) {
-        wrappingRef.current = false
-        setSnapPending(false)
-        setBaseIndex(plan.windowStart)
-        setTrackOffset(0)
-        return
-      }
-      wrappingRef.current = true
-      pendingTransitionRef.current = plan
-      if (plan.normalizeAfter) {
-        setSnapPending(false)
-        setBaseIndex(plan.base)
-        setTrackOffset(plan.toOffset)
-        return
-      }
-      setSnapPending(true)
-      setBaseIndex(plan.base)
-      setTrackOffset(plan.fromOffset)
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (pendingTransitionRef.current !== plan) return
+    useEffect(() => {
+      return () => cancelTransitionFrames()
+    }, [cancelTransitionFrames])
+
+    const applyWindowPlan = useCallback(
+      (plan: CarouselWindowTransition) => {
+        cancelTransitionFrames()
+        pendingTransitionRef.current = null
+        // Reduced motion forces a 0ms duration through the shared CSS rule, so
+        // a wrap must not wait for a transitionend that never fires.
+        const duration = speedRef.current <= 0 || reducedMotionRef.current ? 0 : speedRef.current
+        if (plan.fromOffset === plan.toOffset || duration === 0) {
+          wrappingRef.current = false
           setSnapPending(false)
+          setBaseIndex(plan.windowStart)
+          setTrackOffset(0)
+          return
+        }
+        wrappingRef.current = true
+        pendingTransitionRef.current = plan
+        if (plan.normalizeAfter) {
+          setSnapPending(false)
+          setBaseIndex(plan.base)
           setTrackOffset(plan.toOffset)
-        })
-      })
-    }, [])
+          return
+        }
+        setSnapPending(true)
+        setBaseIndex(plan.base)
+        setTrackOffset(plan.fromOffset)
+        scheduleTransitionFrames(
+          () => {
+            setSnapPending(false)
+            setTrackOffset(plan.toOffset)
+          },
+          () => pendingTransitionRef.current === plan
+        )
+      },
+      [cancelTransitionFrames, scheduleTransitionFrames]
+    )
 
     // Re-plan the window from the live track state. An in-flight plan already
     // heading to the same window absorbs the input; otherwise the rendered
@@ -459,9 +492,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       setSnapPending(true)
       setBaseIndex(plan.windowStart)
       setTrackOffset(0)
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => setSnapPending(false))
-      })
+      scheduleTransitionFrames(() => setSnapPending(false))
     }
 
     const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {

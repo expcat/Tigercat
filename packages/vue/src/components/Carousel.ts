@@ -4,6 +4,7 @@ import {
   ref,
   watch,
   onMounted,
+  onBeforeUnmount,
   onUnmounted,
   useId,
   PropType,
@@ -196,6 +197,28 @@ export const Carousel = defineComponent({
       props.currentIndex !== undefined ? props.currentIndex : props.defaultCurrentIndex
     )
     let pendingTransition: CarouselWindowTransition | null = null
+    let transitionFrames: { outer?: number; inner?: number } | null = null
+    const cancelTransitionFrames = () => {
+      const chain = transitionFrames
+      transitionFrames = null
+      if (chain?.outer) cancelAnimationFrame(chain.outer)
+      if (chain?.inner) cancelAnimationFrame(chain.inner)
+    }
+    const scheduleTransitionFrames = (settle: () => void, valid?: () => boolean) => {
+      cancelTransitionFrames()
+      const chain: { outer?: number; inner?: number } = {}
+      transitionFrames = chain
+      chain.outer = requestAnimationFrame(() => {
+        chain.outer = undefined
+        if (transitionFrames !== chain) return
+        chain.inner = requestAnimationFrame(() => {
+          chain.inner = undefined
+          if (transitionFrames !== chain) return
+          transitionFrames = null
+          if (!valid || valid()) settle()
+        })
+      })
+    }
 
     let autoplayController: CarouselAutoplayController | null = null
     let pointerSession: {
@@ -257,6 +280,7 @@ export const Carousel = defineComponent({
     )
 
     const applyWindowPlan = (plan: CarouselWindowTransition) => {
+      cancelTransitionFrames()
       pendingTransition = null
       if (plan.fromOffset === plan.toOffset || effectiveDuration.value === 0) {
         wrapping.value = false
@@ -276,13 +300,13 @@ export const Carousel = defineComponent({
       snapPending.value = true
       baseIndex.value = plan.base
       trackOffset.value = plan.fromOffset
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (pendingTransition !== plan) return
+      scheduleTransitionFrames(
+        () => {
           snapPending.value = false
           trackOffset.value = plan.toOffset
-        })
-      })
+        },
+        () => pendingTransition === plan
+      )
     }
 
     // Re-plan the window from the live track state. An in-flight plan already
@@ -454,11 +478,12 @@ export const Carousel = defineComponent({
           pendingTransition = null
           wrapping.value = false
           snapPending.value = true
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              if (!pendingTransition) snapPending.value = false
-            })
-          })
+          scheduleTransitionFrames(
+            () => {
+              snapPending.value = false
+            },
+            () => !pendingTransition
+          )
         }
         if (!wrapping.value) {
           baseIndex.value = windowStart.value
@@ -479,6 +504,10 @@ export const Carousel = defineComponent({
         viewportNode.addEventListener('pointercancel', handlePointerCancel)
       }
       if (autoplayEnabled.value) startAutoplay()
+    })
+
+    onBeforeUnmount(() => {
+      cancelTransitionFrames()
     })
 
     onUnmounted(() => {
@@ -610,10 +639,8 @@ export const Carousel = defineComponent({
         snapPending.value = true
         baseIndex.value = plan.windowStart
         trackOffset.value = 0
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            snapPending.value = false
-          })
+        scheduleTransitionFrames(() => {
+          snapPending.value = false
         })
       }
 

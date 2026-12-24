@@ -185,6 +185,44 @@ describe('Carousel', () => {
       expect(track.style.transform).toBe('translate3d(0%, 0, 0)')
       expect(track.firstElementChild).toHaveTextContent('B')
     })
+
+    it('cancels the pending backward transition frames on unmount', async () => {
+      const queue = new Map<number, FrameRequestCallback>()
+      let nextId = 1
+      let executed = 0
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((cb: FrameRequestCallback) => {
+          const id = nextId++
+          queue.set(id, (ts: number) => {
+            executed++
+            cb(ts)
+          })
+          return id
+        })
+      )
+      const cancelSpy = vi.fn((id: number) => {
+        queue.delete(id)
+      })
+      vi.stubGlobal('cancelAnimationFrame', cancelSpy)
+
+      const { unmount } = render(Carousel, {
+        props: { defaultCurrentIndex: 1, speed: 500, infinite: false },
+        slots: { default: () => slideNodes() }
+      })
+      expect(queue.size).toBe(0)
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Go to slide 1' }))
+      expect(queue.size).toBe(1)
+
+      unmount()
+      expect(queue.size).toBe(0)
+      expect(cancelSpy).toHaveBeenCalled()
+
+      for (const cb of Array.from(queue.values())) cb(16)
+      expect(executed).toBe(0)
+      expect(queue.size).toBe(0)
+    })
   })
 
   describe('Navigation', () => {
