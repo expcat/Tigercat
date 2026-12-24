@@ -517,9 +517,11 @@ export const ActivityFeed: React.FC<ActivityFeedProps> = ({
           <button
             type="button"
             onClick={() => {
-              flightRef.current.reset()
+              const flight = flightRef.current
+              if (loading || flight.inFlight) return
+              flight.reset()
               const start = onLoadMoreRef.current
-              if (start) flightRef.current.begin(start())
+              if (start) flight.begin(start())
             }}>
             {labels.retryText}
           </button>

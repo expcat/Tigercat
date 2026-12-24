@@ -224,7 +224,7 @@ export const InfiniteScroll: React.FC<InfiniteScrollProps> = ({
         type="button"
         disabled={disabled || undefined}
         onClick={() => {
-          if (disabled) return
+          if (disabled || loading || flightRef.current.inFlight) return
           flightRef.current.reset()
           const result = onLoadMoreRef.current?.()
           flightRef.current.begin(result)

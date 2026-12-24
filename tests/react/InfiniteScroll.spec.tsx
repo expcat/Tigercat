@@ -224,6 +224,38 @@ describe('InfiniteScroll (React)', () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores Retry while a manual retry is pending, then retries after settle', async () => {
+    const deferreds: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = []
+    const onLoadMore = vi.fn(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          deferreds.push({ resolve, reject })
+        })
+    )
+    render(
+      <InfiniteScroll error hasMore onLoadMore={onLoadMore}>
+        <div>one</div>
+      </InfiniteScroll>
+    )
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+    expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+    deferreds[0]!.resolve(undefined)
+    await Promise.resolve()
+    await Promise.resolve()
+    fireEvent.click(retry)
+    expect(onLoadMore).toHaveBeenCalledTimes(2)
+
+    deferreds[1]!.reject(new Error('retry failed'))
+    await Promise.resolve()
+    await Promise.resolve()
+    fireEvent.click(retry)
+    expect(onLoadMore).toHaveBeenCalledTimes(3)
+    deferreds[2]!.resolve(undefined)
+  })
+
   it('does not load when disabled or exhausted', async () => {
     const onLoadMore = vi.fn()
     const { rerender } = render(

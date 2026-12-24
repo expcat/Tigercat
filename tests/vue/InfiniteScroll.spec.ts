@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/vue'
+import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
 import { InfiniteScroll } from '@expcat/tigercat-vue/InfiniteScroll'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -233,6 +233,37 @@ describe('InfiniteScroll (Vue)', () => {
     await rerender({ error: true, hasMore: true, disabled: false, onLoadMore })
     await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onLoadMore).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores Retry while a manual retry is pending, then retries after settle', async () => {
+    const deferreds: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = []
+    const onLoadMore = vi.fn(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          deferreds.push({ resolve, reject })
+        })
+    )
+    render(InfiniteScroll, {
+      props: { error: true, hasMore: true, onLoadMore },
+      slots: { default: () => h('div', {}, 'one') }
+    })
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    await fireEvent.click(retry)
+    await fireEvent.click(retry)
+    expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+    deferreds[0]!.resolve(undefined)
+    await waitFor(async () => {
+      await fireEvent.click(retry)
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+    })
+
+    deferreds[1]!.reject(new Error('retry failed'))
+    await waitFor(async () => {
+      await fireEvent.click(retry)
+      expect(onLoadMore).toHaveBeenCalledTimes(3)
+    })
+    deferreds[2]!.resolve(undefined)
   })
 
   it('does not emit load-more when disabled or exhausted', async () => {

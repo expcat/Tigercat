@@ -710,6 +710,7 @@ export const ActivityFeed = defineComponent({
                   {
                     type: 'button',
                     onClick: () => {
+                      if (props.loading || flight.inFlight) return
                       flight.reset()
                       flight.begin(emitWithReturn(instance, 'load-more'))
                     }

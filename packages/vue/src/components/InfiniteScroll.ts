@@ -297,7 +297,7 @@ export const InfiniteScroll = defineComponent({
                   type: 'button',
                   disabled: props.disabled || undefined,
                   onClick: () => {
-                    if (props.disabled) return
+                    if (props.disabled || props.loading || flight.inFlight) return
                     flight.reset()
                     beginLoad()
                   }
