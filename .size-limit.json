@@ -289,7 +289,7 @@
   {
     "name": "React ContextMenu subpath",
     "path": "packages/react/dist/components/ContextMenu.mjs",
-    "limit": "7 kB",
+    "limit": "8 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",

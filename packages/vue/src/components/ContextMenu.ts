@@ -61,6 +61,7 @@ import {
   type FloatingPlacement
 } from '@expcat/tigercat-core'
 import { captureContextMenuFocus } from '../../../core/src/internal/context-menu-focus'
+import { isPanelWithinClippingBounds } from '../../../core/src/internal/inline-submenu'
 import { usePopupMenuTypeahead } from '../utils/use-popup-menu-typeahead'
 import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
@@ -329,16 +330,46 @@ export const ContextMenuSub = /* @__PURE__ */ defineComponent({
 
     const focusChildOnOpen = ref(false)
 
+    onBeforeUnmount(() => {
+      focusChildOnOpen.value = false
+    })
+
+    const panelInBounds = ref(false)
+    watch(
+      [
+        portalEnabled,
+        isExpanded,
+        () => overlay.positioned.value,
+        () => overlay.floatingStyles.value
+      ],
+      () => {
+        const style = overlay.floatingStyles.value
+        panelInBounds.value = Boolean(
+          !portalEnabled.value &&
+          isExpanded.value &&
+          overlay.positioned.value &&
+          style.visibility === 'hidden' &&
+          popupRef.value &&
+          isPanelWithinClippingBounds(popupRef.value)
+        )
+      },
+      { flush: 'post', immediate: true }
+    )
+
     const focusOpenChild = () => {
       const popup = popupRef.value
-      if (!focusChildOnOpen.value || !popup) return
-      if (!overlay.positioned.value || overlay.referenceHidden.value) return
+      if (!focusChildOnOpen.value || !popup || !overlay.positioned.value) return
+      if (overlay.referenceHidden.value && !panelInBounds.value) return
+      if (popup.style.visibility === 'hidden') {
+        nextTick(focusOpenChild)
+        return
+      }
       focusChildOnOpen.value = false
       focusFirstMenuItem(popup)
     }
 
     watch(
-      [() => overlay.positioned.value, () => overlay.referenceHidden.value],
+      [() => overlay.positioned.value, () => overlay.referenceHidden.value, panelInBounds],
       () => {
         focusOpenChild()
       },
@@ -407,6 +438,13 @@ export const ContextMenuSub = /* @__PURE__ */ defineComponent({
     }
 
     const mergedStyle = computed(() => mergeStyleValues(attrsStyle, props.style))
+
+    const menuPopupStyle = computed(() => {
+      const style = overlay.floatingStyles.value
+      return !portalEnabled.value && overlay.positioned.value && panelInBounds.value
+        ? { ...style, visibility: 'visible' as const }
+        : style
+    })
 
     const popupClasses = computed(() =>
       classNames(overlay.floatingClasses.value, CONTEXT_MENU_ENTER_CLASS)
@@ -492,7 +530,7 @@ export const ContextMenuSub = /* @__PURE__ */ defineComponent({
         {
           ref: popupRef,
           class: popupClasses.value,
-          style: overlay.floatingStyles.value,
+          style: menuPopupStyle.value,
           'data-positioned': overlay.positioned.value,
           'data-tiger-context-menu-sub': '',
           onMouseenter: handleMouseEnter,

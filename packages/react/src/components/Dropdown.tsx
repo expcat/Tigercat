@@ -5,8 +5,10 @@ import React, {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from 'react'
 import {
   classNames,
@@ -36,6 +38,7 @@ import {
   type PopupMenuItem
 } from '@expcat/tigercat-core'
 import { restoreDropdownFocus } from '../../../core/src/internal/dropdown-focus'
+import { isPanelWithinClippingBounds } from '../../../core/src/internal/inline-submenu'
 import { PopupMenuList } from './popup-menu-items'
 import { useControlledState } from '../hooks/useControlledState'
 import { renderOverlayPortal, useAnchoredOverlay } from '../utils/overlay'
@@ -187,6 +190,7 @@ export const Dropdown = forwardRef<HTMLElement, DropdownProps>(function Dropdown
   })
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const parentMenu = useContext(DropdownContext)
   const triggerRef = useRef<HTMLElement | null>(null)
   const floatingRef = useRef<HTMLDivElement>(null)
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
@@ -337,6 +341,21 @@ export const Dropdown = forwardRef<HTMLElement, DropdownProps>(function Dropdown
     }
   })
 
+  const [panelInBounds, setPanelInBounds] = useState(false)
+  useLayoutEffect(() => {
+    if (
+      !parentMenu ||
+      portal ||
+      !overlay.positioned ||
+      overlay.floatingStyles.visibility !== 'hidden'
+    ) {
+      if (panelInBounds) setPanelInBounds(false)
+      return
+    }
+    const next = floatingRef.current ? isPanelWithinClippingBounds(floatingRef.current) : false
+    if (next !== panelInBounds) setPanelInBounds(next)
+  }, [parentMenu, portal, overlay.positioned, overlay.floatingStyles, panelInBounds])
+
   useEffect(() => {
     if (!visible) {
       focusEdgeRef.current = null
@@ -425,13 +444,22 @@ export const Dropdown = forwardRef<HTMLElement, DropdownProps>(function Dropdown
     }
   })
 
+  const menuWrapperStyle =
+    parentMenu &&
+    !portal &&
+    overlay.positioned &&
+    overlay.floatingStyles.visibility === 'hidden' &&
+    panelInBounds
+      ? { ...overlay.floatingStyles, visibility: 'visible' as const }
+      : overlay.floatingStyles
+
   const menuWrapperNode =
     visible && (menuElement || (items && items.length > 0)) ? (
       <div
         ref={floatingRef}
         id={items && items.length > 0 && !menuElement ? menuId : undefined}
         className={classNames(overlay.floatingClasses, DROPDOWN_ENTER_CLASS)}
-        style={overlay.floatingStyles}
+        style={menuWrapperStyle}
         data-positioned={overlay.positioned}
         data-tiger-dropdown-menu=""
         role={items && items.length > 0 ? 'menu' : undefined}

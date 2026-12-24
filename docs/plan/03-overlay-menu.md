@@ -12,15 +12,14 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                                                                                           |
-| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                  | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                     |
-| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content           | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                           |
-| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                   | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                                   |
-| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                   | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                      |
-| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器 | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                            |
-| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言               | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                              |
-| O321 | W2   | 双端 | 声明式 ContextMenuSub 的第三层被父菜单裁剪时同样隐藏并失焦       | I01-F50 | portal: false 的声明式 ContextMenuSub 三层里，触发项被父菜单 overflow 裁剪时子层可见且焦点落在首个项；O132–O134 与 O316 的读数不变。 |
+| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                              |
+| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ------------------------------------------------------- |
+| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                  | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。        |
+| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content           | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。              |
+| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                   | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。      |
+| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                   | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。         |
+| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器 | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。               |
+| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言               | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。 |
 
 ## 实施与验证
 
@@ -89,14 +88,6 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
-
-### O321 声明式 ContextMenuSub 的第三层被父菜单裁剪时同样隐藏并失焦
-
-- **现状**　O316 实现对话的同构探针（2026-12-24，Chromium 149.0.7827.55，正式包）：两端声明式 `ContextMenuSub` 三层、`portal: false`、More 排第六且被根菜单裁剪时，第三层同样 `hidden`，焦点停在触发器。子层以 `relative` 内联在父菜单里，不经 `overlay.floatingStyles`，没有带 `data-positioned` 的包装层，O316 对 Vue `Dropdown` 包装层的修法覆盖不到它；基点与 O316 改后相同。探针 `.local/review/2026-12-11/scratch/O316/decl.mjs`（不入 git）。
-- **实施**　让声明式 `ContextMenuSub` 在被裁剪时把触发项滚入可见区，或等价地保持子层可见并保住焦点，判定口径沿用 O316（面板自身仍在视口与裁剪祖先的交集内就不隐藏）。先测 React `Dropdown` 的声明式子层是否同构，复现就一并修，不复现在报告里写明。定位 helper 与浮层 composable 要改时先停下报告影响面。
-- **收益（以实测为准）**　同一夹具下两端第三层由 `hidden` 变为可见，焦点落在首个项。
-- **消费方与回归**　O316 的验收探针与 O134 的回归矩阵、声明式与 `items` 两种写法的 ContextMenu / Dropdown、键盘与指针打开、SSR、a11y。
-- **本地验证**　`pnpm exec vitest run tests/vue/ContextMenu.spec.ts tests/react/ContextMenu.spec.tsx tests/core/menu-controller.spec.ts`；Chromium 复跑 `decl.mjs`；`pnpm test:group:navigation`。
 
 ## 测试空档与折并
 
