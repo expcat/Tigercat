@@ -93,10 +93,17 @@ export const Tree = forwardRef<HTMLDivElement, TreeProps>(function Tree(props, r
       onFocus={ctx.handleTreeFocusIn}
       onBlur={ctx.handleTreeFocusOut}
       onKeyDown={(event) => {
-        const attr = (event.target as HTMLElement)
-          .closest('[data-tiger-treeitem-key]')
-          ?.getAttribute('data-tiger-treeitem-key')
-        if (attr == null) return
+        const target = event.target as HTMLElement
+        const rowEl = target.closest('[data-tiger-treeitem-key]')
+        const attr = rowEl?.getAttribute('data-tiger-treeitem-key')
+        if (attr == null || !rowEl || rowEl.closest('[role="tree"]') !== event.currentTarget) return
+        const control = target.closest('input, button, select, textarea, a[href]')
+        if (
+          control &&
+          !(control.parentElement === rowEl && control.getAttribute('aria-hidden') === 'true')
+        ) {
+          return
+        }
         ctx.handleKeyDown(event, parseTreeKeyId(attr))
       }}>
       {ctx.virtual ? (

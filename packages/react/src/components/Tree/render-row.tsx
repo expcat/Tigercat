@@ -120,7 +120,6 @@ export function renderTreeRow(
       onFocus={() => {
         if (!row.disabled) ctx.setActiveKey(node.key)
       }}
-      onKeyDown={(event) => ctx.handleKeyDown(event, node.key)}
       onClick={(event) => ctx.handleNodeClick(node, event)}>
       {indent.map((slot) => (
         <span key={slot.key} className={getTreeIndentSlotClasses(slot)} aria-hidden="true" />

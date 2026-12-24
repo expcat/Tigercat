@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                 |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                        |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                   |
-| O181 | W2   | 双端  | React Tree 把未命中按键两次写入字母导航缓冲                                      | C23-F03 | 一个未命中字符只写入一次缓冲，后续字母查找正确。                                                                                                      |
 | O182 | W2   | 双端  | Vue VirtualList 卸载后仍保留滚动容器的尺寸观察                                   | C23-F04 | Vue 动态列表卸载时断开实际滚动容器的尺寸观察。                                                                                                        |
 | O183 | W2   | 双端  | InfiniteScroll 在一次重试未完成时仍再次调用加载回调                              | C23-F05 | 连续重试只发一个请求；失败后再点能发第二个。                                                                                                          |
 | O184 | W2   | 双端  | InfiniteScroll 无 IntersectionObserver 时首次成功后不再自动加载                  | C23-F06 | 无 IO 时首次成功后离开再滚入可继续自动加载。                                                                                                          |
@@ -86,14 +85,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O181 React Tree 把未命中按键两次写入字母导航缓冲
-
-- **现状**　`packages/react/src/components/Tree/render-row.tsx:123` 与 `packages/react/src/components/Tree.tsx:95–100` 都调用 `handleKeyDown`，`packages/react/src/components/Tree/state.ts:526–560` 在未命中且无键盘动作时允许冒泡。Core `packages/core/src/utils/typeahead-highlight.ts:29–34` 未命中仍保留字符。
-- **实施**　沿现有容器委派处理一次，保留从目标行解析 typed key、已处理键的默认取消和 Vue/React 各自焦点调度。稳定无匹配按键的入口 2→1 次，各少一次标签和禁用数组构造。修复后可动态出现的有效前缀可命中，浏览器帧耗时待测。
-- **收益（实测依据）**　可见项变化后，正确的多字符前缀在 React 中失配。每个未命中按键还重复遍历可见项以构造两份标签和禁用数组。
-- **消费方与回归**　双端包根和 `/Tree`、普通及虚拟行、树内嵌套控件与嵌套树的事件所有权。保留 Arrow/Enter/Space、RTL、拖放、禁用跳过、同字母循环及 `tabindex`。避免取消未处理按键。修饰键与字母导航的组合见 O139，Tree 开启搜索时上方输入也要保留原键盘行为。
-- **本地验证**　`pnpm exec vitest run tests/core/tree-utils.spec.ts tests/react/Tree.spec.tsx tests/vue/Tree.spec.ts`。
 
 ### O182 Vue VirtualList 卸载后仍保留滚动容器的尺寸观察
 

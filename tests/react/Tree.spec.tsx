@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as TigerCore from '@expcat/tigercat-core'
 import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
 import { Tree } from '@expcat/tigercat-react/Tree'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -371,6 +372,83 @@ describe('Tree', () => {
       await waitFor(() =>
         expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Melon' }))
       )
+    })
+
+    it('matches a two-character prefix and prefixes revealed after an initial miss', async () => {
+      const user = userEvent.setup()
+      const staticView = render(
+        <Tree
+          treeData={[
+            { key: 'al', label: 'Almond' },
+            { key: 'ap', label: 'Apricot' },
+            { key: 'av', label: 'Avocado' }
+          ]}
+        />
+      )
+      act(() => {
+        screen.getByRole('treeitem', { name: 'Almond' }).focus()
+      })
+      await user.keyboard('ap')
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Apricot' }))
+      )
+      staticView.unmount()
+
+      const treeData = [
+        { key: 'base', label: 'Base' },
+        { key: 'branch', label: 'Branch', children: [{ key: 'apple', label: 'Apple' }] }
+      ]
+      const { rerender } = render(<Tree treeData={treeData} expandedKeys={[]} />)
+      act(() => {
+        screen.getByRole('treeitem', { name: 'Base' }).focus()
+      })
+      await user.keyboard('a')
+      expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Base' }))
+
+      rerender(<Tree treeData={treeData} expandedKeys={['branch']} />)
+      await user.keyboard('p')
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Apple' }))
+      )
+    })
+
+    it('enters typeahead once for an unmatched key and leaves default uncancelled', () => {
+      const pushed: string[] = []
+      const originalCreate = TigerCore.createTypeaheadHighlight
+      const spy = vi.spyOn(TigerCore, 'createTypeaheadHighlight').mockImplementation((timeout) => {
+        const instance = originalCreate(timeout)
+        return {
+          ...instance,
+          push(character, labels, fromIndex, disabled, now) {
+            pushed.push(character)
+            return instance.push(character, labels, fromIndex, disabled, now)
+          }
+        }
+      })
+      try {
+        const outerKeyDown = vi.fn()
+        render(
+          <div onKeyDown={outerKeyDown}>
+            <Tree
+              treeData={[
+                { key: 'b', label: 'Banana' },
+                { key: 'c', label: 'Cherry' }
+              ]}
+            />
+          </div>
+        )
+        const banana = screen.getByRole('treeitem', { name: 'Banana' })
+        act(() => {
+          banana.focus()
+        })
+        pushed.length = 0
+        const notPrevented = fireEvent.keyDown(banana, { key: 'z' })
+        expect(notPrevented).toBe(true)
+        expect(outerKeyDown).toHaveBeenCalledTimes(1)
+        expect(pushed).toEqual(['z'])
+      } finally {
+        spy.mockRestore()
+      }
     })
   })
 
