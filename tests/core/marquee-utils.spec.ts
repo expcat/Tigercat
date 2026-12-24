@@ -24,7 +24,8 @@ import {
   resolveMarqueePauseOnFocus,
   resolveMarqueePauseOnHover,
   resolveMarqueeRegion,
-  resolveMarqueeRepeat
+  resolveMarqueeRepeat,
+  syncMarqueeClones
 } from '@expcat/tigercat-core'
 import {
   MARQUEE_COPIES_VAR,
@@ -241,6 +242,62 @@ describe('marquee-utils', () => {
 
     it('does not install a style element', () => {
       expect(document.getElementById('tiger-ui-marquee-styles')).toBeNull()
+    })
+  })
+
+  describe('syncMarqueeClones', () => {
+    it('syncs only direct clones of a nested track and leaves inner clones to their own sync', async () => {
+      const makeTrack = (text: string, id?: string) => {
+        const track = document.createElement('div')
+        track.setAttribute('data-marquee-track', '')
+        const source = document.createElement('div')
+        source.setAttribute('data-marquee-content', '')
+        const button = document.createElement('button')
+        if (id) button.id = id
+        button.textContent = text
+        source.appendChild(button)
+        const clone = document.createElement('div')
+        clone.setAttribute('data-marquee-content', '')
+        clone.setAttribute('data-marquee-clone', '')
+        clone.setAttribute('aria-hidden', 'true')
+        track.append(source, clone)
+        return { track, source, clone, button }
+      }
+
+      const inner = makeTrack('inner-A', 'marquee-live')
+      const outer = makeTrack('outer')
+      outer.source.appendChild(inner.track)
+      document.body.appendChild(outer.track)
+      const stopInner = syncMarqueeClones(inner.track)
+      const stopOuter = syncMarqueeClones(outer.track)
+      try {
+        const directClones = (track: HTMLElement) =>
+          Array.from(track.children).filter((el) => el.hasAttribute('data-marquee-clone'))
+        expect(inner.clone.querySelectorAll('button')).toHaveLength(1)
+        const outerClones = directClones(outer.track)
+        expect(outerClones).toHaveLength(1)
+        expect(outerClones[0].children).toHaveLength(outer.source.children.length)
+        const innerTrackInOuterClone =
+          outerClones[0].querySelector<HTMLElement>('[data-marquee-track]')
+        expect(innerTrackInOuterClone).not.toBeNull()
+        expect(
+          innerTrackInOuterClone!.querySelectorAll<HTMLElement>('[data-marquee-clone]')[0].children
+        ).toHaveLength(1)
+
+        inner.button.firstChild!.textContent = 'inner-B'
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(inner.clone.textContent).toBe('inner-B')
+        expect(outerClones[0].textContent).toContain('inner-B')
+        expect(outer.track.querySelectorAll('#marquee-live')).toHaveLength(1)
+        expect(outer.clone.querySelectorAll('#marquee-live')).toHaveLength(0)
+
+        stopOuter()
+        stopInner()
+      } finally {
+        stopOuter()
+        stopInner()
+        outer.track.remove()
+      }
     })
   })
 })

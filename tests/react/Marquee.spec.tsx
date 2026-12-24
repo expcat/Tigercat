@@ -68,6 +68,39 @@ describe('Marquee', () => {
       expect(texts()).toEqual(['1', '1'])
     })
 
+    it('keeps nested marquee clones owned by the inner marquee', async () => {
+      const { container } = render(
+        <Marquee repeat={2}>
+          <Marquee repeat={2}>
+            <button id="nested-live">A</button>
+          </Marquee>
+        </Marquee>
+      )
+      const roots = container.querySelectorAll('[data-marquee]')
+      const innerRoot = roots[1] as HTMLElement
+      const directClones = (root: HTMLElement) => {
+        const track = root.querySelector(':scope > [data-marquee-track]') as HTMLElement
+        return Array.from(track.children).filter((el) => el.hasAttribute('data-marquee-clone'))
+      }
+      expect(directClones(innerRoot)).toHaveLength(1)
+      expect(directClones(innerRoot)[0].querySelectorAll('button')).toHaveLength(1)
+      expect(directClones(innerRoot)[0].querySelectorAll('[data-marquee]')).toHaveLength(0)
+
+      const liveButton = innerRoot.querySelector('#nested-live') as HTMLButtonElement
+      liveButton.firstChild!.textContent = 'B'
+      await React.act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+
+      expect(directClones(innerRoot)[0].querySelectorAll('button')).toHaveLength(1)
+      expect(directClones(innerRoot)[0].textContent).toBe('B')
+      for (const clone of directClones(getRoot(container))) {
+        expect(clone.querySelectorAll('button')).toHaveLength(2)
+        expect(clone.textContent).toBe('BB')
+      }
+      expect(container.querySelectorAll('#nested-live')).toHaveLength(1)
+    })
+
     it('forwards the ref to the root region', () => {
       const rootRef = React.createRef<HTMLDivElement>()
       const { container } = render(

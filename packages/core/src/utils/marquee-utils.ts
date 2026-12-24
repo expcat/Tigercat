@@ -294,16 +294,22 @@ export function resolveMarqueeRegion(input: { ariaLabel?: string; labelledBy?: s
  * Duplicate copies stay in the layout for a seamless loop but must not take
  * focus or pointer. Same contract as a collapsed CollapsePanel wrapper.
  */
-function copyMarqueeCloneContents(track: HTMLElement): void {
-  const source = track.querySelector<HTMLElement>(
-    '[data-marquee-content]:not([data-marquee-clone])'
+function findMarqueeSource(track: HTMLElement): Element | undefined {
+  return Array.from(track.children).find(
+    (child) =>
+      child.hasAttribute('data-marquee-content') && !child.hasAttribute('data-marquee-clone')
   )
+}
+
+function copyMarqueeCloneContents(track: HTMLElement): void {
+  const source = findMarqueeSource(track)
   if (!source) return
-  const clones = track.querySelectorAll<HTMLElement>('[data-marquee-clone]')
-  clones.forEach((clone) => {
-    const copy = source.cloneNode(true) as HTMLElement
-    copy.querySelectorAll<HTMLElement>('[id]').forEach((node) => node.removeAttribute('id'))
-    clone.replaceChildren(...Array.from(copy.childNodes))
+  Array.from(track.children).forEach((clone) => {
+    if (clone.hasAttribute('data-marquee-clone')) {
+      const copy = source.cloneNode(true) as Element
+      copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'))
+      clone.replaceChildren(...Array.from(copy.childNodes))
+    }
   })
 }
 
@@ -316,9 +322,7 @@ export function syncMarqueeClones(track: HTMLElement | null | undefined): () => 
   if (!track) return () => {}
   copyMarqueeCloneContents(track)
   if (typeof MutationObserver === 'undefined') return () => {}
-  const source = track.querySelector<HTMLElement>(
-    '[data-marquee-content]:not([data-marquee-clone])'
-  )
+  const source = findMarqueeSource(track)
   if (!source) return () => {}
   const observer = new MutationObserver(() => {
     copyMarqueeCloneContents(track)

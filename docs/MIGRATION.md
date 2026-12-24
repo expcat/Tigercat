@@ -6,6 +6,34 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### 手写 Core `syncMarqueeClones` 的轨道直接子节点结构（O165）
+
+- **变化**　Core `syncMarqueeClones(track)` 只查找并同步 `track` 的直接子元素：直接 source 为首个同时带 `data-marquee-content` 且不带 `data-marquee-clone` 的直接子元素，直接 clone 为所有带 `data-marquee-clone` 的直接子元素。此前它用后代选择器查找任意深度的 source 与 clone，嵌套 Marquee 时外层会把内层 Marquee 根节点写进内层克隆并触发外层观察器自触发；但代价是若手写调用方把 `data-marquee-content`（source）或 `data-marquee-clone`（克隆节点）包在 `track` 的中间包装 `<div>` 等元素里，旧版会同步、新版不再初始化复制也不再随 source 更新同步（节点保持原内容）。公开 JSDoc 与 `skills/` 文档原本只描述把 live subtree 复制进 inert clones 并观察 source，未承诺支持中间包装层级。
+- **不变的场景**　React、Vue 的 `<Marquee>` 组件内部轨道本来就是 `track` 直接挂一份直接 source 和 `repeat - 1` 份直接 clone，本次完全不受影响（嵌套 `<Marquee>` 反而修复了互相污染），组件 props、事件、ARIA 与样式均不变。手写轨道只要保持 source 与 clone 为 `track` 的直接子元素，行为（包括 `inert` / `aria-hidden`、克隆内去 `[id]`、首次同步复制、source 子树内文字/属性/节点变更同步、观察首次 source 节点与返回的断开函数）与之前完全一致。
+- **迁移**　若你直接调用 Core 的 `syncMarqueeClones(track)` 且曾用中间包装层包裹 clone 或 source，去掉这层中间包装，让 source 与 clone 直接作为 `track` 的子元素即可（内层若还要嵌套自己的 `<Marquee>`，它自己的轨道由其组件自行维护）：
+
+```js
+import { syncMarqueeClones } from '@expcat/tigercat-core'
+
+// 迁移前（clone 被包在中间包装 div 里时不再同步）：
+// track.innerHTML = '<div data-marquee-content><button type="button">Live</button></div><div><div data-marquee-content data-marquee-clone inert aria-hidden="true"></div></div>'
+
+// 迁移后：source 与 clone 都是 track 的直接子元素
+const source = document.createElement('div')
+source.setAttribute('data-marquee-content', '')
+source.innerHTML = '<button type="button">Live</button>'
+const clone = document.createElement('div')
+clone.setAttribute('data-marquee-content', '')
+clone.setAttribute('data-marquee-clone', '')
+clone.setAttribute('inert', '')
+clone.setAttribute('aria-hidden', 'true')
+track.replaceChildren(source, clone)
+
+const stop = syncMarqueeClones(track)
+// 停止同步时调用：
+// stop()
+```
+
 ### Affix、Anchor、BackTop、ScrollSpy 跨文档滚动根解析（O158）
 
 - **变化**　传入另一份文档的 `Window`、滚动 `Element`、`Document`（或返回它们的 getter）作为 `target` / `getContainer` 时，Affix、Anchor（含 AnchorLink 点击）、BackTop、ScrollSpy 与 Core `resolveScrollRoot` 不再回退到应用窗口，而是解析并监听该所属文档的窗口（`defaultView`）或元素；事件目标、`innerHeight`、`scrollY`、标题 ID 查找、`scrollTo` 与 history/hash 写入也按该所属窗口和文档执行。同源 iframe 内省略 `target` / `getContainer` 且宿主不在任何 overflow 祖先内时，窗口根回退到所属 iframe 的 `Window` 而非父窗口（宿主在 overflow 祖先内时仍解析到该祖先，不变）。

@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                    |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                           |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                      |
-| O165 | W2   | 双端  | 嵌套 Marquee 会改写内层克隆并重复触发外层观察器                                  | C21-F02 | 外层 Marquee 不改内层克隆，嵌套稳定后观察器停止自触发。                                                                  |
 | O166 | W2   | 双端  | Marquee 只切换暂停状态也会重建所有克隆和内容监听                                 | C21-F03 | 单纯暂停不重建克隆与监听，真实内容变更仍同步。                                                                           |
 | O167 | W2   | 双端  | Carousel 的两帧过渡任务会在卸载和后续翻页后继续执行                              | C21-F04 | 卸载或第二次翻页后旧两帧任务不再改 DOM。                                                                                 |
 | O168 | W2   | 双端  | 暂停选项关闭期间离开 Carousel 或 Marquee 会留下过期暂停状态                      | C21-F05 | 暂停选项关闭时离开再打开，不遗留旧暂停状态。                                                                             |
@@ -91,14 +90,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O165 嵌套 Marquee 会改写内层克隆并重复触发外层观察器
-
-- **现状**　两端 `packages/react/src/components/Marquee.tsx:78–80,142–165`、`packages/vue/src/components/Marquee.ts:142–152,190–206` 都连接到 `packages/core/src/utils/marquee-utils.ts:296–306,314–331`。外层用后代选择器匹配所有克隆，将其真实内容连同内层 Marquee 写入内层克隆，后者处于外层观察的 subtree。Chromium 149.0.7827.55 中，各端挂载后内层克隆已有 2 个按钮、外层克隆 3 个，外层后代节点 25 个。
-- **实施**　Core 同步函数只选择当前轨道的直接 source 和直接 clone，复用现有克隆复制、去重 ID 和清理。保留由内层内容改变自然触发的外层同步。单次变更探针中，双端各从 11 次受限写入降到 2 次，35 降到 15 个外层后代。不从受限回调外推未限制的运行时间。
-- **收益（实测依据）**　双端各嵌套两个 `repeat=2` 的 Marquee，内层一个按钮。只修改按钮文字后，基线外层观察器还收到两次由克隆回写引起的通知，最后一次被探针熔断。直接子节点对照只收到第一次通知，文字仍同步。
-- **消费方与回归**　React、Vue 及 Core 根的 `syncMarqueeClones`。公开组件的轨道一直直连自己的一份 source 和多份 clone。Core 手写消费者若省略该轨道结构，需回归核对基线公开注释契约。保留子组件独立更新、横纵布局、克隆的 `inert` / `aria-hidden`、无重复 ID、SSR 首次无副作用与容器卸载。
-- **本地验证**　`pnpm exec vitest run tests/core/marquee-utils.spec.ts tests/react/Marquee.spec.tsx tests/vue/Marquee.spec.ts`。
 
 ### O166 Marquee 只切换暂停状态也会重建所有克隆和内容监听
 
