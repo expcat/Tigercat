@@ -335,6 +335,37 @@ function renderPopupItems(
 
 export type DropdownProps = VueDropdownProps
 
+function isClippingOverflow(value: string): boolean {
+  return value === 'hidden' || value === 'auto' || value === 'scroll' || value === 'clip'
+}
+
+/** Inline submenus are already clipped by ancestor menus; only hide when the panel itself is out of view. */
+function isPanelWithinClippingBounds(panel: HTMLElement): boolean {
+  const view = panel.ownerDocument?.defaultView
+  if (!view) return false
+  const rect = panel.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return false
+  let left = Math.max(0, rect.left)
+  let top = Math.max(0, rect.top)
+  let right = Math.min(view.innerWidth, rect.right)
+  let bottom = Math.min(view.innerHeight, rect.bottom)
+  let current = panel.parentElement
+  while (current && current !== panel.ownerDocument.body) {
+    const style = view.getComputedStyle(current)
+    const bound = current.getBoundingClientRect()
+    if (isClippingOverflow(style.overflowY)) {
+      top = Math.max(top, bound.top)
+      bottom = Math.min(bottom, bound.bottom)
+    }
+    if (isClippingOverflow(style.overflowX)) {
+      left = Math.max(left, bound.left)
+      right = Math.min(right, bound.right)
+    }
+    current = current.parentElement
+  }
+  return right > left && bottom > top
+}
+
 export const Dropdown = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdown',
   inheritAttrs: false,
@@ -581,6 +612,20 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
     const menuWrapperClasses = computed(() =>
       classNames(overlay.floatingClasses.value, DROPDOWN_ENTER_CLASS)
     )
+    const menuWrapperStyle = computed(() => {
+      const style = overlay.floatingStyles.value
+      if (
+        parentMenu &&
+        !props.portal &&
+        overlay.positioned.value &&
+        style.visibility === 'hidden' &&
+        floatingRef.value &&
+        isPanelWithinClippingBounds(floatingRef.value)
+      ) {
+        return { ...style, visibility: 'visible' as const }
+      }
+      return style
+    })
 
     const dropdownContext = reactive<DropdownContext>({
       closeOnClick: props.closeOnClick,
@@ -695,7 +740,7 @@ export const Dropdown = /* @__PURE__ */ defineComponent({
               {
                 ref: floatingRef,
                 class: menuWrapperClasses.value,
-                style: overlay.floatingStyles.value,
+                style: menuWrapperStyle.value,
                 'data-positioned': overlay.positioned.value,
                 'data-tiger-dropdown-menu': '',
                 onMouseenter: handleMouseEnter,
