@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                    |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                           |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                      |
-| O169 | W2   | 双端  | Carousel 的 fade 向后切页沿用滚动预摆位并跳过透明度过渡                          | C21-F06 | fade 向后也有 opacity 过渡，reduce 或 speed=0 仍即时。                                                                   |
 | O170 | W2   | 双端  | Marquee 的工具类覆盖了 reduced-motion 的隐藏克隆与手动滚动                       | C21-F07 | 减少动效时不显示克隆，原稿可以手动滚动。                                                                                 |
 | O171 | W2   | 双端  | React Carousel 缩短后恢复页数会跳回已经截断的非受控索引                          | C21-F08 | 缩短再恢复页数后，非受控轮播保持已钳制的位置。                                                                           |
 | O180 | W2   | 双端  | Tree 懒加载的 busy 状态落到键带前缀的另一行                                      | C23-F02 | 键含前缀时 busy 只落到正在加载的树行。                                                                                   |
@@ -88,14 +87,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O169 Carousel 的 fade 向后切页沿用滚动预摆位并跳过透明度过渡
-
-- **现状**　React `packages/react/src/components/Carousel.tsx:226–255,261–289,305,344–354,545–608`、Vue `packages/vue/src/components/Carousel.ts:258–309,324,416–438,577–650` 共用窗口计划。后退计划先 `snapPending=true`，由 `packages/core/src/utils/carousel-utils.ts:172–188,536–542` 的规则令同一提交的 fade slide `transition-property: none`。Chromium 实际 CSS 下，A→B 的基线与对照各 6 次均完成双 slide opacity，B→A 逻辑索引均为 A。
-- **实施**　将旋转窗口、读 transform 和两个帧阶段限定在滚动模式。fade 由 active slide 和 speed 控制透明度。进入 fade 时取消上次有效的滚动任务并清理 instant，回到 scroll 时从当前逻辑窗口初始化，沿用系统 reduce 与 speed=0。稳态一次反向 fade 提交可少一个两帧任务并恢复原本约定的交叉淡入。
-- **收益（实测依据）**　正常动态效果的三页 Carousel、90 ms、B→A，在两端各 6 次基线的淡入用例均无 opacity transitionrun/end。对照只让 fade 跳过滚动计划，两端各 6 次均发出 A/B 两个 slide 的 transitionrun/end。
-- **消费方与回归**　双端 `carousel/02` 已实际使用 `effect="fade"`，也是自动播放示例。React/Vue 的键盘、ref、change、受控索引、ARIA、顺序与同页子组件保持。两端效果动态切换、快速反向、CSS 中断、垂直、RTL、系统 reduce 和服务端首帧需验。
-- **本地验证**　`pnpm test:group:layout`。
 
 ### O170 Marquee 的工具类覆盖了 reduced-motion 的隐藏克隆与手动滚动
 

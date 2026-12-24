@@ -272,6 +272,7 @@ export const Carousel = defineComponent({
     const carouselDuration = computed(() =>
       snapPending.value || props.speed <= 0 ? '0ms' : `${props.speed}ms`
     )
+    const fadeDuration = computed(() => (props.speed <= 0 ? '0ms' : `${props.speed}ms`))
     const trackInstant = computed(() => snapPending.value || props.speed <= 0)
     // Reduced motion forces a 0ms duration through the shared CSS rule, so a
     // wrap must not wait for a transitionend that never fires.
@@ -313,6 +314,7 @@ export const Carousel = defineComponent({
     // heading to the same window absorbs the input; otherwise the rendered
     // offset is sampled so the next plan resumes from the visible position.
     const syncWindow = (to: number, source: 'step' | 'goto', from: number) => {
+      if (props.effect === 'fade') return
       const count = slideCount.value
       const target = getCarouselWindowStart(to, count, perView.value, looping.value)
       if (wrapping.value) {
@@ -448,9 +450,18 @@ export const Carousel = defineComponent({
       }
     )
 
-    // Layout input changes re-clamp the window so the current page stays
-    // inside the visible span instead of leaking a stale rotation.
-    watch([perView, looping], () => {
+    // Layout input or effect changes reset the window from the current logical
+    // index so scroll transitions never leak into or out of fade mode.
+    watch([perView, looping, () => props.effect], ([, , nextEffect], [, , prevEffect]) => {
+      if (nextEffect !== prevEffect || nextEffect === 'fade') {
+        cancelTransitionFrames()
+        pendingTransition = null
+        wrapping.value = false
+        snapPending.value = false
+        baseIndex.value = windowStart.value
+        trackOffset.value = 0
+        return
+      }
       syncWindow(currentIndex.value, 'goto', currentIndex.value)
     })
 
@@ -604,7 +615,7 @@ export const Carousel = defineComponent({
             class: getCarouselSlideClasses({ effect: props.effect, active }),
             style:
               props.effect === 'fade'
-                ? { '--tiger-carousel-duration': carouselDuration.value }
+                ? { '--tiger-carousel-duration': fadeDuration.value }
                 : getCarouselSlideSizeStyle(props.axis, perView.value),
             role: 'group',
             'aria-roledescription': labels.value.slideRoleDescription,
@@ -651,7 +662,7 @@ export const Carousel = defineComponent({
               {
                 class: classNames(
                   carouselTrackFadeClasses,
-                  trackInstant.value ? carouselTrackInstantClasses : ''
+                  props.speed <= 0 ? carouselTrackInstantClasses : ''
                 ),
                 'data-tiger-carousel-track': ''
               },

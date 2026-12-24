@@ -437,6 +437,49 @@ describe('Carousel', () => {
   })
 
   describe('Fade', () => {
+    it('navigates backward without instant state or window plan frames', async () => {
+      const queue = new Map<number, FrameRequestCallback>()
+      let nextId = 1
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((cb: FrameRequestCallback) => {
+          const id = nextId++
+          queue.set(id, cb)
+          return id
+        })
+      )
+      const { container } = render(
+        <Carousel effect="fade" defaultCurrentIndex={1} speed={90} infinite={false}>
+          {slides()}
+        </Carousel>
+      )
+      expect(queue.size).toBe(0)
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Go to slide 1' }))
+
+      const track = container.querySelector('[data-tiger-carousel-track]') as HTMLElement
+      const rendered = Array.from(container.querySelectorAll('[data-tiger-carousel-slide]'))
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 1 of 3')
+      expect(track).not.toHaveClass('tiger-carousel-track-instant')
+      expect(rendered.map((node) => node.getAttribute('aria-label'))).toEqual([
+        'Slide 1 of 3',
+        'Slide 2 of 3',
+        'Slide 3 of 3'
+      ])
+      expect(rendered.map((node) => node.getAttribute('data-tiger-carousel-slide'))).toEqual([
+        'active',
+        'inactive',
+        'inactive'
+      ])
+      for (const node of rendered) {
+        expect((node as HTMLElement).style.getPropertyValue('--tiger-carousel-duration')).toBe(
+          '90ms'
+        )
+      }
+      expect(queue.size).toBe(0)
+      expect(vi.mocked(requestAnimationFrame)).not.toHaveBeenCalled()
+    })
+
     it('sizes the track from the current slide rather than the first', async () => {
       const { container } = render(
         <Carousel effect="fade" arrows defaultCurrentIndex={1}>

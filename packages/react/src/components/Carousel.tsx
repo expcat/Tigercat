@@ -147,6 +147,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       onChange: onCurrentIndexChange,
       postState: (index) => clampSlideIndex(index, slideCount)
     })
+    const windowStart = getCarouselWindowStart(currentIndex, slideCount, perView, looping)
     const [hovered, setHovered] = useState(false)
     const [focused, setFocused] = useState(false)
     const [userPaused, setUserPaused] = useState(false)
@@ -293,6 +294,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     // offset is sampled so the next plan resumes from the visible position.
     const syncWindow = useCallback(
       (to: number, source: 'step' | 'goto', from: number) => {
+        if (effectRef.current === 'fade') return
         const count = slideCountRef.current
         const loopingNow = shouldLoopCarousel(infiniteRef.current, count, effectRef.current)
         const target = getCarouselWindowStart(to, count, perViewRef.current, loopingNow)
@@ -374,9 +376,29 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
 
     useImperativeHandle(ref, () => ({ next, prev, goTo }), [next, prev, goTo])
 
+    const previousEffectRef = useRef(effect)
     useLayoutEffect(() => {
+      if (effect !== previousEffectRef.current || effect === 'fade') {
+        previousEffectRef.current = effect
+        cancelTransitionFrames()
+        pendingTransitionRef.current = null
+        wrappingRef.current = false
+        setSnapPending(false)
+        setBaseIndex(windowStart)
+        setTrackOffset(0)
+        return
+      }
       syncWindow(currentIndex, 'goto', currentIndex)
-    }, [currentIndex, slideCount, looping, perView, syncWindow])
+    }, [
+      effect,
+      currentIndex,
+      slideCount,
+      looping,
+      perView,
+      windowStart,
+      syncWindow,
+      cancelTransitionFrames
+    ])
 
     const effectiveDuration = speed <= 0 || reducedMotion ? 0 : speed
     // A reduced-motion switch or a zero speed does not cancel an already
@@ -535,6 +557,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     const isNextArrowDisabled = isNextDisabled(currentIndex, slideCount, infinite)
     const carouselDuration = snapPending || speed <= 0 ? '0ms' : `${speed}ms`
     const trackInstant = snapPending || speed <= 0
+    const fadeDuration = speed <= 0 ? '0ms' : `${speed}ms`
 
     const renderArrowButton = (
       type: 'prev' | 'next',
@@ -565,8 +588,6 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       </button>
     )
 
-    const windowStart = getCarouselWindowStart(currentIndex, slideCount, perView, looping)
-
     const renderSlide = (slide: React.ReactNode, logicalIndex: number) => {
       const active = logicalIndex === currentIndex
       const slideId = `${instanceId}-slide-${logicalIndex}`
@@ -582,7 +603,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
           className={getCarouselSlideClasses({ effect, active })}
           style={
             effect === 'fade'
-              ? ({ ['--tiger-carousel-duration']: carouselDuration } as React.CSSProperties)
+              ? ({ ['--tiger-carousel-duration']: fadeDuration } as React.CSSProperties)
               : (getCarouselSlideSizeStyle(axis, perView) as React.CSSProperties)
           }
           role="group"
@@ -613,7 +634,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
         <div
           className={classNames(
             carouselTrackFadeClasses,
-            trackInstant && carouselTrackInstantClasses
+            speed <= 0 && carouselTrackInstantClasses
           )}
           data-tiger-carousel-track="">
           {slideNodes}
