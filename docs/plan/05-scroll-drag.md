@@ -12,36 +12,37 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                                             | 来源    | 可观察验收                                                                                                               |
-| ---- | ---- | ----- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| O052 | W5   | 测试  | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                                                                             |
-| O081 | W5   | 测试  | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。                                                                        |
-| O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                    |
-| O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                           |
-| O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                      |
-| O171 | W2   | 双端  | React Carousel 缩短后恢复页数会跳回已经截断的非受控索引                          | C21-F08 | 缩短再恢复页数后，非受控轮播保持已钳制的位置。                                                                           |
-| O180 | W2   | 双端  | Tree 懒加载的 busy 状态落到键带前缀的另一行                                      | C23-F02 | 键含前缀时 busy 只落到正在加载的树行。                                                                                   |
-| O181 | W2   | 双端  | React Tree 把未命中按键两次写入字母导航缓冲                                      | C23-F03 | 一个未命中字符只写入一次缓冲，后续字母查找正确。                                                                         |
-| O182 | W2   | 双端  | Vue VirtualList 卸载后仍保留滚动容器的尺寸观察                                   | C23-F04 | Vue 动态列表卸载时断开实际滚动容器的尺寸观察。                                                                           |
-| O183 | W2   | 双端  | InfiniteScroll 在一次重试未完成时仍再次调用加载回调                              | C23-F05 | 连续重试只发一个请求；失败后再点能发第二个。                                                                             |
-| O184 | W2   | 双端  | InfiniteScroll 无 IntersectionObserver 时首次成功后不再自动加载                  | C23-F06 | 无 IO 时首次成功后离开再滚入可继续自动加载。                                                                             |
-| O185 | W2   | 双端  | React VirtualList 的动态行在尺寸稳定时逐帧重绑 ResizeObserver                    | C23-F07 | React 动态行尺寸稳定时不逐帧解绑重绑。                                                                                   |
-| O186 | W2   | 双端  | Vue VirtualList 的动态行长高后等待父组件更新才校正窗口                           | C23-F08 | Vue 行长高后无需父级更新就校正窗口。                                                                                     |
-| O187 | W2   | 双端  | VirtualList 的固定行诊断在通常挂载路径没有可供读取的行                           | C23-F09 | 固定行诊断读取真实挂载行，行高不符时可检测。                                                                             |
-| O188 | W2   | 双端  | 动态 VirtualList 滚过 23 个可见项时仍生成 10 万个位置键                          | C23-F10 | 稳定十万项滚动不生成整表位置键，窗口键与高度正确。                                                                       |
-| O189 | W2   | 双端  | Vue 虚拟 Tree 每次只移动焦点也重建全树视图                                       | C23-F11 | 仅移动焦点不重建全树视图，激活/展开仍正确。                                                                              |
-| O190 | W5   | 测试  | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                              |
-| O231 | W3   | 双端  | 看板卡片数字与同文本字符串 ID 使方向键焦点停在旧卡                               | C30-F03 | 数字与同文本字符串的卡键正确区分，方向键可移到目标卡。                                                                   |
-| O232 | W3   | 双端  | 每张看板卡片渲染时重新查找整列的 Tab 停靠点                                      | C30-F04 | 每列每次渲染只求一次有效 Tab 停靠 ID。                                                                                   |
-| O233 | W3   | 双端  | 看板每次拖越先读取目标列所有卡片的矩形                                           | C30-F05 | 拖越仅按实际命中需要读取卡片矩形，插入位置正确。                                                                         |
-| O234 | W3   | 双端  | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                          |
-| O235 | W3   | 双端  | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                         |
-| O236 | W5   | 测试  | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                     |
-| O317 | W2   | 双端  | 滚动根的自动迁移契约：输入引用不变而解析结果变化时两端一致                       | I01-F46 | 稳定 getter 的返回值或祖先 overflow 变化后，重渲染时两端都迁移到新根并清理旧根；不渲染时都不迁移；O158 的 112 场景不变。 |
-| O318 | W2   | React | Anchor 与 ScrollSpy 每次 render 构造一个不用的滚动锁                             | I01-F47 | 每次 render 不再调用 createProgrammaticScrollLock；点击锁定、scrollend 解锁与卸载 dispose 的读数不变。                   |
-| O319 | W2   | Vue   | ScrollArea 跳过结构相同的视图状态提交                                            | I01-F48 | 同值 scroll 事件不再提交视图状态，公开 onScroll 的次数、时机与 payload 与基点逐项相同；拖动与 native bars 回归通过。     |
-| O322 | W2   | 双端  | Anchor 在溢出祖先内挂载后重绑同一滚动根                                          | I01-F51 | 挂在 overflow 祖先的 Anchor 只订阅一次同一滚动根。                                                                       |
-| O324 | W2   | 双端  | Carousel 无可推进目标时停止自动播放空转节拍                                      | I01-F53 | 单页与有限末页且 autoplay 开启时不再产生 rAF tick；原地扩页恢复可推进后按间隔翻页，受控拒绝与暂停行为不回退。            |
+| 编号 | 波次 | 端    | 任务                                                                             | 来源    | 可观察验收                                                                                                                                            |
+| ---- | ---- | ----- | -------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O052 | W5   | 测试  | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                                                                                                          |
+| O081 | W5   | 测试  | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。                                                                                                     |
+| O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                 |
+| O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                        |
+| O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                   |
+| O171 | W2   | 双端  | React Carousel 缩短后恢复页数会跳回已经截断的非受控索引                          | C21-F08 | 缩短再恢复页数后，非受控轮播保持已钳制的位置。                                                                                                        |
+| O180 | W2   | 双端  | Tree 懒加载的 busy 状态落到键带前缀的另一行                                      | C23-F02 | 键含前缀时 busy 只落到正在加载的树行。                                                                                                                |
+| O181 | W2   | 双端  | React Tree 把未命中按键两次写入字母导航缓冲                                      | C23-F03 | 一个未命中字符只写入一次缓冲，后续字母查找正确。                                                                                                      |
+| O182 | W2   | 双端  | Vue VirtualList 卸载后仍保留滚动容器的尺寸观察                                   | C23-F04 | Vue 动态列表卸载时断开实际滚动容器的尺寸观察。                                                                                                        |
+| O183 | W2   | 双端  | InfiniteScroll 在一次重试未完成时仍再次调用加载回调                              | C23-F05 | 连续重试只发一个请求；失败后再点能发第二个。                                                                                                          |
+| O184 | W2   | 双端  | InfiniteScroll 无 IntersectionObserver 时首次成功后不再自动加载                  | C23-F06 | 无 IO 时首次成功后离开再滚入可继续自动加载。                                                                                                          |
+| O185 | W2   | 双端  | React VirtualList 的动态行在尺寸稳定时逐帧重绑 ResizeObserver                    | C23-F07 | React 动态行尺寸稳定时不逐帧解绑重绑。                                                                                                                |
+| O186 | W2   | 双端  | Vue VirtualList 的动态行长高后等待父组件更新才校正窗口                           | C23-F08 | Vue 行长高后无需父级更新就校正窗口。                                                                                                                  |
+| O187 | W2   | 双端  | VirtualList 的固定行诊断在通常挂载路径没有可供读取的行                           | C23-F09 | 固定行诊断读取真实挂载行，行高不符时可检测。                                                                                                          |
+| O188 | W2   | 双端  | 动态 VirtualList 滚过 23 个可见项时仍生成 10 万个位置键                          | C23-F10 | 稳定十万项滚动不生成整表位置键，窗口键与高度正确。                                                                                                    |
+| O189 | W2   | 双端  | Vue 虚拟 Tree 每次只移动焦点也重建全树视图                                       | C23-F11 | 仅移动焦点不重建全树视图，激活/展开仍正确。                                                                                                           |
+| O190 | W5   | 测试  | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                                                           |
+| O231 | W3   | 双端  | 看板卡片数字与同文本字符串 ID 使方向键焦点停在旧卡                               | C30-F03 | 数字与同文本字符串的卡键正确区分，方向键可移到目标卡。                                                                                                |
+| O232 | W3   | 双端  | 每张看板卡片渲染时重新查找整列的 Tab 停靠点                                      | C30-F04 | 每列每次渲染只求一次有效 Tab 停靠 ID。                                                                                                                |
+| O233 | W3   | 双端  | 看板每次拖越先读取目标列所有卡片的矩形                                           | C30-F05 | 拖越仅按实际命中需要读取卡片矩形，插入位置正确。                                                                                                      |
+| O234 | W3   | 双端  | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                                                       |
+| O235 | W3   | 双端  | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                                                      |
+| O236 | W5   | 测试  | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                  |
+| O317 | W2   | 双端  | 滚动根的自动迁移契约：输入引用不变而解析结果变化时两端一致                       | I01-F46 | 稳定 getter 的返回值或祖先 overflow 变化后，重渲染时两端都迁移到新根并清理旧根；不渲染时都不迁移；O158 的 112 场景不变。                              |
+| O318 | W2   | React | Anchor 与 ScrollSpy 每次 render 构造一个不用的滚动锁                             | I01-F47 | 每次 render 不再调用 createProgrammaticScrollLock；点击锁定、scrollend 解锁与卸载 dispose 的读数不变。                                                |
+| O319 | W2   | Vue   | ScrollArea 跳过结构相同的视图状态提交                                            | I01-F48 | 同值 scroll 事件不再提交视图状态，公开 onScroll 的次数、时机与 payload 与基点逐项相同；拖动与 native bars 回归通过。                                  |
+| O322 | W2   | 双端  | Anchor 在溢出祖先内挂载后重绑同一滚动根                                          | I01-F51 | 挂在 overflow 祖先的 Anchor 只订阅一次同一滚动根。                                                                                                    |
+| O324 | W2   | 双端  | Carousel 无可推进目标时停止自动播放空转节拍                                      | I01-F53 | 单页与有限末页且 autoplay 开启时不再产生 rAF tick；原地扩页恢复可推进后按间隔翻页，受控拒绝与暂停行为不回退。                                         |
+| O325 | W2   | 双端  | Marquee 在 reduced-motion 下无命名纯文本手动滚动区不可 Tab 聚焦                  | I01-F54 | reduce 下可手动滚动的纯文本 Marquee 无需显式 aria-label 也能被键盘聚焦滚动，且 axe 无 scrollable-region-focusable 违规；非 reduce 与 SSR 契约不回退。 |
 
 ## 实施与验证
 
@@ -270,6 +271,14 @@
 - **收益（以实测为准）**　同一夹具、同一 Chromium 版本下，单页（1/1）与有限末页（16/16，`infinite=false`）开启 `autoplay` 时 rAF 次数降到接近 `autoplay=false` 水平（约 0 次/秒，而不再约 100 次/秒），`TaskDuration` 同步降到基线附近，`onChange` 保持 0 次；多页可推进且非末页场景自动翻页照常。
 - **消费方与回归**　必须对照 O168 验证给定的基点读数核对以下不变量并说明前后差异原因：① 原地由 1 页扩为 3 页且 autoplay 一直开启，恢复可翻页后首个 change 延迟（基点在 `autoplaySpeed=300` 为 240–261 ms、`autoplaySpeed=1000` 为 805–818 ms，若改为从恢复时刻计满 interval 则预期接近完整 interval，需给出实测范围并确认无漏触发）；② 受控拒绝更新：固定 `currentIndex=2, infinite=false` 停末页时无多余 `onBeforeChange`/`onChange`，固定 `currentIndex=0, infinite=true` 时活动页不被内部强改（回调次数若因跳过节拍改变须作为非公开契约行为差别写进 CHANGELOG）；③ UI pause 控件（`Pause autoplay`/`Play autoplay`）暂停与恢复、hover/focus 暂停（O168 刚修的记录实际 hover/focus 逻辑）、`autoplaySpeed` 动态修改、文档隐藏 `visibilitychange` 暂停与恢复、`prefers-reduced-motion: reduce` 下不自动播放、SSR 与 hydrate 零警告、双端子路径与根入口一致。
 - **本地验证**　`pnpm exec vitest run tests/core/carousel-utils.spec.ts tests/vue/Carousel.spec.ts tests/react/Carousel.spec.tsx`；补充覆盖「单页/有限末页不启动 rAF、扩页后恢复、受控索引边界」的双端单测；在 Chromium 正式 dist（根入口与子路径）复跑 V-C21-03 的 rAF 次数与 `TaskDuration` 前后对照（与 `autoplay=false` 基线比较）及上述三类不变量。
+
+### O325 Marquee 在 reduced-motion 下无命名纯文本手动滚动区不可 Tab 聚焦
+
+- **现状**　O170 把 `marqueeRootClasses` 的根 overflow 改为 `'tiger-marquee overflow-hidden max-w-full motion-reduce:overflow-auto'`（`packages/core/src/utils/marquee-utils.ts:33`）。O170 验证在 Chromium 149、加载 Tailwind 插件 CSS 下实测：120×50 容器、`direction="up"`、200 px 高纯文本（无按钮等可 Tab 子项）、未传 `aria-label`/`aria-labelledby`、`prefers-reduced-motion: reduce` 时，根变为 `overflow-y: auto` 且 `scrollHeight=200 > clientHeight=50`，axe `scrollable-region-focusable` 在 112 组矩阵中命中 **4/112** 组（Vue/React 无命名纯文本 reduce 组合）；有 `aria-label` 命名的场景 0 违规。`resolveMarqueeRegion`（`marquee-utils.ts:280`）只在有 label 时返回 `role: 'region'`（满足 axe 对可聚焦滚动区「有可访问名称」的要求），未传 label 时返回 `{}`，根上也没有 `tabindex`。基点因根 `overflow: hidden` 不可滚而不报，但原稿末尾内容滚不到。
+- **实施**　先实测确认最小且不破坏 SSR 文本/命名契约的方案。axe `scrollable-region-focusable` 要求可滚区域自身或后代可聚焦，且若区域本身可聚焦为 `role=region` 需有名称；对无 label 的 Marquee 根加常驻 `tabindex="0"` 能解决键盘滚动但会改变 SSR HTML 与所有场景 Tab 顺序。优先评估：仅在 `prefers-reduced-motion: reduce` 下运行时设置根 `tabIndex=0`（非 reduce 或 SSR 不输出 `tabindex`），或在无 label 但内容溢出可滚时给根补默认本地化名称 + `tabindex="0"`（注意仓内「Blank labels do not fall back to a hardcoded English name」既有约束与 `labels` i18n 入口），或让根仅在 reduce 且实际溢出（`scrollHeight > clientHeight` / `scrollWidth > clientWidth`）时设 `tabIndex=0` 并在不再溢出/离开 reduce 时移除。选定方案后核对 `aria-label` 已有命名场景 `role=region` 一致性，并在报告与 CHANGELOG 写明 SSR/CSR HTML 差异（若有）与 Tab 顺序变化（若有，按非契约破坏行为差别记录或说明为何属无障碍必需修复）。
+- **收益（以实测为准）**　上述 4/112 命中组合在 reduce 下键盘可聚焦并可用方向键/PageDown 手动滚动内容，`axe` `scrollable-region-focusable` 违规由 4 组降为 0 组；非 reduce 下 Tab 焦点序列与基点一致。
+- **消费方与回归**　Marquee 的 `ariaLabel` / `labels.ariaLabel` / `aria-labelledby`（含空白字符串不回退硬编码英文名的现有契约）、`direction`（left/right/up/down）、`repeat`、`pauseOnHover`/`pauseOnFocus`/`paused`、克隆 `aria-hidden`/`inert` 不被破坏、有原生可 Tab 子项时不产生多余焦点停靠（若采用「仅在无后代可聚焦且溢出时加 tabindex」需实测动态子项变化）、SSR HTML 与 hydrate 零警告、非 reduce 模式行为与基点一致。
+- **本地验证**　`pnpm exec vitest run tests/core/marquee-utils.spec.ts tests/vue/Marquee.spec.ts tests/react/Marquee.spec.tsx`；`TIGER_A11Y=1` Marquee 相关测试；Chromium 正式 dist 在 `prefers-reduced-motion: reduce` 下跑 O170 验证的 112 组矩阵与 axe，并实测键盘 Tab 聚焦 + 方向键/PageDown 滚动与恢复非 reduce 后的状态清理。
 
 ## 测试空档与折并
 

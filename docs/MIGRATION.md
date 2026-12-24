@@ -4105,6 +4105,8 @@ function findActiveAnchor(
 + resolveMarqueeRepeat(repeat) >= 2
 ```
 
+注：Core 内部常量 `marqueeCloneClasses` 后续在 `tiger-marquee-clone` 后附加了 `motion-reduce:hidden` 工具类用于减少动效下隐藏克隆；上表替代保留稳定的标记类 `tiger-marquee-clone` 本身，Marquee 组件内部样式不受影响。若下游此前把该字符串整体拿去做非类名的精确全等比较，请改用类名包含判断。
+
 `CarouselVisibilityDocument` 是纯类型，迁移表达式从保留的 `CarouselAutoplayControllerOptions['getDocument']` 回调取回同一文档形状，编译期双向等价，运行时不产生 JavaScript。`getCarouselDisplayIndex` 与 `resolveCarouselLoopSnap` 服务旧克隆布局，先用 `clampSlideIndex` 收敛索引再按上式计算，边界输入（空轨道、越界、非有限数）与旧实现逐例一致。
 
 `getCarouselLoopTarget` 有两种归宿。真实节点轨道改用保留的 `resolveCarouselWindowTransition({ from, to, count: n, looping, source: 'step' })`，取其 `base` 与 `toOffset`，这是与旧克隆索引不同的模型，切换前请确认轨道渲染方式。仍自管旧克隆轨道的调用按下面的本地表达式迁移，返回值与旧实现的 `logicalIndex`、`displayIndex`、`needsSnap` 在全部边界输入上一致。
