@@ -114,7 +114,7 @@
   {
     "name": "Vue Tree subpath",
     "path": "packages/vue/dist/components/Tree.mjs",
-    "limit": "8 kB",
+    "limit": "9 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },

@@ -185,16 +185,76 @@ export const VirtualList = defineComponent({
     }
 
     let stopObserveSize: (() => void) | null = null
+    const rowStops = new Map<HTMLElement, () => void>()
+
+    function readWindowRowEls(): HTMLElement[] {
+      const wrapper = containerRef.value?.firstElementChild?.firstElementChild
+      if (!wrapper) return []
+      return Array.from(wrapper.children) as HTMLElement[]
+    }
+
+    function handleRowResize(el: HTMLElement) {
+      if (!rowStops.has(el) || !canMeasure.value || !strategy.value.updateItemHeight) return
+      const rowEls = readWindowRowEls()
+      const position = rowEls.indexOf(el)
+      if (position < 0) return
+      const strat = strategy.value
+      const itemIndex = Math.max(0, range.value.startIndex) + position
+      const measured = readMarginBoxBlockSize(el)
+      if (measured <= 0 || measured === strat.getItemHeight(itemIndex)) return
+      const anchorIndex = range.value.startIndex >= 0 ? range.value.startIndex : 0
+      const anchorKey = props.getItemKey ? props.getItemKey(anchorIndex) : anchorIndex
+      strat.noteAnchor?.(anchorKey, scrollTop.value)
+      strat.updateItemHeight!(
+        itemIndex,
+        measured,
+        props.getItemKey ? props.getItemKey(itemIndex) : itemIndex
+      )
+      const corrected = strat.consumeAnchorScrollTop?.()
+      if (corrected != null && Math.abs(corrected - scrollTop.value) > 0.5) {
+        applyScrollTop(corrected)
+      }
+      measureVersion.value += 1
+    }
+
+    function syncRowObservers() {
+      if (!canMeasure.value || !strategy.value.updateItemHeight) {
+        rowStops.forEach((stop) => stop())
+        rowStops.clear()
+        return
+      }
+      const rowEls = readWindowRowEls()
+      const mounted = new Set(rowEls)
+      for (const [el, stop] of rowStops) {
+        if (!mounted.has(el)) {
+          stop()
+          rowStops.delete(el)
+        }
+      }
+      for (const el of rowEls) {
+        if (rowStops.has(el)) continue
+        rowStops.set(
+          el,
+          observeSize(el, () => handleRowResize(el))
+        )
+      }
+    }
 
     onMounted(() => {
       measureVisible()
       if (containerRef.value) stopObserveSize = observeSize(containerRef.value, readPort)
+      syncRowObservers()
     })
     onBeforeUnmount(() => {
       stopObserveSize?.()
       stopObserveSize = null
+      rowStops.forEach((stop) => stop())
+      rowStops.clear()
     })
-    onUpdated(measureVisible)
+    onUpdated(() => {
+      measureVisible()
+      syncRowObservers()
+    })
 
     function applyScrollTop(next: number) {
       const offset = Math.max(0, next)

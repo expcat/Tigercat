@@ -353,4 +353,208 @@ describe('VirtualList', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('updates dynamic window from row ResizeObserver without parent updates and cleans up observers', async () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const heights = new Map<HTMLElement, number>()
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return heights.get(this as HTMLElement) ?? 40
+      }
+    })
+    try {
+      const { container, unmount } = render(VirtualList, {
+        props: { itemCount: 20, estimatedItemHeight: 40, height: 120, overscan: 0 },
+        slots: { default: ({ index }: { index: number }) => `Row ${index}` }
+      })
+      await nextTick()
+      const outer = container.firstElementChild as HTMLElement
+      const inner = outer.firstElementChild as HTMLElement
+      const rowEls = () => Array.from(outer.querySelectorAll('[role="listitem"]')) as HTMLElement[]
+      const rowObservers = () =>
+        MockResizeObserver.instances.filter(
+          (item) =>
+            item.disconnect.mock.calls.length === 0 &&
+            item.observe.mock.calls.some(([target]) => rowEls().includes(target as HTMLElement))
+        )
+      const triggerRow = async (el: HTMLElement, height: number) => {
+        heights.set(el, height)
+        for (const item of MockResizeObserver.instances) {
+          if (item.disconnect.mock.calls.length === 0 && item.observe.mock.calls[0]?.[0] === el) {
+            item.trigger(100, height)
+          }
+        }
+        await nextTick()
+      }
+
+      expect(inner.style.height).toBe('800px')
+      expect(rowEls().length).toBe(3)
+      expect(rowObservers().length).toBe(3)
+      const firstRow = rowEls()[0]
+      const thirdRow = rowEls()[2]
+      await triggerRow(firstRow, 88)
+      expect(inner.style.height).toBe('848px')
+      expect(rowEls().length).toBe(2)
+      expect(rowObservers().length).toBe(2)
+      expect(
+        MockResizeObserver.instances.find((item) => item.observe.mock.calls[0]?.[0] === thirdRow)
+          ?.disconnect.mock.calls.length
+      ).toBeGreaterThan(0)
+
+      await triggerRow(firstRow, 88)
+      expect(inner.style.height).toBe('848px')
+      expect(rowObservers().length).toBe(2)
+
+      outer.scrollTop = 160
+      await fireEvent.scroll(outer)
+      await nextTick()
+      expect(
+        rowObservers().every((item) =>
+          rowEls().includes(item.observe.mock.calls[0]?.[0] as HTMLElement)
+        )
+      ).toBe(true)
+      unmount()
+      expect(
+        MockResizeObserver.instances.every((item) => item.disconnect.mock.calls.length > 0)
+      ).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
+  })
+
+  it('binds row observers only for measurable rows and follows current DOM order on identity changes', async () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return 40
+      }
+    })
+    const activeTargets = () =>
+      MockResizeObserver.instances
+        .filter((item) => item.disconnect.mock.calls.length === 0)
+        .map((item) => item.observe.mock.calls[0]?.[0] as HTMLElement)
+    try {
+      const fixed = render(VirtualList, {
+        props: { itemCount: 20, itemHeight: 40, height: 120, overscan: 0 }
+      })
+      await nextTick()
+      expect(activeTargets().filter((el) => el.getAttribute('role') === 'listitem')).toHaveLength(0)
+      fixed.unmount()
+
+      const variable = render(VirtualList, {
+        props: { itemCount: 20, getItemHeight: (i: number) => (i % 2 ? 60 : 30), height: 120 }
+      })
+      await nextTick()
+      expect(activeTargets().filter((el) => el.getAttribute('role') === 'listitem')).toHaveLength(0)
+      variable.unmount()
+
+      const order = ref(['a', 'b', 'c', 'd'])
+      const Wrapper = defineComponent({
+        setup() {
+          return () =>
+            h(
+              VirtualList,
+              {
+                itemCount: order.value.length,
+                estimatedItemHeight: 40,
+                height: 160,
+                overscan: 0,
+                getItemKey: (i: number) => order.value[i] ?? i
+              },
+              {
+                default: ({ index }: { index: number }) =>
+                  h('div', { 'data-id': order.value[index] }, order.value[index])
+              }
+            )
+        }
+      })
+      const { container, unmount } = render(Wrapper)
+      await nextTick()
+      await nextTick()
+      expect(activeTargets().filter((el) => el.getAttribute('role') === 'listitem')).toHaveLength(4)
+
+      order.value = ['c', 'd', 'a', 'b']
+      await nextTick()
+      await nextTick()
+      const activeRows = activeTargets().filter((el) => el.getAttribute('role') === 'listitem')
+      expect(activeRows).toHaveLength(4)
+      expect(activeRows.map((el) => el.textContent).sort()).toEqual(['a', 'b', 'c', 'd'])
+      expect(activeRows.every((el) => el.parentElement?.contains(el))).toBe(true)
+      unmount()
+
+      const heightRef = ref(80)
+      const HeightWrapper = defineComponent({
+        setup() {
+          return () =>
+            h(VirtualList, {
+              itemCount: 20,
+              estimatedItemHeight: 40,
+              height: heightRef.value,
+              overscan: 0,
+              getItemKey: (i: number) => `row-${i}`
+            })
+        }
+      })
+      const grown = render(HeightWrapper)
+      await nextTick()
+      expect(activeTargets().filter((el) => el.getAttribute('role') === 'listitem')).toHaveLength(2)
+      heightRef.value = 120
+      await nextTick()
+      await nextTick()
+      const windowRows = Array.from(
+        grown.container.querySelectorAll('[role="listitem"]')
+      ) as HTMLElement[]
+      const observedRows = activeTargets().filter((el) => windowRows.includes(el))
+      expect(windowRows).toHaveLength(3)
+      expect(new Set(observedRows)).toEqual(new Set(windowRows))
+      grown.unmount()
+
+      const scrolled = render(VirtualList, {
+        props: {
+          itemCount: 20,
+          estimatedItemHeight: 40,
+          height: 120,
+          overscan: 0,
+          getItemKey: (i: number) => `row-${i}`
+        },
+        slots: { default: ({ index }: { index: number }) => `Row ${index}` }
+      })
+      await nextTick()
+      const scroller = scrolled.container.firstElementChild as HTMLElement
+      scroller.scrollTop = 40
+      await fireEvent.scroll(scroller)
+      await nextTick()
+      await nextTick()
+      const scrolledRows = Array.from(
+        scrolled.container.querySelectorAll('[role="listitem"]')
+      ) as HTMLElement[]
+      const scrolledObserved = activeTargets().filter((el) => scrolledRows.includes(el))
+      expect(scrolledRows.map((el) => el.textContent)).toEqual(['Row 1', 'Row 2', 'Row 3'])
+      expect(new Set(scrolledObserved)).toEqual(new Set(scrolledRows))
+      scrolled.unmount()
+      expect(
+        MockResizeObserver.instances.every((item) => item.disconnect.mock.calls.length > 0)
+      ).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
+  })
 })
