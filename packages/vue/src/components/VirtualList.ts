@@ -128,12 +128,31 @@ export const VirtualList = defineComponent({
 
     const range = computed(() => {
       void measureVersion.value
-      return strategy.value.getRange(
-        scrollTop.value,
-        viewport.value,
-        props.itemCount,
-        props.overscan
-      )
+      const strat = strategy.value
+      if (canMeasure.value && strat.setItemKeys) {
+        if (
+          dynamicEstimate.value != null &&
+          !props.sizeStrategy &&
+          !props.getItemHeight &&
+          !props.getItemKey
+        ) {
+          if (
+            syncedPositionKeys?.strategy !== strat ||
+            syncedPositionKeys.itemCount !== props.itemCount
+          ) {
+            strat.setItemKeys(Array.from({ length: props.itemCount }, (_, index) => index))
+            syncedPositionKeys = { strategy: strat, itemCount: props.itemCount }
+          }
+        } else {
+          strat.setItemKeys(
+            Array.from({ length: props.itemCount }, (_, index) =>
+              props.getItemKey ? props.getItemKey(index) : index
+            )
+          )
+          syncedPositionKeys = null
+        }
+      }
+      return strat.getRange(scrollTop.value, viewport.value, props.itemCount, props.overscan)
     })
 
     function readPort() {
@@ -146,27 +165,6 @@ export const VirtualList = defineComponent({
       readPort()
       const strat = strategy.value
       if (!canMeasure.value || !strat.updateItemHeight) return
-      if (
-        dynamicEstimate.value != null &&
-        !props.sizeStrategy &&
-        !props.getItemHeight &&
-        !props.getItemKey
-      ) {
-        if (
-          syncedPositionKeys?.strategy !== strat ||
-          syncedPositionKeys.itemCount !== props.itemCount
-        ) {
-          strat.setItemKeys?.(Array.from({ length: props.itemCount }, (_, index) => index))
-          syncedPositionKeys = { strategy: strat, itemCount: props.itemCount }
-        }
-      } else {
-        strat.setItemKeys?.(
-          Array.from({ length: props.itemCount }, (_, index) =>
-            props.getItemKey ? props.getItemKey(index) : index
-          )
-        )
-        syncedPositionKeys = null
-      }
       const anchorIndex = range.value.startIndex >= 0 ? range.value.startIndex : 0
       const anchorKey = props.getItemKey ? props.getItemKey(anchorIndex) : anchorIndex
       strat.noteAnchor?.(anchorKey, scrollTop.value)

@@ -420,6 +420,51 @@ describe('ChatWindow (Vue)', () => {
       await flushScrollFrames()
       expect(scroller.scrollTop).toBe(0)
     })
+
+    it('shows appended equal-height virtual messages immediately when autoScrollToBottom is false', async () => {
+      const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'offsetHeight'
+      )
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          return this.getAttribute('role') === 'listitem' ? 40 : 0
+        }
+      })
+      try {
+        const messages = createMessages(4)
+        const { container, rerender } = render(ChatWindow, {
+          props: {
+            messages,
+            virtual: true,
+            virtualHeight: 200,
+            virtualItemHeight: 40,
+            autoScrollToBottom: false
+          }
+        })
+        await nextTick()
+        const scroller = getChatScroller(container)
+        mockScrollerMetrics(scroller, { scrollHeight: 200, clientHeight: 200 })
+        expect(container.querySelectorAll('[data-tiger-chat-message]')).toHaveLength(4)
+
+        await rerender({
+          messages: [...messages, { id: '5', content: 'msg-5' }],
+          autoScrollToBottom: false
+        })
+        await nextTick()
+        const rendered = Array.from(container.querySelectorAll('[data-tiger-chat-message]')).map(
+          (el) => el.textContent
+        )
+        expect(rendered.some((text) => text?.includes('msg-5'))).toBe(true)
+        expect(container.querySelectorAll('[data-tiger-chat-message]')).toHaveLength(5)
+        expect(scroller.scrollTop).toBe(0)
+      } finally {
+        if (originalOffsetHeight) {
+          Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+        }
+      }
+    })
   })
 
   it('does not send composing Enter', async () => {

@@ -763,4 +763,119 @@ describe('VirtualList', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it.each([false, true])(
+    'updates window rows and total height on itemCount changes (getItemKey=%s)',
+    async (withKey) => {
+      const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'offsetHeight'
+      )
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          return 40
+        }
+      })
+      try {
+        for (const [initial, seq] of [
+          [1, [1, 2, 1, 2]],
+          [5, [5, 2, 5, 2]],
+          [3, [3, 4, 3, 4]],
+          [4, [4, 0, 4, 0]]
+        ] as const) {
+          const count = ref<number>(initial)
+          const { container, unmount } = render(
+            defineComponent({
+              setup: () => () =>
+                h(VirtualList, {
+                  itemCount: count.value,
+                  estimatedItemHeight: 40,
+                  height: 200,
+                  overscan: 0,
+                  getItemKey: withKey ? (i: number) => 'row-' + i : undefined
+                })
+            })
+          )
+          await nextTick()
+          const inner = (container.firstElementChild as HTMLElement)
+            .firstElementChild as HTMLElement
+          for (const next of seq) {
+            count.value = next
+            await nextTick()
+            const rows = container.querySelectorAll('[role="listitem"]')
+            expect(rows.length).toBe(Math.min(next, 5))
+            expect(inner.style.height).toBe(next * 40 + 'px')
+            expect(Array.from(rows).map((el) => el.getAttribute('aria-posinset'))).toEqual(
+              Array.from({ length: Math.min(next, 5) }, (_, i) => String(i + 1))
+            )
+          }
+          unmount()
+        }
+      } finally {
+        if (originalOffsetHeight) {
+          Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+        }
+      }
+    }
+  )
+
+  it('syncs reordered and inline getItemKey values before custom strategy getRange', async () => {
+    let currentKeys: readonly (string | number)[] = []
+    const seenKeysPerRange: string[][] = []
+    const heightOf = (key: string | number) =>
+      key === 'a' ? 80 : key === 'b' ? 20 : key === 'd' ? 100 : 40
+    const customStrategy: VirtualListSizeStrategy = {
+      setItemKeys: (keys) => {
+        currentKeys = keys
+      },
+      getRange: (_scrollTop, _viewport, itemCount) => {
+        seenKeysPerRange.push(currentKeys.map(String))
+        let totalHeight = 0
+        for (let i = 0; i < itemCount; i++) totalHeight += heightOf(currentKeys[i])
+        const offsetTop = itemCount > 0 ? heightOf(currentKeys[0]) : 0
+        return { startIndex: 0, endIndex: itemCount - 1, offsetTop, totalHeight }
+      },
+      getItemHeight: (i) => heightOf(currentKeys[i]),
+      getItemOffset: (i) => i * 40,
+      updateItemHeight: () => undefined
+    }
+    const order = ref(['a', 'b', 'c', 'd'])
+    const tick = ref(0)
+    const { container, unmount } = render(
+      defineComponent({
+        setup: () => () => {
+          void tick.value
+          return h(VirtualList, {
+            itemCount: order.value.length,
+            sizeStrategy: customStrategy,
+            height: 400,
+            overscan: 0,
+            getItemKey: (i: number) => order.value[i]
+          })
+        }
+      })
+    )
+    await nextTick()
+    const inner = (container.firstElementChild as HTMLElement).firstElementChild as HTMLElement
+    const transform = () => (inner.firstElementChild as HTMLElement).style.transform
+    expect(inner.style.height).toBe('240px')
+    expect(transform()).toBe('translateY(80px)')
+
+    order.value = ['c', 'b', 'a', 'd']
+    await nextTick()
+    expect(inner.style.height).toBe('240px')
+    expect(transform()).toBe('translateY(40px)')
+    expect(seenKeysPerRange.at(-1)).toEqual(['c', 'b', 'a', 'd'])
+
+    const before = seenKeysPerRange.length
+    for (let i = 0; i < 3; i++) {
+      tick.value++
+      await nextTick()
+    }
+    expect(seenKeysPerRange.length).toBeGreaterThan(before)
+    expect(seenKeysPerRange.at(-1)).toEqual(['c', 'b', 'a', 'd'])
+    expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(4)
+    unmount()
+  })
 })
