@@ -198,6 +198,7 @@ export function useTreeSelectController(props: TreeSelectProps) {
   const [activeKey, setActiveKey] = useState<string | number | undefined>(undefined)
   const labelCacheRef = useRef(new Map<string | number, string>())
   const loadGuardRef = useRef(createLoadGuard())
+  const inFlightLoadKeysRef = useRef(new Set<string>())
   const loadedIdsRef = useRef(new Set<string>())
   const treeRootLengthRef = useRef(0)
   const seededRef = useRef(false)
@@ -212,6 +213,7 @@ export function useTreeSelectController(props: TreeSelectProps) {
     setLoadedData(null)
     loadedIdsRef.current = new Set()
     loadGuardRef.current.invalidate()
+    inFlightLoadKeysRef.current.clear()
     setLoadingKeys(new Set())
   }
 
@@ -221,11 +223,18 @@ export function useTreeSelectController(props: TreeSelectProps) {
     commitBlockedRef.current = commitBlocked
     if (commitBlocked) {
       loadGuardRef.current.invalidate()
+      inFlightLoadKeysRef.current.clear()
       setLoadingKeys(new Set())
     }
   }
 
-  useEffect(() => () => loadGuardRef.current.invalidate(), [])
+  useEffect(
+    () => () => {
+      loadGuardRef.current.invalidate()
+      inFlightLoadKeysRef.current.clear()
+    },
+    []
+  )
 
   const treeData = loadedData ?? treeDataProp
   const hasLoadData = typeof loadData === 'function'
@@ -359,7 +368,9 @@ export function useTreeSelectController(props: TreeSelectProps) {
     async (node: TreeNode, intent: 'select' | 'expand') => {
       if (!loadData || node.disabled) return
       const id = treeKeyId(node.key)
+      if (inFlightLoadKeysRef.current.has(id)) return
       const load = loadGuardRef.current.begin(id)
+      inFlightLoadKeysRef.current.add(id)
       setLoadingKeys((current) => new Set(current).add(id))
       if (!treeSetHas(expandedSet, node.key)) {
         setExpanded(toggleTreeSelectExpandedKey(expandedSet, node.key))
@@ -390,6 +401,7 @@ export function useTreeSelectController(props: TreeSelectProps) {
         if (!loadGuardRef.current.isCurrent(load)) return
       } finally {
         if (loadGuardRef.current.isCurrent(load)) {
+          inFlightLoadKeysRef.current.delete(id)
           setLoadingKeys((current) => {
             const next = new Set(current)
             next.delete(id)
@@ -411,7 +423,7 @@ export function useTreeSelectController(props: TreeSelectProps) {
         hasChildren: nodeHasChildren(item.node),
         hasLoadData,
         loaded: loadedIdsRef.current.has(id),
-        loading: loadingKeys.has(id)
+        loading: inFlightLoadKeysRef.current.has(id) || loadingKeys.has(id)
       })
       if (gate === 'reject') return
       if (gate === 'load') {
@@ -435,7 +447,7 @@ export function useTreeSelectController(props: TreeSelectProps) {
         hasChildren: nodeHasChildren(item.node),
         hasLoadData,
         loaded: loadedIdsRef.current.has(id),
-        loading: loadingKeys.has(id)
+        loading: inFlightLoadKeysRef.current.has(id) || loadingKeys.has(id)
       })
       if (gate === 'reject') return
       if (gate === 'load') {
@@ -552,7 +564,9 @@ export function useTreeSelectController(props: TreeSelectProps) {
               hasChildren: nodeHasChildren(target.node),
               hasLoadData,
               loaded: loadedIdsRef.current.has(treeKeyId(target.key)),
-              loading: loadingKeys.has(treeKeyId(target.key))
+              loading:
+                inFlightLoadKeysRef.current.has(treeKeyId(target.key)) ||
+                loadingKeys.has(treeKeyId(target.key))
             })
           : 'ready'
         if (gate === 'reject') return true
@@ -573,7 +587,9 @@ export function useTreeSelectController(props: TreeSelectProps) {
               hasChildren: nodeHasChildren(target.node),
               hasLoadData,
               loaded: loadedIdsRef.current.has(treeKeyId(target.key)),
-              loading: loadingKeys.has(treeKeyId(target.key))
+              loading:
+                inFlightLoadKeysRef.current.has(treeKeyId(target.key)) ||
+                loadingKeys.has(treeKeyId(target.key))
             })
           : 'ready'
         if (gate === 'reject') return true
@@ -767,7 +783,8 @@ export function useTreeSelectController(props: TreeSelectProps) {
       : [],
     checkedState: calculateCheckedState(treeData, selectedKeys, checkStrictly),
     isExpanded: (key: string | number) => treeSetHas(expandedSet, key),
-    isLoadingKey: (key: string | number) => loadingKeys.has(treeKeyId(key)),
+    isLoadingKey: (key: string | number) =>
+      inFlightLoadKeysRef.current.has(treeKeyId(key)) || loadingKeys.has(treeKeyId(key)),
     handleNodeSelect,
     handleExpandClick,
     handleTriggerKeyDown,

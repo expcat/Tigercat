@@ -193,6 +193,7 @@ export function useCascaderController(props: CascaderProps) {
   const [searchScrollTop, setSearchScrollTop] = useState(0)
   const labelCacheRef = useRef(new Map<string, string>())
   const loadGuardRef = useRef(createLoadGuard())
+  const inFlightLoadKeysRef = useRef(new Set<string>())
   const loadedIdsRef = useRef(new Set<string>())
   const seededRef = useRef(false)
   const openWasRef = useRef(false)
@@ -207,6 +208,7 @@ export function useCascaderController(props: CascaderProps) {
     setLoadedOptions(null)
     loadedIdsRef.current = new Set()
     loadGuardRef.current.invalidate()
+    inFlightLoadKeysRef.current.clear()
     setLoadingKeys(new Set())
   }
 
@@ -216,11 +218,18 @@ export function useCascaderController(props: CascaderProps) {
     commitBlockedRef.current = commitBlocked
     if (commitBlocked) {
       loadGuardRef.current.invalidate()
+      inFlightLoadKeysRef.current.clear()
       setLoadingKeys(new Set())
     }
   }
 
-  useEffect(() => () => loadGuardRef.current.invalidate(), [])
+  useEffect(
+    () => () => {
+      loadGuardRef.current.invalidate()
+      inFlightLoadKeysRef.current.clear()
+    },
+    []
+  )
 
   const options = loadedOptions ?? optionsProp
   const hasLoadData = typeof loadData === 'function'
@@ -307,7 +316,9 @@ export function useCascaderController(props: CascaderProps) {
     async (option: CascaderOption, path: CascaderValue, intent: 'select' | 'expand') => {
       if (!loadData || option.disabled) return
       const key = cascaderPathId(path)
+      if (inFlightLoadKeysRef.current.has(key)) return
       const load = loadGuardRef.current.begin(key)
+      inFlightLoadKeysRef.current.add(key)
       setLoadingKeys((current) => new Set(current).add(key))
       try {
         const children = await loadData(option)
@@ -327,6 +338,7 @@ export function useCascaderController(props: CascaderProps) {
         if (!loadGuardRef.current.isCurrent(load)) return
       } finally {
         if (loadGuardRef.current.isCurrent(load)) {
+          inFlightLoadKeysRef.current.delete(key)
           setLoadingKeys((current) => {
             const next = new Set(current)
             next.delete(key)
@@ -347,7 +359,7 @@ export function useCascaderController(props: CascaderProps) {
         option,
         hasLoadData,
         loadedIdsRef.current.has(key),
-        loadingKeys.has(key)
+        inFlightLoadKeysRef.current.has(key) || loadingKeys.has(key)
       )
       if (gate === 'reject') return
       setActivePath(nextPath)
@@ -402,7 +414,7 @@ export function useCascaderController(props: CascaderProps) {
         option,
         hasLoadData,
         loadedIdsRef.current.has(key),
-        loadingKeys.has(key)
+        inFlightLoadKeysRef.current.has(key) || loadingKeys.has(key)
       )
       if (gate === 'reject') return
       if (gate === 'load') {
@@ -785,8 +797,13 @@ export function useCascaderController(props: CascaderProps) {
     isSelectedValue: (col: number, option: CascaderOption) =>
       sameTreeKey(columns[col]?.selectedValue, option.value) ||
       sameTreeKey((selected ?? [])[col], option.value),
-    isOptionLoading: (col: number, option: CascaderOption) =>
-      loadingKeys.has(cascaderPathId([...(activePath.slice(0, col) ?? []), option.value])),
+    isOptionLoading: (col: number, option: CascaderOption) => {
+      const key = cascaderPathId([...(activePath.slice(0, col) ?? []), option.value])
+      return inFlightLoadKeysRef.current.has(key) || loadingKeys.has(key)
+    },
+    isSearchItemLoading: (item: CascaderFlattenedOption) =>
+      inFlightLoadKeysRef.current.has(cascaderPathId(item.valuePath)) ||
+      loadingKeys.has(cascaderPathId(item.valuePath)),
     selected
   }
 }

@@ -487,4 +487,119 @@ describe('TreeSelect', () => {
     expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
     lateToggle.unmount()
   })
+  it('deduplicates same-task lazy load triggers across row, expand icon and keyboard', async () => {
+    const pending = new Map<string, (children: TreeNode[]) => void>()
+    const loadData = vi.fn(
+      (node: TreeNode) =>
+        new Promise<TreeNode[]>((resolve) => {
+          pending.set(String(node.key), resolve)
+        })
+    )
+    const { getByRole, getByText, queryByText } = render(
+      <TreeSelect
+        treeData={[
+          { key: 1, label: 'First lazy', isLeaf: false },
+          { key: 'second', label: 'Second lazy', isLeaf: false }
+        ]}
+        defaultOpen
+        loadData={loadData}
+      />
+    )
+    const firstRow = getByRole('treeitem', { name: 'First lazy' })
+    const firstExpand = firstRow.querySelector('button')!
+    const combobox = getByRole('combobox')
+
+    act(() => {
+      fireEvent.click(firstRow)
+      fireEvent.click(firstExpand)
+      fireEvent.keyDown(combobox, { key: 'ArrowRight' })
+      fireEvent.keyDown(combobox, { key: 'ArrowRight' })
+      firstRow.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+    expect(firstRow).toHaveAttribute('aria-busy', 'true')
+    expect(getByText('Loading...')).toBeInTheDocument()
+
+    const secondExpand = getByRole('treeitem', { name: 'Second lazy' }).querySelector('button')!
+    act(() => {
+      fireEvent.click(secondExpand)
+      fireEvent.click(secondExpand)
+    })
+    expect(loadData).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      pending.get('1')?.([{ key: 'child-1', label: 'Loaded child one', isLeaf: true }])
+    })
+    expect(getByRole('treeitem', { name: 'Loaded child one' })).toBeInTheDocument()
+    expect(firstRow).not.toHaveAttribute('aria-busy')
+    expect(queryByText('Loading...')).toBeInTheDocument()
+
+    await act(async () => {
+      pending.get('second')?.([{ key: 'child-2', label: 'Loaded child two', isLeaf: true }])
+    })
+    expect(getByRole('treeitem', { name: 'Loaded child two' })).toBeInTheDocument()
+    expect(queryByText('Loading...')).toBeNull()
+
+    fireEvent.click(getByRole('treeitem', { name: 'Loaded child one' }))
+    expect(loadData).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears rejected in-flight loads and ignores stale results after treeData replacement or unmount', async () => {
+    const pending: Array<{
+      resolve: (children: TreeNode[]) => void
+      reject: (reason?: unknown) => void
+    }> = []
+    const loadData = vi.fn(
+      () =>
+        new Promise<TreeNode[]>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        })
+    )
+    const initialData = [{ key: 'p', label: 'Original lazy', isLeaf: false }]
+    const { getByRole, rerender, queryByText, unmount } = render(
+      <TreeSelect treeData={initialData} defaultOpen loadData={loadData} />
+    )
+    const row = getByRole('treeitem', { name: 'Original lazy' })
+    act(() => {
+      row.click()
+      row.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+    expect(row).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => pending[0].reject(new Error('network')))
+    expect(row).not.toHaveAttribute('aria-busy')
+    expect(queryByText('Loading...')).toBeNull()
+
+    fireEvent.click(row)
+    expect(loadData).toHaveBeenCalledTimes(2)
+    expect(row).toHaveAttribute('aria-busy', 'true')
+
+    rerender(
+      <TreeSelect
+        treeData={[{ key: 'p', label: 'Fresh lazy', isLeaf: false }]}
+        defaultOpen
+        loadData={loadData}
+      />
+    )
+    const freshRow = getByRole('treeitem', { name: 'Fresh lazy' })
+    expect(freshRow).not.toHaveAttribute('aria-busy')
+    fireEvent.click(freshRow)
+    expect(loadData).toHaveBeenCalledTimes(3)
+    expect(freshRow).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => pending[1].resolve([{ key: 'stale', label: 'Stale child' }]))
+    expect(queryByText('Stale child')).toBeNull()
+    expect(freshRow).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () =>
+      pending[2].resolve([{ key: 'fresh', label: 'Fresh child', isLeaf: true }])
+    )
+    expect(getByRole('treeitem', { name: 'Fresh child' })).toBeInTheDocument()
+    expect(freshRow).not.toHaveAttribute('aria-busy')
+
+    unmount()
+    await act(async () => pending[1].reject(new Error('after unmount')))
+    expect(loadData).toHaveBeenCalledTimes(3)
+  })
 })

@@ -115,6 +115,7 @@ function renderSearchRow(ctx: Ctx, item: CascaderFlattenedOption, index: number)
       }}
       onClick={() => ctx.handleSearchResultClick(item)}>
       <span className="flex-1 truncate">{label}</span>
+      {ctx.isSearchItemLoading(item) ? <span className="sr-only">{ctx.loadingText}</span> : null}
     </div>
   )
 }

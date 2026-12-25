@@ -12,17 +12,16 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端    | 任务                                                                   | 来源    | 可观察验收                                                                                                                                                                                                                                            |
-| ---- | ---- | ----- | ---------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O042 | W5   | 测试  | 纯校验 spec 重复断言并为自定义 Promise 固定等待                        | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                                                                                                                                                                  |
-| O085 | W5   | 测试  | Vue Slider 存在一对完全重复的受控更新用例                              | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                                                                                                                                                                 |
-| O087 | W5   | 测试  | Input 抖动清理测试初始未激活动画，重复只读测试可合并                   | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                                                                                                                                                              |
-| O094 | W5   | 测试  | 标签纯算法断言可归入已有专用测试并减少一个组合用例                     | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                                                                                                                                                        |
-| O096 | W5   | 测试  | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖               | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                                                                                                                                                    |
-| O104 | W5   | 测试  | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复             | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                                                                                                                                                               |
-| O107 | W5   | 测试  | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言         | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                                                                                                                                                          |
-| O272 | W5   | 测试  | FormItem 对组合控件的静态识别没有用例守住                              | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。                                                                                                                                     |
-| O336 | W2   | React | React TreeSelect 与 Cascader 同一任务内连续触发懒加载重复调用 loadData | I01-F65 | React TreeSelect 与 Cascader 的懒加载分支在同一 JS 任务内被连续触发（点击展开图标、点击节点/选项、hover 展开、搜索结果点击）时只发起一次 loadData，加载中状态立即可见，reject 后清理在途标记并允许重试，options/treeData 更换或卸载后不写入过期结果。 |
+| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
+| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
+| O085 | W5   | 测试 | Vue Slider 存在一对完全重复的受控更新用例                      | C06-F09 | 保留一条 30→70 的受控值与 ARIA 断言。                                                                             |
+| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                          |
+| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                    |
+| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                |
+| O104 | W5   | 测试 | Vue Transfer 右移重复挂载，Core 显式叶断言在两份 spec 重复     | C10-F11 | 合并 Vue 右移挂载与 Core 叶判断，保留转移事件和叶边界。                                                           |
+| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                      |
+| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。 |
 
 ## 实施与验证
 
@@ -98,14 +97,6 @@
 - **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
 - **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
 - **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
-
-### O336 React TreeSelect 与 Cascader 同一任务内连续触发懒加载重复调用 loadData
-
-- **现状**　React TreeSelect（packages/react/src/components/TreeSelect/state.ts:409-448 的 handleNodeSelect / handleExpandClick）与 Cascader（packages/react/src/components/Cascader/state.ts:339-415 的 activateOption / handleSearchResultClick）的懒加载门控只读取 useState 闭包中的 loadingKeys.has(key)，而 setLoadingKeys 在当次渲染闭包内不会立即更新。loadGuardRef.current.begin(key) 只防止旧响应覆盖新响应，不能阻止第二次 loadData 调用本身，且第二次 begin 会让第一次请求的 isCurrent 变为 false 而丢弃其结果。O326 独立验证探针实测：同一 act 任务内对 TreeSelect 非叶子行连续 click 两次、对 Cascader 可展开选项连续触发两次点击事件，loadData 调用次数均为 2（预期 1）。O326 已在 React Tree（packages/react/src/components/Tree/state.ts）用 inFlightLoadIdsRef 修复同一模式，Vue 侧对应组件按各自实现核对是否一致。
-- **实施**　参照已归档 O326 在 React Tree 的做法，在 React TreeSelect 与 Cascader 中各维护一个同步可读写的在途加载集合 ref（如 inFlightLoadKeysRef = useRef(new Set<string>())，键统一用 treeKeyId / cascaderPathId 规范化后的字符串）：发起 loadData 前同步检查并加入 ref（门控与 loadChildren 入口双层防护，覆盖 handleNodeSelect、handleExpandClick、activateOption、handleSearchResultClick 及键盘 Enter/Space 等所有触发路径），setLoadingKeys 仍保留用于渲染 loading 态。只在 loadGuard.isCurrent(load) 为真时于 finally 删除该 ref 键；treeData/options prop 身份变化重置 loadGuard 时同步清空 ref 与 loadingKeys，组件卸载时清空。确保 reject 或返回空 children 后在途键被释放、可再次加载。先核对 Vue TreeSelect / Cascader 是否已有同步去重，若 Vue 也存在同任务重复调用则在本任务内一并修复并在 CHANGELOG 记录。
-- **收益（以实测为准）**　消除 React TreeSelect/Cascader 同一任务内双击展开、点击+键盘同时触发或 hover 与点击连发时的重复 loadData 网络请求及首次结果被误丢弃导致的加载迟滞；修复后用与 O326 相同口径在正式 dist 上对比同任务连点 2-3 次的 loadData 调用次数（2-3 -> 1）与跨帧连点次数（保持 1）。
-- **消费方与回归**　TreeSelect / Cascader 的点击选择、点击展开图标、键盘展开、hover expandTrigger、搜索结果点击与加载失败重试。不得改变已加载节点不重复加载、禁用/只读节点不加载、changeOnSelect 与加载后自动展开/提交语义；StrictMode 下不重复加载。注意核对 TreeSelect handleSearchResultClick（约 550/575 行）同样走 gateBranchLoad 的路径。
-- **本地验证**　在 tests/react/TreeSelect.spec.tsx 与 tests/react/Cascader.spec.tsx（如文件名不同以现有文件为准）补充：1) 同一 act 内连续两次触发节点点击/展开点击只调用 1 次 loadData（基点失败）；2) 连续两次后 resolve 正确写入子节点并收起在途态；3) reject 后可重试成功且 aria-busy/loading 正确清除；4) 加载中更换 treeData/options 后旧 Promise resolve 不污染新数据也不卡在 loading。若改了 Vue 同步补 Vue 测试。运行相关 spec（含 Tree、Cascader、TreeSelect）、TIGER_A11Y=1 对应 a11y 用例、pnpm test:group:data（对应框架）、pnpm build 后 pnpm size:check（React TreeSelect/Cascader 子路径预算与 full 预算当前余量很小，不得超预算；确因逻辑增长连续两次 build+size:check 超预算才按规则上调到下一整 kB 并写 CHANGELOG）、pnpm types:check、pnpm lint 和改动文件 prettier --check。
 
 ## 测试空档与折并
 
