@@ -628,4 +628,46 @@ describe('Anchor', () => {
       bpOuter.remove()
     }
   })
+
+  it('binds an implicit overflow ancestor once on mount and unbinds it symmetrically', async () => {
+    const outer = document.createElement('div')
+    outer.style.cssText = 'width:400px;height:300px;overflow:auto'
+    const mountHost = document.createElement('div')
+    outer.appendChild(mountHost)
+    document.body.appendChild(outer)
+    const tw = trackListeners(window)
+    const adds = vi.spyOn(outer, 'addEventListener')
+    const rems = vi.spyOn(outer, 'removeEventListener')
+    const countType = (spy: typeof adds, type: string) =>
+      spy.mock.calls.filter(([name]) => name === type).length
+    const slot = () => [
+      h(AnchorLink, { href: '#section1', title: 'One' }),
+      h(AnchorLink, { href: '#section2', title: 'Two' })
+    ]
+    try {
+      const { rerender, unmount } = render(Anchor, {
+        props: { affix: false },
+        container: mountHost,
+        slots: { default: slot }
+      })
+      await new Promise((r) => setTimeout(r, 40))
+      expect(countType(adds, 'scroll')).toBe(1)
+      expect(countType(rems, 'scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(0)
+
+      await rerender({ affix: false, class: 'tick' })
+      await new Promise((r) => setTimeout(r, 20))
+      expect(countType(adds, 'scroll')).toBe(1)
+      expect(countType(rems, 'scroll')).toBe(0)
+
+      unmount()
+      expect(countType(rems, 'scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      adds.mockRestore()
+      rems.mockRestore()
+      tw.restore()
+      outer.remove()
+    }
+  })
 })

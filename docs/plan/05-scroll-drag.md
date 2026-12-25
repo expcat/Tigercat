@@ -26,7 +26,6 @@
 | O234 | W3   | 双端  | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                                                                                                                                                                                   |
 | O235 | W3   | 双端  | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                                                                                                                                                                                  |
 | O236 | W5   | 测试  | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                                                                                                                                              |
-| O322 | W2   | 双端  | Anchor 在溢出祖先内挂载后重绑同一滚动根                                          | I01-F51 | 挂在 overflow 祖先的 Anchor 只订阅一次同一滚动根。                                                                                                                                                                                                                                |
 | O324 | W2   | 双端  | Carousel 无可推进目标时停止自动播放空转节拍                                      | I01-F53 | 单页与有限末页且 autoplay 开启时不再产生 rAF tick；原地扩页恢复可推进后按间隔翻页，受控拒绝与暂停行为不回退。                                                                                                                                                                     |
 | O325 | W2   | 双端  | Marquee 在 reduced-motion 下无命名纯文本手动滚动区不可 Tab 聚焦                  | I01-F54 | reduce 下可手动滚动的纯文本 Marquee 无需显式 aria-label 也能被键盘聚焦滚动，且 axe 无 scrollable-region-focusable 违规；非 reduce 与 SSR 契约不回退。                                                                                                                             |
 | O326 | W2   | React | React Tree 同一任务内同步连续触发懒加载会发起两次 loadData                       | I01-F55 | React Tree 节点懒加载在同一 JS 任务内连续触发多次只调用一次 loadData，与 Vue 及跨帧点击一致。                                                                                                                                                                                     |
@@ -138,14 +137,6 @@
 - **收益（估算依据）**　拟减 React 3 例、Vue 2 例，合计由 113→108。本次有 axe 的定向运行中，这五条现有 case 时长和约 14.0 ms。仅描述现有个案时间。合并后运行时间和覆盖率待复测。B00 的两个 TaskBoard 文件窗口分别 343.002 / 126.869 ms，11 份均未进最慢 20。 `BASELINE.md:4686` · `BASELINE.md:4853` · `BASELINE.md:4307`
 - **消费方与回归**　保留两个框架的受控/非受控、点击接线、真实键盘拖放、公告及角色。React `:464,483` 与 Vue `:464,485` 继续执行 axe 及键盘放下。保留 Drag 两端各 7 条和 DragEnhancements 两端各 15 条。后者覆盖 List、Tree、Modal 的正常接线。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`、`pnpm test:coverage:report`、`pnpm test:special`。
-
-### O322 Anchor 在溢出祖先内挂载后重绑同一滚动根
-
-- **现状**　O162 实现对话的旁证（2026-12-24，Chromium 149.0.7827.55，正式包）：两端 Anchor（`affix: false`、两条 links、省略 `getContainer`）挂在 400×300 px overflow 祖先内时，挂载的 scroll 监听序列是 `+outer, -outer, +outer`，卸载 `-outer`、净监听为空；根入口与 `/Anchor` 子路径相同，基点与 O162 改后相同。BackTop 的同类现象已由 O162 消除。读数在 O162 实现报告第 5 节（`.local/review/2026-12-11/log/O162-impl.md`，不入 git）。
-- **实施**　沿用 O162 的口径：挂载后比较解析出的根与当前已绑定的根，相同就不重绑，重绑只在解析根身份变化时发生。先定位首渲染解析到 window、宿主 ref 就绪后解析到祖先的这一跳，让首次绑定等到宿主就绪，或在重绑前比较根身份；两端做法一致，不改 Core 公开函数与 O158 的跨文档规则，O317 的更新后重解析保留。
-- **收益（以实测为准）**　同一夹具下两端 Anchor 的挂载监听序列由 `+outer, -outer, +outer` 变为 `+outer`。
-- **消费方与回归**　Anchor 的 links 更新、`affix` 模式、`getContainer` 的元素 / selector / getter 输入、滚动激活、点击锚点后的程序化滚动锁（O318）、SSR、卸载清理；O158 的 112 场景与 V-C20-03 夹具、O317 的迁移对照。
-- **本地验证**　`pnpm exec vitest run tests/react/Anchor.spec.tsx tests/vue/Anchor.spec.ts`；Chromium 复跑 O162 实现报告第 5 节的 Anchor 夹具；`pnpm test:group:navigation`。
 
 ### O324 Carousel 无可推进目标时停止自动播放空转节拍
 

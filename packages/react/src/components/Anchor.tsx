@@ -275,18 +275,26 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
     links: string[]
     scrollOffset: number
   } | null>(null)
+  const observerUnmountedRef = useRef(false)
+  const initialObserverPendingRef = useRef(true)
+  const syncObserverRef = useRef<() => void>(() => {})
 
-  useEffect(() => {
+  syncObserverRef.current = () => {
+    initialObserverPendingRef.current = false
     const container = resolveContainer()
     const isWin = Boolean(container && (container as Window).window === container)
     const target = isWin ? (container as Window) : (container as Element)
     const prev = boundObserverRef.current
+    const sameLinks =
+      prev !== null &&
+      prev.links.length === links.length &&
+      prev.links.every((href, index) => href === links[index])
     if (
       observerStopRef.current &&
       prev &&
       prev.target === target &&
       prev.bounds === bounds &&
-      prev.links === links &&
+      sameLinks &&
       prev.scrollOffset === scrollOffset
     ) {
       return
@@ -307,10 +315,24 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
         applyActive(newActiveLink)
       }
     })
+  }
+
+  useEffect(() => {
+    if (initialObserverPendingRef.current) {
+      queueMicrotask(() => {
+        if (!observerUnmountedRef.current && initialObserverPendingRef.current) {
+          syncObserverRef.current()
+        }
+      })
+      return
+    }
+    syncObserverRef.current()
   })
 
   useEffect(() => {
+    observerUnmountedRef.current = false
     return () => {
+      observerUnmountedRef.current = true
       observerStopRef.current?.()
       observerStopRef.current = null
       boundObserverRef.current = null

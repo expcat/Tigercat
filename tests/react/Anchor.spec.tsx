@@ -654,6 +654,49 @@ describe('Anchor', () => {
     }
   })
 
+  it('binds an implicit overflow ancestor once on mount and unbinds it symmetrically', async () => {
+    const outer = makeEl('div', 'width:400px;height:300px;overflow:auto')
+    const mountHost = document.createElement('div')
+    outer.appendChild(mountHost)
+    const tw = trackListeners(window)
+    const adds = vi.spyOn(outer, 'addEventListener')
+    const rems = vi.spyOn(outer, 'removeEventListener')
+    const countType = (spy: typeof adds, type: string) =>
+      spy.mock.calls.filter(([name]) => name === type).length
+    try {
+      const { rerender, unmount } = render(
+        <Anchor affix={false}>
+          <AnchorLink href="#section1" title="One" />
+          <AnchorLink href="#section2" title="Two" />
+        </Anchor>,
+        { container: mountHost }
+      )
+      await new Promise((r) => setTimeout(r, 30))
+      expect(countType(adds, 'scroll')).toBe(1)
+      expect(countType(rems, 'scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(0)
+
+      rerender(
+        <Anchor affix={false} className="tick">
+          <AnchorLink href="#section1" title="One" />
+          <AnchorLink href="#section2" title="Two" />
+        </Anchor>
+      )
+      await new Promise((r) => setTimeout(r, 20))
+      expect(countType(adds, 'scroll')).toBe(1)
+      expect(countType(rems, 'scroll')).toBe(0)
+
+      unmount()
+      expect(countType(rems, 'scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      adds.mockRestore()
+      rems.mockRestore()
+      tw.restore()
+      outer.remove()
+    }
+  })
+
   it('creates the programmatic scroll lock once on demand across rerenders and disposes it on unmount', () => {
     scrollLockCounts.create = 0
     scrollLockCounts.dispose = 0

@@ -287,6 +287,10 @@ export const Anchor = defineComponent({
 
     let stopObserver: (() => void) | null = null
     let boundRoot: Window | Element | null = null
+    let boundLinks: string[] | null = null
+    let boundOffset: number | null = null
+    let boundBounds: number | null = null
+    let unmounted = false
 
     const setupObserver = (
       resolved = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
@@ -301,6 +305,9 @@ export const Anchor = defineComponent({
           null)
       const root = resolved.isWindow ? null : (target as Element)
       boundRoot = target
+      boundLinks = [...links.value]
+      boundOffset = scrollOffset.value
+      boundBounds = props.bounds
       stopObserver = createAnchorObserver(links.value, {
         offsetTop: scrollOffset.value,
         bounds: props.bounds,
@@ -313,9 +320,24 @@ export const Anchor = defineComponent({
       })
     }
 
-    const rebindIfRootChanged = () => {
+    const syncObserver = () => {
+      if (unmounted) return
       const next = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
-      if (stopObserver && boundRoot !== null && boundRoot === (next.target ?? window)) return
+      const target = next.target ?? window
+      const sameLinks =
+        boundLinks !== null &&
+        boundLinks.length === links.value.length &&
+        boundLinks.every((href, index) => href === links.value[index])
+      if (
+        stopObserver &&
+        boundRoot !== null &&
+        boundRoot === target &&
+        sameLinks &&
+        boundOffset === scrollOffset.value &&
+        boundBounds === props.bounds
+      ) {
+        return
+      }
       setupObserver(next)
     }
 
@@ -366,7 +388,7 @@ export const Anchor = defineComponent({
     })
     watch(() => props.orientation, updateInkPosition)
     watch([links, scrollOffset, () => props.bounds], () => {
-      nextTick(() => setupObserver())
+      nextTick(syncObserver)
     })
     watch(
       () => props.getCurrentAnchor?.(activeLink.value),
@@ -378,20 +400,22 @@ export const Anchor = defineComponent({
 
     onMounted(() => {
       nextTick(() => {
-        setupObserver()
+        syncObserver()
         updateInkPosition()
       })
     })
 
     onUpdated(() => {
-      rebindIfRootChanged()
+      syncObserver()
       updateInkPosition()
     })
 
     onBeforeUnmount(() => {
+      unmounted = true
       stopObserver?.()
       stopObserver = null
       boundRoot = null
+      boundLinks = null
       scrollLock.dispose()
     })
 
