@@ -30,6 +30,8 @@ import {
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
 
+declare const process: { env?: Record<string, string | undefined> } | undefined
+
 export type { VirtualListHandle }
 export type VueVirtualListProps = InstanceType<typeof VirtualList>['$props']
 export type VirtualListProps = VueVirtualListProps
@@ -73,6 +75,7 @@ export const VirtualList = defineComponent({
     let heldFixed: number | undefined
     let pendingAlign: { index: number; align: VirtualScrollAlign } | null = null
     let activeIndex = 0
+    let lastFixedDiagSignature: string | null = null
 
     const fixedHeight = computed(
       () =>
@@ -141,11 +144,6 @@ export const VirtualList = defineComponent({
     function measureVisible() {
       readPort()
       const strat = strategy.value
-      if (fixedHeight.value) {
-        itemEls.forEach((el) => {
-          warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
-        })
-      }
       if (!canMeasure.value || !strat.updateItemHeight) return
       strat.setItemKeys?.(
         Array.from({ length: props.itemCount }, (_, index) =>
@@ -191,6 +189,30 @@ export const VirtualList = defineComponent({
       const wrapper = containerRef.value?.firstElementChild?.firstElementChild
       if (!wrapper) return []
       return Array.from(wrapper.children) as HTMLElement[]
+    }
+
+    function measureFixedRowOverflow() {
+      if (!fixedHeight.value) {
+        lastFixedDiagSignature = null
+        return
+      }
+      const start = range.value.startIndex
+      const end = range.value.endIndex
+      const keys: Array<string | number> = []
+      for (let i = start; i <= end; i++) keys.push(props.getItemKey ? props.getItemKey(i) : i)
+      const signature = JSON.stringify([props.itemHeight ?? 0, keys])
+      if (signature === lastFixedDiagSignature) return
+      lastFixedDiagSignature = signature
+      const viteDev = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
+      if (
+        typeof process !== 'undefined' &&
+        process.env?.NODE_ENV !== 'production' &&
+        viteDev !== false
+      ) {
+        for (const el of readWindowRowEls()) {
+          warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
+        }
+      }
     }
 
     function handleRowResize(el: HTMLElement) {
@@ -242,6 +264,7 @@ export const VirtualList = defineComponent({
 
     onMounted(() => {
       measureVisible()
+      measureFixedRowOverflow()
       if (containerRef.value) stopObserveSize = observeSize(containerRef.value, readPort)
       syncRowObservers()
     })
@@ -253,6 +276,7 @@ export const VirtualList = defineComponent({
     })
     onUpdated(() => {
       measureVisible()
+      measureFixedRowOverflow()
       syncRowObservers()
     })
 

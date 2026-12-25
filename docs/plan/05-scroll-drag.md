@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                                              |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                                                     |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                                                |
-| O187 | W2   | 双端  | VirtualList 的固定行诊断在通常挂载路径没有可供读取的行                           | C23-F09 | 固定行诊断读取真实挂载行，行高不符时可检测。                                                                                                                                       |
 | O188 | W2   | 双端  | 动态 VirtualList 滚过 23 个可见项时仍生成 10 万个位置键                          | C23-F10 | 稳定十万项滚动不生成整表位置键，窗口键与高度正确。                                                                                                                                 |
 | O189 | W2   | 双端  | Vue 虚拟 Tree 每次只移动焦点也重建全树视图                                       | C23-F11 | 仅移动焦点不重建全树视图，激活/展开仍正确。                                                                                                                                        |
 | O190 | W5   | 测试  | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                                                                                        |
@@ -86,14 +85,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O187 VirtualList 的固定行诊断在通常挂载路径没有可供读取的行
-
-- **现状**　React `packages/react/src/components/VirtualList.tsx:262–308,353–358` 和 Vue `packages/vue/src/components/VirtualList.ts:140–148,245–273` 的固定模式遍历动态分支才记录的 ref。Chromium 149.0.7827.55 用 B00 成品各挂载 20 项、120 px 视窗、每项声明 40 px、其内容高 90 px，真实行 `offsetHeight/scrollHeight=40/90`，组件警告均 0 条。
-- **实施**　若保留诊断，为固定行采用仅开发态的提交后测量，复用 Core 的容差与警告去重，不让生产滚动读 `scrollHeight`。这两个明确溢出实例从 0→1 条诊断，正常高度无警告。只清理当前两个空遍历会移除此诊断目标，应与是否保留诊断一起评估。
-- **收益（实测依据）**　两端现有开发诊断遗漏确实超出固定行高的内容。
-- **消费方与回归**　两端 `/VirtualList`、固定高度 Demo、虚拟 Tree、TreeSelect 的固定行。保留 focus ring 不裁切以及原已观察策略生命周期。共享 `warnFixedRowOverflow` 的两个生产调用都在这两条组件诊断分支，改动后需一起复核。
-- **本地验证**　`pnpm exec vitest run tests/core/virtual-list-strategies.spec.ts tests/react/VirtualList.spec.tsx tests/vue/VirtualList.spec.ts`。
 
 ### O188 动态 VirtualList 滚过 23 个可见项时仍生成 10 万个位置键
 

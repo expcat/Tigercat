@@ -28,6 +28,8 @@ import {
   warnFixedRowOverflow
 } from '@expcat/tigercat-core'
 
+declare const process: { env?: Record<string, string | undefined> } | undefined
+
 export type { VirtualListHandle }
 
 export interface VirtualListProps
@@ -73,6 +75,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const [, bumpMeasuredLayout] = useReducer((count: number) => count + 1, 0)
   const containerRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef(new Map<number, HTMLDivElement>())
+  const fixedDiagSignatureRef = useRef<string | null>(null)
   const observedRows = useRef(new Map<HTMLDivElement, { index: number; cleanup: () => void }>())
   const rowRefCallbacks = useRef(new Map<number, (node: HTMLDivElement | null) => void>())
   const dynamicStrategyRef = useRef<VirtualListSizeStrategy | null>(null)
@@ -333,6 +336,31 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const resolvedRole = role ?? 'list'
   const asList = resolvedRole === 'list'
 
+  useLayoutEffect(() => {
+    if (!fixedHeight) {
+      fixedDiagSignatureRef.current = null
+      return
+    }
+    const keys: Array<string | number> = []
+    for (let index = startIndex; index <= endIndex; index++) {
+      keys.push(getItemKey ? getItemKey(index) : index)
+    }
+    const signature = JSON.stringify([itemHeight ?? 0, keys])
+    if (signature === fixedDiagSignatureRef.current) return
+    fixedDiagSignatureRef.current = signature
+    if (typeof process === 'undefined') return
+    if (process.env?.NODE_ENV === 'production') return
+    const wrapper = containerRef.current?.firstElementChild?.firstElementChild
+    if (!wrapper) return
+    for (const el of Array.from(wrapper.children)) {
+      warnFixedRowOverflow(
+        'VirtualList.itemHeight',
+        (el as HTMLElement).scrollHeight,
+        itemHeight ?? 0
+      )
+    }
+  }, [endIndex, fixedHeight, getItemKey, itemHeight, startIndex])
+
   const items: React.ReactNode[] = []
   for (const i of indexes) {
     const itemH = strategy.getItemHeight(i)
@@ -403,13 +431,6 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
       align: 'auto'
     })
     applyScrollTop(aligned)
-  }
-
-  if (fixedHeight) {
-    itemRefs.current.forEach((el) => {
-      const content = el.scrollHeight
-      warnFixedRowOverflow('VirtualList.itemHeight', content, itemHeight ?? 0)
-    })
   }
 
   return (

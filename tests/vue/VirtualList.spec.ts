@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { render, fireEvent } from '@testing-library/vue'
+import * as core from '@expcat/tigercat-core'
 import { VirtualList } from '@expcat/tigercat-vue/VirtualList'
 import type { VirtualListHandle } from '@expcat/tigercat-vue/VirtualList'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
@@ -251,6 +252,58 @@ describe('VirtualList', () => {
     const item = container.querySelector('[role="listitem"]') as HTMLElement
     expect(item.style.height).toBe('40px')
     expect(item.style.overflow).not.toBe('hidden')
+  })
+
+  it('warns once when fixed row content overflows itemHeight and stays silent when it fits', async () => {
+    core.resetDevWarnCache()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!
+    let contentHeight = 90
+    Object.defineProperty(Element.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return this.getAttribute('role') === 'listitem' ? contentHeight : 0
+      }
+    })
+    try {
+      const first = render(VirtualList, {
+        props: {
+          itemCount: 20,
+          itemHeight: 40,
+          height: 120,
+          overscan: 0,
+          getItemKey: (index: number) => `fixed-overflow-${index}`
+        },
+        slots: { default: ({ index }: { index: number }) => `Item ${index}` }
+      })
+      await nextTick()
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Fixed row height 40px is smaller than the measured content (90px)'
+      )
+
+      contentHeight = 40
+      core.resetDevWarnCache()
+      warnSpy.mockClear()
+      const second = render(VirtualList, {
+        props: {
+          itemCount: 20,
+          itemHeight: 40,
+          height: 120,
+          overscan: 0,
+          getItemKey: (index: number) => `fixed-fit-${index}`
+        },
+        slots: { default: ({ index }: { index: number }) => `Item ${index}` }
+      })
+      await nextTick()
+      expect(warnSpy).not.toHaveBeenCalled()
+      first.unmount()
+      second.unmount()
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', original)
+      warnSpy.mockRestore()
+      core.resetDevWarnCache()
+    }
   })
 
   it('updates the visible window after scrolling', async () => {

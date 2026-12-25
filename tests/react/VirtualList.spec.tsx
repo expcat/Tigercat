@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, act } from '@testing-library/react'
 import React, { createRef } from 'react'
+import * as core from '@expcat/tigercat-core'
 import { VirtualList, type VirtualListHandle } from '@expcat/tigercat-react/VirtualList'
 import { expectNoA11yViolations } from '../utils/react'
 import { MockResizeObserver } from '../utils/mock-observers'
@@ -239,6 +240,45 @@ describe('VirtualList', () => {
     const item = container.querySelector('[role="listitem"]') as HTMLElement
     expect(item.style.height).toBe('40px')
     expect(item.style.overflow).not.toBe('hidden')
+  })
+
+  it('warns once when fixed row content overflows itemHeight and stays silent when it fits', () => {
+    core.resetDevWarnCache()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!
+    let contentHeight = 90
+    Object.defineProperty(Element.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return this.getAttribute('role') === 'listitem' ? contentHeight : 0
+      }
+    })
+    try {
+      const props = {
+        ...defaultProps,
+        itemCount: 20,
+        height: 120,
+        overscan: 0,
+        getItemKey: (index: number) => `fixed-overflow-${index}`
+      }
+      const first = render(<VirtualList {...props} />)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Fixed row height 40px is smaller than the measured content (90px)'
+      )
+
+      contentHeight = 40
+      core.resetDevWarnCache()
+      warnSpy.mockClear()
+      const second = render(<VirtualList {...props} getItemKey={(i) => `fixed-fit-${i}`} />)
+      expect(warnSpy).not.toHaveBeenCalled()
+      first.unmount()
+      second.unmount()
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', original)
+      warnSpy.mockRestore()
+      core.resetDevWarnCache()
+    }
   })
 
   it('updates the visible window after scrolling', () => {
