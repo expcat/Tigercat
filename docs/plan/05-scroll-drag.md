@@ -40,6 +40,7 @@
 | O327 | W2   | Vue   | Vue Tree 容器 keydown 缺少嵌套树归属与行内原生控件守卫                           | I01-F56 | Vue Tree 内层树或行内原生控件的 keydown 不再触发外层树的移动焦点、选中或 typeahead；顶层行本身键盘行为与基点一致。                                                                 |
 | O328 | W2   | 双端  | 双端 Tree 的 typeahead 过滤 Ctrl/Alt/Meta 组合键                                 | I01-F57 | Tree 焦点行上按 Control/Alt/Meta + 字母不再写入 typeahead 缓冲、不移动焦点、不 preventDefault；普通无修饰字母 typeahead 不变。                                                     |
 | O329 | W2   | 双端  | Tree 行内交互控件守卫扩展到 ARIA 自定义控件与可编辑元素                          | I01-F58 | 焦点在行内 role=button/checkbox/switch/link/option/tab/menuitem 或 contenteditable 自定义元素上按键时，不触发外层 Tree 的行导航、选中或 typeahead；行本身与行内展开/勾选按钮正常。 |
+| O330 | W2   | 双端  | VirtualList 同一任务内连续按键时键盘滚动按旧 scrollTop 对齐回跳                  | I01-F59 | VirtualList 聚焦滚动容器后同一 JS task 内连按多次方向键，scrollTop 单调推进到对应目标位置而不回跳；逐帧按键行为不变。                                                              |
 
 ## 实施与验证
 
@@ -252,6 +253,14 @@
 - **收益（以实测为准）**　行内自定义 `role="button"` / `role="switch"` / `contenteditable` 上的字母键不再写入行 typeahead，`Enter`/`Space` 只作用于该控件，`ArrowDown` 不再抢走焦点；Tree 行根与行内受管展开/勾选控件的行为与基点一致。
 - **消费方与回归**　行根聚焦时的全部键盘交互、行内展开按钮与 Checkbox（原生 input 与自定义 role）的键盘触发、行 `icon` / 自定义插槽内嵌控件交互、嵌套树（O327 守卫）、修饰键（O328 守卫）、virtual 与非虚拟列表、双端一致性、SSR 与 hydrate（守卫只在事件时运行，不应改变 SSR HTML）。
 - **本地验证**　`pnpm exec vitest run tests/react/Tree.spec.tsx tests/vue/Tree.spec.ts`；`TIGER_A11Y=1` Tree 测试；补充双端单测覆盖行内 `div[role=button][tabindex=0]`、`span[role=switch]`、`div[contenteditable=true]` 上的字母/Enter/Space/ArrowDown 不触发外层行导航或选中，同时断言 Tree 行本身与行内受管展开/勾选控件的键盘行为不回退。
+
+### O330 VirtualList 同一任务内连续按键时键盘滚动按旧 scrollTop 对齐回跳
+
+- **现状**　React `packages/react/src/components/VirtualList.tsx:370–406` 的 `handleKeyDown` 与 Vue `packages/vue/src/components/VirtualList.ts:308–345` 在计算 `resolveVirtualListKeyboardIndex` 与 `scrollTopForVirtualAlign` 时都读取 React/Vue 的响应式 `scrollTop` state（`scrollTop` / `scrollTop.value`）而非当前实际滚动位置，而 `activeIndex`（React `activeIndexRef.current` / Vue 闭包 `activeIndex`）却在每次按键同步递增。O185 验证实测：React VirtualList（`itemCount=20, estimatedItemHeight=40, height=120, ariaLabel` 非空，聚焦容器）在同一 JS task 内不跨帧连续 `dispatchEvent` 5 次 `ArrowDown`，基点与 O185 改后 `scrollTop` 序列均为 `0 → 0 → 40 → 0 → 0`（`onScroll` 回调同序），50 ms 后仍为 `0`；每次按键间隔 1 帧（正常节奏）时则正常为 `0 → 0 → 40 → 80 → 120`。组件内 `scrollToIndex`（`VirtualList.tsx:298`）已经用 `containerRef.current?.scrollTop ?? scrollTop` 读实时 DOM 值，键盘路径没有对齐这一做法。
+- **实施**　在双端 `handleKeyDown` 计算 `current` 与 `aligned` 时改用当前实际滚动位置：优先读滚动容器 DOM 的实时 `scrollTop`（React `containerRef.current?.scrollTop ?? scrollTop`，Vue 读对应的容器 ref `?.scrollTop ?? scrollTop.value`；若组件支持自定义 window/document 滚动根，先读 `applyScrollTop` 实际写的是什么目标——上面看到 `applyScrollTop` 写的是 `el.scrollTop` 或对应容器节点，按 `applyScrollTop` 的实际写入目标读取，保持读写一致）。同时核对 `activeIndex` 与 `scrollTop` 的一致性：`resolveVirtualListKeyboardIndex` 内部如何综合 `activeIndex` 与 `scrollTop` 推导当前索引（先读 `virtual-list-utils.ts` 中该函数实现，避免改了一处另一处仍按旧位置回推 `current` 导致 `0 → 0 → 0`）。最小且一致的方案是与 `scrollToIndex` 一样基于实时滚动位置与当前 `activeIndex` 计算，不修改 Core 公开函数签名（若确需给 Core 内部纯函数加参数，先确认是否在公开导出基线内）。
+- **收益（以实测为准）**　同一 JS task 内连续派发 5 次 `ArrowDown`（`itemCount=20, estimatedItemHeight=40, height=120`）后，`scrollTop` 序列稳定推进不回跳（50 ms 后停留在第 5 次按键对应的目标位置，按 `activeIndex` 与 align 规则计算），每次按键间隔 1 帧的序列仍为 `0 → 0 → 40 → 80 → 120`。
+- **消费方与回归**　`ArrowUp`/`ArrowDown`/`Home`/`End` 的正常逐帧键盘导航与 `preventDefault`、`activeIndex` 边界（0 与 `itemCount-1`）、`scrollToIndex(index, align)` 命令式滚动、`onScroll` 回调 payload、外部/用户直接滚轮或拖动滚动条后的键盘导航（实时 `scrollTop` 同步性）、`getItemHeight` 动态测量模式下的偏移计算、非键盘滚动的 `scroll` 事件监听更新 state、双端行为一致。
+- **本地验证**　`pnpm exec vitest run tests/react/VirtualList.spec.tsx tests/vue/VirtualList.spec.ts tests/core/virtual-list-utils.spec.ts`；补充双端单测：同一同步任务内连续触发 5 次 `ArrowDown` keydown，断言容器 `scrollTop` 单调推进或落在第 5 次预期位置而不回到 0，`Home`/`End` 连发亦落到正确位置；逐帧按键序列回归不变。
 
 ## 测试空档与折并
 
