@@ -16,6 +16,7 @@ import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { axe, expectNoA11yViolations } from '../utils/react'
 
 const windowBuilds = vi.hoisted(() => ({ count: 0 }))
+const hasKeyCalls = vi.hoisted(() => ({ count: 0 }))
 const selectionCalls = vi.hoisted(() => ({ partition: 0, canMove: 0 }))
 
 vi.mock('../../packages/core/src/utils/transfer-utils', async (importOriginal) => {
@@ -23,6 +24,10 @@ vi.mock('../../packages/core/src/utils/transfer-utils', async (importOriginal) =
     await importOriginal<typeof import('../../packages/core/src/utils/transfer-utils')>()
   return {
     ...actual,
+    hasTransferKey: (...args: Parameters<typeof actual.hasTransferKey>) => {
+      hasKeyCalls.count++
+      return actual.hasTransferKey(...args)
+    },
     partitionTransferSelection: (...args: Parameters<typeof actual.partitionTransferSelection>) => {
       selectionCalls.partition++
       return actual.partitionTransferSelection(...args)
@@ -400,5 +405,85 @@ describe('Transfer', () => {
     )
     expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
     expect(sourcePanel().querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('keeps row checked state, select-all and move behavior with mixed selections', () => {
+    const items = [
+      { key: 1, label: 'Alpha' },
+      { key: '2', label: 'Beta' },
+      { key: 3, label: 'Gamma', disabled: true },
+      { key: '4', label: 'Delta' }
+    ]
+    const onChange = vi.fn()
+    const onSelectChange = vi.fn()
+    const view = render(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: ['1'], target: [] }}
+        searchValue={{ source: '', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    const rowCheckbox = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+    const headerCheckbox = () =>
+      screen.getByRole('checkbox', { name: 'Select all in Source' }) as HTMLInputElement
+
+    expect(rowCheckbox('Alpha').checked).toBe(true)
+    expect(rowCheckbox('Beta').checked).toBe(false)
+    expect(headerCheckbox().checked).toBe(false)
+    expect(headerCheckbox().indeterminate).toBe(true)
+
+    fireEvent.click(rowCheckbox('Beta'))
+    expect(onSelectChange).toHaveBeenLastCalledWith({ source: ['1', '2'], target: [] })
+
+    hasKeyCalls.count = 0
+    view.rerender(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: ['1', 2, '4'], target: [] }}
+        searchValue={{ source: '', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    expect(hasKeyCalls.count).toBe(0)
+    expect(headerCheckbox().checked).toBe(true)
+    expect(headerCheckbox().indeterminate).toBe(false)
+
+    // Search narrows visibleItems to Delta ('4'); select-all keeps hidden '1'.
+    view.rerender(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: [1], target: [] }}
+        searchValue={{ source: 'Delta', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    expect(headerCheckbox().checked).toBe(false)
+    expect(headerCheckbox().indeterminate).toBe(false)
+    fireEvent.click(headerCheckbox())
+    expect(onSelectChange).toHaveBeenLastCalledWith({ source: [1, '4'], target: [] })
+
+    view.rerender(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: [1, '4'], target: [] }}
+        searchValue={{ source: '', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    fireEvent.click(screen.getByLabelText('Move selected to target'))
+    expect(onChange).toHaveBeenLastCalledWith([1, '4'], 'right', [1, '4'])
   })
 })

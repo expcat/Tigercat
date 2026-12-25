@@ -33,7 +33,6 @@ import {
   transferListNeedsWindow,
   getTransferLabels,
   getTransferSelectAllState,
-  hasTransferKey,
   markFormItemGroupControl,
   mergeAriaDescribedBy,
   mergeTigerLocale,
@@ -435,6 +434,7 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
     selectedCount: number
   ) {
     const selectedKeys = selected[panel]
+    const selectedIds = new Set(selectedKeys.map(transferKeyId))
     const selectState = getTransferSelectAllState(visibleItems, selectedKeys)
     return (
       <div className={transferPanelClasses} role="group" aria-label={title}>
@@ -475,7 +475,7 @@ const TransferInner = forwardRef<HTMLDivElement, TransferProps>(function Transfe
             rangeResolver={panel === 'source' ? sourceRangeResolver : targetRangeResolver}
             ariaLabel={labels.itemsAriaLabel.replace('{title}', title)}
             renderItem={(item) => {
-              const isSelected = hasTransferKey(selectedKeys, item.key)
+              const isSelected = selectedIds.has(transferKeyId(item.key))
               const itemDisabled = effectiveDisabled || Boolean(item.disabled)
               return (
                 <div

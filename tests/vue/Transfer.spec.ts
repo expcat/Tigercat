@@ -16,12 +16,17 @@ import { axe, expectNoA11yViolations } from '../utils'
 
 const windowBuilds = vi.hoisted(() => ({ count: 0 }))
 const partitionCalls = vi.hoisted(() => ({ count: 0 }))
+const hasKeyCalls = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('../../packages/core/src/utils/transfer-utils', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../packages/core/src/utils/transfer-utils')>()
   return {
     ...actual,
+    hasTransferKey: (...args: Parameters<typeof actual.hasTransferKey>) => {
+      hasKeyCalls.count++
+      return actual.hasTransferKey(...args)
+    },
     partitionTransferSelection: (...args: Parameters<typeof actual.partitionTransferSelection>) => {
       partitionCalls.count++
       return actual.partitionTransferSelection(...args)
@@ -477,5 +482,58 @@ describe('Transfer', () => {
     await fireEvent.click(container.querySelector('button')!)
     expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
     expect(sourcePanel().querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('keeps row checked state, select-all and move behavior with mixed selections', async () => {
+    const items = [
+      { key: 1, label: 'Alpha' },
+      { key: '2', label: 'Beta' },
+      { key: 3, label: 'Gamma', disabled: true },
+      { key: '4', label: 'Delta' }
+    ]
+    const { container, getByLabelText, rerender, emitted } = render(Transfer, {
+      props: {
+        dataSource: items,
+        modelValue: [],
+        selectedKeys: { source: ['1'], target: [] },
+        searchValue: { source: '', target: '' },
+        searchable: true
+      }
+    })
+    const rowCheckbox = (label: string) =>
+      getByLabelText(label, { selector: 'input[type="checkbox"]' }) as HTMLInputElement
+    const headerCheckbox = () =>
+      container.querySelector('[aria-label="Source"] input[type="checkbox"]') as HTMLInputElement
+
+    hasKeyCalls.count = 0
+    await rerender({ selectedKeys: { source: ['1'], target: [] } })
+    expect(rowCheckbox('Alpha').checked).toBe(true)
+    expect(rowCheckbox('Beta').checked).toBe(false)
+    expect(headerCheckbox().indeterminate).toBe(true)
+    expect(headerCheckbox().checked).toBe(false)
+    expect(hasKeyCalls.count).toBe(0)
+
+    await fireEvent.update(rowCheckbox('Beta'), true)
+    expect(emitted()['update:selectedKeys']?.at(-1)).toEqual([{ source: ['1', '2'], target: [] }])
+    await rerender({ selectedKeys: { source: ['1', 2, '4'], target: [] } })
+    expect(headerCheckbox().checked).toBe(true)
+    expect(rowCheckbox('Gamma').checked).toBe(false)
+
+    // Search narrows visibleItems to Delta ('4'); select-all keeps hidden '1'.
+    await rerender({
+      searchValue: { source: 'Delta', target: '' },
+      selectedKeys: { source: [1], target: [] }
+    })
+    expect(headerCheckbox().checked).toBe(false)
+    expect(headerCheckbox().indeterminate).toBe(false)
+    await fireEvent.update(headerCheckbox(), true)
+    expect(emitted()['update:selectedKeys']?.at(-1)).toEqual([{ source: [1, '4'], target: [] }])
+
+    await rerender({
+      selectedKeys: { source: ['1', '4'], target: [] },
+      searchValue: { source: '', target: '' }
+    })
+    await fireEvent.click(getByLabelText('Move selected to target'))
+    expect(emitted()['update:modelValue']?.at(-1)).toEqual([[1, '4']])
   })
 })

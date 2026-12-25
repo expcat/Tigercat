@@ -293,17 +293,24 @@ export interface TransferSelectAllState {
   enabledKeys: (string | number)[]
 }
 
+function createTransferKeyIdSet(keys: Iterable<string | number>): Set<string> {
+  const ids = new Set<string>()
+  for (const key of keys) ids.add(transferKeyId(key))
+  return ids
+}
+
 export function getTransferSelectAllState(
   visibleItems: TransferItem[],
   selectedKeys: Iterable<string | number>
 ): TransferSelectAllState {
+  const selectedIds = createTransferKeyIdSet(selectedKeys)
   const enabledKeys = visibleItems.filter((item) => !item.disabled).map((item) => item.key)
   if (enabledKeys.length === 0) {
     return { checked: false, indeterminate: false, enabledKeys }
   }
   let selectedCount = 0
   for (const key of enabledKeys) {
-    if (hasTransferKey(selectedKeys, key)) selectedCount += 1
+    if (selectedIds.has(transferKeyId(key))) selectedCount += 1
   }
   return {
     checked: selectedCount === enabledKeys.length,

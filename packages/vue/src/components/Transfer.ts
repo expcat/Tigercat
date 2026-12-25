@@ -39,7 +39,6 @@ import {
   getTransferItemClasses,
   getTransferLabels,
   getTransferSelectAllState,
-  hasTransferKey,
   markFormItemGroupControl,
   mergeAriaDescribedBy,
   mergeTigerLocale,
@@ -388,10 +387,10 @@ export const Transfer = markFormItemGroupControl(
 
       function renderTransferRow(
         item: TransferItem,
-        selectedKeys: (string | number)[],
+        selectedIds: Set<string>,
         panel: 'source' | 'target'
       ) {
-        const isSelected = hasTransferKey(selectedKeys, item.key)
+        const isSelected = selectedIds.has(transferKeyId(item.key))
         const itemDisabled = effectiveDisabled.value || Boolean(item.disabled)
         return h(
           'div',
@@ -427,10 +426,11 @@ export const Transfer = markFormItemGroupControl(
         items: TransferItem[],
         selectedKeys: (string | number)[]
       ) {
+        const selectedIds = new Set(selectedKeys.map(transferKeyId))
         const resolveWindow =
           panel === 'source' ? getSourceWindowResolver(items) : getTargetWindowResolver(items)
         if (!resolveWindow) {
-          return items.map((item) => renderTransferRow(item, selectedKeys, panel))
+          return items.map((item) => renderTransferRow(item, selectedIds, panel))
         }
         const scrollTop = panel === 'source' ? sourceScroll.value : targetScroll.value
         const range = resolveWindow(scrollTop)
@@ -439,7 +439,7 @@ export const Transfer = markFormItemGroupControl(
           h(
             'div',
             { style: { transform: `translateY(${range.offsetTop}px)` } },
-            slice.map((item) => renderTransferRow(item, selectedKeys, panel))
+            slice.map((item) => renderTransferRow(item, selectedIds, panel))
           )
         ])
       }
