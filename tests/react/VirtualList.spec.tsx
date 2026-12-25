@@ -7,6 +7,7 @@ import { render, fireEvent, act } from '@testing-library/react'
 import React, { createRef } from 'react'
 import { VirtualList, type VirtualListHandle } from '@expcat/tigercat-react/VirtualList'
 import { expectNoA11yViolations } from '../utils/react'
+import { MockResizeObserver } from '../utils/mock-observers'
 
 describe('VirtualList', () => {
   const defaultProps = {
@@ -285,6 +286,113 @@ describe('VirtualList', () => {
     outer.scrollTop = 400
     fireEvent.scroll(outer)
     expect(Number.parseInt(inner.style.height, 10)).toBeGreaterThan(3000)
+  })
+
+  it('keeps row observers bound when measured sizes stay unchanged', () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    let rowHeight = 40
+    let firstRow: HTMLElement | null = null
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return this === firstRow ? rowHeight : 40
+      }
+    })
+
+    try {
+      const props = {
+        itemCount: 20,
+        estimatedItemHeight: 40,
+        height: 120,
+        overscan: 0,
+        renderItem: ({ index }: { index: number }) => <div>Row {index}</div>
+      }
+      const { container, rerender } = render(<VirtualList {...props} />)
+      const inner = container.firstElementChild?.firstElementChild as HTMLElement
+      firstRow = container.querySelector('[role="listitem"]')
+      expect(inner.style.height).toBe('800px')
+      expect(MockResizeObserver.instances.length).toBeGreaterThan(0)
+      const createdBefore = MockResizeObserver.instances.length
+      const disconnectedBefore = MockResizeObserver.instances.reduce(
+        (sum, observer) => sum + observer.disconnect.mock.calls.length,
+        0
+      )
+
+      act(() => {
+        for (const observer of [...MockResizeObserver.instances]) observer.trigger(100, 40)
+      })
+      rerender(<VirtualList {...props} />)
+      act(() => {
+        for (const observer of [...MockResizeObserver.instances]) observer.trigger(100, 40)
+      })
+
+      expect(MockResizeObserver.instances.length - createdBefore).toBe(0)
+      const disconnectedAfter = MockResizeObserver.instances.reduce(
+        (sum, observer) => sum + observer.disconnect.mock.calls.length,
+        0
+      )
+      expect(disconnectedAfter - disconnectedBefore).toBe(0)
+
+      rowHeight = 88
+      act(() => {
+        for (const observer of [...MockResizeObserver.instances]) observer.trigger(100, 88)
+      })
+      expect(inner.style.height).toBe('848px')
+    } finally {
+      vi.unstubAllGlobals()
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
+  })
+
+  it('updates the visible row count on each itemCount 1 -> 2 -> 1 -> 2 change', () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return 40
+      }
+    })
+    const renderList = (count: number) => (
+      <VirtualList
+        itemCount={count}
+        estimatedItemHeight={40}
+        height={120}
+        overscan={0}
+        getItemKey={(index) => `row-${index}`}
+        renderItem={({ index }) => <div>Row {index}</div>}
+      />
+    )
+    try {
+      const { container, rerender } = render(renderList(1))
+      const visibleCounts = [container.querySelectorAll('[role="listitem"]').length]
+      for (const count of [2, 1, 2]) {
+        rerender(renderList(count))
+        act(() => {
+          for (const observer of MockResizeObserver.instances) {
+            if (!observer.disconnect.mock.calls.length) observer.trigger(100, 40)
+          }
+        })
+        visibleCounts.push(container.querySelectorAll('[role="listitem"]').length)
+      }
+      expect(visibleCounts).toEqual([1, 2, 1, 2])
+    } finally {
+      vi.unstubAllGlobals()
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
   })
 
   describe('Accessibility', () => {
