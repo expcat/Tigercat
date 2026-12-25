@@ -240,6 +240,9 @@ export const Carousel = defineComponent({
     const looping = computed(() =>
       shouldLoopCarousel(props.infinite, slideCount.value, props.effect)
     )
+    const canAdvance = computed(
+      () => slideCount.value > 1 && (props.infinite || currentIndex.value < slideCount.value - 1)
+    )
     const perView = computed(() => getCarouselSlidesPerView(props.slidesPerView, slideCount.value))
     // An explicit root dir attribute wins over the provider direction so the
     // DOM, transforms, keyboard, and gestures read one direction.
@@ -370,7 +373,7 @@ export const Carousel = defineComponent({
     }
 
     const startAutoplay = () => {
-      if (!autoplayEnabled.value || paused.value || autoplayController) return
+      if (!autoplayEnabled.value || !canAdvance.value || paused.value || autoplayController) return
       autoplayController = createCarouselAutoplayController({
         interval: props.autoplaySpeed,
         onAdvance: next
@@ -504,7 +507,7 @@ export const Carousel = defineComponent({
       { flush: 'sync' }
     )
 
-    watch([autoplayEnabled, () => props.autoplaySpeed, paused], syncAutoplay)
+    watch([autoplayEnabled, () => props.autoplaySpeed, paused, canAdvance], syncAutoplay)
 
     onMounted(() => {
       viewportNode = viewportRef.value

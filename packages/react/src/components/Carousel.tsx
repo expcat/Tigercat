@@ -151,6 +151,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       controlledCurrentIndex !== undefined ? controlledCurrentIndex : internalIndex,
       slideCount
     )
+    const canAdvance = slideCount > 1 && (infinite || currentIndex < slideCount - 1)
     // Keep valueRef aligned with rendered values so controlled rejections keep
     // their existing onCurrentIndexChange deduplication, while uncontrolled
     // storage stays separate from the display clamp.
@@ -476,7 +477,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     }, [effectiveDuration, applyWindowPlan])
 
     useEffect(() => {
-      if (!autoplayEnabled || paused) return
+      if (!autoplayEnabled || !canAdvance || paused) return
       const controller = createCarouselAutoplayController({
         interval: autoplaySpeed,
         onAdvance: () => {
@@ -485,7 +486,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       })
       controller.start()
       return () => controller.stop()
-    }, [autoplayEnabled, autoplaySpeed, paused, navigateByDirection])
+    }, [autoplayEnabled, autoplaySpeed, paused, canAdvance, navigateByDirection])
 
     useEffect(() => {
       const viewport = viewportRef.current

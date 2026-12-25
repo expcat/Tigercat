@@ -382,6 +382,80 @@ describe('Carousel', () => {
       expect(onChange).toHaveBeenCalledWith(1, 0)
     })
 
+    it('stops autoplay rAF without a next target and resumes after expanding or leaving the last page', async () => {
+      const onChange = vi.fn()
+      const raf = vi.mocked(requestAnimationFrame)
+      let count = 1
+      const { rerender } = render(Carousel, {
+        props: {
+          autoplay: true,
+          autoplaySpeed: 300,
+          infinite: false,
+          defaultCurrentIndex: 0,
+          onChange
+        },
+        slots: { default: () => slideNodes().slice(0, count) }
+      })
+      // Pause control visibility still follows autoplayEnabled, not canAdvance.
+      expect(screen.getByRole('button', { name: 'Pause autoplay' })).toBeInTheDocument()
+      vi.advanceTimersByTime(1200)
+      expect(raf).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+
+      count = 3
+      await rerender({ infinite: true })
+      expect(raf).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(299)
+      expect(onChange).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(40)
+      expect(onChange).toHaveBeenCalledTimes(1)
+
+      onChange.mockClear()
+      raf.mockClear()
+      await rerender({ infinite: false, defaultCurrentIndex: 2, currentIndex: 2 })
+      expect(raf).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(raf).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+
+      await rerender({ currentIndex: 0 })
+      expect(raf).toHaveBeenCalled()
+      vi.advanceTimersByTime(350)
+      expect(onChange).toHaveBeenCalledWith(1, 0)
+    })
+
+    it('respects controlled index boundaries when deciding whether autoplay can advance', async () => {
+      const onBeforeChange = vi.fn()
+      const onChange = vi.fn()
+      const raf = vi.mocked(requestAnimationFrame)
+      const { container, rerender } = render(Carousel, {
+        props: {
+          autoplay: true,
+          autoplaySpeed: 200,
+          currentIndex: 2,
+          infinite: false,
+          onBeforeChange,
+          onChange
+        },
+        slots: { default: () => slideNodes() }
+      })
+      vi.advanceTimersByTime(1000)
+      expect(raf).not.toHaveBeenCalled()
+      expect(onBeforeChange).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+      expect(container.querySelector('[data-tiger-carousel-slide="active"]')).toHaveTextContent(
+        'Slide 3'
+      )
+
+      await rerender({ currentIndex: 0, infinite: true })
+      vi.advanceTimersByTime(650)
+      expect(onBeforeChange).toHaveBeenCalledWith(0, 1)
+      expect(onChange).toHaveBeenCalledTimes(3)
+      expect(container.querySelector('[data-tiger-carousel-slide="active"]')).toHaveTextContent(
+        'Slide 1'
+      )
+    })
+
     it('keeps autoplay paused when hover and focus overlap', async () => {
       const onChange = vi.fn()
       const { container } = render(Carousel, {
