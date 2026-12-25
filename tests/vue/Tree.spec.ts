@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import { h, nextTick, reactive } from 'vue'
+import * as core from '@expcat/tigercat-core'
 import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
 import { Tree } from '@expcat/tigercat-vue/Tree'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -867,6 +868,34 @@ describe('Tree', () => {
       const items = container.querySelectorAll('[role="treeitem"]')
       expect(items.length).toBeGreaterThan(0)
       expect(items.length).toBeLessThan(50)
+    })
+
+    it('does not recompute the tree view when only focus moves under virtualization', async () => {
+      const largeTree = Array.from({ length: 1000 }, (_, i) => ({
+        key: `n-${i}`,
+        label: `Node ${i + 1}`
+      }))
+      const viewSpy = vi.spyOn(core, 'resolveTreeView')
+      const { container } = render(Tree, {
+        props: { treeData: largeTree, virtual: true, height: 400, itemHeight: 40 }
+      })
+      const first = container.querySelector<HTMLElement>('[role="treeitem"]')!
+      first.focus()
+      await nextTick()
+      const baseCalls = viewSpy.mock.calls.length
+      for (let i = 0; i < 30; i += 1) {
+        const active = document.activeElement as HTMLElement
+        active.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+        await nextTick()
+      }
+      const items = container.querySelectorAll('[role="treeitem"]')
+      const focused = document.activeElement as HTMLElement
+      const recomputeCalls = viewSpy.mock.calls.length - baseCalls
+      viewSpy.mockRestore()
+      expect(recomputeCalls).toBe(0)
+      expect(focused.getAttribute('data-tiger-treeitem-key')).toBe('s:n-30')
+      expect(focused.tabIndex).toBe(0)
+      expect(items.length).toBe(20)
     })
   })
 
