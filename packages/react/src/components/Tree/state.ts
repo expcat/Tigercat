@@ -20,6 +20,7 @@ import {
   gateBranchLoad,
   getAutoExpandKeys,
   getTreeLabels,
+  isTypeaheadCharacter,
   lookupTreeNode,
   mergeLoadedChildren,
   mergeTigerLocale,
@@ -548,24 +549,26 @@ export function useTreeState(props: TreeProps): TreeContext & {
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent, nodeKey: TreeNodeKey) => {
-      const labels = view.visibleItems.map((item) => {
-        const entry = lookupTreeNode(view.index, item.key)
-        return typeof entry?.label === 'string' || typeof entry?.label === 'number'
-          ? String(entry.label)
-          : ''
-      })
-      const from = view.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
-      const hit = typeaheadRef.current.push(
-        event.key,
-        labels,
-        Math.max(0, from),
-        view.visibleItems.map((item) => Boolean(lookupTreeNode(view.index, item.key)?.disabled))
-      )
-      if (hit && hit.index >= 0) {
-        event.preventDefault()
-        event.stopPropagation()
-        setActiveKey(view.visibleItems[hit.index].key)
-        return
+      if (isTypeaheadCharacter(event.key, event)) {
+        const labels = view.visibleItems.map((item) => {
+          const entry = lookupTreeNode(view.index, item.key)
+          return typeof entry?.label === 'string' || typeof entry?.label === 'number'
+            ? String(entry.label)
+            : ''
+        })
+        const from = view.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
+        const hit = typeaheadRef.current.push(
+          event.key,
+          labels,
+          Math.max(0, from),
+          view.visibleItems.map((item) => Boolean(lookupTreeNode(view.index, item.key)?.disabled))
+        )
+        if (hit && hit.index >= 0) {
+          event.preventDefault()
+          event.stopPropagation()
+          setActiveKey(view.visibleItems[hit.index].key)
+          return
+        }
       }
       const action = resolveTreeKeyboardAction({
         key: event.key,

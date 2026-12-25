@@ -450,6 +450,62 @@ describe('Tree', () => {
         spy.mockRestore()
       }
     })
+
+    it('ignores Ctrl/Alt/Meta typeahead characters while keeping Shift and plain letters', async () => {
+      const pushed: string[] = []
+      const originalCreate = TigerCore.createTypeaheadHighlight
+      const spy = vi.spyOn(TigerCore, 'createTypeaheadHighlight').mockImplementation((timeout) => {
+        const instance = originalCreate(timeout)
+        return {
+          ...instance,
+          push(character, labels, fromIndex, disabled, now) {
+            pushed.push(character)
+            return instance.push(character, labels, fromIndex, disabled, now)
+          }
+        }
+      })
+      try {
+        const windowKeyDown = vi.fn()
+        window.addEventListener('keydown', windowKeyDown)
+        render(
+          <Tree
+            treeData={[
+              { key: 'alpha', label: 'Alpha' },
+              { key: 'beta', label: 'Beta' }
+            ]}
+          />
+        )
+        const alpha = screen.getByRole('treeitem', { name: 'Alpha' })
+        const beta = screen.getByRole('treeitem', { name: 'Beta' })
+        try {
+          act(() => alpha.focus())
+          for (const modifier of ['ctrlKey', 'altKey', 'metaKey'] as const) {
+            pushed.length = 0
+            const notPrevented = fireEvent.keyDown(alpha, {
+              key: 'b',
+              [modifier]: true
+            })
+            expect(notPrevented).toBe(true)
+            expect(pushed).toEqual([])
+            expect(document.activeElement).toBe(alpha)
+          }
+          expect(windowKeyDown).toHaveBeenCalledTimes(3)
+
+          fireEvent.keyDown(alpha, { key: 'b', shiftKey: true })
+          await waitFor(() => expect(document.activeElement).toBe(beta))
+
+          windowKeyDown.mockClear()
+          fireEvent.keyDown(beta, { key: 'a', ctrlKey: true })
+          expect(windowKeyDown).toHaveBeenCalledTimes(1)
+          fireEvent.keyDown(alpha, { key: 'b' })
+          await waitFor(() => expect(document.activeElement).toBe(beta))
+        } finally {
+          window.removeEventListener('keydown', windowKeyDown)
+        }
+      } finally {
+        spy.mockRestore()
+      }
+    })
   })
 
   describe('Selection', () => {

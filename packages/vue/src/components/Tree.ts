@@ -41,6 +41,7 @@ import {
   getTreeNodeClasses,
   getTreeNodeExpandIconClasses,
   highlightMarkClasses,
+  isTypeaheadCharacter,
   lookupTreeNode,
   mergeLoadedChildren,
   mergeTigerLocale,
@@ -543,19 +544,21 @@ export const Tree = defineComponent({
     const typeahead = createTypeaheadHighlight()
 
     function handleKeyDown(event: KeyboardEvent, nodeKey: TreeNodeKey): void {
-      const labels = view.value.visibleItems.map((item) => item.node.label)
-      const from = view.value.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
-      const highlight = typeahead.push(
-        event.key,
-        labels,
-        from,
-        view.value.visibleItems.map((item) => Boolean(item.node.disabled))
-      )
-      if (highlight && highlight.index >= 0) {
-        event.preventDefault()
-        const row = view.value.visibleItems[highlight.index]
-        if (row) activeKey.value = row.key
-        return
+      if (isTypeaheadCharacter(event.key, event)) {
+        const labels = view.value.visibleItems.map((item) => item.node.label)
+        const from = view.value.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
+        const highlight = typeahead.push(
+          event.key,
+          labels,
+          from,
+          view.value.visibleItems.map((item) => Boolean(item.node.disabled))
+        )
+        if (highlight && highlight.index >= 0) {
+          event.preventDefault()
+          const row = view.value.visibleItems[highlight.index]
+          if (row) activeKey.value = row.key
+          return
+        }
       }
       const action = resolveTreeKeyboardAction({
         key: event.key,

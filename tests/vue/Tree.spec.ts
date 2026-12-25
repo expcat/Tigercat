@@ -501,6 +501,88 @@ describe('Tree', () => {
       await nextTick()
       expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Zebra' }))
     })
+
+    it('ignores Ctrl/Alt/Meta typeahead characters while keeping Shift and plain letters', async () => {
+      const pushed: string[] = []
+      const originalCreate = core.createTypeaheadHighlight
+      const spy = vi.spyOn(core, 'createTypeaheadHighlight').mockImplementation((timeout) => {
+        const instance = originalCreate(timeout)
+        return {
+          ...instance,
+          push(character, labels, fromIndex, disabled, now) {
+            pushed.push(character)
+            return instance.push(character, labels, fromIndex, disabled, now)
+          }
+        }
+      })
+      const windowKeyDown = vi.fn()
+      window.addEventListener('keydown', windowKeyDown)
+      try {
+        const { container } = render(Tree, {
+          props: {
+            treeData: [
+              { key: 'alpha', label: 'Alpha' },
+              { key: 'beta', label: 'Beta' }
+            ]
+          }
+        })
+        const alpha = container.querySelector('[data-tiger-treeitem-key="s:alpha"]') as HTMLElement
+        const beta = container.querySelector('[data-tiger-treeitem-key="s:beta"]') as HTMLElement
+        alpha.focus()
+        for (const modifier of ['ctrlKey', 'altKey', 'metaKey'] as const) {
+          pushed.length = 0
+          const notPrevented = alpha.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: 'b',
+              [modifier]: true,
+              bubbles: true,
+              cancelable: true
+            })
+          )
+          await nextTick()
+          expect(notPrevented).toBe(true)
+          expect(pushed).toEqual([])
+          expect(document.activeElement).toBe(alpha)
+        }
+        expect(windowKeyDown).toHaveBeenCalledTimes(3)
+
+        alpha.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'B',
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+        await nextTick()
+        await nextTick()
+        expect(document.activeElement).toBe(beta)
+
+        windowKeyDown.mockClear()
+        beta.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'a',
+            metaKey: true,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+        await nextTick()
+        expect(windowKeyDown).toHaveBeenCalledTimes(1)
+        expect(document.activeElement).toBe(beta)
+        await fireEvent.keyDown(beta, { key: 'Home' })
+        await nextTick()
+        await nextTick()
+        expect(document.activeElement).toBe(alpha)
+        await fireEvent.keyDown(alpha, { key: 'b' })
+        await nextTick()
+        await nextTick()
+        expect(document.activeElement).toBe(beta)
+      } finally {
+        window.removeEventListener('keydown', windowKeyDown)
+        spy.mockRestore()
+      }
+    })
   })
 
   describe('Selection', () => {
