@@ -506,6 +506,81 @@ describe('Tree', () => {
         spy.mockRestore()
       }
     })
+
+    it('leaves ARIA custom controls and contenteditable alone while keeping row keys working', async () => {
+      const customControls: Array<[string, Record<string, unknown>]> = [
+        ['div', { role: 'button', tabIndex: 0 }],
+        ['div', { role: 'checkbox', tabIndex: 0, 'aria-checked': 'false' }],
+        ['span', { role: 'switch', tabIndex: 0, 'aria-checked': 'false' }],
+        ['span', { role: 'link', tabIndex: 0 }],
+        ['div', { role: 'option', tabIndex: 0 }],
+        ['div', { role: 'tab', tabIndex: 0 }],
+        ['div', { role: 'menuitem', tabIndex: 0 }],
+        ['div', { role: 'slider', tabIndex: 0 }],
+        ['div', { role: 'combobox', tabIndex: 0 }],
+        ['div', { contentEditable: true, 'data-ce': 'true' }],
+        ['summary', {}]
+      ]
+      const icon = React.createElement(
+        'div',
+        {},
+        customControls.map(([tag, props], index) =>
+          React.createElement(
+            tag,
+            { key: index, ...props, 'data-custom': String(index) },
+            props.contentEditable ? undefined : `C${index}`
+          )
+        )
+      )
+      const onSelect = vi.fn()
+      const onCheck = vi.fn()
+      render(
+        <Tree
+          treeData={[
+            { key: 'r1', label: 'Alpha', icon, children: [{ key: 'c1', label: 'ChildOne' }] },
+            { key: 'r2', label: 'Beta' },
+            { key: 'z1', label: 'Zebra' }
+          ]}
+          selectable
+          checkable
+          onSelect={onSelect}
+          onCheck={onCheck}
+        />
+      )
+      const row1 = screen.getByRole('treeitem', { name: /Alpha/ })
+      const press = (el: HTMLElement, key: string): boolean => {
+        el.focus()
+        return fireEvent.keyDown(el, { key })
+      }
+
+      for (let index = 0; index < customControls.length; index++) {
+        const control = row1.querySelector(`[data-custom="${index}"]`) as HTMLElement
+        for (const key of ['ArrowDown', 'z', 'Enter', ' ']) {
+          expect(press(control, key)).toBe(true)
+          await waitFor(() => expect(document.activeElement).toBe(control))
+        }
+      }
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(onCheck).not.toHaveBeenCalled()
+      expect(row1).toHaveAttribute('aria-checked', 'false')
+
+      const expandBtn = row1.querySelector('button[aria-hidden="true"]') as HTMLElement
+      expect(press(expandBtn.querySelector('svg') as HTMLElement, 'ArrowRight')).toBe(false)
+      await waitFor(() => expect(row1).toHaveAttribute('aria-expanded', 'true'))
+
+      expect(press(row1, 'ArrowDown')).toBe(false)
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'ChildOne' }))
+      )
+      expect(press(row1, 'Enter')).toBe(false)
+      await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1))
+      expect(press(row1, ' ')).toBe(false)
+      await waitFor(() => expect(onCheck).toHaveBeenCalledTimes(1))
+      expect(press(row1, 'z')).toBe(false)
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Zebra' }))
+      )
+    })
   })
 
   describe('Selection', () => {

@@ -98,6 +98,7 @@ import {
   type StyleValue
 } from '@expcat/tigercat-core'
 import { resolveTreeFilterExpansion } from '../../../core/src/internal/tree-filter'
+import { TREE_INLINE_CONTROL_SELECTOR } from '../../../core/src/internal/tree-inline-controls'
 import { styleProp } from '../utils/style-prop'
 import { useDrag } from '../composables/useDrag'
 import { VirtualList } from './VirtualList'
@@ -1003,7 +1004,7 @@ export const Tree = defineComponent({
                 ) {
                   return
                 }
-                const control = target.closest('input, button, select, textarea, a[href]')
+                const control = target.closest(TREE_INLINE_CONTROL_SELECTOR)
                 if (
                   control &&
                   !(

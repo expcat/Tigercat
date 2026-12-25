@@ -583,6 +583,84 @@ describe('Tree', () => {
         spy.mockRestore()
       }
     })
+
+    it('leaves ARIA custom controls and contenteditable alone while keeping row keys working', async () => {
+      const customControls: Array<[string, Record<string, unknown>]> = [
+        ['div', { role: 'button', tabindex: 0 }],
+        ['div', { role: 'checkbox', tabindex: 0, 'aria-checked': 'false' }],
+        ['span', { role: 'switch', tabindex: 0, 'aria-checked': 'false' }],
+        ['span', { role: 'link', tabindex: 0 }],
+        ['div', { role: 'option', tabindex: 0 }],
+        ['div', { role: 'tab', tabindex: 0 }],
+        ['div', { role: 'menuitem', tabindex: 0 }],
+        ['div', { role: 'slider', tabindex: 0 }],
+        ['div', { role: 'combobox', tabindex: 0 }],
+        ['div', { contenteditable: 'true', 'data-ce': 'true' }],
+        ['summary', {}]
+      ]
+      const icon = h(
+        'div',
+        {},
+        customControls.map(([tag, props], index) =>
+          h(tag, { ...props, key: index, 'data-custom': String(index) }, `C${index}`)
+        )
+      )
+      const onSelect = vi.fn()
+      const onCheck = vi.fn()
+      const { container } = render(Tree, {
+        props: {
+          treeData: [
+            { key: 'r1', label: 'Alpha', icon, children: [{ key: 'c1', label: 'ChildOne' }] },
+            { key: 'r2', label: 'Beta' },
+            { key: 'z1', label: 'Zebra' }
+          ],
+          selectable: true,
+          checkable: true,
+          onSelect,
+          onCheck
+        }
+      })
+      const row1 = container.querySelector('[data-tiger-treeitem-key="s:r1"]') as HTMLElement
+      const press = async (el: HTMLElement, key: string): Promise<boolean> => {
+        el.focus()
+        const notPrevented = el.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        )
+        await nextTick()
+        await nextTick()
+        return notPrevented
+      }
+
+      for (let index = 0; index < customControls.length; index++) {
+        const control = row1.querySelector(`[data-custom="${index}"]`) as HTMLElement
+        for (const key of ['ArrowDown', 'z', 'Enter', ' ']) {
+          expect(await press(control, key)).toBe(true)
+          expect(document.activeElement).toBe(control)
+        }
+      }
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(onCheck).not.toHaveBeenCalled()
+      expect(row1.getAttribute('aria-checked')).toBe('false')
+
+      const expandBtn = row1.querySelector('button[aria-hidden="true"]') as HTMLElement
+      expect(
+        await press(expandBtn.querySelector('svg') as unknown as HTMLElement, 'ArrowRight')
+      ).toBe(false)
+      expect(row1.getAttribute('aria-expanded')).toBe('true')
+
+      expect(await press(row1, 'ArrowDown')).toBe(false)
+      expect(document.activeElement).toBe(
+        container.querySelector('[data-tiger-treeitem-key="s:c1"]')
+      )
+      expect(await press(row1, 'Enter')).toBe(false)
+      expect(onSelect).toHaveBeenCalledTimes(1)
+      expect(await press(row1, ' ')).toBe(false)
+      expect(onCheck).toHaveBeenCalledTimes(1)
+      expect(await press(row1, 'z')).toBe(false)
+      expect(document.activeElement).toBe(
+        container.querySelector('[data-tiger-treeitem-key="s:z1"]')
+      )
+    })
   })
 
   describe('Selection', () => {

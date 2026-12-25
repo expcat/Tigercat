@@ -6,6 +6,7 @@ import {
   treeEmptyStateClasses,
   treeSearchInputClasses
 } from '@expcat/tigercat-core'
+import { TREE_INLINE_CONTROL_SELECTOR } from '../../../core/src/internal/tree-inline-controls'
 import { VirtualList } from './VirtualList'
 import { useTreeState } from './Tree/state'
 import { renderTreeRow, renderTreeRows } from './Tree/render-row'
@@ -97,7 +98,7 @@ export const Tree = forwardRef<HTMLDivElement, TreeProps>(function Tree(props, r
         const rowEl = target.closest('[data-tiger-treeitem-key]')
         const attr = rowEl?.getAttribute('data-tiger-treeitem-key')
         if (attr == null || !rowEl || rowEl.closest('[role="tree"]') !== event.currentTarget) return
-        const control = target.closest('input, button, select, textarea, a[href]')
+        const control = target.closest(TREE_INLINE_CONTROL_SELECTOR)
         if (
           control &&
           !(control.parentElement === rowEl && control.getAttribute('aria-hidden') === 'true')
