@@ -9,23 +9,24 @@ import {
   getMarqueeRootClasses,
   getMarqueeTrackClasses,
   getMarqueeTrackStyle,
-  isBrowser,
   isMarqueeFocusInside,
   isMarqueePaused,
   mergeStyleValues,
-  prefersReducedMotion,
   resolveMarqueeDirection,
   resolveMarqueePauseOnFocus,
   resolveMarqueePauseOnHover,
   resolveMarqueeRegion,
   resolveMarqueeRepeat,
-  subscribePrefersReducedMotion,
   type MarqueeDirection,
   type MarqueeGap,
   type TigerLocale,
   type TigerLocaleMarquee
 } from '@expcat/tigercat-core'
 import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
+import {
+  createMarqueeScrollFocus,
+  type MarqueeScrollFocusController
+} from '../../../core/src/internal/marquee-scroll-focus'
 import { styleProp } from '../utils/style-prop'
 export interface VueMarqueeProps {
   direction?: MarqueeDirection
@@ -146,28 +147,29 @@ export const Marquee = defineComponent({
     const rootRef = ref<HTMLElement | null>(null)
     const trackRef = ref<HTMLElement | null>(null)
     let cloneSync: ReturnType<typeof createMarqueeCloneSync> | undefined
-    let stopMotion: (() => void) | undefined
+    let scrollFocus: MarqueeScrollFocusController | undefined
+    const hasUserTabIndex = (): boolean =>
+      (attrs as Record<string, unknown>).tabindex !== undefined ||
+      (attrs as Record<string, unknown>).tabIndex !== undefined
     onMounted(() => {
       cloneSync = createMarqueeCloneSync(trackRef.value)
       cloneSync.syncOnCommit(resolveMarqueeRepeat(props.repeat))
-      if (!isBrowser()) return
-      let wasReduced = prefersReducedMotion()
-      stopMotion = subscribePrefersReducedMotion((reduced) => {
-        if (wasReduced && !reduced && rootRef.value) {
-          rootRef.value.scrollLeft = 0
-          rootRef.value.scrollTop = 0
-        }
-        wasReduced = reduced
+      scrollFocus = createMarqueeScrollFocus({
+        root: () => rootRef.value,
+        track: () => trackRef.value,
+        canAutoTab: () => !hasUserTabIndex()
       })
+      scrollFocus.sync()
     })
     onUpdated(() => {
       cloneSync?.syncOnCommit(resolveMarqueeRepeat(props.repeat))
+      scrollFocus?.sync()
     })
     onBeforeUnmount(() => {
       cloneSync?.stop()
       cloneSync = undefined
-      stopMotion?.()
-      stopMotion = undefined
+      scrollFocus?.stop()
+      scrollFocus = undefined
     })
 
     const hovered = ref(false)

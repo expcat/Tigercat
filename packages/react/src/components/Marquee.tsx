@@ -6,20 +6,21 @@ import {
   getMarqueeRootClasses,
   getMarqueeTrackClasses,
   getMarqueeTrackStyle,
-  isBrowser,
   isMarqueeFocusInside,
   isMarqueePaused,
-  prefersReducedMotion,
   resolveMarqueeAriaLabel,
   resolveMarqueeDirection,
   resolveMarqueePauseOnFocus,
   resolveMarqueePauseOnHover,
   resolveMarqueeRegion,
   resolveMarqueeRepeat,
-  subscribePrefersReducedMotion,
   type MarqueeProps as CoreMarqueeProps
 } from '@expcat/tigercat-core'
 import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
+import {
+  createMarqueeScrollFocus,
+  type MarqueeScrollFocusController
+} from '../../../core/src/internal/marquee-scroll-focus'
 
 export interface MarqueeProps
   extends
@@ -57,6 +58,7 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     const trackRef = useRef<HTMLDivElement>(null)
     const rootRef = useRef<HTMLDivElement | null>(null)
     const cloneSyncRef = useRef<ReturnType<typeof createMarqueeCloneSync> | null>(null)
+    const scrollFocusRef = useRef<MarqueeScrollFocusController | null>(null)
     const [hovered, setHovered] = useState(false)
     const [focused, setFocused] = useState(false)
     const resolvedDirection = resolveMarqueeDirection(direction)
@@ -71,6 +73,12 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
       focused
     })
     const { 'aria-label': ariaLabelAttr, 'aria-labelledby': ariaLabelledByAttr, ...domProps } = rest
+    const userTabIndex =
+      domProps.tabIndex !== undefined
+        ? domProps.tabIndex
+        : (domProps as Record<string, unknown>).tabindex
+    const userTabIndexRef = useRef(userTabIndex)
+    userTabIndexRef.current = userTabIndex
     const labelledBy = typeof ariaLabelledByAttr === 'string' ? ariaLabelledByAttr : undefined
     const dedicatedAria =
       (typeof ariaLabelAttr === 'string' ? ariaLabelAttr : undefined) ??
@@ -94,16 +102,22 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     })
 
     useLayoutEffect(() => {
-      if (!isBrowser()) return
-      let wasReduced = prefersReducedMotion()
-      return subscribePrefersReducedMotion((reduced) => {
-        if (wasReduced && !reduced && rootRef.current) {
-          rootRef.current.scrollLeft = 0
-          rootRef.current.scrollTop = 0
-        }
-        wasReduced = reduced
+      const controller = createMarqueeScrollFocus({
+        root: () => rootRef.current,
+        track: () => trackRef.current,
+        canAutoTab: () => userTabIndexRef.current === undefined
       })
+      scrollFocusRef.current = controller
+      controller.sync()
+      return () => {
+        controller.stop()
+        if (scrollFocusRef.current === controller) scrollFocusRef.current = null
+      }
     }, [])
+
+    useLayoutEffect(() => {
+      scrollFocusRef.current?.sync()
+    })
 
     const setRootRef = useCallback(
       (node: HTMLDivElement | null) => {

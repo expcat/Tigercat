@@ -2,8 +2,8 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import React, { useState } from 'react'
 import { Marquee } from '@expcat/tigercat-react/Marquee'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -15,7 +15,45 @@ import {
 } from '../../packages/core/src/utils/marquee-utils'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
-import { expectNoA11yViolationsIsolated } from '../utils/react'
+import { MockResizeObserver } from '../utils/mock-observers'
+import { axe, expectNoA11yViolationsIsolated } from '../utils/react'
+
+function stubReducedMotion(initial: boolean): {
+  setMatches: (next: boolean) => void
+} {
+  let matches = initial
+  const listeners = new Set<() => void>()
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      get matches() {
+        return matches
+      },
+      media: query,
+      addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+      addListener: (fn: () => void) => listeners.add(fn),
+      removeListener: (fn: () => void) => listeners.delete(fn)
+    }))
+  )
+  return {
+    setMatches(next: boolean) {
+      matches = next
+      act(() => {
+        listeners.forEach((fn) => fn())
+      })
+    }
+  }
+}
+
+function stubRootOverflow(root: HTMLElement, scrollHeight: number, clientHeight = 50): void {
+  Object.defineProperties(root, {
+    scrollHeight: { configurable: true, get: () => scrollHeight },
+    clientHeight: { configurable: true, get: () => clientHeight },
+    scrollWidth: { configurable: true, get: () => 120 },
+    clientWidth: { configurable: true, get: () => 120 }
+  })
+}
 
 function getRoot(container: HTMLElement): HTMLElement {
   return container.querySelector('[data-marquee]') as HTMLElement
@@ -340,6 +378,185 @@ describe('Marquee', () => {
   })
 
   describe('a11y', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    it('adds tabindex=0 only for overflowing reduced-motion text without tabbable children', async () => {
+      const motion = stubReducedMotion(false)
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const { container, rerender, unmount } = render(
+        <Marquee direction="up">Plain scrolling text</Marquee>
+      )
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      expect(root).not.toHaveAttribute('tabindex')
+
+      act(() => {
+        motion.setMatches(true)
+      })
+      expect(root).toHaveAttribute('tabindex', '0')
+      expect(root).not.toHaveAttribute('role')
+      expect(root).not.toHaveAttribute('aria-label')
+      const scanned = await axe(root, { rules: { region: { enabled: false } } })
+      expect(scanned.violations.map((v) => v.id)).not.toContain('scrollable-region-focusable')
+      await expectNoA11yViolationsIsolated(container)
+
+      // Non-overflowing content in reduced motion stays out of the Tab order.
+      stubRootOverflow(root, 40, 50)
+      act(() => {
+        MockResizeObserver.instances.forEach((instance) => instance.trigger(120, 50))
+      })
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // Tabbable source children already provide keyboard access.
+      stubRootOverflow(root, 200, 50)
+      rerender(
+        <Marquee direction="up">
+          <button type="button">Read more</button>
+        </Marquee>
+      )
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // Explicit user tabIndex wins and is preserved on leaving reduced motion.
+      rerender(
+        <Marquee direction="up" tabIndex={-1}>
+          Plain scrolling text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '-1')
+      act(() => {
+        motion.setMatches(false)
+      })
+      expect(root).toHaveAttribute('tabindex', '-1')
+
+      // Leaving reduced motion removes auto-added tabindex and resets scroll.
+      rerender(<Marquee direction="up">Plain scrolling text</Marquee>)
+      act(() => {
+        motion.setMatches(true)
+      })
+      expect(root).toHaveAttribute('tabindex', '0')
+      root.scrollTop = 80
+      act(() => {
+        motion.setMatches(false)
+      })
+      expect(root).not.toHaveAttribute('tabindex')
+      expect(root.scrollTop).toBe(0)
+      unmount()
+    })
+
+    it('preserves late explicit tabIndex and ignores hidden descendants when auto-tabbing', async () => {
+      const motion = stubReducedMotion(true)
+      const { container, rerender } = render(
+        <Marquee direction="up">
+          <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+          Plain text
+        </Marquee>
+      )
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      rerender(
+        <Marquee direction="up" tabIndex={0}>
+          <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+          Plain text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+      motion.setMatches(false)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      motion.setMatches(true)
+      for (const style of [{ display: 'none' }, { visibility: 'hidden' }]) {
+        rerender(
+          <Marquee direction="up">
+            <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+            <button type="button" style={style}>
+              Hidden
+            </button>
+            Plain text
+          </Marquee>
+        )
+        expect(root).toHaveAttribute('tabindex', '0')
+      }
+
+      rerender(
+        <Marquee direction="up">
+          <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+          <div className="o325-dn">
+            <button type="button">Hidden</button>
+          </div>
+          <div className="o325-vh">
+            <button type="button">Also hidden</button>
+          </div>
+          Plain text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      rerender(
+        <Marquee direction="up">
+          <button type="button">Visible</button>
+          Plain text
+        </Marquee>
+      )
+      expect(root).not.toHaveAttribute('tabindex')
+
+      rerender(
+        <Marquee direction="up" {...{ tabindex: -1 }}>
+          Plain text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '-1')
+      motion.setMatches(false)
+      expect(root).toHaveAttribute('tabindex', '-1')
+    })
+
+    it('cleans auto-added tabindex after StrictMode replay when leaving reduce or shrinking', () => {
+      const motion = stubReducedMotion(true)
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 200)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 50)
+      const view = (childHeight: number, tabIndex?: number) => (
+        <React.StrictMode>
+          <Marquee direction="up" tabIndex={tabIndex}>
+            <div style={{ height: childHeight }}>Plain scrolling text</div>
+          </Marquee>
+        </React.StrictMode>
+      )
+      const { container, rerender, unmount } = render(view(200))
+      const root = getRoot(container)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      motion.setMatches(false)
+      expect(root).not.toHaveAttribute('tabindex')
+
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      stubRootOverflow(root, 50, 50)
+      rerender(view(20))
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // Explicit user tabIndex takes over an auto-added value and survives cleanup.
+      stubRootOverflow(root, 200, 50)
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+      rerender(view(200, 0))
+      expect(root).toHaveAttribute('tabindex', '0')
+      motion.setMatches(false)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      rerender(view(200, -1))
+      expect(root).toHaveAttribute('tabindex', '-1')
+      unmount()
+    })
+
     it('keeps cloned interactive nodes out of the tab order', async () => {
       const { container } = render(
         <Marquee ariaLabel={enUS.marquee?.ariaLabel}>
