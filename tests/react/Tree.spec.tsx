@@ -1199,4 +1199,87 @@ describe('Tree', () => {
       unmount()
     }
   })
+
+  it('calls loadData once when expand triggers repeat within one JS task', async () => {
+    const resolvers = new Map<TreeNodeKey, (children: TreeNode[]) => void>()
+    const loadData = vi.fn(
+      (node: TreeNode) =>
+        new Promise<TreeNode[]>((resolve) => {
+          resolvers.set(node.key, resolve)
+        })
+    )
+    const { getByRole } = render(
+      <Tree
+        treeData={[
+          { key: 'click', label: 'Click branch', isLeaf: false },
+          { key: 'key', label: 'Key branch', isLeaf: false }
+        ]}
+        loadData={loadData}
+      />
+    )
+    const clickRow = getByRole('treeitem', { name: 'Click branch' })
+    act(() => {
+      fireEvent.click(clickRow.querySelector('button')!)
+      fireEvent.click(clickRow.querySelector('button')!)
+      clickRow.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+
+    const keyRow = getByRole('treeitem', { name: 'Key branch' })
+    act(() => {
+      fireEvent.keyDown(keyRow, { key: 'ArrowRight' })
+      fireEvent.keyDown(keyRow, { key: 'ArrowRight' })
+      fireEvent.keyDown(keyRow, { key: 'Enter' })
+    })
+    expect(loadData).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      resolvers.get('click')?.([{ key: 'click-child', label: 'Click child', isLeaf: true }])
+      resolvers.get('key')?.([{ key: 'key-child', label: 'Key child', isLeaf: true }])
+    })
+    expect(getByRole('treeitem', { name: 'Click child' })).toBeInTheDocument()
+    expect(getByRole('treeitem', { name: 'Key child' })).toBeInTheDocument()
+    expect(loadData).toHaveBeenCalledTimes(2)
+  })
+  it('retries after rejection and clears stale in-flight entries on treeData reset', async () => {
+    const pending: Array<{
+      resolve: (children: TreeNode[]) => void
+      reject: (reason?: unknown) => void
+    }> = []
+    const loadData = vi.fn(
+      () =>
+        new Promise<TreeNode[]>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        })
+    )
+    const initialTree = [{ key: '1', label: 'Original branch', isLeaf: false }]
+    const { getByRole, rerender } = render(<Tree treeData={initialTree} loadData={loadData} />)
+    const row = getByRole('treeitem', { name: 'Original branch' })
+    act(() => {
+      row.click()
+      row.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+
+    await act(async () => pending[0].reject(new Error('network')))
+    await waitFor(() => expect(row).not.toHaveAttribute('aria-busy'))
+    fireEvent.click(row)
+    expect(loadData).toHaveBeenCalledTimes(2)
+    await act(async () => pending[1].resolve([{ key: '1-1', label: 'Retry child', isLeaf: true }]))
+    expect(getByRole('treeitem', { name: 'Retry child' })).toBeInTheDocument()
+
+    rerender(
+      <Tree treeData={[{ key: '1', label: 'Fresh branch', isLeaf: false }]} loadData={loadData} />
+    )
+    const freshRow = getByRole('treeitem', { name: 'Fresh branch' })
+    fireEvent.click(freshRow)
+    expect(loadData).toHaveBeenCalledTimes(3)
+
+    rerender(<Tree treeData={initialTree} loadData={loadData} />)
+    await act(async () => pending[2].resolve([{ key: 'stale', label: 'Stale child' }]))
+    expect(screen.queryByText('Stale child')).toBeNull()
+
+    fireEvent.click(getByRole('treeitem', { name: 'Original branch' }))
+    expect(loadData).toHaveBeenCalledTimes(4)
+  })
 })

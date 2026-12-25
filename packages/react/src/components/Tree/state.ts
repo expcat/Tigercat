@@ -146,6 +146,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
   const dropPosRef = useRef<TreeDropPosition>('inside')
   const savedExpandRef = useRef<TreeNodeKey[] | null>(null)
   const loadGuardRef = useRef(createLoadGuard())
+  const inFlightLoadIdsRef = useRef(new Set<string>())
   const appliedChildrenRef = useRef(new Map<string, TreeNode[]>())
   const selectionAnchorRef = useRef<TreeNodeKey | null>(null)
   const typeaheadRef = useRef(createTypeaheadHighlight())
@@ -207,9 +208,16 @@ export function useTreeState(props: TreeProps): TreeContext & {
       appliedChildrenRef.current = new Map()
       setLoadingIds(new Set())
       loadGuardRef.current.invalidate()
+      inFlightLoadIdsRef.current.clear()
     }
   }
-  useEffect(() => () => loadGuardRef.current.invalidate(), [])
+  useEffect(
+    () => () => {
+      loadGuardRef.current.invalidate()
+      inFlightLoadIdsRef.current.clear()
+    },
+    []
+  )
 
   useEffect(() => {
     if (controlledExpandedKeys !== undefined) return
@@ -396,7 +404,9 @@ export function useTreeState(props: TreeProps): TreeContext & {
     (node: TreeNode, intent: 'select' | 'expand') => {
       if (!loadData || node.disabled) return
       const id = treeKeyId(node.key)
+      if (inFlightLoadIdsRef.current.has(id)) return
       const load = loadGuardRef.current.begin(id)
+      inFlightLoadIdsRef.current.add(id)
       const expanded = computedExpanded.some((key) => sameTreeKey(key, node.key))
       if (!expanded) {
         commitExpanded(nextTreeExpandedKeys(computedExpanded, node.key, true), node, true)
@@ -404,10 +414,12 @@ export function useTreeState(props: TreeProps): TreeContext & {
       setLoadingIds((prev) => new Set(prev).add(id))
       loadData(node)
         .then((children) => {
+          if (loadGuardRef.current.isCurrent(load)) inFlightLoadIdsRef.current.delete(id)
           completeLoadRef.current(node, children, load, intent)
         })
         .catch(() => {
           if (!loadGuardRef.current.isCurrent(load)) return
+          inFlightLoadIdsRef.current.delete(id)
           setLoadingIds((prev) => {
             const nextSet = new Set(prev)
             nextSet.delete(id)
@@ -431,7 +443,9 @@ export function useTreeState(props: TreeProps): TreeContext & {
           hasChildren: nodeHasChildren(node),
           hasLoadData,
           loaded: loadedIds.has(treeKeyId(node.key)),
-          loading: loadingIds.has(treeKeyId(node.key))
+          loading:
+            inFlightLoadIdsRef.current.has(treeKeyId(node.key)) ||
+            loadingIds.has(treeKeyId(node.key))
         })
         if (gate === 'reject') return
         if (gate === 'load') {
@@ -589,7 +603,9 @@ export function useTreeState(props: TreeProps): TreeContext & {
               hasChildren: nodeHasChildren(node),
               hasLoadData,
               loaded: loadedIds.has(treeKeyId(node.key)),
-              loading: loadingIds.has(treeKeyId(node.key))
+              loading:
+                inFlightLoadIdsRef.current.has(treeKeyId(node.key)) ||
+                loadingIds.has(treeKeyId(node.key))
             })
           : 'ready'
         if (gate === 'reject') return
@@ -753,7 +769,8 @@ export function useTreeState(props: TreeProps): TreeContext & {
         hasChildren: nodeHasChildren(node),
         hasLoadData,
         loaded: loadedIds.has(treeKeyId(node.key)),
-        loading: loadingIds.has(treeKeyId(node.key))
+        loading:
+          inFlightLoadIdsRef.current.has(treeKeyId(node.key)) || loadingIds.has(treeKeyId(node.key))
       })
       if (gate === 'reject') return
       if (gate === 'load') {
