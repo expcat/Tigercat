@@ -4,9 +4,9 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
-import { h, ref } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { ScrollArea } from '@expcat/tigercat-vue/ScrollArea'
-import type { ScrollAreaInstance } from '@expcat/tigercat-core'
+import type { ScrollAreaInstance, ScrollAreaScrollDetail } from '@expcat/tigercat-core'
 import { expectNoA11yViolationsIsolated } from '../utils'
 
 type Dimensions = Partial<
@@ -311,6 +311,99 @@ describe('ScrollArea', () => {
       expect(shown.viewport.className).toContain('[scrollbar-width:none]')
       const native = await renderOverflowing({ nativeBars: true })
       expect(native.viewport.className).not.toContain('[scrollbar-width:none]')
+    })
+  })
+
+  describe('State commit deduplication', () => {
+    it('reuses the state snapshot on same-value scroll events without updating the view', async () => {
+      const details: ScrollAreaScrollDetail[] = []
+      let updates = 0
+      const { container } = render(ScrollArea, {
+        props: {
+          axis: 'both',
+          scrollbar: 'always',
+          onScroll: (detail: ScrollAreaScrollDetail) => details.push(detail)
+        },
+        attrs: { onVnodeUpdated: () => updates++ },
+        slots: { default: () => h('p', 'tall content') }
+      })
+      const vp = getViewport(container)
+      stubViewport(vp, { scrollHeight: 400, clientHeight: 200, scrollWidth: 600, clientWidth: 200 })
+      await fireEvent.scroll(vp)
+      await nextTick()
+
+      vp.scrollTop = 40
+      vp.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      updates = 0
+      const beforeSame = details.length
+      vp.dispatchEvent(new Event('scroll'))
+      vp.dispatchEvent(new Event('scroll'))
+      await nextTick()
+
+      expect(details.length).toBe(beforeSame + 2)
+      expect(details[beforeSame].state).toBe(details[beforeSame + 1].state)
+      expect(details[beforeSame].state).toEqual(details[beforeSame + 1].state)
+      expect(updates).toBe(0)
+
+      vp.scrollTop = 80
+      vp.dispatchEvent(new Event('scroll'))
+      await nextTick()
+
+      expect(details.length).toBe(beforeSame + 3)
+      expect(details[beforeSame + 2].state).not.toBe(details[beforeSame + 1].state)
+      expect(details[beforeSame + 2].state.y.thumbOffset).toBeGreaterThan(
+        details[beforeSame + 1].state.y.thumbOffset
+      )
+      expect(details[beforeSame + 2].state.x).toEqual(details[beforeSame + 1].state.x)
+      expect(updates).toBe(1)
+    })
+
+    it('deduplicates dual-axis gutter state while syncing gutter changes after props update', async () => {
+      const details: ScrollAreaScrollDetail[] = []
+      let updates = 0
+      const props = ref({
+        axis: 'both' as const,
+        scrollbar: 'always' as const,
+        scrollbarSize: 'md' as const
+      })
+      const { container } = render({
+        setup() {
+          return () =>
+            h(
+              ScrollArea,
+              {
+                ...props.value,
+                onScroll: (detail: ScrollAreaScrollDetail) => details.push(detail)
+              },
+              { default: () => h('p', 'wide and tall') }
+            )
+        }
+      })
+      const vp = getViewport(container)
+      stubViewport(vp, { scrollHeight: 400, clientHeight: 200, scrollWidth: 600, clientWidth: 200 })
+      await fireEvent.scroll(vp)
+      await nextTick()
+      updates = 0
+
+      const beforeSame = details.length
+      vp.dispatchEvent(new Event('scroll'))
+      vp.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(details.length).toBe(beforeSame + 2)
+      expect(details[beforeSame].state).toBe(details[beforeSame + 1].state)
+      expect(updates).toBe(0)
+
+      props.value = { ...props.value, scrollbarSize: 'lg' }
+      await nextTick()
+      const beforeResize = details.length
+      vp.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(details.length).toBe(beforeResize + 1)
+      expect(details[beforeResize].state).not.toBe(details[beforeSame + 1].state)
+      expect(details[beforeResize].state.y.thumbSize).not.toBe(
+        details[beforeSame + 1].state.y.thumbSize
+      )
     })
   })
 

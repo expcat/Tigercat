@@ -82,6 +82,21 @@ function readScrollAreaTabIndex(value: unknown): number | undefined {
   return undefined
 }
 
+function isSameAxisState(a: ScrollAreaState['x'], b: ScrollAreaState['x']): boolean {
+  return (
+    a.scrollable === b.scrollable &&
+    Object.is(a.thumbSize, b.thumbSize) &&
+    Object.is(a.thumbOffset, b.thumbOffset) &&
+    Object.is(a.progress, b.progress) &&
+    a.atStart === b.atStart &&
+    a.atEnd === b.atEnd
+  )
+}
+
+function isSameScrollAreaState(a: ScrollAreaState, b: ScrollAreaState): boolean {
+  return isSameAxisState(a.x, b.x) && isSameAxisState(a.y, b.y)
+}
+
 export const ScrollArea = defineComponent({
   name: 'TigerScrollArea',
   inheritAttrs: false,
@@ -147,7 +162,7 @@ export const ScrollArea = defineComponent({
       const visibleX =
         !props.nativeBars &&
         shouldRenderScrollAreaScrollbar(props.scrollbar, props.axis, 'x', base.x)
-      scrollState.value =
+      const next =
         visibleX && visibleY
           ? computeScrollAreaState(metrics, props.minThumbSize, inlineDirection, inlineModel, {
               size: props.scrollbarSize,
@@ -155,6 +170,9 @@ export const ScrollArea = defineComponent({
               y: true
             })
           : base
+      if (!isSameScrollAreaState(scrollState.value, next)) {
+        scrollState.value = next
+      }
       measured.value = true
     }
 
