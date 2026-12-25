@@ -383,6 +383,124 @@ describe('Tree', () => {
       expect(screen.getByText('Child 1-1')).toBeInTheDocument()
       expect(parent).not.toHaveAttribute('aria-selected')
     })
+
+    it('ignores bubbled keydown from nested trees and honors custom root role', async () => {
+      const innerTree = h(Tree, {
+        treeData: [
+          { key: 'i1', label: 'InnerOne' },
+          { key: 'shared', label: 'InnerShared', disabled: true },
+          { key: 'iz', label: 'ZooInner' }
+        ],
+        'data-testid': 'inner-tree'
+      })
+      const { container } = render(Tree, {
+        props: {
+          treeData: [
+            { key: 'o1', label: 'OuterOne', icon: h('div', {}, [innerTree]) },
+            { key: 'shared', label: 'OuterShared' },
+            { key: 'oz', label: 'ZebraOuter' }
+          ]
+        },
+        attrs: { role: 'treegrid' }
+      })
+      const outerTreeEl = container.querySelector('[role="tree"]') as HTMLElement
+      const innerTreeEl = container.querySelector(
+        '[data-testid="inner-tree"] [role="tree"]'
+      ) as HTMLElement
+
+      const innerOne = innerTreeEl.querySelector('[data-tiger-treeitem-key="s:i1"]') as HTMLElement
+      innerOne.focus()
+      await fireEvent.keyDown(innerOne, { key: 'z' })
+      await nextTick()
+      await nextTick()
+      expect(document.activeElement).toBe(
+        innerTreeEl.querySelector('[data-tiger-treeitem-key="s:iz"]')
+      )
+
+      const innerDisabled = innerTreeEl.querySelector(
+        '[data-tiger-treeitem-key="s:shared"]'
+      ) as HTMLElement
+      innerDisabled.focus()
+      await fireEvent.keyDown(innerDisabled, { key: 'ArrowDown' })
+      await nextTick()
+      expect(document.activeElement).toBe(innerDisabled)
+
+      const notPrevented = innerDisabled.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      )
+      await nextTick()
+      expect(notPrevented).toBe(true)
+      const outerShared = outerTreeEl.querySelector(
+        ':scope > [data-tiger-treeitem-key="s:shared"]'
+      ) as HTMLElement
+      expect(outerShared.getAttribute('aria-selected')).toBe('false')
+
+      const outerFirst = outerTreeEl.querySelector(
+        ':scope > [data-tiger-treeitem-key="s:o1"]'
+      ) as HTMLElement
+      outerFirst.focus()
+      await fireEvent.keyDown(outerFirst, { key: 'ArrowDown' })
+      await nextTick()
+      await nextTick()
+      expect(document.activeElement).toBe(outerShared)
+    })
+
+    it('leaves native inline controls to themselves and keeps expand toggle working', async () => {
+      const { container } = render(Tree, {
+        props: {
+          treeData: [
+            {
+              key: 'r1',
+              label: 'RowOne',
+              icon: h('div', {}, [
+                h('button', { type: 'button', 'data-inline-btn': '' }, 'Action'),
+                h('input', { 'data-inline-input': '' })
+              ]),
+              children: [{ key: 'r1-1', label: 'ChildOne' }]
+            },
+            { key: 'r2', label: 'RowTwo' },
+            { key: 'z1', label: 'Zebra' }
+          ]
+        }
+      })
+      const row1 = container.querySelector('[data-tiger-treeitem-key="s:r1"]') as HTMLElement
+      const row2 = container.querySelector('[data-tiger-treeitem-key="s:r2"]') as HTMLElement
+      const btn = container.querySelector('[data-inline-btn]') as HTMLElement
+      const input = container.querySelector('[data-inline-input]') as HTMLInputElement
+
+      const pressOn = (el: HTMLElement, key: string): boolean => {
+        el.focus()
+        return el.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        )
+      }
+
+      expect(pressOn(btn, 'ArrowDown')).toBe(true)
+      expect(document.activeElement).toBe(btn)
+      expect(pressOn(btn, 'Enter')).toBe(true)
+      expect(row1.getAttribute('aria-selected')).toBe('false')
+
+      expect(pressOn(input, 'z')).toBe(true)
+      await nextTick()
+      expect(document.activeElement).toBe(input)
+
+      const expandBtn = row1.querySelector('button[aria-hidden="true"]') as HTMLElement
+      expandBtn.focus()
+      await fireEvent.keyDown(expandBtn, { key: 'ArrowRight' })
+      await nextTick()
+      expect(row1.getAttribute('aria-expanded')).toBe('true')
+
+      row1.focus()
+      await fireEvent.keyDown(row1, { key: 'ArrowDown' })
+      await nextTick()
+      await nextTick()
+      expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'ChildOne' }))
+      row2.focus()
+      await fireEvent.keyDown(row2, { key: 'z' })
+      await nextTick()
+      await nextTick()
+      expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Zebra' }))
+    })
   })
 
   describe('Selection', () => {
