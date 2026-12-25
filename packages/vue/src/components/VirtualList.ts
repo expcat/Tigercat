@@ -416,9 +416,10 @@ export const VirtualList = defineComponent({
                 event.key === 'End')
             ) {
               event.preventDefault()
+              const currentScrollTop = containerRef.value?.scrollTop ?? scrollTop.value
               const current = resolveVirtualListKeyboardIndex({
                 activeIndex,
-                scrollTop: scrollTop.value,
+                scrollTop: currentScrollTop,
                 viewport: viewport.value,
                 itemCount: props.itemCount,
                 getItemOffset: currentStrategy.getItemOffset,
@@ -435,7 +436,7 @@ export const VirtualList = defineComponent({
               activeIndex = next
               applyScrollTop(
                 scrollTopForVirtualAlign({
-                  scrollTop: scrollTop.value,
+                  scrollTop: currentScrollTop,
                   viewport: viewport.value,
                   offset: currentStrategy.getItemOffset(next),
                   size: currentStrategy.getItemHeight(next),

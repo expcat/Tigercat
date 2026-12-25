@@ -102,6 +102,77 @@ describe('VirtualList', () => {
     expect(outer.scrollTop).toBe(760)
   })
 
+  it('keeps consecutive native arrow keys in one task monotonic while preserving frame-by-frame keys', async () => {
+    const onScroll = vi.fn()
+    const { container } = render(
+      <VirtualList
+        itemCount={20}
+        estimatedItemHeight={40}
+        height={120}
+        overscan={0}
+        ariaLabel="Rows"
+        onScroll={onScroll}
+        renderItem={({ index }) => <div style={{ height: '40px' }}>Item {index}</div>}
+      />
+    )
+    const outer = container.firstElementChild as HTMLElement
+    outer.focus()
+    const press = (target: HTMLElement, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+
+    const sameTaskSeq: number[] = []
+    act(() => {
+      for (let i = 0; i < 5; i++) {
+        expect(press(outer, 'ArrowDown')).toBe(false)
+        sameTaskSeq.push(outer.scrollTop)
+      }
+    })
+    expect(sameTaskSeq).toEqual([0, 0, 40, 80, 120])
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    })
+    expect(outer.scrollTop).toBe(120)
+
+    const homeEndSeq: number[] = []
+    act(() => {
+      for (const key of ['End', 'End', 'Home', 'Home']) {
+        press(outer, key)
+        homeEndSeq.push(outer.scrollTop)
+      }
+    })
+    expect(homeEndSeq).toEqual([680, 680, 0, 0])
+
+    act(() => {
+      press(outer, 'Home')
+    })
+    act(() => {
+      outer.scrollTop = 400
+      press(outer, 'ArrowDown')
+    })
+    expect(outer.scrollTop).toBe(400)
+
+    const { container: frameContainer } = render(
+      <VirtualList
+        itemCount={20}
+        estimatedItemHeight={40}
+        height={120}
+        overscan={0}
+        ariaLabel="Frame rows"
+        renderItem={({ index }) => <div style={{ height: '40px' }}>Item {index}</div>}
+      />
+    )
+    const frameOuter = frameContainer.firstElementChild as HTMLElement
+    const frameSeq: number[] = []
+    for (let i = 0; i < 5; i++) {
+      await act(async () => {
+        press(frameOuter, 'ArrowDown')
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      })
+      frameSeq.push(frameOuter.scrollTop)
+    }
+    expect(frameSeq).toEqual([0, 0, 40, 80, 120])
+  })
+
   // --- Variable size via getItemHeight ---
   it('renders variable-height items via getItemHeight prop', () => {
     const getItemHeight = (index: number) => (index % 2 === 0 ? 30 : 60)

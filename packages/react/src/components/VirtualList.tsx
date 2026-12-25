@@ -423,9 +423,10 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
       return
     }
     event.preventDefault()
+    const currentScrollTop = containerRef.current?.scrollTop ?? scrollTop
     const current = resolveVirtualListKeyboardIndex({
       activeIndex: activeIndexRef.current,
-      scrollTop,
+      scrollTop: currentScrollTop,
       viewport,
       itemCount,
       getItemOffset: strategy.getItemOffset,
@@ -441,7 +442,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
             : Math.max(0, current - 1)
     activeIndexRef.current = next
     const aligned = scrollTopForVirtualAlign({
-      scrollTop,
+      scrollTop: currentScrollTop,
       viewport,
       offset: strategy.getItemOffset(next),
       size: strategy.getItemHeight(next),
