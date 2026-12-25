@@ -36,6 +36,7 @@ import {
   sortAnchorHrefsByDocumentOrder,
   type AnchorDirection,
   type AnchorProps as CoreAnchorProps,
+  type ProgrammaticScrollLock,
   type TigerLocale,
   type TigerLocaleAnchor
 } from '@expcat/tigercat-core'
@@ -180,7 +181,13 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
   onChangeRef.current = onChange
   const resolveContainer = () =>
     resolveAnchorScrollContainer(getContainerRef.current, anchorRef.current)
-  const scrollLockRef = useRef(createProgrammaticScrollLock(() => resolveContainer()))
+  const scrollLockRef = useRef<ProgrammaticScrollLock | null>(null)
+  const getScrollLock = useCallback((): ProgrammaticScrollLock => {
+    if (!scrollLockRef.current) {
+      scrollLockRef.current = createProgrammaticScrollLock(() => resolveContainer())
+    }
+    return scrollLockRef.current
+  }, [])
 
   const config = useTigerConfig()
   const mergedLocale = useMemo(
@@ -246,11 +253,11 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
       if (!canHandle) return
       event.preventDefault()
       const finalHref = applyActive(href)
-      scrollLockRef.current.lock()
+      getScrollLock().lock()
       scrollTo(finalHref)
       replaceAnchorHash(finalHref, doc)
     },
-    [applyActive, onClick, scrollTo]
+    [applyActive, getScrollLock, onClick, scrollTo]
   )
 
   // Re-resolve the highlight when the consumer's getCurrentAnchor changes
@@ -296,7 +303,7 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
       root,
       rootWindow,
       onChange: (newActiveLink) => {
-        if (scrollLockRef.current.isLocked()) return
+        if (scrollLockRef.current?.isLocked()) return
         applyActive(newActiveLink)
       }
     })
@@ -311,9 +318,9 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
   }, [])
 
   useEffect(() => {
-    const scrollLock = scrollLockRef.current
     return () => {
-      scrollLock.dispose()
+      scrollLockRef.current?.dispose()
+      scrollLockRef.current = null
     }
   }, [])
 

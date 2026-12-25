@@ -12,6 +12,27 @@ import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { expectNoA11yViolations } from '../utils/react'
 import { MockIntersectionObserver } from '../utils/mock-observers'
 
+const scrollLockCounts = vi.hoisted(() => ({ create: 0, dispose: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    createProgrammaticScrollLock: (
+      ...args: Parameters<typeof actual.createProgrammaticScrollLock>
+    ) => {
+      scrollLockCounts.create += 1
+      const inner = actual.createProgrammaticScrollLock(...args)
+      return {
+        ...inner,
+        dispose: () => {
+          scrollLockCounts.dispose += 1
+          inner.dispose()
+        }
+      }
+    }
+  }
+})
+
 const items: ScrollSpyItem[] = [
   { key: 'intro', href: '#intro', label: 'Intro' },
   {
@@ -497,5 +518,38 @@ describe('ScrollSpy', () => {
       outerB.remove()
       bpOuter.remove()
     }
+  })
+
+  it('creates the programmatic scroll lock once on demand across rerenders and disposes it on unmount', () => {
+    scrollLockCounts.create = 0
+    scrollLockCounts.dispose = 0
+    const getContainer = () => scrollContainer
+    const view = render(<ScrollSpy items={items} getContainer={getContainer} />)
+    expect(scrollLockCounts.create).toBe(0)
+    for (let i = 1; i <= 5; i++) {
+      view.rerender(
+        <ScrollSpy
+          items={items}
+          getContainer={getContainer}
+          activeKey={i % 2 ? 'intro' : 'usage'}
+        />
+      )
+    }
+    expect(scrollLockCounts.create).toBe(0)
+    fireEvent.click(screen.getByText('Usage'))
+    expect(scrollLockCounts.create).toBe(1)
+    for (let i = 6; i <= 10; i++) {
+      view.rerender(
+        <ScrollSpy
+          items={items}
+          getContainer={getContainer}
+          activeKey={i % 2 ? 'intro' : 'usage'}
+        />
+      )
+    }
+    expect(scrollLockCounts.create).toBe(1)
+    expect(scrollLockCounts.dispose).toBe(0)
+    view.unmount()
+    expect(scrollLockCounts.dispose).toBe(1)
   })
 })

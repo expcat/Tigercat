@@ -10,6 +10,27 @@ import { Anchor, AnchorLink } from '@expcat/tigercat-react/Anchor'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 import { MockIntersectionObserver } from '../utils/mock-observers'
 
+const scrollLockCounts = vi.hoisted(() => ({ create: 0, dispose: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    createProgrammaticScrollLock: (
+      ...args: Parameters<typeof actual.createProgrammaticScrollLock>
+    ) => {
+      scrollLockCounts.create += 1
+      const inner = actual.createProgrammaticScrollLock(...args)
+      return {
+        ...inner,
+        dispose: () => {
+          scrollLockCounts.dispose += 1
+          inner.dispose()
+        }
+      }
+    }
+  }
+})
+
 const makeEl = (tag: string, css: string) => {
   const el = document.createElement(tag)
   el.style.cssText = css
@@ -631,5 +652,42 @@ describe('Anchor', () => {
       outerB.remove()
       bpOuter.remove()
     }
+  })
+
+  it('creates the programmatic scroll lock once on demand across rerenders and disposes it on unmount', () => {
+    scrollLockCounts.create = 0
+    scrollLockCounts.dispose = 0
+    const getContainer = () => scrollContainer
+    const links = [
+      <AnchorLink key="1" href="#section1" title="One" />,
+      <AnchorLink key="2" href="#section2" title="Two" />
+    ]
+    const view = render(
+      <Anchor affix={false} getContainer={getContainer}>
+        {links}
+      </Anchor>
+    )
+    expect(scrollLockCounts.create).toBe(0)
+    for (let i = 1; i <= 5; i++) {
+      view.rerender(
+        <Anchor affix={false} getContainer={getContainer} data-tick={i}>
+          {links}
+        </Anchor>
+      )
+    }
+    expect(scrollLockCounts.create).toBe(0)
+    fireEvent.click(screen.getByText('Two'))
+    expect(scrollLockCounts.create).toBe(1)
+    for (let i = 6; i <= 10; i++) {
+      view.rerender(
+        <Anchor affix={false} getContainer={getContainer} data-tick={i}>
+          {links}
+        </Anchor>
+      )
+    }
+    expect(scrollLockCounts.create).toBe(1)
+    expect(scrollLockCounts.dispose).toBe(0)
+    view.unmount()
+    expect(scrollLockCounts.dispose).toBe(1)
   })
 })

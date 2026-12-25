@@ -26,7 +26,6 @@
 | O234 | W3   | 双端  | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                                                                                                                                                                                   |
 | O235 | W3   | 双端  | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                                                                                                                                                                                  |
 | O236 | W5   | 测试  | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                                                                                                                                              |
-| O318 | W2   | React | Anchor 与 ScrollSpy 每次 render 构造一个不用的滚动锁                             | I01-F47 | 每次 render 不再调用 createProgrammaticScrollLock；点击锁定、scrollend 解锁与卸载 dispose 的读数不变。                                                                                                                                                                            |
 | O319 | W2   | Vue   | ScrollArea 跳过结构相同的视图状态提交                                            | I01-F48 | 同值 scroll 事件不再提交视图状态，公开 onScroll 的次数、时机与 payload 与基点逐项相同；拖动与 native bars 回归通过。                                                                                                                                                              |
 | O322 | W2   | 双端  | Anchor 在溢出祖先内挂载后重绑同一滚动根                                          | I01-F51 | 挂在 overflow 祖先的 Anchor 只订阅一次同一滚动根。                                                                                                                                                                                                                                |
 | O324 | W2   | 双端  | Carousel 无可推进目标时停止自动播放空转节拍                                      | I01-F53 | 单页与有限末页且 autoplay 开启时不再产生 rAF tick；原地扩页恢复可推进后按间隔翻页，受控拒绝与暂停行为不回退。                                                                                                                                                                     |
@@ -139,14 +138,6 @@
 - **收益（估算依据）**　拟减 React 3 例、Vue 2 例，合计由 113→108。本次有 axe 的定向运行中，这五条现有 case 时长和约 14.0 ms。仅描述现有个案时间。合并后运行时间和覆盖率待复测。B00 的两个 TaskBoard 文件窗口分别 343.002 / 126.869 ms，11 份均未进最慢 20。 `BASELINE.md:4686` · `BASELINE.md:4853` · `BASELINE.md:4307`
 - **消费方与回归**　保留两个框架的受控/非受控、点击接线、真实键盘拖放、公告及角色。React `:464,483` 与 Vue `:464,485` 继续执行 axe 及键盘放下。保留 Drag 两端各 7 条和 DragEnhancements 两端各 15 条。后者覆盖 List、Tree、Modal 的正常接线。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`、`pnpm test:coverage:report`、`pnpm test:special`。
-
-### O318 Anchor 与 ScrollSpy 每次 render 构造一个不用的滚动锁
-
-- **现状**　`packages/react/src/components/Anchor.tsx` 与 `packages/react/src/components/ScrollSpy.tsx` 的 `useRef(createProgrammaticScrollLock(() => resolveContainer()))`：`useRef` 的参数表达式每次 render 都求值，产生一个从不使用的新锁对象（只有首渲染那份被 ref 保留）。O159 实现对话在 iframe 探针里发现（按「任一记录仍锁定」等待才稳定）。不装监听、无行为影响，只是闭包与几个变量的分配。
-- **实施**　改成惰性初始化（ref 初值为 `null`，首次 `lock()` / `isLocked()` 时创建，或挂载 effect 里创建），`lock()` / `isLocked()` / `unlock()` / `dispose()` 的语义与时序不变；卸载仍 `dispose()` 一次。不新增导出。
-- **收益（以实测为准）**　用探针计数 `createProgrammaticScrollLock` 的调用次数由「每次 render 1 次」降到「每实例 1 次」。时间未量化。
-- **消费方与回归**　O159 的监听装卸矩阵、点击锁定与解锁、卸载清理、SSR。
-- **本地验证**　`pnpm exec vitest run tests/react/Anchor.spec.tsx tests/react/ScrollSpy.spec.tsx tests/core/anchor-utils.spec.ts`；Chromium 复跑 `.local/review/2026-12-11/scratch/O159/` 验收矩阵中的 React 两项。
 
 ### O319 ScrollArea 跳过结构相同的视图状态提交
 

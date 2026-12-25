@@ -24,6 +24,7 @@ import {
   type ScrollSpyItem,
   type ScrollSpyKey,
   type ScrollSpyProps as CoreScrollSpyProps,
+  type ProgrammaticScrollLock,
   type ScrollRootInput,
   type TigerLocale
 } from '@expcat/tigercat-core'
@@ -112,7 +113,13 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
   itemsRef.current = items
   const resolveContainer = () =>
     resolveScrollSpyContainer(getContainerRef.current, hostRef.current, itemsRef.current)
-  const scrollLockRef = useRef(createProgrammaticScrollLock(() => resolveContainer()))
+  const scrollLockRef = useRef<ProgrammaticScrollLock | null>(null)
+  const getScrollLock = useCallback((): ProgrammaticScrollLock => {
+    if (!scrollLockRef.current) {
+      scrollLockRef.current = createProgrammaticScrollLock(() => resolveContainer())
+    }
+    return scrollLockRef.current
+  }, [])
 
   const emitActive = useCallback(
     (item: ScrollSpyItem, source: ScrollSpyChangePayload['source']) => {
@@ -155,7 +162,7 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
       offsetTop: offset,
       bounds,
       onChange: (item) => {
-        if (scrollLockRef.current.isLocked()) return
+        if (scrollLockRef.current?.isLocked()) return
         emitActive(item, 'scroll')
       }
     })
@@ -170,9 +177,9 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
   }, [])
 
   useEffect(() => {
-    const scrollLock = scrollLockRef.current
     return () => {
-      scrollLock.dispose()
+      scrollLockRef.current?.dispose()
+      scrollLockRef.current = null
     }
   }, [])
 
@@ -192,10 +199,10 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
       event.preventDefault()
       onClick?.(item, event)
       emitActive(item, 'click')
-      scrollLockRef.current.lock()
+      getScrollLock().lock()
       activateScrollSpyClick(item, resolveContainer(), offset)
     },
-    [emitActive, offset, onClick]
+    [emitActive, getScrollLock, offset, onClick]
   )
 
   function renderItems(list: ScrollSpyItem[], nested = false): React.ReactNode {
