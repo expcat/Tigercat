@@ -14,7 +14,6 @@ import {
   getScrollSpyListClasses,
   getScrollSpyRootClasses,
   getScrollSpyRootStyle,
-  isBrowser,
   mergeTigerLocale,
   resolveLinkHref,
   resolveScrollSpyContainer,
@@ -107,10 +106,6 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
     if (typeof ref === 'function') ref(node)
     else if (ref) ref.current = node
   }
-  const resolvedContainer = resolveScrollSpyContainer(getContainer, hostRef.current, items)
-  const containerKey =
-    isBrowser() && resolvedContainer === window ? 'window' : (resolvedContainer as HTMLElement)
-
   const getContainerRef = useRef(getContainer)
   getContainerRef.current = getContainer
   const itemsRef = useRef(items)
@@ -131,9 +126,31 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
     [setActiveKey]
   )
 
+  const observerStopRef = useRef<(() => void) | null>(null)
+  const boundObserverRef = useRef<{
+    container: Window | Element
+    bounds: number
+    items: ScrollSpyItem[]
+    offset: number
+  } | null>(null)
+
   useEffect(() => {
-    return createScrollSpyObserver(items, {
-      container: getContainerRef.current,
+    const container = resolveContainer()
+    const prev = boundObserverRef.current
+    if (
+      observerStopRef.current &&
+      prev &&
+      prev.container === container &&
+      prev.bounds === bounds &&
+      prev.items === items &&
+      prev.offset === offset
+    ) {
+      return
+    }
+    observerStopRef.current?.()
+    boundObserverRef.current = { container, bounds, items, offset }
+    observerStopRef.current = createScrollSpyObserver(items, {
+      container,
       from: hostRef.current,
       offsetTop: offset,
       bounds,
@@ -142,7 +159,15 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
         emitActive(item, 'scroll')
       }
     })
-  }, [bounds, emitActive, items, offset, containerKey])
+  })
+
+  useEffect(() => {
+    return () => {
+      observerStopRef.current?.()
+      observerStopRef.current = null
+      boundObserverRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     const scrollLock = scrollLockRef.current

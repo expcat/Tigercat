@@ -4,12 +4,31 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import userEvent from '@testing-library/user-event'
 import { Anchor, AnchorLink } from '@expcat/tigercat-vue/Anchor'
 import { expectNoA11yViolationsIsolated } from '../utils'
 import { MockIntersectionObserver } from '../utils/mock-observers'
 
+const makeEl = (tag: string, css: string) => {
+  const el = document.createElement(tag)
+  el.style.cssText = css
+  document.body.appendChild(el)
+  return el
+}
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('Anchor', () => {
   let scrollContainer: HTMLDivElement
 
@@ -543,5 +562,70 @@ describe('Anchor', () => {
       expect(screen.getByText('Link 1')).not.toHaveClass('font-medium')
       expect(onChange.mock.calls.length).toBe(changeCallsAfterClick)
     })
+  })
+
+  it('migrates on updates when a stable getContainer getter or ancestor overflow changes, never without render', async () => {
+    const outerA = document.createElement('div')
+    const outerB = document.createElement('div')
+    const bpOuter = document.createElement('div')
+    for (const el of [outerA, outerB, bpOuter]) {
+      el.style.cssText = 'width:300px;height:200px;overflow-y:auto'
+      document.body.appendChild(el)
+    }
+    let current = outerA
+    const stableGetter = () => current
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    const slot = () => h(AnchorLink, { href: '#section1', title: 'One' })
+    try {
+      const { rerender, unmount } = render(Anchor, {
+        props: { affix: false, getContainer: stableGetter },
+        slots: { default: slot }
+      })
+      await waitFor(() => expect(ta.net('scroll')).toBe(1))
+      await nextTick()
+      await new Promise((r) => setTimeout(r, 20))
+
+      current = outerB
+      await new Promise((r) => setTimeout(r, 30))
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+
+      await rerender({ affix: false, getContainer: stableGetter, class: 'tick-1' })
+      await waitFor(() => expect(tb.net('scroll')).toBe(1))
+      expect(ta.net('scroll')).toBe(0)
+      unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      const mountHost = document.createElement('div')
+      bpOuter.appendChild(mountHost)
+      const bpRender = render(Anchor, {
+        props: { affix: false },
+        container: mountHost,
+        slots: { default: slot }
+      })
+      await waitFor(() => expect(tbp.net('scroll')).toBe(1))
+      await new Promise((r) => setTimeout(r, 20))
+      bpOuter.style.overflowY = 'visible'
+      await new Promise((r) => setTimeout(r, 30))
+      expect(tbp.net('scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+      await bpRender.rerender({ affix: false, class: 'bp-tick' })
+      await waitFor(() => expect(tw.net('scroll')).toBe(1))
+      expect(tbp.net('scroll')).toBe(0)
+      bpRender.unmount()
+      expect(tw.net('scroll')).toBe(0)
+      expect(tbp.net('resize')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+    }
   })
 })

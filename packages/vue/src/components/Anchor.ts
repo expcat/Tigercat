@@ -249,15 +249,6 @@ export const Anchor = defineComponent({
     const labelSet = computed(() => getAnchorLabels(mergedLocale.value, props.labels))
 
     const resolveContainer = () => resolveAnchorScrollContainer(props.getContainer, anchorRef.value)
-    const resolveRootWindow = () => {
-      const root = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
-      if (root.isWindow && root.target) return root.target as Window
-      return (
-        (root.target as Element | null)?.ownerDocument?.defaultView ??
-        anchorRef.value?.ownerDocument?.defaultView ??
-        null
-      )
-    }
     const resolveContainerDoc = () => {
       const container = resolveContainer()
       if (!container) return anchorRef.value?.ownerDocument ?? null
@@ -295,13 +286,21 @@ export const Anchor = defineComponent({
     }
 
     let stopObserver: (() => void) | null = null
+    let boundRoot: Window | Element | null = null
 
-    const setupObserver = () => {
+    const setupObserver = (
+      resolved = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
+    ) => {
       stopObserver?.()
-      const container = resolveContainer()
-      const rootWindow = resolveRootWindow()
-      const isWin = Boolean(container && (container as Window).window === container)
-      const root = isWin ? null : (container as Element)
+      stopObserver = null
+      const target = resolved.target ?? window
+      const rootWindow = resolved.isWindow
+        ? (target as Window)
+        : ((target as Element).ownerDocument?.defaultView ??
+          anchorRef.value?.ownerDocument?.defaultView ??
+          null)
+      const root = resolved.isWindow ? null : (target as Element)
+      boundRoot = target
       stopObserver = createAnchorObserver(links.value, {
         offsetTop: scrollOffset.value,
         bounds: props.bounds,
@@ -312,6 +311,12 @@ export const Anchor = defineComponent({
           applyActive(newActiveLink)
         }
       })
+    }
+
+    const rebindIfRootChanged = () => {
+      const next = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
+      if (stopObserver && boundRoot !== null && boundRoot === (next.target ?? window)) return
+      setupObserver(next)
     }
 
     const scrollTo = (href: string) => {
@@ -356,16 +361,11 @@ export const Anchor = defineComponent({
       inkRef.value.style.width = next.width
     }
 
-    const resolvedKey = computed(() => {
-      const resolved = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
-      return resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
-    })
-
     watch(activeLink, () => {
       nextTick(updateInkPosition)
     })
     watch(() => props.orientation, updateInkPosition)
-    watch([links, scrollOffset, resolvedKey, () => props.bounds], () => {
+    watch([links, scrollOffset, () => props.bounds], () => {
       nextTick(() => setupObserver())
     })
     watch(
@@ -384,11 +384,14 @@ export const Anchor = defineComponent({
     })
 
     onUpdated(() => {
+      rebindIfRootChanged()
       updateInkPosition()
     })
 
     onBeforeUnmount(() => {
       stopObserver?.()
+      stopObserver = null
+      boundRoot = null
       scrollLock.dispose()
     })
 

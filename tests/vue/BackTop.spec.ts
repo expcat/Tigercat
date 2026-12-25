@@ -4,9 +4,23 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
+import { createApp, h as vueH, nextTick, ref } from 'vue'
 import { BackTop } from '@expcat/tigercat-vue/BackTop'
 import { expectNoA11yViolationsIsolated } from '../utils'
 
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('BackTop', () => {
   let scrollContainer: HTMLDivElement
 
@@ -231,5 +245,100 @@ describe('BackTop', () => {
       const button = container.querySelector('button')
       expect(button).toHaveAttribute('aria-label', 'Scroll to top')
     })
+  })
+
+  it('migrates on updates when a stable target getter or ancestor overflow changes, never without render', async () => {
+    const outerA = document.createElement('div')
+    const outerB = document.createElement('div')
+    const bpOuter = document.createElement('div')
+    for (const el of [outerA, outerB, bpOuter]) {
+      el.style.cssText = 'width:300px;height:200px;overflow-y:auto'
+      document.body.appendChild(el)
+    }
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    const hostA = document.createElement('div')
+    document.body.appendChild(hostA)
+    const hostBp = document.createElement('div')
+    bpOuter.appendChild(hostBp)
+    const settle = async () => {
+      await nextTick()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))))
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    try {
+      let current = outerA
+      const stableGetter = () => current
+      let setTick!: (n: number) => void
+      const app = createApp({
+        setup() {
+          const tick = ref(0)
+          setTick = (n) => {
+            tick.value = n
+          }
+          return () =>
+            vueH(BackTop, {
+              target: stableGetter,
+              visibilityHeight: 0,
+              class: 'tick-' + tick.value
+            })
+        }
+      })
+      app.mount(hostA)
+      await settle()
+      expect(ta.net('scroll')).toBe(1)
+
+      current = outerB
+      await settle()
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+
+      setTick(1)
+      await settle()
+      expect(ta.net('scroll')).toBe(0)
+      expect(tb.net('scroll')).toBe(1)
+
+      app.unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      let setBpClass!: (v: string) => void
+      const bpApp = createApp({
+        setup() {
+          const cls = ref('bp')
+          setBpClass = (v) => {
+            cls.value = v
+          }
+          return () => vueH(BackTop, { visibilityHeight: 0, class: cls.value })
+        }
+      })
+      bpApp.mount(hostBp)
+      await settle()
+      expect(tbp.net('scroll')).toBe(1)
+
+      bpOuter.style.overflowY = 'visible'
+      await settle()
+      expect(tbp.net('scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+
+      setBpClass('bp-tick')
+      await settle()
+      expect(tbp.net('scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(1)
+
+      bpApp.unmount()
+      expect(tw.net('scroll')).toBe(0)
+      expect(tbp.net('resize')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+      hostA.remove()
+    }
   })
 })

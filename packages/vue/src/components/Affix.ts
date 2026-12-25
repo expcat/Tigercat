@@ -2,7 +2,6 @@ import {
   defineComponent,
   h,
   ref,
-  computed,
   onMounted,
   onBeforeUnmount,
   onUpdated,
@@ -15,9 +14,11 @@ import {
   mergeStyleValues,
   createAffixController,
   getAffixSentinelStyle,
+  isSameScrollRoot,
   resolveScrollRoot,
   type AffixState,
   type ScrollRootInput,
+  type ResolvedScrollRoot,
   AFFIX_UNPINNED_STATE
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
@@ -57,6 +58,7 @@ export const Affix = defineComponent({
     const placeholderRef = ref<HTMLElement | null>(null)
     const state = ref<AffixState>({ ...AFFIX_UNPINNED_STATE })
 
+    let boundRoot: ResolvedScrollRoot | null = null
     const controller = createAffixController({
       getSentinel: () => sentinelRef.value,
       getPlaceholder: () => placeholderRef.value,
@@ -71,17 +73,27 @@ export const Affix = defineComponent({
       onChange: (affixed) => emit('change', affixed)
     })
 
-    const resolvedTargetKey = computed(() => {
-      const resolved = resolveScrollRoot(props.target)
-      return resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
-    })
+    const bindRoot = () => {
+      controller.bind()
+      boundRoot = resolveScrollRoot(props.target, {
+        from: wrapperRef.value ?? sentinelRef.value
+      })
+    }
+
+    const rebindIfRootChanged = () => {
+      const next = resolveScrollRoot(props.target, {
+        from: wrapperRef.value ?? sentinelRef.value
+      })
+      if (boundRoot && isSameScrollRoot(boundRoot, next)) return
+      bindRoot()
+    }
 
     onMounted(() => {
-      controller.bind()
+      bindRoot()
     })
 
-    watch([resolvedTargetKey, () => props.offsetTop, () => props.offsetBottom], () => {
-      controller.bind()
+    watch([() => props.offsetTop, () => props.offsetBottom], () => {
+      bindRoot()
     })
 
     watch(
@@ -92,11 +104,13 @@ export const Affix = defineComponent({
     )
 
     onUpdated(() => {
+      rebindIfRootChanged()
       controller.observeFlow()
     })
 
     onBeforeUnmount(() => {
       controller.unbind()
+      boundRoot = null
     })
 
     expose({

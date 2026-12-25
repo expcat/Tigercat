@@ -10,9 +10,11 @@ import {
   classNames,
   createAffixController,
   getAffixSentinelStyle,
+  isSameScrollRoot,
   resolveScrollRoot,
   type AffixProps as CoreAffixProps,
   type AffixState,
+  type ResolvedScrollRoot,
   AFFIX_UNPINNED_STATE
 } from '@expcat/tigercat-core'
 
@@ -54,8 +56,10 @@ export const Affix = forwardRef<AffixHandle, AffixProps>(function Affix(
   offsetBottomRef.current = offsetBottom
   const zIndexRef = useRef(zIndex)
   zIndexRef.current = zIndex
+  const offsetsRef = useRef({ offsetTop, offsetBottom })
 
   const controllerRef = useRef<ReturnType<typeof createAffixController> | null>(null)
+  const boundRootRef = useRef<ResolvedScrollRoot | null>(null)
   if (controllerRef.current === null) {
     controllerRef.current = createAffixController({
       getSentinel: () => sentinelRef.current,
@@ -70,15 +74,35 @@ export const Affix = forwardRef<AffixHandle, AffixProps>(function Affix(
     })
   }
 
-  const resolved = resolveScrollRoot(target)
-  const resolvedKey = resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
+  // Compare the live root after every commit: render-time refs do not reflect the
+  // host `from` root, and stable getters can return a new root without key changes.
+  useLayoutEffect(() => {
+    const controller = controllerRef.current
+    const prevOffsets = offsetsRef.current
+    const offsetsChanged =
+      prevOffsets.offsetTop !== offsetTop || prevOffsets.offsetBottom !== offsetBottom
+    offsetsRef.current = { offsetTop, offsetBottom }
+    if (offsetsChanged) {
+      controller?.bind()
+      boundRootRef.current = resolveScrollRoot(targetRef.current, {
+        from: wrapperRef.current ?? sentinelRef.current
+      })
+      return
+    }
+    const next = resolveScrollRoot(targetRef.current, {
+      from: wrapperRef.current ?? sentinelRef.current
+    })
+    if (boundRootRef.current && isSameScrollRoot(boundRootRef.current, next)) return
+    controller?.bind()
+    boundRootRef.current = next
+  })
 
   useLayoutEffect(() => {
-    controllerRef.current?.bind()
     return () => {
       controllerRef.current?.unbind()
+      boundRootRef.current = null
     }
-  }, [resolvedKey, offsetTop, offsetBottom])
+  }, [])
 
   useLayoutEffect(() => {
     controllerRef.current?.updateStyle()

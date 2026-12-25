@@ -71,10 +71,10 @@ export const BackTop = forwardRef<HTMLButtonElement, BackTopProps>(function Back
     if (typeof ref === 'function') ref(node)
     else if (ref) ref.current = node
   }
-  const resolved = resolveScrollRoot(target, { from: hostRef.current })
-  const resolvedKey = resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
   const visibilityHeightRef = useRef(visibilityHeight)
   visibilityHeightRef.current = visibilityHeight
+  const setVisibleRef = useRef(setVisible)
+  setVisibleRef.current = setVisible
   const controllerRef = useRef<ReturnType<typeof createBackTopVisibilityController> | undefined>(
     undefined
   )
@@ -82,7 +82,6 @@ export const BackTop = forwardRef<HTMLButtonElement, BackTopProps>(function Back
   const firstVisibilityEffectRef = useRef(true)
 
   useEffect(() => {
-    void resolvedKey
     const root = resolveScrollRoot(target, { from: hostRef.current })
     const eventTarget = getScrollRootEventTarget(root)
     const scrollNode = root.target
@@ -96,14 +95,13 @@ export const BackTop = forwardRef<HTMLButtonElement, BackTopProps>(function Back
     const visibilityController = createBackTopVisibilityController({
       target: scrollNode as HTMLElement | Window,
       getVisibilityHeight: () => visibilityHeightRef.current,
-      onChange: setVisible
+      onChange: (next) => setVisibleRef.current(next)
     })
     controllerRef.current = visibilityController
     boundTargetRef.current = eventTarget
     eventTarget.addEventListener('scroll', visibilityController.schedule, { passive: true })
     visibilityController.update()
-    return undefined
-  }, [resolvedKey, target])
+  })
 
   useEffect(() => {
     return () => {

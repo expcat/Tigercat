@@ -24,6 +24,25 @@ const items: ScrollSpyItem[] = [
   { key: 'disabled', href: '#disabled', label: 'Disabled', disabled: true }
 ]
 
+const makeEl = (tag: string, css: string) => {
+  const el = document.createElement(tag)
+  el.style.cssText = css
+  document.body.appendChild(el)
+  return el
+}
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('ScrollSpy', () => {
   let scrollContainer: HTMLDivElement
 
@@ -136,21 +155,34 @@ describe('ScrollSpy', () => {
       expect(nav).toHaveAttribute('data-tiger-section-behavior', 'smooth')
     })
 
-    it('does not call getContainer getter when re-rendering section attributes', async () => {
+    it('resolves getContainer once per update for root checks without rebuilding same-root observers', async () => {
       const getContainer = vi.fn(() => scrollContainer)
+      const addSpy = vi.spyOn(scrollContainer, 'addEventListener')
+      const removeSpy = vi.spyOn(scrollContainer, 'removeEventListener')
+      const scrollCalls = (spy: typeof addSpy) =>
+        spy.mock.calls.filter(([type]) => type === 'scroll').length
       const { container, rerender } = render(ScrollSpy, {
         props: { items, activeKey: 'intro', getContainer }
       })
       await nextTick()
       expect(container.querySelector('nav')).toHaveAttribute('data-tiger-section-active', '#intro')
+      const initialScrollAdds = scrollCalls(addSpy)
+      const initialScrollRemoves = scrollCalls(removeSpy)
 
       getContainer.mockClear()
       await rerender({ items, activeKey: 'usage', getContainer })
-      expect(getContainer).not.toHaveBeenCalled()
+      expect(getContainer).toHaveBeenCalledTimes(1)
+      expect(scrollCalls(addSpy)).toBe(initialScrollAdds)
+      expect(scrollCalls(removeSpy)).toBe(initialScrollRemoves)
 
+      getContainer.mockClear()
       await rerender({ items, activeKey: 'usage', getContainer, class: 'unrelated-update' })
-      expect(getContainer).not.toHaveBeenCalled()
+      expect(getContainer).toHaveBeenCalledTimes(1)
+      expect(scrollCalls(addSpy)).toBe(initialScrollAdds)
+      expect(scrollCalls(removeSpy)).toBe(initialScrollRemoves)
       expect(container.querySelector('nav')).toHaveAttribute('data-tiger-section-active', '#usage')
+      addSpy.mockRestore()
+      removeSpy.mockRestore()
     })
 
     it('does not change the rendered active item in controlled mode after click', async () => {
@@ -364,5 +396,68 @@ describe('ScrollSpy', () => {
         expect(screen.getByText('Usage')).toHaveAttribute('aria-current', 'location')
       })
     })
+  })
+
+  it('migrates on updates when a stable getContainer getter or ancestor overflow changes with stable items', async () => {
+    const outerA = document.createElement('div')
+    const outerB = document.createElement('div')
+    const bpOuter = document.createElement('div')
+    for (const el of [outerA, outerB, bpOuter]) {
+      el.style.cssText = 'width:300px;height:200px;overflow-y:auto'
+      document.body.appendChild(el)
+    }
+    const stableItems: ScrollSpyItem[] = [{ key: 'intro', href: '#intro', label: 'Intro' }]
+    const bpHeading = document.createElement('h2')
+    bpHeading.id = 'vs317-bp-heading'
+    bpOuter.prepend(bpHeading)
+    const bpItems: ScrollSpyItem[] = [
+      { key: 'vs317-bp-heading', href: '#vs317-bp-heading', label: 'Bp' }
+    ]
+    let current = outerA
+    const stableGetter = () => current
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    try {
+      const { rerender, unmount } = render(ScrollSpy, {
+        props: { items: stableItems, getContainer: stableGetter }
+      })
+      await waitFor(() => expect(ta.net('scroll')).toBe(1))
+      await nextTick()
+      await new Promise((r) => setTimeout(r, 20))
+      current = outerB
+      await new Promise((r) => setTimeout(r, 30))
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+      await rerender({ items: stableItems, getContainer: stableGetter, class: 'tick-1' })
+      await waitFor(() => expect(tb.net('scroll')).toBe(1))
+      expect(ta.net('scroll')).toBe(0)
+      unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      const mountHost = document.createElement('div')
+      bpOuter.appendChild(mountHost)
+      const bpRender = render(ScrollSpy, { props: { items: bpItems }, container: mountHost })
+      await waitFor(() => expect(tbp.net('scroll')).toBe(1))
+      await new Promise((r) => setTimeout(r, 20))
+      bpOuter.style.overflowY = 'visible'
+      await new Promise((r) => setTimeout(r, 30))
+      expect(tbp.net('scroll')).toBe(1)
+      await bpRender.rerender({ items: bpItems, class: 'bp-tick' })
+      await waitFor(() => expect(tw.net('scroll')).toBe(1))
+      expect(tbp.net('scroll')).toBe(0)
+      bpRender.unmount()
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      bpHeading.remove()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+    }
   })
 })

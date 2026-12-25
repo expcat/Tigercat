@@ -9,6 +9,25 @@ import React from 'react'
 import { BackTop } from '@expcat/tigercat-react/BackTop'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 
+const makeEl = (tag: string, css: string) => {
+  const el = document.createElement(tag)
+  el.style.cssText = css
+  document.body.appendChild(el)
+  return el
+}
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('BackTop', () => {
   let scrollContainer: HTMLDivElement
 
@@ -211,5 +230,55 @@ describe('BackTop', () => {
       const button = screen.getByRole('button', { name: '顶部' })
       expect(button).not.toHaveAttribute('aria-label', 'Back to top')
     })
+  })
+
+  it('migrates on updates when a stable target getter or ancestor overflow changes, never without render', async () => {
+    const outerA = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const outerB = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const bpOuter = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    let current = outerA
+    const stableGetter = () => current
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    try {
+      const { rerender, unmount } = render(<BackTop target={stableGetter} visibilityHeight={0} />)
+      expect(ta.net('scroll')).toBe(1)
+      await new Promise((r) => setTimeout(r, 20))
+
+      current = outerB
+      await new Promise((r) => setTimeout(r, 30))
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+
+      rerender(<BackTop target={stableGetter} visibilityHeight={0} className="tick-1" />)
+      expect(ta.net('scroll')).toBe(0)
+      expect(tb.net('scroll')).toBe(1)
+      unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      const mountHost = document.createElement('div')
+      bpOuter.appendChild(mountHost)
+      const bpRender = render(<BackTop visibilityHeight={0} />, { container: mountHost })
+      expect(tbp.net('scroll')).toBe(1)
+      bpOuter.style.overflowY = 'visible'
+      await new Promise((r) => setTimeout(r, 30))
+      expect(tbp.net('scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+      bpRender.rerender(<BackTop visibilityHeight={0} className="bp-tick" />)
+      expect(tbp.net('scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(1)
+      bpRender.unmount()
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+    }
   })
 })

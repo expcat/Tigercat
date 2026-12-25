@@ -6,6 +6,68 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### Affix / Anchor / BackTop / ScrollSpy 滚动根自动迁移时机与 getter 调用（O317，行为变更）
+
+- **变化**　Affix、Anchor、BackTop、ScrollSpy 在每次组件自身更新提交后，按与挂载绑定相同的规则（含宿主 `from` 与 ScrollSpy 标题 origin）重新解析一次 `target` / `getContainer`，与当前**实际已绑定的根**比较：根身份变化才迁移到新根，并对称移除旧根的 `scroll` / `resize` 监听、取消待执行帧并停止旧观察器；根未变时不解绑、不重挂（同根连续更新 0 重绑）。此前在 `target` / `getContainer` 引用不变（例如传入稳定的 getter 函数）时，修改 getter 闭包返回值或让祖先 CSS `overflow` 随断点切换后，Vue 四组件在重渲染时仍监听旧根，React 只在 render 期解析出的 key 变化时迁移（Affix render 期未传 `from`、部分 ScrollSpy 场景 key 恒为 window 时也会漏迁）。同时，稳定 getter / `getContainer` 回调现在在每次组件更新提交后都会被调用一次用于根身份比对（原先 Vue 在仅改 `class` 或 `activeKey` 时可能完全不调用它）。Vue Anchor 省略容器挂在 overflow 祖先内时挂载后 `nextTick` 的一次重复重挂也一并消除。
+- **不变的场景**　不触发组件自身更新时均不自主迁移：稳定 getter 返回值变化或祖先 CSS `overflow` 断点变化后，仅派发 `scroll` / `resize` 事件不会迁移监听目标；Vue 父组件重渲染但子组件的 props / attrs / slots 均未变化时，Vue 不会重渲染该子组件，因此同样不迁移。显式更新 `target` / `getContainer` / `items` / `links` / `offset` / `bounds` 引用、卸载清理、O158 跨文档归属规则、挂载单次绑定、SSR HTML 与 hydrate 行为均保持（挂载更严格地为单次绑定）。公开 props、事件签名、类型与包导出均未改变。
+- **迁移**　若你的 getter 依赖外部状态或 CSS 断点、希望根变化后生效：
+  1. 保持 getter 为无副作用的纯读取函数（不要在 getter 内调用 `setState` 或修改 Vue 响应式 ref，避免额外更新循环）。
+  2. 在需要切换根时触发**组件自身**一次更新：直接给组件传一个新的 `target` / `getContainer` 函数引用，或给组件传一个会变化的 prop / `class`（Vue 传透传 attr 如 `:data-root-rev` 或 `:class` 也可）。仅改 Vue 外层父组件 state、但传给组件的所有 props / attrs / slots 完全不变，不足以触发 Vue 子组件更新。
+
+Vue：
+
+```vue
+<script setup>
+import { ref } from 'vue'
+import { BackTop } from '@expcat/tigercat-vue/BackTop'
+
+const outerA = document.getElementById('scroller-a')
+const outerB = document.getElementById('scroller-b')
+let current = outerA
+const stableGetter = () => current
+const rev = ref(0)
+
+function switchRoot() {
+  current = outerB
+  // 让 BackTop 自身的 attrs 发生变化，触发一次组件更新；若仅改 rev 而不传给 BackTop，子组件不会更新
+  rev.value++
+}
+</script>
+
+<template>
+  <!-- 方式 A：传变化的透传 attr，提交后自动迁移；方式 B：也可改成 :target="() => current" 传新 getter 引用 -->
+  <BackTop :target="stableGetter" :data-root-rev="rev" />
+  <button type="button" @click="switchRoot">切换滚动根</button>
+</template>
+```
+
+React：
+
+```tsx
+import { useState } from 'react'
+import { BackTop } from '@expcat/tigercat-react/BackTop'
+
+let currentId = 'scroller-a'
+const stableGetter = () => document.getElementById(currentId)
+
+export function Example() {
+  const [rev, setRev] = useState(0)
+  const switchRoot = () => {
+    currentId = 'scroller-b'
+    setRev((n) => n + 1)
+  }
+  return (
+    <>
+      {/* target 引用不变：切换 currentId 后由 className 更新触发一次提交并自动迁移 */}
+      <BackTop target={stableGetter} className={`root-rev-${rev}`} />
+      <button type="button" onClick={switchRoot}>
+        切换滚动根
+      </button>
+    </>
+  )
+}
+```
+
 ### 手写 Core `syncMarqueeClones` 的轨道直接子节点结构（O165）
 
 - **变化**　Core `syncMarqueeClones(track)` 只查找并同步 `track` 的直接子元素：直接 source 为首个同时带 `data-marquee-content` 且不带 `data-marquee-clone` 的直接子元素，直接 clone 为所有带 `data-marquee-clone` 的直接子元素。此前它用后代选择器查找任意深度的 source 与 clone，嵌套 Marquee 时外层会把内层 Marquee 根节点写进内层克隆并触发外层观察器自触发；但代价是若手写调用方把 `data-marquee-content`（source）或 `data-marquee-clone`（克隆节点）包在 `track` 的中间包装 `<div>` 等元素里，旧版会同步、新版不再初始化复制也不再随 source 更新同步（节点保持原内容）。公开 JSDoc 与 `skills/` 文档原本只描述把 live subtree 复制进 inert clones 并观察 source，未承诺支持中间包装层级。

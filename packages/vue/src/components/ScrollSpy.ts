@@ -5,6 +5,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  onUpdated,
   PropType,
   ref,
   watch
@@ -128,6 +129,10 @@ export const ScrollSpy = defineComponent({
     })
     const hostRef = ref<HTMLElement | null>(null)
     let stopObserver: (() => void) | null = null
+    let boundContainer: Window | Element | null = null
+    let boundItems: ScrollSpyItem[] = []
+    let boundOffset = 0
+    let boundBounds = props.bounds
     const resolveContainer = () =>
       resolveScrollSpyContainer(props.getContainer, hostRef.value, props.items)
     const resolveContainerDoc = () => {
@@ -149,10 +154,15 @@ export const ScrollSpy = defineComponent({
       emit('change', item.key, item, payload)
     }
 
-    const setupObserver = () => {
+    const setupObserver = (container = resolveContainer()) => {
       stopObserver?.()
+      stopObserver = null
+      boundContainer = container
+      boundItems = props.items
+      boundOffset = offset.value
+      boundBounds = props.bounds
       stopObserver = createScrollSpyObserver(props.items, {
-        container: props.getContainer,
+        container,
         from: hostRef.value,
         offsetTop: offset.value,
         bounds: props.bounds,
@@ -161,6 +171,20 @@ export const ScrollSpy = defineComponent({
           emitActive(item, 'scroll')
         }
       })
+    }
+
+    const syncObserver = () => {
+      const container = resolveContainer()
+      if (
+        stopObserver &&
+        container === boundContainer &&
+        boundItems === props.items &&
+        boundOffset === offset.value &&
+        boundBounds === props.bounds
+      ) {
+        return
+      }
+      setupObserver(container)
     }
 
     const handleClick = (item: ScrollSpyItem, event: MouseEvent) => {
@@ -178,21 +202,12 @@ export const ScrollSpy = defineComponent({
     }
 
     onMounted(() => {
-      nextTick(() => setupObserver())
+      nextTick(syncObserver)
     })
 
-    watch(
-      [
-        () => props.items,
-        offset,
-        () => props.bounds,
-        () => {
-          const container = resolveContainer()
-          return container === window ? 'window' : container
-        }
-      ],
-      () => nextTick(() => setupObserver())
-    )
+    watch([() => props.items, offset, () => props.bounds], () => nextTick(syncObserver))
+
+    onUpdated(syncObserver)
 
     watch(
       () => [props.items, props.defaultActiveKey],
@@ -211,6 +226,8 @@ export const ScrollSpy = defineComponent({
 
     onBeforeUnmount(() => {
       stopObserver?.()
+      stopObserver = null
+      boundContainer = null
       scrollLock.dispose()
     })
 

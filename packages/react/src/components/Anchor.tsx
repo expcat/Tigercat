@@ -31,7 +31,6 @@ import {
   resolveActiveAnchorHref,
   resolveAnchorScrollContainer,
   resolveLinkAddress,
-  resolveScrollRoot,
   scrollToAnchor,
   shouldHandleAnchorClick,
   sortAnchorHrefsByDocumentOrder,
@@ -262,17 +261,36 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
     applyActive(activeLinkRef.current)
   }, [getCurrentAnchor, applyActive])
 
-  const resolved = resolveScrollRoot(getContainer, { from: anchorRef.current })
-  const resolvedKey = resolved.isWindow ? (resolved.target ?? 'window') : resolved.target
-  const rootWindow = resolved.isWindow
-    ? (resolved.target as Window | null)
-    : ((resolved.target as Element | null)?.ownerDocument?.defaultView ?? null)
+  const observerStopRef = useRef<(() => void) | null>(null)
+  const boundObserverRef = useRef<{
+    target: Window | Element
+    bounds: number
+    links: string[]
+    scrollOffset: number
+  } | null>(null)
 
   useEffect(() => {
     const container = resolveContainer()
     const isWin = Boolean(container && (container as Window).window === container)
-    const root = isWin ? null : (container as Element)
-    const stop = createAnchorObserver(links, {
+    const target = isWin ? (container as Window) : (container as Element)
+    const prev = boundObserverRef.current
+    if (
+      observerStopRef.current &&
+      prev &&
+      prev.target === target &&
+      prev.bounds === bounds &&
+      prev.links === links &&
+      prev.scrollOffset === scrollOffset
+    ) {
+      return
+    }
+    observerStopRef.current?.()
+    const rootWindow = isWin
+      ? (target as Window)
+      : ((target as Element).ownerDocument?.defaultView ?? null)
+    const root = isWin ? null : (target as Element)
+    boundObserverRef.current = { target, bounds, links, scrollOffset }
+    observerStopRef.current = createAnchorObserver(links, {
       offsetTop: scrollOffset,
       bounds,
       root,
@@ -282,10 +300,15 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
         applyActive(newActiveLink)
       }
     })
+  })
+
+  useEffect(() => {
     return () => {
-      stop()
+      observerStopRef.current?.()
+      observerStopRef.current = null
+      boundObserverRef.current = null
     }
-  }, [bounds, links, scrollOffset, resolvedKey, rootWindow, applyActive])
+  }, [])
 
   useEffect(() => {
     const scrollLock = scrollLockRef.current
