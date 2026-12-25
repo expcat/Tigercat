@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, nextTick, onUpdated, ref } from 'vue'
 import { render, fireEvent } from '@testing-library/vue'
 import * as core from '@expcat/tigercat-core'
 import type { VirtualListSizeStrategy } from '@expcat/tigercat-core'
@@ -877,5 +877,123 @@ describe('VirtualList', () => {
     expect(seenKeysPerRange.at(-1)).toEqual(['c', 'b', 'a', 'd'])
     expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(4)
     unmount()
+  })
+
+  it('stops remeasuring when custom sizeStrategy rejects heights and retries on strategy or size change', async () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const domHeights = new Map<Element, number>()
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return domHeights.get(this as HTMLElement) ?? 40
+      }
+    })
+
+    const rejectUpdates = vi.fn()
+    const fixed50 = core.fixedSizeStrategy(50)
+    const rejectingStrategy: VirtualListSizeStrategy = {
+      getRange: fixed50.getRange,
+      getItemHeight: () => 50,
+      getItemOffset: fixed50.getItemOffset,
+      updateItemHeight: rejectUpdates
+    }
+    const storedHeights = new Map<string | number, number>()
+    const normalStrategy: VirtualListSizeStrategy = {
+      getRange: (st, vp, count, os) => {
+        const r = fixed50.getRange(st, vp, count, os)
+        const total = Array.from({ length: count }, (_, i) =>
+          normalStrategy.getItemHeight(i)
+        ).reduce((sum, h) => sum + h, 0)
+        return { ...r, totalHeight: total }
+      },
+      getItemHeight: (i) => storedHeights.get(i) ?? 50,
+      getItemOffset: (i) => i * 50,
+      updateItemHeight: (i, measured, key) => {
+        storedHeights.set(key ?? i, measured)
+      }
+    }
+    const strategyRef = ref<VirtualListSizeStrategy>(rejectingStrategy)
+    let updatedCount = 0
+    const outerError = vi.fn()
+    const { container, unmount } = render(
+      defineComponent({
+        errorCaptured(err) {
+          outerError(err)
+          return false
+        },
+        setup() {
+          onUpdated(() => {
+            updatedCount++
+          })
+          return () =>
+            h(
+              VirtualList,
+              {
+                itemCount: 20,
+                height: 120,
+                overscan: 0,
+                sizeStrategy: strategyRef.value
+              },
+              { default: ({ index }: { index: number }) => `Row ${index}` }
+            )
+        }
+      })
+    )
+    const inner = (container.firstElementChild as HTMLElement).firstElementChild as HTMLElement
+    try {
+      await nextTick()
+      expect(outerError).not.toHaveBeenCalled()
+      expect(updatedCount).toBeLessThan(10)
+      const mountedUpdates = rejectUpdates.mock.calls.length
+      expect(mountedUpdates).toBeGreaterThan(0)
+      expect(mountedUpdates).toBeLessThan(10)
+      expect(inner.style.height).toBe('1000px')
+
+      // Re-observing the same rejected height must not write again or re-render.
+      for (const item of MockResizeObserver.instances) {
+        if (item.disconnect.mock.calls.length === 0) item.trigger(100, 40)
+      }
+      await nextTick()
+      await nextTick()
+      expect(rejectUpdates.mock.calls.length).toBe(mountedUpdates)
+      expect(updatedCount).toBeLessThan(10)
+
+      // Swapping in an accepting strategy resets the attempted-value cache.
+      strategyRef.value = normalStrategy
+      await nextTick()
+      await nextTick()
+      expect(normalStrategy.getItemHeight(0)).toBe(40)
+      expect(inner.style.height).toBe('970px')
+      const settledUpdates = updatedCount
+      await nextTick()
+      await nextTick()
+      expect(updatedCount).toBe(settledUpdates)
+
+      // A real DOM size change is still measured after earlier attempts.
+      const firstRow = container.querySelector('[role="listitem"]') as HTMLElement
+      domHeights.set(firstRow, 88)
+      for (const item of MockResizeObserver.instances) {
+        if (
+          item.disconnect.mock.calls.length === 0 &&
+          item.observe.mock.calls[0]?.[0] === firstRow
+        ) {
+          item.trigger(100, 88)
+        }
+      }
+      await nextTick()
+      expect(normalStrategy.getItemHeight(0)).toBe(88)
+      expect(inner.style.height).toBe('1018px')
+    } finally {
+      unmount()
+      vi.unstubAllGlobals()
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
   })
 })

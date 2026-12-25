@@ -77,6 +77,10 @@ export const VirtualList = defineComponent({
     let activeIndex = 0
     let lastFixedDiagSignature: string | null = null
     let syncedPositionKeys: { strategy: VirtualListSizeStrategy; itemCount: number } | null = null
+    let attemptedMeasures: {
+      strategy: VirtualListSizeStrategy
+      byKey: Map<string | number, number>
+    } | null = null
 
     const fixedHeight = computed(
       () =>
@@ -161,6 +165,27 @@ export const VirtualList = defineComponent({
       if (clientHeight.value !== el.clientHeight) clientHeight.value = el.clientHeight
     }
 
+    function commitMeasuredHeight(
+      strat: VirtualListSizeStrategy,
+      index: number,
+      measured: number,
+      key: string | number,
+      onBeforeWrite?: () => void
+    ): boolean {
+      if (!strat.updateItemHeight || measured <= 0) return false
+      const before = strat.getItemHeight(index)
+      if (measured === before) return false
+      if (!attemptedMeasures || attemptedMeasures.strategy !== strat) {
+        attemptedMeasures = { strategy: strat, byKey: new Map() }
+      }
+      if (attemptedMeasures.byKey.get(key) === measured) return false
+      onBeforeWrite?.()
+      strat.updateItemHeight(index, measured, key)
+      const after = strat.getItemHeight(index)
+      attemptedMeasures.byKey.set(key, measured)
+      return after !== before
+    }
+
     function measureVisible() {
       readPort()
       const strat = strategy.value
@@ -172,10 +197,7 @@ export const VirtualList = defineComponent({
       itemEls.forEach((el, i) => {
         const measured = readMarginBoxBlockSize(el)
         const key = props.getItemKey ? props.getItemKey(i) : i
-        if (measured > 0 && measured !== strat.getItemHeight(i)) {
-          strat.updateItemHeight!(i, measured, key)
-          changed = true
-        }
+        if (commitMeasuredHeight(strat, i, measured, key)) changed = true
       })
       const corrected = strat.consumeAnchorScrollTop?.()
       if (corrected != null && Math.abs(corrected - scrollTop.value) > 0.5) {
@@ -241,12 +263,16 @@ export const VirtualList = defineComponent({
       if (measured <= 0 || measured === strat.getItemHeight(itemIndex)) return
       const anchorIndex = range.value.startIndex >= 0 ? range.value.startIndex : 0
       const anchorKey = props.getItemKey ? props.getItemKey(anchorIndex) : anchorIndex
-      strat.noteAnchor?.(anchorKey, scrollTop.value)
-      strat.updateItemHeight!(
+      const changed = commitMeasuredHeight(
+        strat,
         itemIndex,
         measured,
-        props.getItemKey ? props.getItemKey(itemIndex) : itemIndex
+        props.getItemKey ? props.getItemKey(itemIndex) : itemIndex,
+        () => {
+          strat.noteAnchor?.(anchorKey, scrollTop.value)
+        }
       )
+      if (!changed) return
       const corrected = strat.consumeAnchorScrollTop?.()
       if (corrected != null && Math.abs(corrected - scrollTop.value) > 0.5) {
         applyScrollTop(corrected)

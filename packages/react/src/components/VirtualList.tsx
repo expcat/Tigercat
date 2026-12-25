@@ -32,6 +32,31 @@ declare const process: { env?: Record<string, string | undefined> } | undefined
 
 export type { VirtualListHandle }
 
+type AttemptedMeasureCache = {
+  strategy: VirtualListSizeStrategy
+  byKey: Map<string | number, number>
+}
+
+function commitMeasuredHeight(
+  cacheRef: { current: AttemptedMeasureCache | null },
+  strat: VirtualListSizeStrategy,
+  index: number,
+  measured: number,
+  key: string | number
+): boolean {
+  if (!strat.updateItemHeight || measured <= 0) return false
+  const before = strat.getItemHeight(index)
+  if (measured === before) return false
+  if (!cacheRef.current || cacheRef.current.strategy !== strat) {
+    cacheRef.current = { strategy: strat, byKey: new Map() }
+  }
+  if (cacheRef.current.byKey.get(key) === measured) return false
+  strat.updateItemHeight(index, measured, key)
+  const after = strat.getItemHeight(index)
+  cacheRef.current.byKey.set(key, measured)
+  return after !== before
+}
+
 export interface VirtualListProps
   extends
     CoreVirtualListProps,
@@ -93,6 +118,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     strategy: VirtualListSizeStrategy
     itemCount: number
   } | null>(null)
+  const attemptedMeasuresRef = useRef<AttemptedMeasureCache | null>(null)
 
   const fixedHeight =
     itemHeight != null && estimatedItemHeight == null && !getItemHeight && !customStrategy
@@ -179,11 +205,16 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
           }
           const currentStrategy = strategyRef.current
           const measured = readMarginBoxBlockSize(node)
-          if (measured > 0 && measured !== currentStrategy.getItemHeight(currentIndex)) {
-            const itemKey = getItemKeyRef.current
-              ? getItemKeyRef.current(currentIndex)
-              : currentIndex
-            currentStrategy.updateItemHeight?.(currentIndex, measured, itemKey)
+          const itemKey = getItemKeyRef.current ? getItemKeyRef.current(currentIndex) : currentIndex
+          if (
+            commitMeasuredHeight(
+              attemptedMeasuresRef,
+              currentStrategy,
+              currentIndex,
+              measured,
+              itemKey
+            )
+          ) {
             bumpMeasuredLayout()
           }
         })
@@ -245,8 +276,8 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     itemRefs.current.forEach((el, index) => {
       if (!el) return
       const measured = readMarginBoxBlockSize(el)
-      if (measured > 0 && measured !== strategy.getItemHeight(index)) {
-        strategy.updateItemHeight?.(index, measured, keys.get(index))
+      const key = keys.get(index) ?? index
+      if (commitMeasuredHeight(attemptedMeasuresRef, strategy, index, measured, key)) {
         changed = true
       }
     })

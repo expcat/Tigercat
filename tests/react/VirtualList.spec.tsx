@@ -589,4 +589,98 @@ describe('VirtualList', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('deduplicates unaccepted or oscillating strategy writes across rerenders and row resizes', () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return 40
+      }
+    })
+
+    const rejectUpdates = vi.fn()
+    const fixed50 = core.fixedSizeStrategy(50)
+    const rejectingStrategy: VirtualListSizeStrategy = {
+      getRange: fixed50.getRange,
+      getItemHeight: () => 50,
+      getItemOffset: fixed50.getItemOffset,
+      updateItemHeight: rejectUpdates
+    }
+    const renderList = (strategy: VirtualListSizeStrategy) => (
+      <VirtualList
+        itemCount={20}
+        height={120}
+        overscan={0}
+        sizeStrategy={strategy}
+        renderItem={({ index }) => <div>Row {index}</div>}
+      />
+    )
+
+    try {
+      const { container, rerender } = render(renderList(rejectingStrategy))
+      const inner = container.firstElementChild?.firstElementChild as HTMLElement
+      expect(inner.style.height).toBe('1000px')
+      const mountedUpdates = rejectUpdates.mock.calls.length
+      expect(mountedUpdates).toBeGreaterThan(0)
+      expect(mountedUpdates).toBeLessThan(10)
+
+      rerender(renderList(rejectingStrategy))
+      act(() => {
+        for (const observer of [...MockResizeObserver.instances]) {
+          if (observer.disconnect.mock.calls.length === 0) observer.trigger(100, 40)
+        }
+      })
+      expect(rejectUpdates.mock.calls.length).toBe(mountedUpdates)
+
+      // Oscillating A/B strategy must not trigger React's update-depth error (#185).
+      let flip = false
+      const oscillateUpdates = vi.fn()
+      const oscillatingStrategy: VirtualListSizeStrategy = {
+        getRange: (_st, _vp, count) => {
+          const unit = flip ? 60 : 50
+          return {
+            startIndex: 0,
+            endIndex: Math.min(2, count - 1),
+            offsetTop: 0,
+            totalHeight: count * unit
+          }
+        },
+        getItemHeight: () => (flip ? 60 : 50),
+        getItemOffset: (i) => i * (flip ? 60 : 50),
+        updateItemHeight: () => {
+          oscillateUpdates()
+          flip = !flip
+        }
+      }
+      expect(() => {
+        rerender(renderList(oscillatingStrategy))
+      }).not.toThrow()
+      expect(container.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(0)
+      expect(oscillateUpdates.mock.calls.length).toBeLessThan(10)
+
+      // Switching to a normal accepting strategy still measures fresh heights.
+      const stored = new Map<string | number, number>()
+      const acceptingStrategy: VirtualListSizeStrategy = {
+        getRange: () => ({ startIndex: 0, endIndex: 2, offsetTop: 0, totalHeight: 970 }),
+        getItemHeight: (i) => stored.get(i) ?? 50,
+        getItemOffset: (i) => i * 50,
+        updateItemHeight: (i, measured, key) => {
+          stored.set(key ?? i, measured)
+        }
+      }
+      rerender(renderList(acceptingStrategy))
+      expect(acceptingStrategy.getItemHeight(0)).toBe(40)
+    } finally {
+      vi.unstubAllGlobals()
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
+  })
 })
