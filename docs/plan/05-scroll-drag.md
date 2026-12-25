@@ -37,6 +37,7 @@
 | O331 | W2   | Vue   | Vue VirtualList 键同步后窗口范围滞后一个 itemCount 输入步                        | I01-F60 | Vue VirtualList 修改 itemCount（含 1→2→1→2、5→2→5→2、3→4→3→4、非 0→0→非 0）后当前次渲染即显示对应窗口行数与总高，ChatWindow 关自动滚动追加等高消息立即可见。                                                                                                                      |
 | O332 | W2   | Vue   | VirtualList 自定义策略拒收实测高度时测量重渲染无上限自循环                       | I01-F61 | Vue VirtualList 的自定义 sizeStrategy 不采纳 updateItemHeight 写入值时，组件在有限次更新后停止重渲染，不抛 Maximum call stack size exceeded；正常策略行为不回退。                                                                                                                 |
 | O333 | W2   | 双端  | Core devWarn 在纯浏览器 Vite dev 下因间接读取 process 静默                       | I01-F62 | 在未注入 globalThis.process、仅由 Vite dev 静态替换 process.env.NODE_ENV 的浏览器 dev 环境中，Core devWarn 与各组件开发期警告正常发出一次；生产构建产物 0 运行时 process 读取且警告文本被完全剪枝，tests/core/dev-warn.spec.ts 的 NODE_ENV 缺失/production 语义按新实现同步核对。 |
+| O334 | W2   | React | React ScrollArea 同值视图状态重复提交                                            | I01-F63 | React ScrollArea 在滚动位置与尺寸状态 12 个字段均未变化时不再触发组件重渲染提交、getState() 与 onScroll payload.state 复用同一引用；公开 onScroll 触发次数、时机、payload 字段值、scrolling 600 ms 计时与 measured 置位保持不变。                                                 |
 
 ## 实施与验证
 
@@ -227,6 +228,14 @@
 - **收益（以实测为准）**　开发者在默认 pnpm dev（Vite dev 直接跑示例站或源码别名）下能真实看到组件开发期警告，不再误以为没有可访问名缺失或固定行溢出；生产包体积不增加（48 项 size 检查不超现有预算，优先维持 Vue 275,000 B / React 270,000 B 现有余量内）。
 - **消费方与回归**　所有调用 Core devWarn / warnMissingAccessibleName / warnFixedRowOverflow 的组件在开发期的控制台输出频率与去重（WARN_KEY_LIMIT=200、每 key 一次）保持不变；production 行为（零警告、零测量读取）不变。若 isDevEnvironment 语义从「globalThis.process 存在且非 production」调整为「编译期替换的 NODE_ENV 非 production（或缺失时按不告警处理）」，需在报告中说明对 NODE_ENV 缺失场景的取舍与测试同步，不引入新的公开导出。
 - **本地验证**　pnpm exec vitest run tests/core/dev-warn.spec.ts tests/vue/VirtualList.spec.ts tests/react/VirtualList.spec.tsx；pnpm build 连续两次 + pnpm size:check；pnpm types:check && pnpm lint；Chromium 探针以 Vite dev server（不注入 window.process）分别挂载 VirtualList 固定行溢出与缺 accessibleName 组件断言 console.warn 触发，production preview 断言 0 触发且 bundle 文本不含警告文案。
+
+### O334 React ScrollArea 同值视图状态重复提交
+
+- **现状**　packages/react/src/components/ScrollArea.tsx:127-148 的 syncState() 每次调用都经 computeScrollAreaState(...) 新建 next 对象并无条件执行 stateRef.current = next; setState(next); setMeasured(true)。同位置重复派发 scroll、原生 scroll 帧后补发同值通知、同值 scrollTo 或 clamped 拖动同值 move 时，next 每次都是新对象引用，React useState 的 Object.is bailout 不生效，导致每次同值事件都提交一次组件重渲染，且 onScroll payload.state 每次都是新引用（与 O319 修前的 Vue ScrollArea 相同）。
+- **实施**　参照 O319 在 Vue ScrollArea 的做法（提交 edde7b486，packages/vue/src/components/ScrollArea.ts 的 isSameAxisState / isSameScrollAreaState）：在 React 侧比较两轴各 6 个字段（scrollable、thumbSize、thumbOffset、progress、atStart、atEnd，布尔用 ===、数字用 Object.is）与 stateRef.current 是否完全相同：若相同则不调用 setState，也不替换 stateRef.current（使 getState() 与同值 onScroll payload.state 复用原引用）；若有任一字段不同则更新 stateRef.current 并 setState(next)。setMeasured(true) 保持照常调用（React 对相同 boolean true 自带 bailout），onScroll 回调每次照常触发（scrollTop、scrollLeft 实时读取，state 传当前 stateRef.current），scrolling 置 true 与 600 ms 计时器逻辑不变。注意 stateRef.current 在渲染期与 layoutEffect/初始同步路径中的一致性，不要因跳过 setState 导致 React 内部 state 与 stateRef 脱节（state 若仅用于触发重渲染可核对组件内读取 state 的位置，确保渲染读取与 ref 同步）。
+- **收益（以实测为准）**　对齐 O319 Vue 实测口径：同位置连发 10 次同值 scroll 时组件视图提交次数降为 0（基线每次 1 次），getState() 引用变更 0 次，onScroll 仍触发 10 次；纯同值事件高频触发时主线程 React commit 开销消除。
+- **消费方与回归**　thumb 拖动、轨道点击、ResizeObserver 改尺寸、双轴 gutter 与 scrollbarSize 切换、RTL（negative/reverse/default）、onScroll 回调内同步修改 scrollTop/scrollLeft（同步改位置后下一次 syncState 必须读到新值并更新，不能因去重漏掉真实变化！）、nativeBars、scrollTo / scrollToTop / scrollToMarker、键盘步进（O161）事件次数与 payload 与基点一致；非公开契约变化「同值时 payload.state 与 getState() 复用同一对象引用」写进 CHANGELOG（与 Vue O319 口径一致，保持两端对称）。React ScrollArea 子路径体积若超当前 .size-limit.json 预算不要自行改配置，由验证对话按规则处理。
+- **本地验证**　pnpm exec vitest run tests/react/ScrollArea.spec.tsx；新增 React 用例（同位置连续 scroll 触发后 render 计数不增加、getState() 引用不变、onScroll 次数不变，以及真实位置变化后仍更新），在基点 worktree 复制运行应失败；pnpm test:group:layout、TIGER_A11Y=1 定向 spec、pnpm test:coverage:report；Chromium 正式 dist 对基点复跑 O319/O161 同类同值与回归矩阵（含 onScroll 内同步改位置）。
 
 ## 测试空档与折并
 
