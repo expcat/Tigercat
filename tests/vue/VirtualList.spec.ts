@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { render, fireEvent } from '@testing-library/vue'
 import * as core from '@expcat/tigercat-core'
+import type { VirtualListSizeStrategy } from '@expcat/tigercat-core'
 import { VirtualList } from '@expcat/tigercat-vue/VirtualList'
 import type { VirtualListHandle } from '@expcat/tigercat-vue/VirtualList'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
@@ -608,6 +609,92 @@ describe('VirtualList', () => {
       if (originalOffsetHeight) {
         Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
       }
+    }
+  })
+
+  it('syncs positional keys once per built-in dynamic strategy and itemCount', async () => {
+    const originalDynamic = core.dynamicSizeStrategy
+    const setItemKeysSpy = vi.fn()
+    const positionalCalls = () =>
+      setItemKeysSpy.mock.calls.filter(([keys]) => typeof keys[0] === 'number').length
+    const strategySpy = vi
+      .spyOn(core, 'dynamicSizeStrategy')
+      .mockImplementation((estimatedHeight, initialCount) => {
+        const strategy = originalDynamic(estimatedHeight, initialCount)
+        setItemKeysSpy.mockImplementation(
+          strategy.setItemKeys ? strategy.setItemKeys.bind(strategy) : () => undefined
+        )
+        return { ...strategy, setItemKeys: setItemKeysSpy } as VirtualListSizeStrategy
+      })
+    vi.stubGlobal('ResizeObserver', undefined)
+    const count = ref(1000)
+    const keyFn = ref<((index: number) => string) | undefined>(undefined)
+    const customSetItemKeys = vi.fn()
+    const customStrategy = {
+      getRange: core.fixedSizeStrategy(40).getRange,
+      getItemHeight: () => 40,
+      getItemOffset: (index: number) => index * 40,
+      updateItemHeight: () => undefined,
+      setItemKeys: customSetItemKeys
+    }
+    const strategyProp = ref<VirtualListSizeStrategy | undefined>(undefined)
+    try {
+      const wrapper = defineComponent({
+        setup: () => () =>
+          h(VirtualList, {
+            itemCount: count.value,
+            estimatedItemHeight: 40,
+            height: 200,
+            overscan: 2,
+            getItemKey: keyFn.value,
+            sizeStrategy: strategyProp.value
+          })
+      })
+      const { container, unmount } = render(wrapper)
+      const outer = container.firstElementChild as HTMLElement
+      expect(setItemKeysSpy).toHaveBeenCalledTimes(1)
+      expect(setItemKeysSpy.mock.calls[0][0]).toHaveLength(1000)
+      for (let step = 1; step <= 5; step++) {
+        outer.scrollTop = step * 80
+        await fireEvent.scroll(outer)
+        await nextTick()
+      }
+      expect(setItemKeysSpy).toHaveBeenCalledTimes(1)
+      count.value = 1200
+      await nextTick()
+      await nextTick()
+      expect(setItemKeysSpy).toHaveBeenCalledTimes(2)
+      expect(setItemKeysSpy.mock.calls[1][0]).toHaveLength(1200)
+      const beforeSwitchToExplicit = positionalCalls()
+      keyFn.value = (index) => `row-${index}`
+      await nextTick()
+      await nextTick()
+      expect(positionalCalls()).toBe(beforeSwitchToExplicit)
+      const beforeExplicit = positionalCalls()
+      keyFn.value = undefined
+      await nextTick()
+      await nextTick()
+      expect(positionalCalls()).toBe(beforeExplicit + 1)
+
+      strategyProp.value = customStrategy
+      await nextTick()
+      strategyProp.value = undefined
+      await nextTick()
+      const customBeforeFixed = customSetItemKeys.mock.calls.length
+      strategyProp.value = customStrategy
+      await nextTick()
+      expect(customSetItemKeys.mock.calls.length).toBeGreaterThan(customBeforeFixed)
+      const customBeforeScroll = customSetItemKeys.mock.calls.length
+      for (let step = 1; step <= 5; step++) {
+        outer.scrollTop = step * 80
+        await fireEvent.scroll(outer)
+        await nextTick()
+      }
+      expect(customSetItemKeys.mock.calls.length).toBeGreaterThan(customBeforeScroll)
+      unmount()
+    } finally {
+      strategySpy.mockRestore()
+      vi.unstubAllGlobals()
     }
   })
 })

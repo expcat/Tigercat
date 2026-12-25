@@ -89,11 +89,16 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   getItemKeyRef.current = getItemKey
   const pendingAlignRef = useRef<{ index: number; align: VirtualScrollAlign } | null>(null)
   const activeIndexRef = useRef(0)
+  const positionKeysRef = useRef<{
+    strategy: VirtualListSizeStrategy
+    itemCount: number
+  } | null>(null)
 
   const fixedHeight =
     itemHeight != null && estimatedItemHeight == null && !getItemHeight && !customStrategy
   const dynamicEstimate =
     estimatedItemHeight ?? (fixedHeight || getItemHeight || customStrategy ? undefined : 40)
+  const isBuiltInDynamicStrategy = !customStrategy && !getItemHeight && dynamicEstimate != null
 
   let strategy: VirtualListSizeStrategy
   if (customStrategy) {
@@ -219,9 +224,20 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     for (let i = range.startIndex; i <= range.endIndex; i++) {
       keys.set(i, getItemKey ? getItemKey(i) : i)
     }
-    strategy.setItemKeys?.(
-      Array.from({ length: itemCount }, (_, index) => (getItemKey ? getItemKey(index) : index))
-    )
+    if (isBuiltInDynamicStrategy && !getItemKey) {
+      if (
+        positionKeysRef.current?.strategy !== strategy ||
+        positionKeysRef.current.itemCount !== itemCount
+      ) {
+        strategy.setItemKeys?.(Array.from({ length: itemCount }, (_, index) => index))
+        positionKeysRef.current = { strategy, itemCount }
+      }
+    } else {
+      strategy.setItemKeys?.(
+        Array.from({ length: itemCount }, (_, index) => (getItemKey ? getItemKey(index) : index))
+      )
+      positionKeysRef.current = null
+    }
     const anchorIndex = range.startIndex >= 0 ? range.startIndex : 0
     const anchorKey = keys.get(anchorIndex) ?? anchorIndex
     strategy.noteAnchor?.(anchorKey, scrollTop)
@@ -272,6 +288,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   }, [
     canMeasure,
     getItemKey,
+    isBuiltInDynamicStrategy,
     itemCount,
     overscan,
     range.endIndex,

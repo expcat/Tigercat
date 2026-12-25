@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, act } from '@testing-library/react'
 import React, { createRef } from 'react'
 import * as core from '@expcat/tigercat-core'
+import type { VirtualListSizeStrategy } from '@expcat/tigercat-core'
 import { VirtualList, type VirtualListHandle } from '@expcat/tigercat-react/VirtualList'
 import { expectNoA11yViolations } from '../utils/react'
 import { MockResizeObserver } from '../utils/mock-observers'
@@ -444,5 +445,77 @@ describe('VirtualList', () => {
       expect(container.querySelectorAll('[role="listitem"]').length).toBeGreaterThan(0)
       await expectNoA11yViolations(container)
     })
+  })
+
+  it('syncs positional keys once per built-in dynamic strategy and itemCount', () => {
+    const originalDynamic = core.dynamicSizeStrategy
+    const setItemKeysSpy = vi.fn()
+    const positionalCalls = () =>
+      setItemKeysSpy.mock.calls.filter(([keys]) => typeof keys[0] === 'number').length
+    const strategySpy = vi
+      .spyOn(core, 'dynamicSizeStrategy')
+      .mockImplementation((estimatedHeight, initialCount) => {
+        const strategy = originalDynamic(estimatedHeight, initialCount)
+        setItemKeysSpy.mockImplementation(
+          strategy.setItemKeys ? strategy.setItemKeys.bind(strategy) : () => undefined
+        )
+        return { ...strategy, setItemKeys: setItemKeysSpy }
+      })
+    vi.stubGlobal('ResizeObserver', undefined)
+    const customSetItemKeys = vi.fn()
+    const customStrategy = {
+      getRange: core.fixedSizeStrategy(40).getRange,
+      getItemHeight: () => 40,
+      getItemOffset: (index: number) => index * 40,
+      updateItemHeight: () => undefined,
+      setItemKeys: customSetItemKeys
+    }
+    const renderList = (
+      count: number,
+      getItemKey?: (index: number) => string,
+      sizeStrategy?: VirtualListSizeStrategy
+    ) => (
+      <VirtualList
+        itemCount={count}
+        estimatedItemHeight={40}
+        height={200}
+        overscan={2}
+        getItemKey={getItemKey}
+        sizeStrategy={sizeStrategy}
+        renderItem={({ index }) => <div>Row {index}</div>}
+      />
+    )
+    try {
+      const { container, rerender } = render(renderList(1000))
+      const outer = container.firstElementChild as HTMLElement
+      expect(setItemKeysSpy).toHaveBeenCalledTimes(1)
+      expect(setItemKeysSpy.mock.calls[0][0]).toHaveLength(1000)
+      for (let step = 1; step <= 5; step++) {
+        outer.scrollTop = step * 80
+        fireEvent.scroll(outer)
+      }
+      expect(setItemKeysSpy).toHaveBeenCalledTimes(1)
+      rerender(renderList(1200))
+      expect(setItemKeysSpy).toHaveBeenCalledTimes(2)
+      expect(setItemKeysSpy.mock.calls[1][0]).toHaveLength(1200)
+      const beforeExplicit = positionalCalls()
+      rerender(renderList(1200, (index) => `row-${index}`))
+      expect(positionalCalls()).toBe(beforeExplicit)
+      rerender(renderList(1200))
+      expect(positionalCalls()).toBe(beforeExplicit + 1)
+
+      rerender(renderList(1200, undefined, customStrategy))
+      rerender(renderList(1200, undefined, undefined))
+      rerender(renderList(1200, undefined, customStrategy))
+      const customBeforeScroll = customSetItemKeys.mock.calls.length
+      for (let step = 1; step <= 5; step++) {
+        outer.scrollTop = step * 80
+        fireEvent.scroll(outer)
+      }
+      expect(customSetItemKeys.mock.calls.length).toBeGreaterThan(customBeforeScroll)
+    } finally {
+      strategySpy.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })

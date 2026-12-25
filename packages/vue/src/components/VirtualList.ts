@@ -76,6 +76,7 @@ export const VirtualList = defineComponent({
     let pendingAlign: { index: number; align: VirtualScrollAlign } | null = null
     let activeIndex = 0
     let lastFixedDiagSignature: string | null = null
+    let syncedPositionKeys: { strategy: VirtualListSizeStrategy; itemCount: number } | null = null
 
     const fixedHeight = computed(
       () =>
@@ -145,11 +146,27 @@ export const VirtualList = defineComponent({
       readPort()
       const strat = strategy.value
       if (!canMeasure.value || !strat.updateItemHeight) return
-      strat.setItemKeys?.(
-        Array.from({ length: props.itemCount }, (_, index) =>
-          props.getItemKey ? props.getItemKey(index) : index
+      if (
+        dynamicEstimate.value != null &&
+        !props.sizeStrategy &&
+        !props.getItemHeight &&
+        !props.getItemKey
+      ) {
+        if (
+          syncedPositionKeys?.strategy !== strat ||
+          syncedPositionKeys.itemCount !== props.itemCount
+        ) {
+          strat.setItemKeys?.(Array.from({ length: props.itemCount }, (_, index) => index))
+          syncedPositionKeys = { strategy: strat, itemCount: props.itemCount }
+        }
+      } else {
+        strat.setItemKeys?.(
+          Array.from({ length: props.itemCount }, (_, index) =>
+            props.getItemKey ? props.getItemKey(index) : index
+          )
         )
-      )
+        syncedPositionKeys = null
+      }
       const anchorIndex = range.value.startIndex >= 0 ? range.value.startIndex : 0
       const anchorKey = props.getItemKey ? props.getItemKey(anchorIndex) : anchorIndex
       strat.noteAnchor?.(anchorKey, scrollTop.value)
