@@ -19,7 +19,6 @@
 | O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                                              |
 | O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                                                     |
 | O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                                                |
-| O184 | W2   | 双端  | InfiniteScroll 无 IntersectionObserver 时首次成功后不再自动加载                  | C23-F06 | 无 IO 时首次成功后离开再滚入可继续自动加载。                                                                                                                                       |
 | O185 | W2   | 双端  | React VirtualList 的动态行在尺寸稳定时逐帧重绑 ResizeObserver                    | C23-F07 | React 动态行尺寸稳定时不逐帧解绑重绑。                                                                                                                                             |
 | O186 | W2   | 双端  | Vue VirtualList 的动态行长高后等待父组件更新才校正窗口                           | C23-F08 | Vue 行长高后无需父级更新就校正窗口。                                                                                                                                               |
 | O187 | W2   | 双端  | VirtualList 的固定行诊断在通常挂载路径没有可供读取的行                           | C23-F09 | 固定行诊断读取真实挂载行，行高不符时可检测。                                                                                                                                       |
@@ -86,14 +85,6 @@
 - **收益（估算依据）**　Carousel React/Vue 分别从 24/22 到 23/21，Marquee 从 27/26 到 26/25。合并 4 个独立挂载，保留其原断言及触发条件。B00 四份文件窗口分别为 256.398、147.085、119.037、85.548 ms，不能按用例数折算为节省毫秒。
 - **消费方与回归**　均为上述四份 spec。分别保留 React ref/原生属性、Vue attrs/slots、两端实际箭头事件、生命周期、RTL 键盘、ARIA、独立 axe 与受控行为。保留 Core 的独立 pause 组合与边界，保留 `e2e/mobile-touch.spec.ts:63`。不移动预期值到 helper，避免共同实现与共同断言同时失效。
 - **本地验证**　`pnpm exec vitest run tests/react/{Carousel,Marquee}.spec.tsx tests/vue/{Carousel,Marquee}.spec.ts`、`pnpm test:coverage:report`。
-
-### O184 InfiniteScroll 无 IntersectionObserver 时首次成功后不再自动加载
-
-- **现状**　React `packages/react/src/components/InfiniteScroll.tsx:101–105,113–137`、Vue `packages/vue/src/components/InfiniteScroll.ts:112–155` 的 observer 路径接 `onLeave → noteSentinel(false)`，回退 `checkScroll` 只处理 `shouldLoadMore=true`。Core `packages/core/src/utils/infinite-scroll-utils.ts:252–274,291–293` 的 `awaitingExit` 于是一直为真。双端成品禁用 IntersectionObserver，`root='container'`，clientHeight 100、scrollHeight 1,000、threshold 100，依次滚到 900→100→900，成功 void 回调总数始终 1。
-- **实施**　在现有回退检查中用同一个布尔值通知阈值内外，再在进入时保留门禁。样本第二次进入后调用 1→2 次。实现时沿用 Core 主轴、RTL、inverse 与阈值逻辑。 复核补充（2026-12-10）：无 IntersectionObserver 时，`root=null` 与外部元素两种输入都是挂载即回调 1 次、之后滚动不再回调，因为回退监听在 `root=null` 时挂 window，几何量的是组件自身容器，外部 root 元素上没有监听；修回退检查时一并核对监听对象与几何对象这两个取值。
-- **收益（实测依据）**　落入滚动监听回退时，滚离阈值又返回无法加载第二页。
-- **消费方与回归**　双端 `/InfiniteScroll` 和根、普通与反向加载 Demo、外置 root 的几何仍应单独验证、无 IO 环境及 SSR。保留 disabled、loading、hasMore、error 及短容器门禁和监听销毁。ActivityFeed、CommentThread 共享 flight/observer。禁用 IO 时两者滚入、离开、再滚入的回调计数均为 0→0，O184 同时验证这两条进入与离开路径。
-- **本地验证**　`pnpm exec vitest run tests/core/infinite-scroll-utils.spec.ts tests/react/InfiniteScroll.spec.tsx tests/vue/InfiniteScroll.spec.ts`。
 
 ### O185 React VirtualList 的动态行在尺寸稳定时逐帧重绑 ResizeObserver
 

@@ -110,12 +110,10 @@ export const InfiniteScroll = defineComponent({
       return props.root
     }
 
-    function checkScroll() {
-      const el = containerRef.value
-      if (!el) return
-      if (shouldLoadMore(el, props.threshold, props.orientation, props.inverse, dir.value)) {
-        requestLoad()
-      }
+    function checkScroll(el: Element) {
+      const near = shouldLoadMore(el, props.threshold, props.orientation, props.inverse, dir.value)
+      flight.noteSentinel(near)
+      if (near) requestLoad()
     }
 
     function setupObserver() {
@@ -143,16 +141,23 @@ export const InfiniteScroll = defineComponent({
       if (teardown) {
         cleanupObserver = teardown
         const el = containerRef.value
-        if (observerRoot && observerRoot === el) checkScroll()
+        if (observerRoot && observerRoot === el) checkScroll(el)
         return
       }
 
-      const scrollTarget: EventTarget | null = observerRoot === null ? window : containerRef.value
-      if (!scrollTarget) return
-      const onScroll = () => checkScroll()
-      scrollTarget.addEventListener('scroll', onScroll, { passive: true })
-      checkScroll()
-      cleanupObserver = () => scrollTarget.removeEventListener('scroll', onScroll)
+      const el = observerRoot === null ? containerRef.value : observerRoot
+      if (!el) return
+      const targets: EventTarget[] = [el]
+      if (observerRoot === null) {
+        const win = el.ownerDocument?.defaultView ?? window
+        if (!targets.includes(win)) targets.push(win)
+      }
+      const onScroll = () => checkScroll(el)
+      for (const target of targets) target.addEventListener('scroll', onScroll, { passive: true })
+      checkScroll(el)
+      cleanupObserver = () => {
+        for (const target of targets) target.removeEventListener('scroll', onScroll)
+      }
     }
 
     function restoreInverseScroll() {

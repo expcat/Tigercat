@@ -200,6 +200,34 @@ describe('InfiniteScroll (Vue)', () => {
     expect(onLoadMore).not.toHaveBeenCalled()
   })
 
+  it('loads again without IntersectionObserver after scrolling out and back into threshold', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    try {
+      const onLoadMore = vi.fn()
+      const { container, unmount } = render(InfiniteScroll, {
+        props: { hasMore: true, root: 'container', height: 100, threshold: 100, onLoadMore },
+        slots: { default: () => h('div', { style: 'height:1000px' }, 'Content') }
+      })
+      await nextTick()
+      const el = container.firstElementChild as HTMLElement
+      Object.defineProperty(el, 'clientHeight', { value: 100, configurable: true })
+      Object.defineProperty(el, 'scrollHeight', { value: 1000, configurable: true })
+
+      el.scrollTop = 900
+      await fireEvent.scroll(el)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      el.scrollTop = 100
+      await fireEvent.scroll(el)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      el.scrollTop = 900
+      await fireEvent.scroll(el)
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+      unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not emit load-more while loading', async () => {
     const onLoadMore = vi.fn()
     render(InfiniteScroll, {

@@ -178,6 +178,34 @@ describe('InfiniteScroll (React)', () => {
     expect(onLoadMore).not.toHaveBeenCalled()
   })
 
+  it('loads again without IntersectionObserver after scrolling out and back into threshold', () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    try {
+      const onLoadMore = vi.fn()
+      const { container, unmount } = render(
+        <InfiniteScroll root="container" height={100} threshold={100} onLoadMore={onLoadMore}>
+          <div style={{ height: '1000px' }}>Content</div>
+        </InfiniteScroll>
+      )
+      const el = container.firstElementChild as HTMLElement
+      Object.defineProperty(el, 'clientHeight', { value: 100, configurable: true })
+      Object.defineProperty(el, 'scrollHeight', { value: 1000, configurable: true })
+
+      el.scrollTop = 900
+      fireEvent.scroll(el)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      el.scrollTop = 100
+      fireEvent.scroll(el)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      el.scrollTop = 900
+      fireEvent.scroll(el)
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+      unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('does not load while loading is true', async () => {
     const onLoadMore = vi.fn()
     render(
