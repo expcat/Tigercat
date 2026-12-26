@@ -251,9 +251,9 @@ export const CropUpload = defineComponent({
               sessionState.value.imageSrc
                 ? h(ImageCropper, {
                     ref: cropperRef,
-                    src: sessionState.value.imageSrc,
                     locale: props.locale ?? cropperLocale,
                     ...restCropper,
+                    src: sessionState.value.imageSrc,
                     onReady: () => {
                       session.markReady()
                       userReady?.()
