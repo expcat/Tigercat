@@ -12,22 +12,23 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                             |
-| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ------------------------------------------------------ |
-| O109 | W2   | 双端 | ImageAnnotation 为每个已有标注重复扫描整个数组                   | C13-F05 | 已有标注可一次建立查找，活动标注与次序相同。           |
-| O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。         |
-| O111 | W2   | 双端 | CropUpload 可把其他图片裁成所选文件的名字                        | C14-F01 | 所选文件和裁剪会话 src 一致，导出的是该图片。          |
-| O112 | W2   | 双端 | 快速切图或卸载后，共享裁剪 loader 留下过期图片请求               | C14-F04 | 换图或卸载时取消 pending Image；已成功的图片仍可读。   |
-| O113 | W2   | 双端 | React ImageCompare 挂入同源 iframe 时拒绝有效手柄                | C14-F05 | 同源 iframe 手柄能完成 75% 拖动，背景点击不拖动。      |
-| O114 | W2   | 双端 | Vue ImageCropper 换输出格式时可能用新扩展名交付旧编码            | C14-F06 | 切换格式后扩展名、MIME 与实际编码一致。                |
-| O115 | W2   | 双端 | React ImagePreview 从 Infinity 交回索引控制时短暂提交末图        | C14-F07 | Infinity 回退不临时提交错误末图，仍尊重有效受控索引。  |
-| O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载           | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。        |
-| O117 | W2   | 双端 | 超过分片上限的文件停在上传中或排队中                             | C15-F01 | 超过分片上限会终结为 error 并通知，队列能继续。        |
-| O118 | W2   | 双端 | 自动和手动队列为自定义请求切出两套相同分片                       | C15-F03 | 自定义请求收到原有顺序的分片，手动和自动路径只切一次。 |
-| O119 | W2   | 双端 | FileManager 的每个可视项反向扫描整个目录                         | C15-F04 | 可见项从窗口取得源索引，渲染不反向扫描整目录。         |
-| O120 | W2   | 双端 | FileManager 网格滚动重建不变的目录行键，并对网格反复读取同一间距 | C15-F05 | 稳定目录滚动复用行键；一轮网格测量只读一次间距。       |
-| O121 | W5   | 测试 | FileManager 两端可合并相同目录和配置的首屏测试                   | C15-F06 | FileManager 两端减少重复首屏挂载，保留目录与选项行为。 |
-| O123 | W2   | 双端 | 受控 Upload 保持 uid 更换 File 时仍显示旧缩略图                  | C15-F09 | 同 uid 换 File 后显示新缩略图并回收旧 URL。            |
+| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                                                                                                                                                                                                                  |
+| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O109 | W2   | 双端 | ImageAnnotation 为每个已有标注重复扫描整个数组                   | C13-F05 | 已有标注可一次建立查找，活动标注与次序相同。                                                                                                                                                                                                                |
+| O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                                                                                                                                                                                              |
+| O111 | W2   | 双端 | CropUpload 可把其他图片裁成所选文件的名字                        | C14-F01 | 所选文件和裁剪会话 src 一致，导出的是该图片。                                                                                                                                                                                                               |
+| O112 | W2   | 双端 | 快速切图或卸载后，共享裁剪 loader 留下过期图片请求               | C14-F04 | 换图或卸载时取消 pending Image；已成功的图片仍可读。                                                                                                                                                                                                        |
+| O113 | W2   | 双端 | React ImageCompare 挂入同源 iframe 时拒绝有效手柄                | C14-F05 | 同源 iframe 手柄能完成 75% 拖动，背景点击不拖动。                                                                                                                                                                                                           |
+| O114 | W2   | 双端 | Vue ImageCropper 换输出格式时可能用新扩展名交付旧编码            | C14-F06 | 切换格式后扩展名、MIME 与实际编码一致。                                                                                                                                                                                                                     |
+| O115 | W2   | 双端 | React ImagePreview 从 Infinity 交回索引控制时短暂提交末图        | C14-F07 | Infinity 回退不临时提交错误末图，仍尊重有效受控索引。                                                                                                                                                                                                       |
+| O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载           | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                                                                                                                                                                                             |
+| O117 | W2   | 双端 | 超过分片上限的文件停在上传中或排队中                             | C15-F01 | 超过分片上限会终结为 error 并通知，队列能继续。                                                                                                                                                                                                             |
+| O118 | W2   | 双端 | 自动和手动队列为自定义请求切出两套相同分片                       | C15-F03 | 自定义请求收到原有顺序的分片，手动和自动路径只切一次。                                                                                                                                                                                                      |
+| O119 | W2   | 双端 | FileManager 的每个可视项反向扫描整个目录                         | C15-F04 | 可见项从窗口取得源索引，渲染不反向扫描整目录。                                                                                                                                                                                                              |
+| O120 | W2   | 双端 | FileManager 网格滚动重建不变的目录行键，并对网格反复读取同一间距 | C15-F05 | 稳定目录滚动复用行键；一轮网格测量只读一次间距。                                                                                                                                                                                                            |
+| O121 | W5   | 测试 | FileManager 两端可合并相同目录和配置的首屏测试                   | C15-F06 | FileManager 两端减少重复首屏挂载，保留目录与选项行为。                                                                                                                                                                                                      |
+| O123 | W2   | 双端 | 受控 Upload 保持 uid 更换 File 时仍显示旧缩略图                  | C15-F09 | 同 uid 换 File 后显示新缩略图并回收旧 URL。                                                                                                                                                                                                                 |
+| O344 | W2   | 双端 | Signature labels.ariaLabel/undoText 纯空白覆盖导致可访问名称缺失 | I01-F73 | 双端 Signature 的 labels.ariaLabel 与 labels.undoText 传入纯空白字符串时回退到本地化默认文案而非渲染空白，顶层 props.ariaLabel/undoText 优先且保持 trim 语义，labels.ariaLabel=" " 与 labels.undoText=" " 下 axe 不再报 aria-input-field-name / button-name |
 
 ## 实施与验证
 
@@ -144,6 +145,14 @@
 - **收益（实测依据）**　两端消费者在同一个条目上替换图片内容都会保留过期缩略图，旧 Blob 继续由缓存持有。
 - **消费方与回归**　两端 Upload 的受控 `fileList`、多次进度更新（同一 File）、图片卡、内置与自定义预览、外部 URL 和 allowlist、卸载。需核对预览窗口已打开后替换，以及外部 URL 不归组件撤销的现有示例。
 - **本地验证**　`pnpm exec vitest run tests/react/Upload.spec.tsx tests/vue/Upload.spec.ts`。
+
+### O344 Signature labels.ariaLabel/undoText 纯空白覆盖导致可访问名称缺失
+
+- **现状**　packages/vue/src/components/Signature.ts:115-119 与 packages/react/src/components/Signature.tsx:127-131 计算合并标签时，顶层 props.ariaLabel / undoText 使用 ariaLabel?.trim() || labelsOverride?.ariaLabel 回退，而 labels.ariaLabel 与 labels.undoText 直接原样取 props.labels?.ariaLabel / labelsOverride?.ariaLabel，未经 trim 空白判断；Core packages/core/src/utils/locale-utils.ts 的 getSignatureLabels 对 clearText 做了 overrides?.clearText.trim() 判断，但返回 {...section} 中的 ariaLabel 与 undoText 若由 overrides（labels）传入纯空白会直接覆盖 section 默认英文值。结果顶层 ariaLabel=" " 会回退默认文案，而 labels={{ ariaLabel: " ", undoText: " " }} 会渲染 aria-label=" " 和文字为单个空格的按钮。O108 验证报告在 Chromium + axe（wcag2a/2aa）下实测该组合基点与改后均报 2 条违规：aria-input-field-name（画布无名称）与 button-name（撤销按钮无名称）。
+- **实施**　在双端 Signature 的标签合并处（packages/vue/src/components/Signature.ts 与 packages/react/src/components/Signature.tsx）对 ariaLabel 与 undoText 采用与 clearText 一致的空白归一：优先取非空白的顶层 props.ariaLabel?.trim() / ariaLabel?.trim()（保留顶层非空白值时维持现有 trim 结果语义，核对现有测试是否期望 trim），顶层为空白或未传时回退到非空白的 labels?.ariaLabel（若希望保留 labels 非空白原串空格可参考 clearText 写法：`typeof labels?.ariaLabel === 'string' && labels.ariaLabel.trim() ? labels.ariaLabel : undefined`），都为空时回退 undefined 交给 Core getSignatureLabels 的 section 默认值（核对 Core getSignatureLabels 在 overrides 不含空白 ariaLabel 时 section.ariaLabel 来自 locale.signature 合并值）。同时检查 Core getSignatureLabels 的 overrides 分支是否会让调用方直接调用 getSignatureLabels(locale, { ariaLabel: " " }) 也返回空白——若 overrides 传入空白字符串，在 Core getSignatureLabels 内对 ariaLabel / undoText 同样做非空白回退（回退到 locale?.signature?.ariaLabel 非空白值或 section 默认 enUS 值），使组件与直接调用 Core helper 行为一致。注意不要改动 clearText 现有的 locale.common.clearText 回退边界（V-C13-06 明确本项不改 Provider common 回退），也不要顺手删改 locale-utils.ts 中无关项。
+- **收益（以实测为准）**　labels={{ ariaLabel: " ", undoText: " " }}（以及单个 tab/换行/nbsp 之外纯空格）下 axe violations 由 2 条降为 0，画布 aria-label 与撤销按钮文案回退为有效默认文案；合法非空白 labels 原样生效。
+- **消费方与回归**　消费方为通过 labels 对象自定义 Signature 无障碍名称与按钮文案（例如从外部 JSON/配置下发 labels）的业务。核对顶层 ariaLabel / undoText / clearText props 与 labels 同名键的优先级不变（顶层非空白仍优先）、aria-labelledby 存在时画布 aria-label 仍让位、clearText 既有 O108 回归用例与 V-C13-06 边界不变。
+- **本地验证**　在 tests/vue/Signature.spec.ts 与 tests/react/Signature.spec.tsx 新增用例：labels={{ ariaLabel: " ", undoText: " " }} 时画布 aria-label 等于默认本地化 ariaLabel 且 trim 后非空、撤销按钮 textContent trim 后等于默认 undoText，axe（TIGER_A11Y=1 口径）无 aria-input-field-name / button-name 违规（基点上失败）；补充顶层 ariaLabel 非空白与 labels.ariaLabel 非空白优先级、labels.ariaLabel 空白但顶层 ariaLabel 非空白时仍用顶层值的断言。若改 Core getSignatureLabels 则在 tests/core/ 对应 locale/signature 测试中补纯空白 overrides 回退用例。跑双端 Signature spec 与 form 分组（核对 scripts/lib/component-test-groups.mjs 中 Signature 所属分组）、TIGER_A11Y=1、pnpm build 与两次 pnpm size:check、types:check、lint、prettier。
 
 ## 测试空档与折并
 
