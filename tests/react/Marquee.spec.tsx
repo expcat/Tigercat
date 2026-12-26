@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import React, { useState } from 'react'
 import { Marquee } from '@expcat/tigercat-react/Marquee'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -555,6 +556,88 @@ describe('Marquee', () => {
       rerender(view(200, -1))
       expect(root).toHaveAttribute('tabindex', '-1')
       unmount()
+    })
+
+    it('auto-tabs root before contenteditable without explicit tabindex and skips root with tabbable children', async () => {
+      const motion = stubReducedMotion(true)
+      const user = userEvent.setup()
+      const outside = document.createElement('button')
+      outside.textContent = 'Outside'
+      document.body.appendChild(outside)
+      const ceChild = (attrs: Record<string, unknown> = {}) => (
+        <div
+          contentEditable="true"
+          suppressContentEditableWarning
+          {...attrs}
+          style={{ height: 200 }}>
+          Editable ticker text
+        </div>
+      )
+      const { container, rerender, unmount } = render(<Marquee direction="up">{ceChild()}</Marquee>)
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+      const editor = container.querySelector(
+        '[data-marquee-content]:not([data-marquee-clone]) [contenteditable="true"]'
+      ) as HTMLElement
+      expect(editor).not.toHaveAttribute('tabindex')
+      const scanned = await axe(root, { rules: { region: { enabled: false } } })
+      expect(scanned.violations.map((v) => v.id)).not.toContain('scrollable-region-focusable')
+
+      outside.focus()
+      await user.tab()
+      expect(root).toHaveFocus()
+      await user.tab()
+      expect(editor).toHaveFocus()
+      expect(editor).not.toHaveAttribute('tabindex')
+      expect(container.querySelectorAll('[contenteditable="true"]')).toHaveLength(2)
+
+      // Leaving reduce removes the auto-added root tabindex.
+      act(() => motion.setMatches(false))
+      expect(root).not.toHaveAttribute('tabindex')
+
+      act(() => motion.setMatches(true))
+      rerender(<Marquee direction="up">{ceChild({ tabIndex: 0 })}</Marquee>)
+      expect(root).not.toHaveAttribute('tabindex')
+      rerender(
+        <Marquee direction="up">
+          <button type="button">Native</button>
+        </Marquee>
+      )
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // plaintext-only and nested contenteditable=false without explicit tabindex do not exempt the root.
+      rerender(
+        <Marquee direction="up">
+          <div
+            contentEditable="plaintext-only"
+            suppressContentEditableWarning
+            style={{ height: 200 }}>
+            Plaintext ticker
+          </div>
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+      rerender(
+        <Marquee direction="up">
+          <div contentEditable="true" suppressContentEditableWarning style={{ height: 200 }}>
+            <span contentEditable="false" suppressContentEditableWarning>
+              Nested non-editable
+            </span>
+          </div>
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+      // Explicit root tabindex is still respected when contenteditable needs scrolling access.
+      rerender(
+        <Marquee direction="up" tabIndex={-1}>
+          {ceChild()}
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '-1')
+      unmount()
+      outside.remove()
     })
 
     it('keeps cloned interactive nodes out of the tab order', async () => {

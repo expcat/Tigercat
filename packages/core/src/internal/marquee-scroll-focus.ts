@@ -4,7 +4,7 @@ import {
   subscribePrefersReducedMotion
 } from '@expcat/tigercat-core'
 
-const TABBABLE = 'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable]'
+const TABBABLE = 'a[href],button,input,select,textarea,summary,[tabindex]'
 
 function isDisabled(el: HTMLElement): boolean {
   if (el.getAttribute('disabled') !== null || el.matches(':disabled')) return true
@@ -14,11 +14,20 @@ function isDisabled(el: HTMLElement): boolean {
   return !(legend && legend.contains(el))
 }
 
-function isContentEditable(el: HTMLElement): boolean {
-  const target = el.closest('[contenteditable]') as HTMLElement | null
-  if (!target) return Boolean(el.isContentEditable)
-  const value = (target.getAttribute('contenteditable') || '').trim().toLowerCase()
-  return value !== 'false' && (value === '' || value === 'true' || value === 'plaintext-only')
+function isNativeTabbable(el: HTMLElement): boolean {
+  switch (el.tagName) {
+    case 'A':
+      return el.hasAttribute('href')
+    case 'INPUT':
+      return (el as HTMLInputElement).type !== 'hidden'
+    case 'BUTTON':
+    case 'SELECT':
+    case 'TEXTAREA':
+    case 'SUMMARY':
+      return true
+    default:
+      return false
+  }
 }
 
 function hasVisibleBox(el: HTMLElement): boolean {
@@ -45,8 +54,8 @@ function hasTabbableContent(root: HTMLElement, track: HTMLElement | null): boole
     const el = nodes[i]
     if (el === root || el.closest('[data-marquee-clone],[inert],[hidden]')) continue
     if (isDisabled(el)) continue
-    if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'hidden') continue
-    if ((isContentEditable(el) || el.tabIndex >= 0) && hasVisibleBox(el)) return true
+    const tabbable = el.getAttribute('tabindex') !== null ? el.tabIndex >= 0 : isNativeTabbable(el)
+    if (tabbable && hasVisibleBox(el)) return true
   }
   return false
 }
@@ -61,8 +70,9 @@ export interface MarqueeScrollFocusController {
 
 /**
  * In reduced motion, give an overflowing marquee root tabindex="0" when its
- * content has no tabbable descendant and the caller set no tabIndex. Keeps SSR
- * HTML untouched and removes auto-added tabindex (and resets scroll) on leave.
+ * content has no tabbable descendant (native tabbable control or explicit
+ * tabindex >= 0) and the caller set no tabIndex. Keeps SSR HTML untouched and
+ * removes auto-added tabindex (and resets scroll) on leave.
  */
 export function createMarqueeScrollFocus(options: {
   root: () => HTMLElement | null

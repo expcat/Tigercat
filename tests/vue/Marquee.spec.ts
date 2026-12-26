@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { Marquee } from '@expcat/tigercat-vue/Marquee'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -426,6 +427,76 @@ describe('Marquee', () => {
       mode.value = 'visible'
       await nextTick()
       expect(root).not.toHaveAttribute('tabindex')
+    })
+
+    it('auto-tabs root before contenteditable without explicit tabindex and skips root with tabbable children', async () => {
+      const motion = stubReducedMotion(true)
+      const user = userEvent.setup()
+      const outside = document.createElement('button')
+      outside.textContent = 'Outside'
+      document.body.appendChild(outside)
+      const ceChild = (attrs: Record<string, unknown> = {}) =>
+        h(
+          'div',
+          { contenteditable: 'true', style: 'height: 200px', ...attrs },
+          'Editable ticker text'
+        )
+      const mode = ref<'ce' | 'ce-tab0' | 'button' | 'plain' | 'nested'>('ce')
+      const renderSlot = () => {
+        if (mode.value === 'ce-tab0') return ceChild({ tabindex: 0 })
+        if (mode.value === 'button') return h('button', { type: 'button' }, 'Native')
+        if (mode.value === 'plain') {
+          return h(
+            'div',
+            { contenteditable: 'plaintext-only', style: 'height: 200px' },
+            'Plaintext ticker'
+          )
+        }
+        if (mode.value === 'nested') {
+          return h('div', { contenteditable: 'true', style: 'height: 200px' }, [
+            h('span', { contenteditable: 'false' }, 'Nested non-editable')
+          ])
+        }
+        return ceChild()
+      }
+      const { container, rerender } = render(Marquee, {
+        props: { direction: 'up' },
+        slots: { default: renderSlot }
+      })
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      await motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+      const editor = container.querySelector(
+        '[data-marquee-content]:not([data-marquee-clone]) [contenteditable="true"]'
+      ) as HTMLElement
+      expect(editor).not.toHaveAttribute('tabindex')
+      const scanned = await axe(root, { rules: { region: { enabled: false } } })
+      expect(scanned.violations.map((v) => v.id)).not.toContain('scrollable-region-focusable')
+
+      outside.focus()
+      await user.tab()
+      expect(root).toHaveFocus()
+      await user.tab()
+      expect(editor).toHaveFocus()
+
+      await motion.setMatches(false)
+      expect(root).not.toHaveAttribute('tabindex')
+      await motion.setMatches(true)
+
+      for (const next of ['ce-tab0', 'button'] as const) {
+        mode.value = next
+        await nextTick()
+        expect(root).not.toHaveAttribute('tabindex')
+      }
+      for (const next of ['plain', 'nested'] as const) {
+        mode.value = next
+        await nextTick()
+        expect(root).toHaveAttribute('tabindex', '0')
+      }
+      await rerender({ direction: 'up', tabindex: -1 })
+      expect(root).toHaveAttribute('tabindex', '-1')
+      outside.remove()
     })
 
     it('keeps cloned interactive nodes out of the tab order', async () => {
