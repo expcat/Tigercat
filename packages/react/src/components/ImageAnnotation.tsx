@@ -763,6 +763,7 @@ export function ImageAnnotation({
             data-tiger-annotation-frame="">
             <img
               src={src}
+              crossOrigin="anonymous"
               alt=""
               aria-hidden="true"
               className={imageAnnotationImageClasses}

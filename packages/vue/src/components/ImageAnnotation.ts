@@ -740,6 +740,7 @@ export const ImageAnnotation = defineComponent({
                 [
                   h('img', {
                     src: props.src,
+                    crossorigin: 'anonymous',
                     alt: '',
                     'aria-hidden': 'true',
                     class: imageAnnotationImageClasses,

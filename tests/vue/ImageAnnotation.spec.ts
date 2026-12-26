@@ -364,6 +364,9 @@ describe('ImageAnnotation', () => {
 
       expect(getByLabelText(/Floor plan/)).toBeInTheDocument()
       expect(container.querySelector('img')).toHaveAttribute('aria-hidden', 'true')
+      const img = container.querySelector('img')
+      expect(img?.getAttribute('crossorigin')).toBe('anonymous')
+      expect(img?.crossOrigin).toBe('anonymous')
     })
 
     it('disables tools and delete when disabled', async () => {
