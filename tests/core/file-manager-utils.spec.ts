@@ -17,6 +17,7 @@ import {
   clampFileManagerFocusIndex,
   resolveFileManagerItemKeydown,
   getFileManagerGridStyle,
+  createFileManagerMeasure,
   toFileDragItem,
   type FileItem
 } from '@expcat/tigercat-core'
@@ -429,6 +430,73 @@ describe('file-manager-utils', () => {
       expect(drag.index).toBe(3)
       expect(drag.containerId).toBe('container-1')
       expect(drag.data).toEqual({ name: 'index.ts', type: 'file' })
+    })
+  })
+
+  describe('createFileManagerMeasure', () => {
+    it('keeps public windowFor live and matches windowForItems across cache invalidations', () => {
+      const m = createFileManagerMeasure(40)
+      const oracle = createFileManagerMeasure(40)
+      const makeItems = (prefix: string, count = 120): FileItem[] =>
+        Array.from({ length: count }, (_, i) => makeFile(prefix + i, { name: 'name-' + i }))
+      const checkMatch = (
+        items: readonly { key: string | number }[],
+        columns: number,
+        positions: number[]
+      ) => {
+        for (const top of positions) {
+          const viaItems = m.windowForItems(items, top, 240, columns)
+          const viaWindowFor = oracle.windowFor(
+            items.map((item) => item.key),
+            top,
+            240,
+            columns
+          )
+          expect(viaItems).toEqual(viaWindowFor)
+        }
+      }
+
+      let items = makeItems('a:')
+      checkMatch(items, 4, [0, 800, 2400, 99999])
+      m.measure(10, 96)
+      oracle.measure(10, 96)
+      checkMatch(items, 4, [0, 800, 2400])
+
+      // Same-length replacement with a new array reference
+      items = makeItems('b:')
+      checkMatch(items, 4, [0, 1200, 3000])
+
+      // Same-reference in-place key mutation and length push
+      for (let i = 0; i < items.length; i++) items[i]!.key = 'm:' + i
+      items.push(...makeItems('m:', 20).map((item, i) => ({ ...item, key: 'm:' + (120 + i) })))
+      checkMatch(items, 4, [0, 500, 1500])
+
+      // Same-reference in-place reorder (swap two row groups)
+      const head = items.slice(0, 16)
+      for (let i = 0; i < 16; i++) {
+        items[i] = head[(i + 8) % 16]!
+      }
+      checkMatch(items, 4, [0, 900])
+
+      // Column count changes and public windowFor interleaving do not leak stale row keys
+      m.windowFor(
+        items.map((item) => item.key),
+        0,
+        240,
+        2
+      )
+      checkMatch(items, 5, [0, 1000])
+      checkMatch(items, 3, [0, 1000])
+
+      // Public windowFor keeps reading its input live, even on same-reference in-place swaps
+      const keys = Array.from({ length: 120 }, (_, i) => 'row-' + i)
+      m.windowFor(keys, 0, 240, 4)
+      m.measure(1, 80)
+      expect(m.strategy.getItemHeight(1)).toBe(80)
+      keys.splice(0, 8, 'row-4', 'row-5', 'row-6', 'row-7', 'row-0', 'row-1', 'row-2', 'row-3')
+      m.windowFor(keys, 0, 240, 4)
+      expect(m.strategy.getItemHeight(0)).toBe(80)
+      expect(m.strategy.getItemHeight(1)).toBe(40)
     })
   })
 })

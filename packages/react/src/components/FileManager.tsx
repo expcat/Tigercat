@@ -361,8 +361,8 @@ export const FileManager: React.FC<FileManagerProps> = ({
 
   const fileWindow = useMemo(() => {
     if (viewMode === 'grid') {
-      return measureRef.current.windowFor(
-        model.processedItems.map((item) => item.key),
+      return measureRef.current.windowForItems(
+        model.processedItems,
         scrollTop,
         viewport,
         gridColumns
@@ -394,14 +394,16 @@ export const FileManager: React.FC<FileManagerProps> = ({
     const rowHeights = new Map<number, number>()
     let rowGap = 0
     let changed = false
-    host.querySelectorAll<HTMLElement>('[data-option-index]').forEach((node) => {
+    const nodes = host.querySelectorAll<HTMLElement>('[data-option-index]')
+    const firstParent = nodes[0]?.parentElement
+    if (firstParent) {
+      rowGap = Number.parseFloat(getComputedStyle(firstParent).rowGap) || 0
+    }
+    nodes.forEach((node) => {
       const index = Number(node.dataset.optionIndex)
       const row = Math.floor(index / columns)
       const height = node.getBoundingClientRect().height
       rowHeights.set(row, Math.max(rowHeights.get(row) ?? 0, height))
-      if (node.parentElement) {
-        rowGap = Number.parseFloat(getComputedStyle(node.parentElement).rowGap) || 0
-      }
     })
     rowHeights.forEach((height, row) => {
       const next = height + rowGap

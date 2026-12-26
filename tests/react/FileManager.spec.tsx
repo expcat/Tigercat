@@ -482,6 +482,113 @@ describe('FileManager (React)', () => {
     expect(getByRole('listbox')).toHaveStyle({ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' })
   })
 
+  it('reads grid row gap once per measurement batch and keeps item rows valid after invalidation', async () => {
+    const makeLayer = (prefix: string) =>
+      Array.from({ length: 48 }, (_, i) => ({
+        key: prefix + i,
+        name: 'Item ' + String(i).padStart(3, '0'),
+        type: 'file' as const
+      }))
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'listbox' ? 240 : 0
+      })
+    const scrollHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'listbox') return 0
+        const spacer = this.firstElementChild as HTMLElement | null
+        return spacer ? parseInt(spacer.style.height, 10) || 0 : 0
+      })
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'option') return new DOMRect(0, 0, 120, 240)
+        const index = Number(this.dataset.optionIndex)
+        return new DOMRect(0, 0, 120, index >= 20 && index < 24 ? 60 : 72)
+      })
+    let rowGapReads = 0
+    const origGetComputedStyle = globalThis.getComputedStyle.bind(globalThis)
+    vi.stubGlobal('getComputedStyle', (el: Element) => {
+      const style = origGetComputedStyle(el)
+      if (!(el instanceof HTMLElement) || !el.classList.contains('grid')) return style
+      return new Proxy(style, {
+        get(target, prop) {
+          if (prop === 'rowGap') {
+            rowGapReads += 1
+            return '12px'
+          }
+          const value = Reflect.get(target, prop, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        }
+      })
+    })
+    try {
+      const { container, rerender } = render(
+        <FileManager
+          files={makeLayer('a:')}
+          viewMode="grid"
+          gridColumns={4}
+          sortField="none"
+          showHidden
+        />
+      )
+      const host = container.querySelector('[role="listbox"]') as HTMLElement
+      for (const top of [240, 480, 0, 480]) {
+        host.scrollTop = top
+        fireEvent.scroll(host)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      expect(rowGapReads).toBeGreaterThan(0)
+      const spacer = host.firstElementChild as HTMLElement
+      const totalHeight = parseInt(spacer.style.height, 10)
+      expect(totalHeight).toBe(11 * 84 + 72)
+
+      host.scrollTop = 0
+      fireEvent.scroll(host)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      rowGapReads = 0
+      host.scrollTop = 120
+      fireEvent.scroll(host)
+      await waitFor(() => {
+        expect(rowGapReads).toBeGreaterThan(0)
+      })
+      expect(rowGapReads).toBe(1)
+      expect(parseInt(spacer.style.height, 10)).toBe(totalHeight)
+
+      await rerender(
+        <FileManager
+          files={makeLayer('b:')}
+          viewMode="grid"
+          gridColumns={5}
+          sortField="none"
+          showHidden
+        />
+      )
+      host.scrollTop = 800
+      fireEvent.scroll(host)
+      await waitFor(() => {
+        const first = Number(
+          host.querySelector('[data-option-index]')?.getAttribute('data-option-index')
+        )
+        expect(first % 5).toBe(0)
+      })
+      const opts = Array.from(host.querySelectorAll<HTMLElement>('[data-option-index]'))
+      const start = Number(opts[0].dataset.optionIndex)
+      expect(opts.length).toBeGreaterThan(5)
+      opts.forEach((node, i) => {
+        expect(Number(node.dataset.optionIndex)).toBe(start + i)
+        expect(node.textContent).toContain('Item ' + String(start + i).padStart(3, '0'))
+      })
+    } finally {
+      vi.unstubAllGlobals()
+      rectSpy.mockRestore()
+      scrollHeightSpy.mockRestore()
+      clientHeightSpy.mockRestore()
+    }
+  })
+
   it('breadcrumb shows all segments for deep path', () => {
     const deepFiles: FileItem[] = [
       {
