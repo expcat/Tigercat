@@ -253,7 +253,10 @@ export function useTreeSelectController(props: TreeSelectProps) {
     () => resolveTreeSelectSearch(treeSearchUtils, treeData, searchQuery, filterFn),
     [treeData, searchQuery, filterFn]
   )
-  const visibleItems = useMemo(() => getVisibleItems(expandedSet), [getVisibleItems, expandedSet])
+  const visibleItems = useMemo<VisibleTreeItem[]>(
+    () => getVisibleItems(expandedSet),
+    [getVisibleItems, expandedSet]
+  )
 
   const wasOpen = useRef(false)
   useEffect(() => {

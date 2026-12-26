@@ -26,7 +26,9 @@ export function shouldPreventTreeRowMouseDown(event: {
   const raw = event.target as Element | null
   const target = typeof raw?.closest === 'function' ? raw : raw?.parentElement
   if (!target || target.closest('input,button,select,textarea,summary,a[href]')) return false
-  if (target.tabIndex >= 0 || target.closest('[contenteditable]:not([contenteditable=false])')) {
+  const tabIndex =
+    'tabIndex' in target && typeof target.tabIndex === 'number' ? target.tabIndex : -1
+  if (tabIndex >= 0 || target.closest('[contenteditable]:not([contenteditable=false])')) {
     return false
   }
   const rowEl = target.closest('[data-tiger-treeitem-key]')
