@@ -814,6 +814,68 @@ describe('Upload', () => {
       }
     })
 
+    it('updates local thumbnails when controlled fileList replaces File with the same uid', () => {
+      const createObjectURL = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValueOnce('blob:first')
+        .mockReturnValueOnce('blob:second')
+      const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+      const firstFile = new File(['first'], 'first.png', { type: 'image/png' })
+      const secondFile = new File(['second'], 'second.png', { type: 'image/png' })
+      const firstItem: UploadFile = {
+        uid: 'same',
+        name: 'first.png',
+        status: 'ready',
+        file: firstFile
+      }
+
+      try {
+        const { container, rerender, unmount } = render(
+          <Upload fileList={[firstItem]} listType="picture-card" />
+        )
+        expect(container.querySelector('img')).toHaveAttribute('src', 'blob:first')
+
+        rerender(<Upload fileList={[{ ...firstItem, progress: 40 }]} listType="picture-card" />)
+        expect(container.querySelector('img')).toHaveAttribute('src', 'blob:first')
+        expect(createObjectURL).toHaveBeenCalledTimes(1)
+        expect(revokeObjectURL).not.toHaveBeenCalled()
+
+        rerender(
+          <Upload
+            fileList={[{ uid: 'same', name: 'second.png', status: 'ready', file: secondFile }]}
+            listType="picture-card"
+          />
+        )
+        expect(container.querySelector('img')).toHaveAttribute('src', 'blob:second')
+        expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:first')
+
+        rerender(
+          <Upload
+            fileList={[
+              {
+                uid: 'same',
+                name: 'remote.png',
+                status: 'success',
+                url: 'https://cdn.example/remote.png',
+                file: secondFile
+              }
+            ]}
+            listType="picture-card"
+          />
+        )
+        expect(container.querySelector('img')).toHaveAttribute(
+          'src',
+          'https://cdn.example/remote.png'
+        )
+        unmount()
+        expect(revokeObjectURL).toHaveBeenCalledTimes(2)
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('https://cdn.example/remote.png')
+      } finally {
+        createObjectURL.mockRestore()
+        revokeObjectURL.mockRestore()
+      }
+    })
+
     it('does not create or revoke object URLs for external previews', () => {
       const createObjectURL = vi.spyOn(URL, 'createObjectURL')
       const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL')
@@ -1363,6 +1425,75 @@ describe('Upload', () => {
       await user.click(previewButton)
       await screen.findByRole('dialog')
       expect(previewModule.loads).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps an open preview on the previous image until close and cleans retired URLs on unmount', async () => {
+      const user = userEvent.setup()
+      const createObjectURL = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValueOnce('blob:first')
+        .mockReturnValueOnce('blob:second')
+        .mockReturnValueOnce('blob:third')
+      const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+      const firstItem: UploadFile = {
+        uid: 'same',
+        name: 'first.png',
+        status: 'success',
+        file: new File(['first'], 'first.png', { type: 'image/png' })
+      }
+
+      try {
+        const { Upload: FreshUpload } = await import('@expcat/tigercat-react/Upload')
+        const { container, rerender, unmount } = render(
+          <FreshUpload fileList={[firstItem]} listType="picture-card" />
+        )
+        await user.click(screen.getByRole('button', { name: 'Preview first.png' }))
+        const dialog = await screen.findByRole('dialog')
+        await waitFor(() =>
+          expect(within(dialog).getByRole('img')).toHaveAttribute('src', 'blob:first')
+        )
+
+        const secondItem: UploadFile = {
+          ...firstItem,
+          name: 'second.png',
+          file: new File(['second'], 'second.png', { type: 'image/png' })
+        }
+        rerender(<FreshUpload fileList={[secondItem]} listType="picture-card" />)
+
+        expect(container.querySelector('img')).toHaveAttribute('src', 'blob:second')
+        expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute(
+          'src',
+          'blob:first'
+        )
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
+
+        await user.click(screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:first'))
+        expect(revokeObjectURL).toHaveBeenCalledTimes(1)
+
+        await user.click(screen.getByRole('button', { name: 'Preview second.png' }))
+        await screen.findByRole('dialog')
+        rerender(
+          <FreshUpload
+            fileList={[
+              {
+                ...secondItem,
+                name: 'third.png',
+                file: new File(['third'], 'third.png', { type: 'image/png' })
+              }
+            ]}
+            listType="picture-card"
+          />
+        )
+        unmount()
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:second')
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:third')
+        expect(revokeObjectURL).toHaveBeenCalledTimes(3)
+      } finally {
+        createObjectURL.mockRestore()
+        revokeObjectURL.mockRestore()
+      }
     })
 
     it('keeps Upload mounted after a failed preview load and lets render errors reach the app boundary', async () => {

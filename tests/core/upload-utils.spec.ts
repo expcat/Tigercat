@@ -4,6 +4,7 @@ import {
   createUploadChunks,
   createUploadController,
   createUploadQueueItem,
+  createUploadPreviewUrlCache,
   filterUploadPreviewUrl,
   formatFileSize,
   getDragAreaClasses,
@@ -775,5 +776,47 @@ describe('upload-utils chrome tokens', () => {
     expect(success).not.toContain('border-gray-300')
     expect(ready).toContain('--tiger-border')
     expect(success).toContain('--tiger-border')
+  })
+})
+
+describe('upload-utils preview URL cache', () => {
+  it('reuses URLs for the same File and revokes replaced blob URLs on sync, external url and dispose', () => {
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:first')
+      .mockReturnValueOnce('blob:second')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const firstFile = new File(['a'], 'a.png', { type: 'image/png' })
+    const secondFile = new File(['b'], 'a.png', { type: 'image/png' })
+
+    try {
+      const cache = createUploadPreviewUrlCache()
+      cache.sync([{ uid: 'u1', name: 'a.png', file: firstFile }])
+      expect(cache.get({ uid: 'u1', name: 'a.png', file: firstFile })).toBe('blob:first')
+
+      cache.sync([{ uid: 'u1', name: 'a.png', progress: 50, file: firstFile }])
+      expect(createObjectURL).toHaveBeenCalledTimes(1)
+      expect(revokeObjectURL).not.toHaveBeenCalled()
+
+      cache.sync([{ uid: 'u1', name: 'a.png', file: secondFile }])
+      expect(cache.get({ uid: 'u1', name: 'a.png', file: secondFile })).toBe('blob:second')
+      expect(createObjectURL).toHaveBeenCalledTimes(2)
+      expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:first')
+
+      const external = 'https://cdn.example/a.png'
+      cache.sync([{ uid: 'u1', name: 'a.png', url: external, file: secondFile }])
+      expect(cache.get({ uid: 'u1', name: 'a.png', url: external, file: secondFile })).toBe(
+        external
+      )
+      expect(revokeObjectURL).toHaveBeenCalledTimes(2)
+      expect(revokeObjectURL).toHaveBeenLastCalledWith('blob:second')
+
+      cache.dispose()
+      expect(revokeObjectURL).toHaveBeenCalledTimes(2)
+      expect(revokeObjectURL).not.toHaveBeenCalledWith(external)
+    } finally {
+      createObjectURL.mockRestore()
+      revokeObjectURL.mockRestore()
+    }
   })
 })

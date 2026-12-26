@@ -241,6 +241,7 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
   const seededRef = useRef(false)
   const [isDragging, setIsDragging] = useState(false)
   const [previewSrc, setPreviewSrc] = useState<string | null>(null)
+  const retainedPreviewSrcRef = useRef<string | null>(null)
   const [previewLoadFailure, setPreviewLoadFailure] = useState<{ error: unknown } | null>(null)
   const PreviewComponent = imagePreviewComponent
   const [, refreshPreviewUrls] = useState(0)
@@ -368,10 +369,17 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
   useLayoutEffect(() => {
     const previousUrls = fileList.map((file) => previewUrls.current.get(file))
     previewUrls.current.sync(fileList)
+    if (previewSrc !== retainedPreviewSrcRef.current) {
+      if (retainedPreviewSrcRef.current) {
+        previewUrls.current.release?.(retainedPreviewSrcRef.current)
+      }
+      retainedPreviewSrcRef.current = previewSrc
+      if (previewSrc) previewUrls.current.retain?.(previewSrc)
+    }
     if (fileList.some((file, index) => previewUrls.current.get(file) !== previousUrls[index])) {
       refreshPreviewUrls((version) => version + 1)
     }
-  }, [fileList])
+  }, [fileList, previewSrc])
 
   useEffect(() => {
     if (seededRef.current) return
@@ -391,6 +399,10 @@ export const Upload = forwardRef<UploadRef, UploadProps>(function Upload(
 
   useEffect(
     () => () => {
+      if (retainedPreviewSrcRef.current) {
+        previewUrls.current.release?.(retainedPreviewSrcRef.current)
+        retainedPreviewSrcRef.current = null
+      }
       previewUrls.current.dispose()
     },
     []

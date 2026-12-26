@@ -138,6 +138,8 @@ export interface UploadProps {
 
   /**
    * Controlled file list. `undefined` is uncontrolled; `[]` is a real empty list.
+   * Local thumbnails keep their blob URL while the same File is present and use a
+   * new URL when the File changes for the same uid.
    */
   fileList?: UploadFile[]
 

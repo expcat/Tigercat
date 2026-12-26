@@ -17,7 +17,6 @@
 | O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                              | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                                                                                                                                                                                                                                   |
 | O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载                       | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                                                                                                                                                                                                                                  |
 | O121 | W5   | 测试 | FileManager 两端可合并相同目录和配置的首屏测试                               | C15-F06 | FileManager 两端减少重复首屏挂载，保留目录与选项行为。                                                                                                                                                                                                                                           |
-| O123 | W2   | 双端 | 受控 Upload 保持 uid 更换 File 时仍显示旧缩略图                              | C15-F09 | 同 uid 换 File 后显示新缩略图并回收旧 URL。                                                                                                                                                                                                                                                      |
 | O344 | W2   | 双端 | Signature labels.ariaLabel/undoText 纯空白覆盖导致可访问名称缺失             | I01-F73 | 双端 Signature 的 labels.ariaLabel 与 labels.undoText 传入纯空白字符串时回退到本地化默认文案而非渲染空白，顶层 props.ariaLabel/undoText 优先且保持 trim 语义，labels.ariaLabel=" " 与 labels.undoText=" " 下 axe 不再报 aria-input-field-name / button-name                                      |
 | O345 | W2   | 双端 | ImageAnnotation 展示 img 缺少 crossOrigin 导致二次网络请求                   | I01-F74 | 双端 ImageAnnotation 展示用 img 带 crossOrigin="anonymous"（与 createCropperImageLoader 的 crossOrigin 一致），ready 后同一张 src 不再因 no-cors/CORS 模式差异产生第二次网络请求                                                                                                                 |
 | O348 | W2   | 双端 | FileManager onReorder 在过滤或排序时 fromIndex/toIndex 与源层 layer 下标错位 | I01-F77 | 过滤或排序开启时，两端 onReorder 的第二、三参数为移动前源层下标 sourceFrom/sourceTo（第 1 参仍为移动前源层顺序重排后的 result.layer，result.layer[sourceTo] 为被拖项；未过滤未排序时 sourceFrom===fromIndex、sourceTo===toIndex 与基点完全相同）；applyFileManagerReorder 公开签名与返回值不变。 |
@@ -49,14 +48,6 @@
 - **收益（估算依据）**　两端各少 3 个 case、3 次 mount。用例合并后的时间和覆盖率需复测。
 - **消费方与回归**　保留两端 locale breadcrumb、深层 path、空态、键盘 focus/选择、当前目录重排、Vue ResizeObserver 清理和 axe。Core 目录过滤/排序用例保留其参数分支，两个框架保留自己的 DOM 绑定断言。
 - **本地验证**　`pnpm exec vitest run tests/react/FileManager.spec.tsx tests/vue/FileManager.spec.ts`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/FileManager.spec.tsx tests/vue/FileManager.spec.ts`、`pnpm test:coverage:report`。
-
-### O123 受控 Upload 保持 uid 更换 File 时仍显示旧缩略图
-
-- **现状**　`packages/core/src/utils/upload-utils.ts:533–556` 只按 uid 记 URL，遍历列表时会保留已见 uid。React `packages/react/src/components/Upload.tsx:320–326,338–347` 和 Vue `packages/vue/src/components/Upload.ts:240–252,338–339` 的现有刷新均走该缓存。三阶段加卸载各创建、撤销 2 次，稳定 uid 的替换没有新 URL。
-- **实施**　缓存条目同时记 File 标识，既有 uid 保持同一 File 时复用 URL。当前本地 File 更换时为新 File 建 URL，在旧预览使用结束后按现有所有权撤销旧 URL。复现时一轮替换由 0 次更新成为 1 次正确的缩略图更新，回收时机随打开的预览状态验证。
-- **收益（实测依据）**　两端消费者在同一个条目上替换图片内容都会保留过期缩略图，旧 Blob 继续由缓存持有。
-- **消费方与回归**　两端 Upload 的受控 `fileList`、多次进度更新（同一 File）、图片卡、内置与自定义预览、外部 URL 和 allowlist、卸载。需核对预览窗口已打开后替换，以及外部 URL 不归组件撤销的现有示例。
-- **本地验证**　`pnpm exec vitest run tests/react/Upload.spec.tsx tests/vue/Upload.spec.ts`。
 
 ### O344 Signature labels.ariaLabel/undoText 纯空白覆盖导致可访问名称缺失
 

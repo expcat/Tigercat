@@ -17,7 +17,7 @@ Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是�
 
 | Prop             | Type                                                                | Default  | Notes                                                                                      |
 | ---------------- | ------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------ |
-| `fileList?`      | `UploadFile[]`                                                      | `-`      | Controlled file list. `undefined` is uncontrolled; `[]` is a real empty list.              |
+| `fileList?`      | `UploadFile[]`                                                      | `-`      | Controlled file list. `undefined` is uncontrolled; `[]` is a real empty list. Local thu... |
 | `drag?`          | `boolean`                                                           | `false`  | Whether to enable drag and drop                                                            |
 | `listType?`      | `UploadListType`                                                    | `'text'` | List type for displaying files                                                             |
 | `customRequest?` | `(options: UploadRequestOptions) => void \| { abort?: () => void }` | `-`      | Custom upload request. Return `{ abort }` or call `options.onAbort` in the same tick so... |
