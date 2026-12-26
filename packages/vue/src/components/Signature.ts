@@ -114,7 +114,9 @@ export const Signature = defineComponent({
         ...props.labels,
         ariaLabel: props.ariaLabel?.trim() || props.labels?.ariaLabel,
         undoText: props.undoText?.trim() || props.labels?.undoText,
-        clearText: props.clearText?.trim() || undefined
+        clearText:
+          props.clearText?.trim() ||
+          (props.labels?.clearText?.trim() ? props.labels.clearText : undefined)
       })
     )
 

@@ -413,6 +413,22 @@ describe('Signature', () => {
     expect(screen.getByRole('textbox', { name: jaJP.signature?.ariaLabel })).toBeInTheDocument()
   })
 
+  it('uses labels.clearText unless a non-blank clearText prop overrides it', () => {
+    const onClear = vi.fn()
+    const { rerender } = render(
+      <Signature defaultValue={sampleValue} labels={{ clearText: 'Erase' }} onClear={onClear} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
+    expect(onClear).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: enUS.common.clearText })).not.toBeInTheDocument()
+
+    rerender(<Signature labels={{ clearText: 'Erase' }} clearText="Wipe" />)
+    expect(screen.getByRole('button', { name: 'Wipe' })).toBeInTheDocument()
+
+    rerender(<Signature labels={{ clearText: 'Erase' }} clearText="  " />)
+    expect(screen.getByRole('button', { name: 'Erase' })).toBeInTheDocument()
+  })
+
   describe('Accessibility', () => {
     it('has no accessibility violations for an empty pad', async () => {
       const { container } = render(<Signature />)

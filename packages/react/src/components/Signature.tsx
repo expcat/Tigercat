@@ -126,7 +126,9 @@ export const Signature = forwardRef<SignatureRef, SignatureProps>(function Signa
         ...labelsOverride,
         ariaLabel: ariaLabel?.trim() || labelsOverride?.ariaLabel,
         undoText: undoText?.trim() || labelsOverride?.undoText,
-        clearText: clearText?.trim()
+        clearText:
+          clearText?.trim() ||
+          (labelsOverride?.clearText?.trim() ? labelsOverride.clearText : undefined)
       }),
     [ariaLabel, clearText, labelsOverride, mergedLocale, undoText]
   )

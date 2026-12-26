@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                             |
 | ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ------------------------------------------------------ |
-| O108 | W2   | 双端 | Signature 只传 labels.clearText 时实例文案被覆盖                 | C13-F02 | 仅传 labels.clearText 时采用实例文字，清除行为仍工作。 |
 | O109 | W2   | 双端 | ImageAnnotation 为每个已有标注重复扫描整个数组                   | C13-F05 | 已有标注可一次建立查找，活动标注与次序相同。           |
 | O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。         |
 | O111 | W2   | 双端 | CropUpload 可把其他图片裁成所选文件的名字                        | C14-F01 | 所选文件和裁剪会话 src 一致，导出的是该图片。          |
@@ -33,14 +32,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O108 Signature 只传 labels.clearText 时实例文案被覆盖
-
-- **现状**　`packages/react/src/components/Signature.tsx:123–131` 和 `packages/vue/src/components/Signature.ts:110–117` 先展开 `labels`，再以独立 `clearText` 的缺省结果覆盖同名字段。两端发货 SSR 单传 `labels.clearText='Erase'` 均显示 `Undo / Clear`。 复核补充（2026-12-10）：两端 Provider 只设 common.clearText 时仍显示 Clear；signature.clearText 优先，实例 labels.clearText 被覆盖而独立 clearText 生效。
-- **实施**　仅调整两端组件传给 `getSignatureLabels` 的覆盖字段：有效独立 `clearText` 优先，其缺省或空白时保留有效 `labels.clearText`，其余继续按原 locale 回退。两端各消除一个无条件覆盖点。
-- **收益（实测依据）**　现状 React 和 Vue 均忽略单传的实例清除文案。两处接线修正后的效果尚未实测，不估算性能收益。
-- **消费方与回归**　两端 Signature 按钮可访问名称、SSR、局部 locale 与 Provider、空白输入、现有实例翻译及 `examples/example/{react,vue3}/src/examples/signature/`。组件 API 不变。独立 prop 与 labels 同时存在时维持独立 prop 优先。
-- **本地验证**　`pnpm exec vitest run tests/core/signature-utils.spec.ts tests/react/Signature.spec.tsx tests/vue/Signature.spec.ts`。
 
 ### O109 ImageAnnotation 为每个已有标注重复扫描整个数组
 
