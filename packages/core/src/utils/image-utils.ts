@@ -914,14 +914,20 @@ export interface CropperImageLoader {
  */
 export function createCropperImageLoader(): CropperImageLoader {
   let generation = 0
-  let current: HTMLImageElement | null = null
+  let pending: HTMLImageElement | null = null
 
   const dispose = (): void => {
     generation += 1
-    if (current) {
-      current.onload = null
-      current.onerror = null
-      current = null
+    if (pending) {
+      const img = pending
+      pending = null
+      img.onload = null
+      img.onerror = null
+      if (typeof img.removeAttribute === 'function') {
+        img.removeAttribute('src')
+      } else {
+        img.src = ''
+      }
     }
   }
 
@@ -935,8 +941,9 @@ export function createCropperImageLoader(): CropperImageLoader {
       }
       const img = new window.Image()
       img.crossOrigin = 'anonymous'
-      current = img
+      pending = img
       img.onload = () => {
+        if (pending === img) pending = null
         if (gen !== generation) return
         const naturalWidth = img.naturalWidth
         const naturalHeight = img.naturalHeight
@@ -947,6 +954,7 @@ export function createCropperImageLoader(): CropperImageLoader {
         callbacks.onLoad(img, naturalWidth, naturalHeight)
       }
       img.onerror = () => {
+        if (pending === img) pending = null
         if (gen !== generation) return
         callbacks.onError()
       }
