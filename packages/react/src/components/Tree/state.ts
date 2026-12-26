@@ -55,6 +55,7 @@ import {
   type VirtualListHandle
 } from '@expcat/tigercat-core'
 import { resolveTreeFilterExpansion } from '../../../../core/src/internal/tree-filter'
+import { isTreeRowEventTarget } from '../../../../core/src/internal/tree-inline-controls'
 import { useTigerConfig } from '../tiger-config'
 import { useDrag } from '../../hooks/useDrag'
 import { isNodeOfAnyRealm } from '../../utils/node-realm'
@@ -763,7 +764,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
     handleTreeFocusIn,
     handleTreeFocusOut,
     handleNodeClick: (node, event) => {
-      if (node.disabled) return
+      if (node.disabled || !isTreeRowEventTarget(event)) return
       setActiveKey(node.key)
       onNodeClick?.(node, event)
       const gate = gateBranchLoad({

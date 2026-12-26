@@ -878,6 +878,129 @@ describe('Tree', () => {
   })
 
   describe('Events', () => {
+    it('ignores row clicks from inline controls and nested trees', async () => {
+      const onNodeClick = vi.fn()
+      const onSelect = vi.fn()
+      const loadData = vi.fn(() => Promise.resolve([]))
+      const innerTree = h(Tree, {
+        treeData: [{ key: 'inner-1', label: 'InnerNode' }],
+        'data-testid': 'inner-tree'
+      })
+      const { container, getByText } = render(Tree, {
+        props: {
+          treeData: [
+            {
+              key: 'p1',
+              label: 'OuterOne',
+              icon: h('div', {}, [
+                h('button', { type: 'button', 'data-c': 'btn' }, 'Act'),
+                h('a', { href: '#x', 'data-c': 'link' }, 'Go'),
+                h('input', { id: 'o337-cb', type: 'checkbox', 'data-c': 'input' }),
+                h('label', { for: 'o337-cb', 'data-c': 'label' }, 'Lab'),
+                h('label', { 'data-c': 'orphan-label' }, 'Plain'),
+                innerTree
+              ]),
+              children: [{ key: 'p1-c1', label: 'ChildP1' }]
+            },
+            { key: 'r2', label: 'SecondRow', isLeaf: true },
+            {
+              key: 'lazy',
+              label: 'LazyRow',
+              isLeaf: false,
+              icon: h('button', { type: 'button', 'data-c': 'lazy-btn' }, 'Load')
+            }
+          ],
+          expandOnClick: true,
+          selectable: true,
+          checkable: true,
+          loadData,
+          onNodeClick,
+          onSelect
+        }
+      })
+      const row1 = container.querySelector('[data-tiger-treeitem-key="s:p1"]') as HTMLElement
+      const row2 = container.querySelector('[data-tiger-treeitem-key="s:r2"]') as HTMLElement
+      await fireEvent.click(getByText('SecondRow'))
+      await nextTick()
+      expect(onSelect).toHaveBeenCalledTimes(1)
+      onNodeClick.mockClear()
+      onSelect.mockClear()
+      for (const name of ['btn', 'link', 'input', 'label', 'orphan-label']) {
+        const el = container.querySelector(`[data-c="${name}"]`) as HTMLElement
+        const notPrevented = el.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+        )
+        if (name === 'input') {
+          expect(notPrevented).toBe(true)
+        } else if (name === 'label' || name === 'orphan-label') {
+          // Preventing mousedown skips fallback focus on the row root; label for=input
+          // moves focus straight to its control while an orphan label keeps focus put.
+          expect(notPrevented).toBe(false)
+          if (name === 'label') {
+            ;(container.querySelector('#o337-cb') as HTMLElement).focus()
+            await nextTick()
+          }
+        }
+        await fireEvent.click(el)
+      }
+      const innerRow = container.querySelector(
+        '[data-testid="inner-tree"] [data-tiger-treeitem-key="s:inner-1"]'
+      ) as HTMLElement
+      await fireEvent.click(innerRow)
+      await fireEvent.click(container.querySelector('[data-c="lazy-btn"]') as HTMLElement)
+      await nextTick()
+
+      expect(onNodeClick).not.toHaveBeenCalled()
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(loadData).not.toHaveBeenCalled()
+      expect(row1.getAttribute('aria-expanded')).toBe('false')
+      expect(row1.getAttribute('aria-selected')).toBe('false')
+      expect(row1.getAttribute('tabindex')).toBe('-1')
+      expect(row2.getAttribute('aria-selected')).toBe('true')
+      expect(row2.getAttribute('tabindex')).toBe('0')
+    })
+
+    it('keeps row text, managed toggle, checkbox and row-root clicks working', async () => {
+      const onNodeClick = vi.fn()
+      const onSelect = vi.fn()
+      const onCheck = vi.fn()
+      const { container, getByText } = render(Tree, {
+        props: {
+          treeData: [
+            { key: 'p1', label: 'OuterOne', children: [{ key: 'c1', label: 'ChildOne' }] }
+          ],
+          expandOnClick: true,
+          selectable: true,
+          checkable: true,
+          onNodeClick,
+          onSelect,
+          onCheck
+        }
+      })
+      const row1 = container.querySelector('[data-tiger-treeitem-key="s:p1"]') as HTMLElement
+      await fireEvent.click(getByText('OuterOne'))
+      await nextTick()
+      expect(onNodeClick).toHaveBeenCalledTimes(1)
+      expect(onSelect).toHaveBeenCalledTimes(1)
+      expect(row1.getAttribute('aria-expanded')).toBe('true')
+      expect(row1.getAttribute('aria-selected')).toBe('true')
+      expect(row1.getAttribute('tabindex')).toBe('0')
+
+      const expandBtn = row1.querySelector('button[aria-hidden="true"]') as HTMLElement
+      await fireEvent.click(expandBtn.querySelector('svg') as SVGElement)
+      await nextTick()
+      expect(row1.getAttribute('aria-expanded')).toBe('false')
+
+      await fireEvent.click(row1.querySelector('[data-tiger-tree-check]') as HTMLElement)
+      await nextTick()
+      expect(onCheck).toHaveBeenCalledTimes(1)
+      expect(row1.getAttribute('aria-checked')).toBe('true')
+      expect(onNodeClick).toHaveBeenCalledTimes(1)
+
+      row1.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+      await nextTick()
+      expect(onNodeClick).toHaveBeenCalledTimes(2)
+    })
     it('should emit node-click event when node is clicked', async () => {
       const onNodeClick = vi.fn()
 

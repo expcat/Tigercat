@@ -98,7 +98,11 @@ import {
   type StyleValue
 } from '@expcat/tigercat-core'
 import { resolveTreeFilterExpansion } from '../../../core/src/internal/tree-filter'
-import { TREE_INLINE_CONTROL_SELECTOR } from '../../../core/src/internal/tree-inline-controls'
+import {
+  TREE_INLINE_CONTROL_SELECTOR,
+  isTreeRowEventTarget,
+  shouldPreventTreeRowMouseDown
+} from '../../../core/src/internal/tree-inline-controls'
 import { styleProp } from '../utils/style-prop'
 import { useDrag } from '../composables/useDrag'
 import { VirtualList } from './VirtualList'
@@ -796,11 +800,14 @@ export const Tree = defineComponent({
                 dropIndicator.value = null
               }
             : undefined,
-          onFocus: () => {
-            if (!row.disabled) activeKey.value = node.key
+          onFocus: (event: FocusEvent) => {
+            if (!row.disabled && isTreeRowEventTarget(event)) activeKey.value = node.key
+          },
+          onMousedown: (event: MouseEvent) => {
+            if (!row.disabled && shouldPreventTreeRowMouseDown(event)) event.preventDefault()
           },
           onClick: (event: MouseEvent) => {
-            if (row.disabled) return
+            if (row.disabled || !isTreeRowEventTarget(event)) return
             activeKey.value = node.key
             emit('node-click', node, event)
             const gate = loadGate(node)
