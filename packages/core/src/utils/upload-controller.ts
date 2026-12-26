@@ -73,6 +73,16 @@ export interface UploadController {
   dispose(): void
 }
 
+interface UploadChunkPlan {
+  file: File
+  chunkSize: number
+  chunks: readonly UploadChunk[]
+}
+
+function cloneUploadChunks(chunks: readonly UploadChunk[]): UploadChunk[] {
+  return chunks.map((chunk) => ({ ...chunk }))
+}
+
 export function createUploadController(options: {
   host: UploadControllerHost
   getConfig: () => UploadControllerConfig
@@ -234,7 +244,7 @@ export function createUploadController(options: {
     })
   }
 
-  async function uploadOne({ uid, file }: UploadFile): Promise<boolean> {
+  async function uploadOne({ uid, file }: UploadFile, planned?: UploadChunkPlan): Promise<boolean> {
     if (!file || disposed || removedUids.has(uid) || inflightUids.has(uid)) return false
 
     const config = options.getConfig()
@@ -252,7 +262,13 @@ export function createUploadController(options: {
 
       let chunks: UploadChunk[]
       try {
-        chunks = requestedSize ? createUploadChunks(file, requestedSize) : []
+        const effectiveChunkSize = requestedSize ? Math.max(1, Math.floor(requestedSize)) : 0
+        chunks =
+          planned && planned.file === file && planned.chunkSize === effectiveChunkSize
+            ? cloneUploadChunks(planned.chunks)
+            : requestedSize
+              ? createUploadChunks(file, requestedSize)
+              : []
       } catch (error) {
         failFile(uid, error)
         return false
@@ -313,10 +329,19 @@ export function createUploadController(options: {
 
     if (config.queue) {
       const queueItems: UploadQueueItem[] = []
+      const chunkPlans = new Map<string, UploadChunkPlan>()
       for (const item of files) {
         if (!item.file || removedUids.has(item.uid) || disposed) continue
         try {
-          queueItems.push(createUploadQueueItem(item.file, item.uid, config.chunkSize))
+          const queueItem = createUploadQueueItem(item.file, item.uid, config.chunkSize)
+          queueItems.push(queueItem)
+          if (config.customRequest && config.chunkSize && queueItem.chunks.length > 0) {
+            chunkPlans.set(item.uid, {
+              file: item.file,
+              chunkSize: Math.max(1, Math.floor(config.chunkSize)),
+              chunks: queueItem.chunks.map((chunk) => Object.freeze({ ...chunk }))
+            })
+          }
         } catch (error) {
           failFile(item.uid, error)
         }
@@ -328,7 +353,7 @@ export function createUploadController(options: {
           async (item) => {
             const uploadFile = liveList().find((candidate) => candidate.uid === item.id)
             if (!uploadFile || removedUids.has(item.id) || disposed) return false
-            return uploadOne(uploadFile)
+            return uploadOne(uploadFile, chunkPlans.get(item.id))
           },
           {
             concurrency: config.maxConcurrent,

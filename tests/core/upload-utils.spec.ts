@@ -424,6 +424,168 @@ describe('createUploadController', () => {
     controller.dispose()
   })
 
+  it.each([false, true])(
+    'slices queued chunks once for autoUpload=%s and isolates queue items from requests',
+    async (autoUpload) => {
+      const host = createHost()
+      const file = new File(['abcdefghijkl'], 'sample.bin', { type: 'text/plain' })
+      let sliceCount = 0
+      const originalSlice = file.slice.bind(file)
+      file.slice = (start, end) => {
+        sliceCount += 1
+        return originalSlice(start, end)
+      }
+      const requests: UploadRequestOptions[] = []
+      const publicSnapshots: number[][] = []
+      const onChunkProgress = vi.fn()
+      const controller = createUploadController({
+        host,
+        getConfig: () => ({
+          autoUpload,
+          queue: true,
+          maxConcurrent: 2,
+          resumable: false,
+          chunkSize: 2,
+          customRequest: (req) => {
+            requests.push(req)
+            req.onProgress?.(50)
+            req.onSuccess?.({})
+          }
+        }),
+        callbacks: {
+          onQueueChange: (items) => {
+            if (publicSnapshots.length === 0) {
+              publicSnapshots.push(items[0]?.chunks.map((c) => c.index) ?? [])
+            }
+            for (const item of items) {
+              item.chunks.reverse()
+              if (item.chunks[0]) item.chunks[0].start = -1
+            }
+          },
+          onChunkProgress
+        }
+      })
+
+      await controller.processFiles([file])
+      if (!autoUpload) await controller.submit()
+
+      expect(sliceCount).toBe(6)
+      expect(requests.map((r) => r.chunkIndex)).toEqual([0, 1, 2, 3, 4, 5])
+      expect(requests.map((r) => r.file.size)).toEqual([2, 2, 2, 2, 2, 2])
+      expect(
+        requests.map((r) => [r.chunk?.index, r.chunk?.start, r.chunk?.end, r.chunk?.size])
+      ).toEqual([
+        [0, 0, 2, 2],
+        [1, 2, 4, 2],
+        [2, 4, 6, 2],
+        [3, 6, 8, 2],
+        [4, 8, 10, 2],
+        [5, 10, 12, 2]
+      ])
+      expect(requests.every((r) => !Object.isFrozen(r.chunk))).toBe(true)
+      expect(publicSnapshots).toEqual([[0, 1, 2, 3, 4, 5]])
+      expect(requests.map((r) => r.chunk?.start)).toEqual([0, 2, 4, 6, 8, 10])
+      expect(onChunkProgress).toHaveBeenCalledTimes(6)
+      expect(host.snapshot()[0]?.status).toBe('success')
+      controller.dispose()
+    }
+  )
+
+  it('replans queued chunks when effective chunkSize changes after planning', async () => {
+    const host = createHost()
+    const file = new File(['abcdefghijkl'], 'size.bin', { lastModified: 1 })
+    let sliceCount = 0
+    const originalSlice = file.slice.bind(file)
+    file.slice = (start, end) => {
+      sliceCount += 1
+      return originalSlice(start, end)
+    }
+
+    let chunkSize = 2
+    const bodies: string[] = []
+    const controller = createUploadController({
+      host,
+      getConfig: () => ({
+        autoUpload: true,
+        queue: true,
+        maxConcurrent: 1,
+        resumable: false,
+        chunkSize,
+        customRequest: async (req) => {
+          bodies.push(await req.file.text())
+          req.onSuccess?.({})
+        }
+      }),
+      callbacks: {
+        onQueueChange: () => {
+          chunkSize = 4
+        }
+      }
+    })
+
+    await controller.processFiles([file])
+
+    expect(sliceCount).toBe(9)
+    expect(bodies).toEqual(['abcd', 'efgh', 'ijkl'])
+    expect(host.snapshot()[0]?.status).toBe('success')
+    controller.dispose()
+  })
+
+  it('replans queued chunks when controlled fileList swaps the File after planning', async () => {
+    const plannedFile = new File(['mnopqrstuvwx'], 'planned.bin', { lastModified: 2 })
+    const swappedFile = new File(['ABCDEFGHIJKL'], 'swapped.bin', { lastModified: 3 })
+    let plannedSlices = 0
+    let swappedSlices = 0
+    const plannedSlice = plannedFile.slice.bind(plannedFile)
+    plannedFile.slice = (start, end) => {
+      plannedSlices += 1
+      return plannedSlice(start, end)
+    }
+    const replacementSlice = swappedFile.slice.bind(swappedFile)
+    swappedFile.slice = (start, end) => {
+      swappedSlices += 1
+      return replacementSlice(start, end)
+    }
+
+    const host = createHost([
+      { uid: 'swap-1', name: plannedFile.name, status: 'ready', file: plannedFile }
+    ])
+    const bodies: string[] = []
+    let swapped = false
+    const controller = createUploadController({
+      host,
+      getConfig: () => ({
+        autoUpload: false,
+        queue: true,
+        maxConcurrent: 1,
+        resumable: false,
+        chunkSize: 2,
+        customRequest: async (req) => {
+          bodies.push(await req.file.text())
+          req.onSuccess?.({})
+        }
+      }),
+      callbacks: {
+        onQueueChange: () => {
+          if (!swapped) {
+            swapped = true
+            host.setFileList([
+              { uid: 'swap-1', name: swappedFile.name, status: 'queued', file: swappedFile }
+            ])
+          }
+        }
+      }
+    })
+
+    await controller.submit()
+
+    expect(plannedSlices).toBe(6)
+    expect(swappedSlices).toBe(6)
+    expect(bodies).toEqual(['AB', 'CD', 'EF', 'GH', 'IJ', 'KL'])
+    expect(host.snapshot()[0]?.status).toBe('success')
+    controller.dispose()
+  })
+
   it('ignores pending validation results after disposal', async () => {
     const host = createHost()
     const setFileList = vi.spyOn(host, 'setFileList')

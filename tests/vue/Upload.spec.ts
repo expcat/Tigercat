@@ -370,6 +370,66 @@ describe('Upload', () => {
       expect(customRequest.mock.calls[0]?.[0].file.name).toBe('ok.txt')
     })
 
+    it('slices queued chunks once on submit and keeps customRequest order after queue-change', async () => {
+      const file = new File(['abcdefghijkl'], 'queued.bin', { type: 'application/octet-stream' })
+      let sliceCount = 0
+      const originalSlice = file.slice.bind(file)
+      file.slice = (start, end) => {
+        sliceCount += 1
+        return originalSlice(start, end)
+      }
+      const customRequest = vi.fn((req: UploadRequestOptions) => {
+        req.onProgress?.(50)
+        req.onSuccess?.({})
+      })
+      const onQueueChange = vi.fn((items: import('@expcat/tigercat-core').UploadQueueItem[]) => {
+        for (const item of items) {
+          item.chunks.reverse()
+          if (item.chunks[0]) item.chunks[0].start = -1
+        }
+      })
+      const onChunkProgress = vi.fn()
+      let uploadRef: { submit: () => Promise<void> } | undefined
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(Upload, {
+              ref: (instance) => {
+                uploadRef = (instance ?? undefined) as { submit: () => Promise<void> } | undefined
+              },
+              autoUpload: false,
+              queue: true,
+              chunkSize: 2,
+              customRequest,
+              onQueueChange,
+              onChunkProgress
+            })
+        }
+      })
+      const { container } = render(Host)
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement
+
+      await fireEvent.change(input, { target: { files: [file] } })
+      expect(customRequest).not.toHaveBeenCalled()
+
+      await uploadRef?.submit()
+
+      await waitFor(() => expect(customRequest).toHaveBeenCalledTimes(6))
+      expect(sliceCount).toBe(6)
+      expect(customRequest.mock.calls.map(([req]) => req.chunkIndex)).toEqual([0, 1, 2, 3, 4, 5])
+      expect(customRequest.mock.calls.map(([req]) => [req.chunk?.start, req.chunk?.end])).toEqual([
+        [0, 2],
+        [2, 4],
+        [4, 6],
+        [6, 8],
+        [8, 10],
+        [10, 12]
+      ])
+      expect(onChunkProgress).toHaveBeenCalledTimes(6)
+      expect(onChunkProgress.mock.calls.map(([chunk]) => chunk.start)).toEqual([0, 2, 4, 6, 8, 10])
+      expect(onQueueChange.mock.lastCall?.[0]?.[0]?.status).toBe('success')
+    })
+
     it('should emit change event when file is selected', async () => {
       const onChange = vi.fn()
       const { container } = render(Upload, {

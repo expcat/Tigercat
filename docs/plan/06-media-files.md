@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                                                                                                                                                                                              |
 | O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载           | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                                                                                                                                                                                             |
-| O118 | W2   | 双端 | 自动和手动队列为自定义请求切出两套相同分片                       | C15-F03 | 自定义请求收到原有顺序的分片，手动和自动路径只切一次。                                                                                                                                                                                                      |
 | O119 | W2   | 双端 | FileManager 的每个可视项反向扫描整个目录                         | C15-F04 | 可见项从窗口取得源索引，渲染不反向扫描整目录。                                                                                                                                                                                                              |
 | O120 | W2   | 双端 | FileManager 网格滚动重建不变的目录行键，并对网格反复读取同一间距 | C15-F05 | 稳定目录滚动复用行键；一轮网格测量只读一次间距。                                                                                                                                                                                                            |
 | O121 | W5   | 测试 | FileManager 两端可合并相同目录和配置的首屏测试                   | C15-F06 | FileManager 两端减少重复首屏挂载，保留目录与选项行为。                                                                                                                                                                                                      |
@@ -43,14 +42,6 @@
 - **收益（估算依据）**　可少 1 个 case 和 1 次 render。B00 Vue ImageGroup 的 12 例文件窗口合计 97.582 ms。删除后的次数、覆盖率和时间尚未测量。
 - **消费方与回归**　Vue 默认 slot/attrs 与 ARIA。保留独立 axe、React 透传 id/data 用例、预览受控和注册顺序、重复 src 删除、空或杂合子节点测试，及 Gallery 的键盘组合用例。
 - **本地验证**　`pnpm exec vitest run tests/vue/ImageGroup.spec.ts`、`TIGER_A11Y=1 pnpm exec vitest run tests/vue/ImageGroup.spec.ts`、`pnpm test:coverage:report`。
-
-### O118 自动和手动队列为自定义请求切出两套相同分片
-
-- **现状**　`packages/core/src/utils/upload-queue-utils.ts:8–28,35–46` 在创建队列项时执行 `File.slice`。自动 `packages/core/src/utils/upload-controller.ts:293–303` 和手动 `:378–388` 的 worker 仍走 `uploadOne`，`:242–243` 重建分片。Node 25.5.0 上给单个 12 B File 计 `slice`，`chunkSize=2`、队列开启，自动和手动各发生 12 次切片，全部在首次请求前完成。
-- **实施**　在共用队列准备入口留存本次规划的 File、分片尺寸和不可变 Blob 载荷，worker 在计划匹配时使用各分片，公开队列项和 request 的描述对象继续各自交付，避免消费回调的对象修改影响另一侧。File 或有效尺寸发生变化时以当前请求配置重做规划，保留现有默认 XHR 的队列载荷。复现每次 12 → 6 次 `slice`，6 次网络请求不变。
-- **收益（估算依据）**　队列每个多分片文件能少构造一次 Blob 切片序列。实测为分片构造次数，暂无主线程耗时和内存节省值。
-- **消费方与回归**　双端 Upload 的 `processFiles` 和 `submit`、`onQueueChange` 的分片载荷、自定义请求、默认 XHR、`onChunkProgress`、重试分片记录和受控 fileList 更换 File。避免将现行 `createUploadQueueItem` 降成缺少公共 `chunks` 的对象。
-- **本地验证**　`pnpm exec vitest run tests/core/upload-utils.spec.ts tests/react/Upload.spec.tsx tests/vue/Upload.spec.ts`。
 
 ### O119 FileManager 的每个可视项反向扫描整个目录
 
