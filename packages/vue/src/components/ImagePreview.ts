@@ -38,6 +38,7 @@ import {
   imageViewerIcons,
   isBrowser,
   LIGHTBOX_SCALE_STEP,
+  LIGHTBOX_SWIPE_THRESHOLD,
   lightboxShouldClose,
   mergeTigerLocale,
   nextIconPath,
@@ -106,7 +107,7 @@ export const ImagePreview = defineComponent({
     minScale: { type: Number, default: undefined },
     maxScale: { type: Number, default: undefined },
     touchSwipeable: { type: Boolean, default: true },
-    touchSwipeThreshold: { type: Number, default: 48 },
+    touchSwipeThreshold: { type: Number, default: LIGHTBOX_SWIPE_THRESHOLD },
     zoomable: { type: Boolean, default: true },
     rotatable: { type: Boolean, default: true },
     showNav: { type: Boolean, default: true },
@@ -159,10 +160,7 @@ export const ImagePreview = defineComponent({
       () => [isOpen.value, props.currentIndex, resolved.value.length] as const,
       ([open, current, length]) => {
         if (!open) return
-        index.value = clampLightboxIndex(
-          typeof current === 'number' && Number.isFinite(current) ? current : 0,
-          length
-        )
+        index.value = clampLightboxIndex(current ?? 0, length)
         resetTransform()
       },
       { immediate: true }

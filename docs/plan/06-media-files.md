@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                                                                                                                                                                                                                  |
 | ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                                                                                                                                                                                              |
-| O115 | W2   | 双端 | React ImagePreview 从 Infinity 交回索引控制时短暂提交末图        | C14-F07 | Infinity 回退不临时提交错误末图，仍尊重有效受控索引。                                                                                                                                                                                                       |
 | O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载           | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                                                                                                                                                                                             |
 | O117 | W2   | 双端 | 超过分片上限的文件停在上传中或排队中                             | C15-F01 | 超过分片上限会终结为 error 并通知，队列能继续。                                                                                                                                                                                                             |
 | O118 | W2   | 双端 | 自动和手动队列为自定义请求切出两套相同分片                       | C15-F03 | 自定义请求收到原有顺序的分片，手动和自动路径只切一次。                                                                                                                                                                                                      |
@@ -37,14 +36,6 @@
 - **收益（估算依据）**　可少 2 个用例及各 1 次组件渲染/绘制准备。未测删除后的耗时或覆盖率。B00 整个 React/Vue Signature spec 用例窗口分别为 149.437 / 101.743 ms，不可当作两条用例的节省。
 - **消费方与回归**　两端只读可聚焦、ARIA、绘制变化事件与 payload 必须由所保留用例继续保护。两个 axe 调用及独立 a11y 套件保留。B00 `BASELINE.md:5689,5890` 是 statements/functions/branches/lines 的逐文件覆盖快照，不能据此声称删后满足全仓门槛。
 - **本地验证**　`pnpm exec vitest run tests/react/Signature.spec.tsx tests/vue/Signature.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O115 React ImagePreview 从 Infinity 交回索引控制时短暂提交末图
-
-- **现状**　React `packages/react/src/components/ImagePreview.tsx:125–128,158–167` 为内部状态各写一份钳制，`Infinity` 经 Math.min 落到末图。Vue `packages/vue/src/components/ImagePreview.ts:156–166` 用 Core `clampLightboxIndex`。
-- **实施**　React 两处使用现有 `clampLightboxIndex(currentIndex ?? 0, resolved.length)`，Vue 的重复有限数守卫可直接交给同一 helper。若同次整理默认值，双端可引用值为 48 的 `LIGHTBOX_SWIPE_THRESHOLD`，继续导出同名常量。预计移除本输入中 1 次错误提交。
-- **收益（实测依据）**　边界输入下 React 多提交一次错误图和计数，可以一起消除两处独立钳制。
-- **消费方与回归**　双端 ImagePreview、Image 和 ImageGroup 子预览、Gallery 的打开与键盘聚焦、重置 transform、轮播和 alt/计数、SSR 与下载。使用常量替换默认字面量时检查生成的默认值文档。
-- **本地验证**　`pnpm exec vitest run tests/core/image-lightbox.spec.ts tests/react/{ImagePreview,ImagePreview.ssr,w9-t02}.spec.tsx tests/vue/{ImagePreview,ImagePreview.ssr,w9-t02}.spec.ts`、`pnpm exec playwright test e2e/interaction.spec.ts`。
 
 ### O116 Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载
 
