@@ -2,7 +2,12 @@
  * @vitest-environment happy-dom
  */
 
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { build } from 'esbuild'
 import { describe, it, expect, vi } from 'vitest'
+import * as vue from 'vue'
 import { defineComponent, h, nextTick, onUpdated, ref } from 'vue'
 import { render, fireEvent } from '@testing-library/vue'
 import * as core from '@expcat/tigercat-core'
@@ -392,6 +397,123 @@ describe('VirtualList', () => {
       vi.unstubAllEnvs()
       Object.defineProperty(Element.prototype, 'scrollHeight', original)
       warnSpy.mockRestore()
+      core.resetDevWarnCache()
+    }
+  })
+
+  it('uses only literal NODE_ENV guard and skips diagnostic getItemKey in production bundles', async () => {
+    const sourcePath = path.resolve(process.cwd(), 'packages/vue/src/components/VirtualList.ts')
+    const source = readFileSync(sourcePath, 'utf8')
+
+    async function loadWithLiteralEnv(nodeEnv: string, minify: boolean) {
+      const result = await build({
+        stdin: {
+          contents: source,
+          resolveDir: path.dirname(sourcePath),
+          loader: 'ts'
+        },
+        bundle: true,
+        write: false,
+        format: 'cjs',
+        platform: 'neutral',
+        minify,
+        external: ['vue', '@expcat/tigercat-core'],
+        define: { 'process.env.NODE_ENV': JSON.stringify(nodeEnv) },
+        logLevel: 'silent'
+      })
+      const code = result.outputFiles[0].text
+      const mod = { exports: {} as Record<string, unknown> }
+      // Sandbox has no `process` global: only static replacement can provide NODE_ENV.
+      runInNewContext(code, {
+        module: mod,
+        exports: mod.exports,
+        require: (id: string) => (id === 'vue' ? vue : core)
+      })
+      return { code, Component: mod.exports.VirtualList as typeof VirtualList }
+    }
+
+    const devWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!
+    let scrollHeightReads = 0
+    Object.defineProperty(Element.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        if (this.getAttribute('role') === 'listitem') {
+          scrollHeightReads += 1
+          return 90
+        }
+        return 0
+      }
+    })
+    try {
+      core.resetDevWarnCache()
+      const devBuilt = await loadWithLiteralEnv('development', false)
+      const devList = render(devBuilt.Component, {
+        props: { itemCount: 20, itemHeight: 40, height: 120, overscan: 0, className: 'dev-a' },
+        slots: { default: ({ index }: { index: number }) => `Item ${index}` }
+      })
+      await nextTick()
+      expect(devWarnSpy).toHaveBeenCalledTimes(1)
+      expect(devWarnSpy).toHaveBeenCalledWith(
+        'Fixed row height 40px is smaller than the measured content (90px)'
+      )
+      await devList.rerender({
+        itemCount: 20,
+        itemHeight: 40,
+        height: 120,
+        overscan: 0,
+        className: 'dev-b'
+      })
+      await nextTick()
+      expect(devWarnSpy).toHaveBeenCalledTimes(1)
+      devList.unmount()
+
+      core.resetDevWarnCache()
+      devWarnSpy.mockClear()
+      scrollHeightReads = 0
+      const prodBuilt = await loadWithLiteralEnv('production', true)
+      expect(prodBuilt.code).not.toContain('process')
+      expect(prodBuilt.code).not.toContain('VirtualList.itemHeight')
+      expect(prodBuilt.code).not.toContain('is smaller than the measured content')
+      expect(prodBuilt.code).not.toContain('JSON.stringify')
+
+      const keySpy = vi.fn((index: number) => `prod-row-${index}`)
+      const prodList = render(prodBuilt.Component, {
+        props: {
+          itemCount: 20,
+          itemHeight: 40,
+          height: 120,
+          overscan: 0,
+          className: 'prod-a',
+          getItemKey: keySpy
+        },
+        slots: { default: ({ index }: { index: number }) => `Item ${index}` }
+      })
+      await nextTick()
+      const rowCount = prodList.container.querySelectorAll('[role="listitem"]').length
+      expect(rowCount).toBeGreaterThan(0)
+      expect(keySpy).toHaveBeenCalledTimes(rowCount)
+      expect(devWarnSpy).not.toHaveBeenCalled()
+      expect(scrollHeightReads).toBe(0)
+
+      keySpy.mockClear()
+      await prodList.rerender({
+        itemCount: 20,
+        itemHeight: 40,
+        height: 120,
+        overscan: 0,
+        className: 'prod-b',
+        getItemKey: keySpy
+      })
+      await nextTick()
+      expect(keySpy).toHaveBeenCalledTimes(rowCount)
+      expect(devWarnSpy).not.toHaveBeenCalled()
+      expect(scrollHeightReads).toBe(0)
+      prodList.unmount()
+      expect(source).not.toContain('import.meta')
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', original)
+      devWarnSpy.mockRestore()
       core.resetDevWarnCache()
     }
   })

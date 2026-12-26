@@ -233,16 +233,15 @@ export const VirtualList = defineComponent({
         lastFixedDiagSignature = null
         return
       }
-      const start = range.value.startIndex
-      const end = range.value.endIndex
-      const keys: Array<string | number> = []
-      for (let i = start; i <= end; i++) keys.push(props.getItemKey ? props.getItemKey(i) : i)
-      const signature = JSON.stringify([props.itemHeight ?? 0, keys])
-      if (signature === lastFixedDiagSignature) return
-      lastFixedDiagSignature = signature
-      const viteDev = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
       try {
-        if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production' && viteDev !== false) {
+        if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production') {
+          const start = range.value.startIndex
+          const end = range.value.endIndex
+          const keys: Array<string | number> = []
+          for (let i = start; i <= end; i++) keys.push(props.getItemKey ? props.getItemKey(i) : i)
+          const signature = JSON.stringify([props.itemHeight ?? 0, keys])
+          if (signature === lastFixedDiagSignature) return
+          lastFixedDiagSignature = signature
           for (const el of readWindowRowEls()) {
             warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
           }
