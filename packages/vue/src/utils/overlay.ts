@@ -35,6 +35,8 @@ import {
   onBeforeUnmount,
   onUpdated,
   toValue,
+  getCurrentInstance,
+  cloneVNode,
   type MaybeRefOrGetter,
   type Ref,
   type VNodeChild
@@ -222,12 +224,41 @@ export function trackVuePortaledNode(layer: VNodeChild): VNodeChild {
   return withDirectives(layer, [[portaledOverlayLifecycle]])
 }
 
+/**
+ * True while the rendering component mounts against server markup. Lifecycle
+ * hooks registered during render miss Vue's cached `instance.m`, so the
+ * re-render is scheduled from `onVnodeMounted` on the in-place layer vnode.
+ */
+function isHydrationMount(): boolean {
+  const instance = getCurrentInstance()
+  return instance != null && !instance.isMounted && instance.vnode.el != null
+}
+
+const hydrationRerenderQueued = new WeakSet<object>()
+
+function wrapInPlaceHydration(layer: VNodeChild): VNodeChild {
+  if (!isVNode(layer)) return layer
+  const instance = getCurrentInstance()
+  if (!instance) return layer
+  return cloneVNode(layer, {
+    onVnodeMounted: () => {
+      if (hydrationRerenderQueued.has(instance) || instance.isUnmounted) return
+      hydrationRerenderQueued.add(instance)
+      Promise.resolve().then(() => {
+        hydrationRerenderQueued.delete(instance)
+        if (!instance.isUnmounted) instance.update()
+      })
+    }
+  })
+}
+
 export function renderVueBodyTeleport(children: VNodeChild, disabled = false): VNodeChild {
   if (children == null || typeof children === 'boolean') return children
-  const target = isBrowser() ? resolveAnchoredOverlayTarget(null) : null
+  const inPlaceHydration = isBrowser() && !disabled && isHydrationMount()
+  const target = isBrowser() && !inPlaceHydration ? resolveAnchoredOverlayTarget(null) : null
   const layeredChildren = wrapVueOverlayLayer(children, target)
-  if (disabled || !isBrowser()) {
-    return layeredChildren
+  if (disabled || inPlaceHydration || !isBrowser()) {
+    return inPlaceHydration ? wrapInPlaceHydration(layeredChildren) : layeredChildren
   }
   return h(Teleport as never, { to: target ?? 'body', disabled: !target }, [layeredChildren])
 }
@@ -238,8 +269,10 @@ export function renderVueOverlayTeleport(
   disabled = false
 ): VNodeChild {
   if (children == null || typeof children === 'boolean') return children
-  const layeredChildren = wrapVueOverlayLayer(children, target)
+  const inPlaceHydration = isBrowser() && !disabled && !!target && isHydrationMount()
+  const layeredChildren = wrapVueOverlayLayer(children, inPlaceHydration ? null : target)
   if (disabled || !target || !isBrowser()) return layeredChildren
+  if (inPlaceHydration) return wrapInPlaceHydration(layeredChildren)
   return h(Teleport as never, { to: target }, [layeredChildren])
 }
 
