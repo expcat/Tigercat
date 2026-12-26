@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                                                                                                                                                                                                                  |
 | ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                                                                                                                                                                                              |
-| O113 | W2   | 双端 | React ImageCompare 挂入同源 iframe 时拒绝有效手柄                | C14-F05 | 同源 iframe 手柄能完成 75% 拖动，背景点击不拖动。                                                                                                                                                                                                           |
 | O114 | W2   | 双端 | Vue ImageCropper 换输出格式时可能用新扩展名交付旧编码            | C14-F06 | 切换格式后扩展名、MIME 与实际编码一致。                                                                                                                                                                                                                     |
 | O115 | W2   | 双端 | React ImagePreview 从 Infinity 交回索引控制时短暂提交末图        | C14-F07 | Infinity 回退不临时提交错误末图，仍尊重有效受控索引。                                                                                                                                                                                                       |
 | O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载           | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                                                                                                                                                                                             |
@@ -39,14 +38,6 @@
 - **收益（估算依据）**　可少 2 个用例及各 1 次组件渲染/绘制准备。未测删除后的耗时或覆盖率。B00 整个 React/Vue Signature spec 用例窗口分别为 149.437 / 101.743 ms，不可当作两条用例的节省。
 - **消费方与回归**　两端只读可聚焦、ARIA、绘制变化事件与 payload 必须由所保留用例继续保护。两个 axe 调用及独立 a11y 套件保留。B00 `BASELINE.md:5689,5890` 是 statements/functions/branches/lines 的逐文件覆盖快照，不能据此声称删后满足全仓门槛。
 - **本地验证**　`pnpm exec vitest run tests/react/Signature.spec.tsx tests/vue/Signature.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O113 React ImageCompare 挂入同源 iframe 时拒绝有效手柄
-
-- **现状**　React `packages/react/src/components/ImageCompare.tsx:175–194` 在接线 ownerDocument 前调用 `isImageCompareHandleTarget`。Core `packages/core/src/utils/image-compare-utils.ts:170–191` 以当前 Window 的 `Element`/`Node` 判定手柄和 target。200 px 组件中，顶层 React 挂入 iframe 后从 x=100 按下、x=150 移动与松开，位置仍 50，事件 0 次。
-- **实施**　在 Core 手柄和 target 的节点判定兼顾当前 Window 与节点所属 Window，参考 `packages/core/src/utils/focus-utils.ts:7–11` 的同源 DOM 判定。保留子节点和文本节点、空 target、背景交互过滤，以及后续 ownerDocument 接线。在失败输入恢复 1 次拖动和 1 次位置更新。
-- **收益（实测依据）**　影响顶层运行应用而将组件挂入同源 iframe 的消费方式。该场景 React 拖动完全无效。
-- **消费方与回归**　两端 ImageCompare、Core 根 helper、Vue adopt 节点、React portal/跨文档 mount、手柄外的插槽、触摸、SSR、默认拖动和键盘。避免去掉同 Window 检查，否则会影响当前能工作的 Vue adopt 节点。
-- **本地验证**　`pnpm exec vitest run tests/core/image-compare-utils.spec.ts tests/react/ImageCompare.spec.tsx tests/vue/ImageCompare.spec.ts`。
 
 ### O114 Vue ImageCropper 换输出格式时可能用新扩展名交付旧编码
 
