@@ -100,6 +100,7 @@ import {
 import { resolveTreeFilterExpansion } from '../../../core/src/internal/tree-filter'
 import {
   TREE_INLINE_CONTROL_SELECTOR,
+  hasTreeInlineDescendantFocus,
   isTreeRowEventTarget,
   shouldPreventTreeRowMouseDown
 } from '../../../core/src/internal/tree-inline-controls'
@@ -662,7 +663,8 @@ export const Tree = defineComponent({
         lastAlignedKey = key
         if (!activeKeyChanged && !focusInsideTree && !focusBeforeUpdate) return
         await nextTick()
-        itemRefs.get(treeKeyId(key))?.focus()
+        const rowEl = itemRefs.get(treeKeyId(key))
+        if (!hasTreeInlineDescendantFocus(rowEl)) rowEl?.focus()
       },
       { flush: 'post' }
     )

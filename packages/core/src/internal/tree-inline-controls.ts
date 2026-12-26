@@ -36,3 +36,18 @@ export function shouldPreventTreeRowMouseDown(event: {
     control && !(control.parentElement === rowEl && control.getAttribute('aria-hidden') === 'true')
   )
 }
+
+export function hasTreeInlineDescendantFocus(targetRow: HTMLElement | null | undefined): boolean {
+  if (!targetRow?.isConnected) return false
+  const treeRoot = targetRow.closest('[data-tiger-tree-root]')
+  const active = targetRow.ownerDocument.activeElement as HTMLElement | null
+  if (!active || active === targetRow || !treeRoot?.contains(active)) {
+    return false
+  }
+  if (active.hasAttribute('data-tiger-treeitem-key')) {
+    return active.closest('[data-tiger-tree-root]') !== treeRoot
+  }
+  const rowEl = active.closest('[data-tiger-treeitem-key]')
+  const control = active.closest(TREE_INLINE_CONTROL_SELECTOR)
+  return rowEl !== control?.parentElement || control?.getAttribute('aria-hidden') !== 'true'
+}

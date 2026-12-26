@@ -10,6 +10,7 @@ import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
 import { Tree } from '@expcat/tigercat-react/Tree'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { axe, expectNoA11yViolations } from '../utils/react'
+import { installFrameScheduler } from '../utils/frame-scheduler'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import React from 'react'
@@ -580,6 +581,137 @@ describe('Tree', () => {
       await waitFor(() =>
         expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Zebra' }))
       )
+    })
+
+    it('keeps focus on inline input and button across frames and updates while row keys still work', async () => {
+      const renderTree = (className: string, itemHeight = 32) => (
+        <Tree
+          className={className}
+          itemHeight={itemHeight}
+          treeData={[
+            { key: 'r1', label: 'Alpha' },
+            {
+              key: 'r2',
+              label: 'Beta',
+              icon: (
+                <>
+                  <input aria-label="inline-name" />
+                  <button type="button" aria-label="inline-action">
+                    Act
+                  </button>
+                </>
+              )
+            },
+            { key: 'r3', label: 'Gamma' }
+          ]}
+        />
+      )
+      const { container, getByLabelText, rerender } = render(renderTree('initial'))
+      const rows = () =>
+        Array.from(container.querySelectorAll('[role="treeitem"]')) as HTMLElement[]
+      const input = getByLabelText('inline-name') as HTMLInputElement
+      const button = getByLabelText('inline-action') as HTMLButtonElement
+      const twoFrames = () =>
+        act(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+            )
+        )
+
+      await act(async () => {
+        rows()[0].focus()
+      })
+      expect(document.activeElement).toBe(rows()[0])
+
+      await act(async () => {
+        input.focus()
+      })
+      expect(document.activeElement).toBe(input)
+      await twoFrames()
+      expect(document.activeElement).toBe(input)
+
+      await act(async () => {
+        rerender(renderTree('updated', 40))
+      })
+      await twoFrames()
+      expect(document.activeElement).toBe(input)
+
+      expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(true)
+      await twoFrames()
+      expect(document.activeElement).toBe(input)
+
+      await act(async () => {
+        button.focus()
+      })
+      await twoFrames()
+      expect(document.activeElement).toBe(button)
+
+      await act(async () => {
+        rows()[0].focus()
+      })
+      fireEvent.keyDown(rows()[0], { key: 'ArrowDown' })
+      await twoFrames()
+      expect(document.activeElement).toBe(rows()[1])
+      expect(rows()[1]).toHaveAttribute('tabindex', '0')
+      expect(rows()[0]).toHaveAttribute('tabindex', '-1')
+
+      fireEvent.keyDown(rows()[1], { key: 'End' })
+      await twoFrames()
+      expect(document.activeElement).toBe(rows()[2])
+
+      fireEvent.keyDown(rows()[2], { key: 'Home' })
+      await twoFrames()
+      expect(document.activeElement).toBe(rows()[0])
+    })
+
+    it('protects inline focus landing between queued frames and falls back after unmount', async () => {
+      const frames = installFrameScheduler()
+      try {
+        const withSpan = [
+          { key: 'r1', label: 'Alpha' },
+          { key: 'r2', label: 'Beta', icon: <span tabIndex={0} data-inline-span="" /> }
+        ]
+        const { container, rerender } = render(<Tree treeData={withSpan} />)
+        const rows = container.querySelectorAll('[role="treeitem"]') as NodeListOf<HTMLElement>
+        await act(async () => {
+          rows[0].focus()
+        })
+        act(() => frames.flush())
+
+        fireEvent.keyDown(rows[0], { key: 'ArrowDown' })
+        const span = container.querySelector('[data-inline-span]') as HTMLElement
+        await act(async () => {
+          span.focus()
+        })
+        expect(document.activeElement).toBe(span)
+        act(() => {
+          frames.flush()
+          frames.flush()
+          frames.flush()
+        })
+        expect(document.activeElement).toBe(span)
+
+        await act(async () => {
+          rerender(
+            <Tree
+              itemHeight={40}
+              treeData={[
+                { key: 'r1', label: 'Alpha' },
+                { key: 'r2', label: 'Beta' }
+              ]}
+            />
+          )
+          frames.flush()
+        })
+        const updatedRows = container.querySelectorAll(
+          '[role="treeitem"]'
+        ) as NodeListOf<HTMLElement>
+        expect(container.contains(span)).toBe(false)
+        expect(document.activeElement).toBe(updatedRows[1])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
   })
 

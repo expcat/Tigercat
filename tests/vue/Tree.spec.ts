@@ -661,6 +661,56 @@ describe('Tree', () => {
         container.querySelector('[data-tiger-treeitem-key="s:z1"]')
       )
     })
+
+    it('keeps focus on inline input and button across geometry updates and row keys', async () => {
+      const data = [
+        { key: 'r1', label: 'Alpha' },
+        {
+          key: 'r2',
+          label: 'Beta',
+          icon: h('div', [
+            h('input', { 'aria-label': 'vue-inline-name' }),
+            h('button', { type: 'button', 'aria-label': 'vue-inline-action' }, 'Act')
+          ])
+        },
+        { key: 'r3', label: 'Gamma' }
+      ]
+      const { container, rerender } = render(Tree, { props: { treeData: data, itemHeight: 32 } })
+      const rows = () =>
+        Array.from(container.querySelectorAll('[role="treeitem"]')) as HTMLElement[]
+      const input = container.querySelector('[aria-label="vue-inline-name"]') as HTMLInputElement
+      const button = container.querySelector(
+        '[aria-label="vue-inline-action"]'
+      ) as HTMLButtonElement
+      const settle = async () => {
+        await nextTick()
+        await nextTick()
+        await Promise.resolve()
+      }
+
+      rows()[0].focus()
+      await settle()
+      input.focus()
+      await settle()
+      expect(document.activeElement).toBe(input)
+
+      await rerender({ treeData: data, itemHeight: 40 })
+      await settle()
+      expect(document.activeElement).toBe(input)
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      await settle()
+      expect(document.activeElement).toBe(input)
+
+      button.focus()
+      await settle()
+      expect(document.activeElement).toBe(button)
+
+      rows()[0].focus()
+      rows()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      await settle()
+      expect(document.activeElement).toBe(rows()[1])
+    })
   })
 
   describe('Selection', () => {

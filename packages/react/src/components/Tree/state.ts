@@ -55,7 +55,10 @@ import {
   type VirtualListHandle
 } from '@expcat/tigercat-core'
 import { resolveTreeFilterExpansion } from '../../../../core/src/internal/tree-filter'
-import { isTreeRowEventTarget } from '../../../../core/src/internal/tree-inline-controls'
+import {
+  hasTreeInlineDescendantFocus,
+  isTreeRowEventTarget
+} from '../../../../core/src/internal/tree-inline-controls'
 import { useTigerConfig } from '../tiger-config'
 import { useDrag } from '../../hooks/useDrag'
 import { isNodeOfAnyRealm } from '../../utils/node-realm'
@@ -594,7 +597,10 @@ export function useTreeState(props: TreeProps): TreeContext & {
         }
         const id = treeKeyId(patch.activeKey)
         requestAnimationFrame(() => {
-          requestAnimationFrame(() => itemRefs.current.get(id)?.focus())
+          requestAnimationFrame(() => {
+            const target = itemRefs.current.get(id)
+            if (!hasTreeInlineDescendantFocus(target)) target?.focus()
+          })
         })
       }
       if (patch.expandKey !== undefined) handleExpand(patch.expandKey)
@@ -680,7 +686,10 @@ export function useTreeState(props: TreeProps): TreeContext & {
     const activeKeyChanged = !sameTreeKey(lastAlignedKeyRef.current, activeKey)
     lastAlignedKeyRef.current = activeKey
     if (!activeKeyChanged && !focusInsideTreeRef.current) return
-    const focus = () => itemRefs.current.get(treeKeyId(activeKey))?.focus()
+    const focus = () => {
+      const target = itemRefs.current.get(treeKeyId(activeKey))
+      if (!hasTreeInlineDescendantFocus(target)) target?.focus()
+    }
     focus()
     const frame = requestAnimationFrame(focus)
     return () => cancelAnimationFrame(frame)
