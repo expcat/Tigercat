@@ -12,11 +12,12 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                             |
-| ---- | ---- | ---- | ------------------------------------------------------ | ------- | ------------------------------------------------------ |
-| O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试        | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。         |
-| O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载 | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。        |
-| O121 | W5   | 测试 | FileManager 两端可合并相同目录和配置的首屏测试         | C15-F06 | FileManager 两端减少重复首屏挂载，保留目录与选项行为。 |
+| 编号 | 波次 | 端   | 任务                                                                                          | 来源    | 可观察验收                                                                        |
+| ---- | ---- | ---- | --------------------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------- |
+| O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                                               | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                    |
+| O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载                                        | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                   |
+| O121 | W5   | 测试 | FileManager 两端可合并相同目录和配置的首屏测试                                                | C15-F06 | FileManager 两端减少重复首屏挂载，保留目录与选项行为。                            |
+| O350 | W2   | Vue  | Vue FileManager currentPath/defaultCurrentPath 运行时 PropType 窄化为 string[] 拒绝数字路径段 | I01-F79 | Vue FileManager 的 currentPath 与 defaultCurrentPath 运行时 PropType 改为 (string | number)[]，使 InstanceType<typeof FileManager>['$props']、h(FileManager, ...) 与 .vue 模板传数字路径段类型检查通过且与 VueFileManagerProps 一致。 |
 
 ## 实施与验证
 
@@ -45,6 +46,14 @@
 - **收益（估算依据）**　两端各少 3 个 case、3 次 mount。用例合并后的时间和覆盖率需复测。
 - **消费方与回归**　保留两端 locale breadcrumb、深层 path、空态、键盘 focus/选择、当前目录重排、Vue ResizeObserver 清理和 axe。Core 目录过滤/排序用例保留其参数分支，两个框架保留自己的 DOM 绑定断言。
 - **本地验证**　`pnpm exec vitest run tests/react/FileManager.spec.tsx tests/vue/FileManager.spec.ts`、`TIGER_A11Y=1 pnpm exec vitest run tests/react/FileManager.spec.tsx tests/vue/FileManager.spec.ts`、`pnpm test:coverage:report`。
+
+### O350 Vue FileManager currentPath/defaultCurrentPath 运行时 PropType 窄化为 string[] 拒绝数字路径段
+
+- **现状**　packages/vue/src/components/FileManager.ts:128、:132 的 currentPath 与 defaultCurrentPath 运行时 props 声明均写为 `type: Array as PropType<string[]>`，而 Core `FileManagerProps`（packages/core/src/types/file-manager.ts:89,91）声明二者均为 `(string | number)[]`，组件显式导出的 `VueFileManagerProps`（`Omit<CoreFileManagerProps, ...>`）也是 `(string | number)[]`。O348 独立验证用改后正式 dist `.d.ts` 实测：`VueFileManagerProps['currentPath'] = ['dir', 2]` 通过，但 `InstanceType<typeof FileManager>['$props']` 赋 `['dir', 2]` 报 TS2322、`h(FileManager, { currentPath: ['dir', 2] })` 报 TS2769、`.vue` 模板 `:current-path="['dir', 2]"` 经 `vue-tsc` 报 TS2322；而运行期 Vue 不校验数组元素类型，`navigateToFolder` 用 `fileKeyEquals` 支持数字 key，Chromium 正式 dist 中 `currentPath=['dir', 2]` 工作正常。
+- **实施**　把 packages/vue/src/components/FileManager.ts 中 currentPath 与 defaultCurrentPath 的 `PropType<string[]>` 改为 `PropType<(string | number)[]>`（与文件内 `resolvedPath`、`innerPath` 已有的 `(string | number)[]` 类型及 Core `FileManagerProps` 完全一致）。顺带只读核对同文件其余数组 PropType（如 `selectedKeys` 等）是否也存在与 `VueFileManagerProps` 不一致的元素类型窄化：若只有这两处则只改这两处；若发现其他明确的同型不一致，在报告列出并仅修正与 Core 类型声明明确不一致且非刻意收窄的项（含 props parity / 类型契约测试）。不改运行期校验、默认值与 `EMPTY_FILE_PATH` 行为，不写 MIGRATION（纯类型放宽对齐既有公开类型声明）。
+- **收益（以实测为准）**　使用数字 key 文件夹的业务在 Vue `.vue` 模板（Volar/vue-tsc）、`h()` 与 `InstanceType<typeof FileManager>['$props']` 中传数字或 string|number 混合路径段不再误报类型错误，公开类型面与运行期行为一致。
+- **消费方与回归**　Vue FileManager 的字符串路径调用方完全不受影响（`(string | number)[]` 是 `string[]` 的超集，属类型放宽）。重点核对 `packages/vue` 声明生成（`.d.ts`）中组件 `$props` 推导与 `VueFileManagerProps` 一致，确认 `pnpm types:check`、props parity 脚本、`docs:api:check`、`api:baseline:check`（若 `.d.ts` 声明快照覆盖组件导出类型则检查是否有 diff 并说明）通过。
+- **本地验证**　在 tests/vue/FileManager.spec.ts 或仓库既有类型契约测试位置补类型层断言（用 `expectTypeOf` 或类型赋值辅助函数验证 `$props['currentPath']`、`$props['defaultCurrentPath']` 接受 `(string | number)[]`，同时用 `@ts-expect-error` 或运行时赋值确保非数组仍被拒绝）并补运行期 `currentPath={['dir', 2]}`、`defaultCurrentPath={[2]}` 进入正确文件夹的用例；另用临时 `tsc --noEmit` 与 `vue-tsc --noEmit` 对基点与改后 dist 类型分别验证（基点报 TS2322/TS2769、改后通过）。
 
 ## 测试空档与折并
 
