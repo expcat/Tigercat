@@ -22,6 +22,333 @@
 
 下一破坏性版本的迁移，按决策编号排列。
 
+### FileManager onReorder / reorder 的 fromIndex、toIndex 改为移动前源层下标（O348，破坏性变更）
+
+- **变化**　开启搜索过滤、排序（含默认 `sortField="name"` 且源数组本身未按名称排序）使可见层顺序与当前文件夹源层顺序不一致时，双端 FileManager 拖拽重排回调的第 2、3 个参数由**可见层下标**改为**移动前源层下标** `sourceFrom` / `sourceTo`：即被拖项与放置目标项在移动前当前文件夹源数组 `source = navigateToFolder(files, currentPath)`（Vue 非受控路径取当前解析后的路径 `resolvedPath`）中的下标。第 1 参 `items` 不变，仍是**重排后的当前文件夹源层数组**（不是过滤后的可见数组）。三个参数现统一使用源层坐标系：重排先移除 `sourceFrom` 处项再插入到 `sourceTo` 位置，因此重排后 `items[toIndex]`（即 `items[sourceTo]`）恰好是**被拖项**；而 `items[fromIndex]` **一般不是**目标项，原放置目标项在重排后 `items` 中的位置取决于方向（`sourceFrom > sourceTo` 时在 `toIndex + 1`，`sourceFrom < sourceTo` 时在 `toIndex - 1`），取目标项请用移动前源层 `source[toIndex]` 或按 `key` 在 `items` 中查找。旧版在过滤/排序时第 1 参是源层数组、第 2/3 参却是可见层下标（例如源层 120 项、可见 80 项时收到 `(layer, 6, 4)`，`layer[6]` 并不是被拖项），新版修正了这一坐标系错位。
+- **不变的场景**　可见层与移动前源层顺序一致时（未过滤且 `sortField="none"`、或过滤/排序结果恰好与源层顺序一致），`sourceFrom === 原 fromIndex`、`sourceTo === 原 toIndex`，三个参数与旧版完全一致（向前拖与向后拖均如此）。第 1 参 `items` 仍为重排后的源层数组；`onFilesChange`（React）/ `update:files`（Vue）的新 `files` 树内容、触发时机与回调先后顺序均不变，新树当前目录的子项 key 顺序与 `items` 完全一致。Core `applyFileManagerReorder(files, path, fromIndex, toIndex, visibleLayer)` 的公开签名、入参含义（`fromIndex`/`toIndex` 仍为 `visibleLayer` 下标）与返回值 `{ files, layer }`（或 `null`）完全不变；公开导出集合、props/事件 TS 签名、`draggable` 默认值、disabled 项不触发、跨容器放下不触发均不变。
+- **迁移**：
+  1. 回调只使用第 1 参 `items`，或只通过 `onFilesChange` / `update:files` 接收新树更新状态的调用方**无需修改**。
+  2. 原先按源层理解 `fromIndex`/`toIndex` 但在过滤/排序下拿到错位的值、或需要目标项 key 的调用方：被拖项改取 `items[toIndex]`（或 `source` 中第 `fromIndex` 项），目标项取移动前源层 `source[toIndex]`（也可在 `items` 中按移动前目标项 `key` 查找，不要直接用 `items[fromIndex]` 或 `items[toIndex]` 取目标项）。
+  3. 若业务确实需要**可见层下标**，改用 `onFilesChange`（React）/ `update:files`（Vue）的新树，或自行在回调内按当前 `searchText` / `sortField` / `sortOrder` 计算移动前可见列表 `visibleBefore`（`filterFileItems` 后用 `sortFileItems`），再用 key 反查被拖项或目标项在 `visibleBefore` 中的下标，不再把回调第 2、3 参当作可见层下标。
+
+以下示例统一使用同一输入：`currentPath=['docs']`，`docs.children`（移动前源层）key 顺序为 `['b', 'a', 'd', 'c', 'notes']`，名称依次为 `b.txt`、`a.txt`、`d.txt`、`c.txt`、`notes.md`。在 `searchText="txt"`、`sortField="name"`、`sortOrder="asc"` 下可见层为 `['a.txt', 'b.txt', 'c.txt', 'd.txt']`（可见下标 `0..3`）。把可见层第 3 项 `c.txt`（可见下标 `2`、源层下标 `3`）拖到可见层第 1 项 `a.txt`（可见下标 `0`、源层下标 `1`）：
+
+- **旧版回调实参**：第 1 参 `items` 为重排后源层数组（key 顺序 `['b', 'c', 'a', 'd', 'notes']`，名称 `['b.txt', 'c.txt', 'a.txt', 'd.txt', 'notes.md']`，长度 `5`），第 2、3 参为可见层下标 `(2, 0)`。若调用方把第 2、3 参当作 `items` 的源层下标去取 `items[fromIndex]` / `items[toIndex]`，会错取为 `a.txt` 和 `b.txt`；若调用方用第 2、3 参去索引移动前可见列表 `visibleBefore`（旧版下拿到可见下标 `2`、`0`），旧版下能取到 `c.txt` 和 `a.txt`，但升级后不改会因收到 `(3, 1)` 错取为 `d.txt` 和 `b.txt`。
+- **新版回调实参**：第 1 参 `items` 不变（key 顺序 `['b', 'c', 'a', 'd', 'notes']`，长度 `5`），第 2、3 参为移动前源层下标 `(3, 1)`。被拖项取 `items[toIndex]`（`items[1]` 即 `c.txt`），目标项取移动前源层 `sourceBefore[toIndex]`（`sourceBefore[1]` 即 `a.txt`）。`onFilesChange`（React）/ `update:files`（Vue）新树中 `docs.children` 的 key 顺序与 `items` 一致，均为 `['b', 'c', 'a', 'd', 'notes']`。
+
+迁移前（旧写法：把第 2、3 参当可见层下标）：
+
+React：
+
+```tsx
+import { useState } from 'react'
+import { FileManager } from '@expcat/tigercat-react/FileManager'
+import {
+  filterFileItems,
+  navigateToFolder,
+  sortFileItems,
+  type FileItem
+} from '@expcat/tigercat-core'
+
+export const initialFiles: FileItem[] = [
+  {
+    key: 'docs',
+    name: 'docs',
+    type: 'folder',
+    children: [
+      { key: 'b', name: 'b.txt', type: 'file' },
+      { key: 'a', name: 'a.txt', type: 'file' },
+      { key: 'd', name: 'd.txt', type: 'file' },
+      { key: 'c', name: 'c.txt', type: 'file' },
+      { key: 'notes', name: 'notes.md', type: 'file' }
+    ]
+  }
+]
+
+// 与组件内一致的移动前可见层（searchText="txt", sortField="name", sortOrder="asc"）
+export function visibleBeforeOf(files: FileItem[]): FileItem[] {
+  const source = navigateToFolder(files, ['docs'])
+  return sortFileItems(filterFileItems(source, 'txt'), 'name', 'asc')
+}
+
+// 旧回调逻辑：假定 fromIndex / toIndex 是移动前可见层下标
+export function runLegacyVisible(files: FileItem[], fromIndex: number, toIndex: number) {
+  const visibleBefore = visibleBeforeOf(files)
+  return {
+    fromIndex,
+    toIndex,
+    movedKey: visibleBefore[fromIndex]?.key,
+    targetKey: visibleBefore[toIndex]?.key
+  }
+}
+
+export default function App() {
+  const [files, setFiles] = useState<FileItem[]>(initialFiles)
+  const [last, setLast] = useState<unknown>(null)
+
+  return (
+    <>
+      <FileManager
+        files={files}
+        currentPath={['docs']}
+        searchText="txt"
+        sortField="name"
+        sortOrder="asc"
+        draggable
+        onReorder={(_items, fromIndex, toIndex) =>
+          setLast(runLegacyVisible(files, fromIndex, toIndex))
+        }
+        onFilesChange={setFiles}
+      />
+      <output data-testid="last">{JSON.stringify(last)}</output>
+    </>
+  )
+}
+```
+
+Vue：
+
+```vue
+<script lang="ts">
+import type { FileItem } from '@expcat/tigercat-core'
+import { filterFileItems, navigateToFolder, sortFileItems } from '@expcat/tigercat-core'
+
+export const initialFiles: FileItem[] = [
+  {
+    key: 'docs',
+    name: 'docs',
+    type: 'folder',
+    children: [
+      { key: 'b', name: 'b.txt', type: 'file' },
+      { key: 'a', name: 'a.txt', type: 'file' },
+      { key: 'd', name: 'd.txt', type: 'file' },
+      { key: 'c', name: 'c.txt', type: 'file' },
+      { key: 'notes', name: 'notes.md', type: 'file' }
+    ]
+  }
+]
+
+export function visibleBeforeOf(files: FileItem[]): FileItem[] {
+  const source = navigateToFolder(files, ['docs'])
+  return sortFileItems(filterFileItems(source, 'txt'), 'name', 'asc')
+}
+
+export function runLegacyVisible(files: FileItem[], fromIndex: number, toIndex: number) {
+  const visibleBefore = visibleBeforeOf(files)
+  return {
+    fromIndex,
+    toIndex,
+    movedKey: visibleBefore[fromIndex]?.key,
+    targetKey: visibleBefore[toIndex]?.key
+  }
+}
+</script>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { FileManager } from '@expcat/tigercat-vue/FileManager'
+import type { FileItem } from '@expcat/tigercat-core'
+
+const files = ref<FileItem[]>(initialFiles)
+const last = ref<unknown>(null)
+
+function onReorder(_items: FileItem[], fromIndex: number, toIndex: number) {
+  last.value = runLegacyVisible(files.value, fromIndex, toIndex)
+}
+</script>
+
+<template>
+  <FileManager
+    :files="files"
+    :current-path="['docs']"
+    search-text="txt"
+    sort-field="name"
+    sort-order="asc"
+    draggable
+    @reorder="onReorder"
+    @update:files="files = $event" />
+  <output data-testid="last">{{ JSON.stringify(last) }}</output>
+</template>
+```
+
+迁移后（新写法：按移动前源层坐标取值；若仍需可见层下标则自行映射）：
+
+React：
+
+```tsx
+import { useState } from 'react'
+import { FileManager } from '@expcat/tigercat-react/FileManager'
+import {
+  filterFileItems,
+  navigateToFolder,
+  sortFileItems,
+  type FileItem
+} from '@expcat/tigercat-core'
+
+export const initialFiles: FileItem[] = [
+  {
+    key: 'docs',
+    name: 'docs',
+    type: 'folder',
+    children: [
+      { key: 'b', name: 'b.txt', type: 'file' },
+      { key: 'a', name: 'a.txt', type: 'file' },
+      { key: 'd', name: 'd.txt', type: 'file' },
+      { key: 'c', name: 'c.txt', type: 'file' },
+      { key: 'notes', name: 'notes.md', type: 'file' }
+    ]
+  }
+]
+
+// 新版回调坐标系：fromIndex / toIndex 是移动前源层下标，items 是重排后的源层数组
+export function runSourceOrder(
+  files: FileItem[],
+  items: FileItem[],
+  fromIndex: number,
+  toIndex: number
+) {
+  const sourceBefore = navigateToFolder(files, ['docs'])
+  const movedKey = items[toIndex]?.key
+  const targetKey = sourceBefore[toIndex]?.key
+  return {
+    fromIndex,
+    toIndex,
+    movedKey,
+    targetKey,
+    // 目标项在重排后 items 里的下标随方向变化（sourceFrom<sourceTo 时为 toIndex-1），按 key 查找最稳
+    targetIndexInItems: items.findIndex((item) => item.key === targetKey),
+    layerKeys: items.map((item) => item.key),
+    sourceKeys: sourceBefore.map((item) => item.key)
+  }
+}
+
+// 若业务仍需要旧版那种「移动前可见层下标」，用移动前源层 key 反查可见列表
+export function runVisibleMapped(files: FileItem[], fromIndex: number, toIndex: number) {
+  const sourceBefore = navigateToFolder(files, ['docs'])
+  const visibleBefore = sortFileItems(filterFileItems(sourceBefore, 'txt'), 'name', 'asc')
+  const fromKey = sourceBefore[fromIndex]?.key
+  const toKey = sourceBefore[toIndex]?.key
+  return {
+    visibleFrom: visibleBefore.findIndex((item) => item.key === fromKey),
+    visibleTo: visibleBefore.findIndex((item) => item.key === toKey),
+    movedKey: fromKey,
+    targetKey: toKey
+  }
+}
+
+export default function App() {
+  const [files, setFiles] = useState<FileItem[]>(initialFiles)
+  const [last, setLast] = useState<unknown>(null)
+
+  return (
+    <>
+      <FileManager
+        files={files}
+        currentPath={['docs']}
+        searchText="txt"
+        sortField="name"
+        sortOrder="asc"
+        draggable
+        onReorder={(items, fromIndex, toIndex) => {
+          // 同步读取当次移动前 files（随后 onFilesChange 才会更新 setFiles）
+          setLast(runSourceOrder(files, items, fromIndex, toIndex))
+        }}
+        onFilesChange={setFiles}
+      />
+      <output data-testid="last">{JSON.stringify(last)}</output>
+    </>
+  )
+}
+```
+
+Vue：
+
+```vue
+<script lang="ts">
+import type { FileItem } from '@expcat/tigercat-core'
+import { filterFileItems, navigateToFolder, sortFileItems } from '@expcat/tigercat-core'
+
+export const initialFiles: FileItem[] = [
+  {
+    key: 'docs',
+    name: 'docs',
+    type: 'folder',
+    children: [
+      { key: 'b', name: 'b.txt', type: 'file' },
+      { key: 'a', name: 'a.txt', type: 'file' },
+      { key: 'd', name: 'd.txt', type: 'file' },
+      { key: 'c', name: 'c.txt', type: 'file' },
+      { key: 'notes', name: 'notes.md', type: 'file' }
+    ]
+  }
+]
+
+// 新版回调坐标系：fromIndex / toIndex 是移动前源层下标，items 是重排后的源层数组
+export function runSourceOrder(
+  files: FileItem[],
+  items: FileItem[],
+  fromIndex: number,
+  toIndex: number
+) {
+  const sourceBefore = navigateToFolder(files, ['docs'])
+  const movedKey = items[toIndex]?.key
+  const targetKey = sourceBefore[toIndex]?.key
+  return {
+    fromIndex,
+    toIndex,
+    movedKey,
+    targetKey,
+    targetIndexInItems: items.findIndex((item) => item.key === targetKey),
+    layerKeys: items.map((item) => item.key),
+    sourceKeys: sourceBefore.map((item) => item.key)
+  }
+}
+
+// 若业务仍需要旧版那种「移动前可见层下标」，用移动前源层 key 反查可见列表
+export function runVisibleMapped(files: FileItem[], fromIndex: number, toIndex: number) {
+  const sourceBefore = navigateToFolder(files, ['docs'])
+  const visibleBefore = sortFileItems(filterFileItems(sourceBefore, 'txt'), 'name', 'asc')
+  const fromKey = sourceBefore[fromIndex]?.key
+  const toKey = sourceBefore[toIndex]?.key
+  return {
+    visibleFrom: visibleBefore.findIndex((item) => item.key === fromKey),
+    visibleTo: visibleBefore.findIndex((item) => item.key === toKey),
+    movedKey: fromKey,
+    targetKey: toKey
+  }
+}
+</script>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { FileManager } from '@expcat/tigercat-vue/FileManager'
+import type { FileItem } from '@expcat/tigercat-core'
+
+const files = ref<FileItem[]>(initialFiles)
+const last = ref<unknown>(null)
+
+function onReorder(items: FileItem[], fromIndex: number, toIndex: number) {
+  // 注意：这里读取的是本次渲染闭包内的移动前 files.value（emit 触发时尚未应用 update:files）
+  last.value = runSourceOrder(files.value, items, fromIndex, toIndex)
+}
+</script>
+
+<template>
+  <FileManager
+    :files="files"
+    :current-path="['docs']"
+    search-text="txt"
+    sort-field="name"
+    sort-order="asc"
+    draggable
+    @reorder="onReorder"
+    @update:files="files = $event" />
+  <output data-testid="last">{{ JSON.stringify(last) }}</output>
+</template>
+```
+
+注意：在受控用法里若父级把 `onReorder` 的结果延迟一拍（如下一次 tick）才处理，此时 `files` 可能已被紧随的 `onFilesChange` / `update:files` 更新为重排后的树；因此需要「移动前源层 `source[toIndex]`」时应在回调触发当次同步读取，或用 `items[toIndex]`（被拖项）加 `key` 在当次 `items` 中定位目标项。
+
 ### Affix / Anchor / BackTop / ScrollSpy 滚动根自动迁移时机与 getter 调用（O317，行为变更）
 
 - **变化**　Affix、Anchor、BackTop、ScrollSpy 在每次组件自身更新提交后，按与挂载绑定相同的规则（含宿主 `from` 与 ScrollSpy 标题 origin）重新解析一次 `target` / `getContainer`，与当前**实际已绑定的根**比较：根身份变化才迁移到新根，并对称移除旧根的 `scroll` / `resize` 监听、取消待执行帧并停止旧观察器；根未变时不解绑、不重挂（同根连续更新 0 重绑）。此前在 `target` / `getContainer` 引用不变（例如传入稳定的 getter 函数）时，修改 getter 闭包返回值或让祖先 CSS `overflow` 随断点切换后，Vue 四组件在重渲染时仍监听旧根，React 只在 render 期解析出的 key 变化时迁移（Affix render 期未传 `from`、部分 ScrollSpy 场景 key 恒为 window 时也会漏迁）。同时，稳定 getter / `getContainer` 回调现在在每次组件更新提交后都会被调用一次用于根身份比对（原先 Vue 在仅改 `class` 或 `activeKey` 时可能完全不调用它）。Vue Anchor 省略容器挂在 overflow 祖先内时挂载后 `nextTick` 的一次重复重挂也一并消除。

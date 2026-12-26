@@ -28,6 +28,7 @@ import {
   resolveFileOpen,
   buildFileBreadcrumb,
   applyFileManagerReorder,
+  navigateToFolder,
   clampFileManagerFocusIndex,
   resolveFileManagerItemKeydown,
   resolveFileItemExtension,
@@ -185,7 +186,12 @@ export const FileManager: React.FC<FileManagerProps> = ({
       if (fromIndex < 0 || toIndex < 0) return
       const result = applyFileManagerReorder(tree, path, fromIndex, toIndex, model.processedItems)
       if (!result) return
-      onReorder?.(result.layer, fromIndex, toIndex)
+      const source = navigateToFolder(tree, path)
+      const sourceFrom = source.findIndex(
+        (item) => item.key === model.processedItems[fromIndex].key
+      )
+      const sourceTo = source.findIndex((item) => item.key === model.processedItems[toIndex].key)
+      onReorder?.(result.layer, sourceFrom, sourceTo)
       onFilesChange?.(result.files)
     }
   })

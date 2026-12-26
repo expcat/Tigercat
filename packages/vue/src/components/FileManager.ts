@@ -40,6 +40,7 @@ import {
   resolveFileOpen,
   buildFileBreadcrumb,
   applyFileManagerReorder,
+  navigateToFolder,
   clampFileManagerFocusIndex,
   resolveFileManagerItemKeydown,
   resolveFileItemExtension,
@@ -227,7 +228,14 @@ export const FileManager = defineComponent({
           model.value.processedItems
         )
         if (!result) return
-        emit('reorder', result.layer, fromIndex, toIndex)
+        const source = navigateToFolder(tree.value, resolvedPath.value)
+        const sourceFrom = source.findIndex(
+          (item) => item.key === model.value.processedItems[fromIndex].key
+        )
+        const sourceTo = source.findIndex(
+          (item) => item.key === model.value.processedItems[toIndex].key
+        )
+        emit('reorder', result.layer, sourceFrom, sourceTo)
         emit('update:files', result.files)
       }
     })

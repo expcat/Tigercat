@@ -492,16 +492,178 @@ describe('FileManager (Vue)', () => {
       document.elementFromPoint = original
       const reorderEvents = wrapper.emitted('reorder')!
       expect(reorderEvents).toHaveLength(1)
-      expect(reorderEvents[0].slice(1)).toEqual([fromIndex, toIndex])
+      const sourceFrom = items.findIndex((item) => item.key === processed[fromIndex].key)
+      const sourceTo = items.findIndex((item) => item.key === processed[toIndex].key)
+      expect(reorderEvents[0].slice(1)).toEqual([sourceFrom, sourceTo])
+      const itemsArg = reorderEvents[0][0] as FileItem[]
+      expect(itemsArg).toHaveLength(items.length)
+      expect(itemsArg[sourceTo]?.key).toBe(processed[fromIndex].key)
       const expectedKeys = items.map((item) => item.key)
-      const [moved] = expectedKeys.splice(items.indexOf(processed[fromIndex]), 1)
-      expectedKeys.splice(items.indexOf(processed[toIndex]), 0, moved)
+      const [moved] = expectedKeys.splice(sourceFrom, 1)
+      expectedKeys.splice(sourceTo, 0, moved)
+      expect(itemsArg.map((item) => item.key)).toEqual(expectedKeys)
       expect(
         (wrapper.emitted('update:files')![0][0] as FileItem[]).map((item) => item.key)
       ).toEqual(expectedKeys)
     } finally {
       spy.mockRestore()
     }
+  })
+
+  it.each([
+    {
+      label: 'filtered+sorted sourceFrom<sourceTo',
+      searchText: 'doc',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k1',
+      toKey: 'k5'
+    },
+    {
+      label: 'filtered+sorted sourceFrom>sourceTo',
+      searchText: 'doc',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k5',
+      toKey: 'k2'
+    },
+    {
+      label: 'search only',
+      searchText: 'doc',
+      sortField: 'none',
+      sortOrder: 'asc',
+      fromKey: 'k1',
+      toKey: 'k5'
+    },
+    {
+      label: 'sort only',
+      searchText: '',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k4',
+      toKey: 'k1'
+    },
+    {
+      label: 'unfiltered and unsorted matches baseline',
+      searchText: '',
+      sortField: 'none',
+      sortOrder: 'asc',
+      fromKey: 'k2',
+      toKey: 'k4'
+    }
+  ] as const)(
+    'reports pre-move source indices on reorder: $label',
+    async ({ searchText, sortField, sortOrder, fromKey, toKey }) => {
+      const layer: FileItem[] = [
+        { key: 'k0', name: 'notes.md', type: 'file' },
+        { key: 'k1', name: 'doc-d.txt', type: 'file' },
+        { key: 'k2', name: 'doc-b.txt', type: 'file' },
+        { key: 'k3', name: 'readme.md', type: 'file' },
+        { key: 'k4', name: 'doc-a.txt', type: 'file' },
+        { key: 'k5', name: 'doc-c.txt', type: 'file' }
+      ]
+      const wrapper = render(FileManager, {
+        props: { files: layer, searchText, sortField, sortOrder, draggable: true }
+      })
+      const nameOf = (key: string) => layer.find((item) => item.key === key)!.name
+      const sourceOpt = wrapper.getByText(nameOf(fromKey)).closest('[role="option"]') as HTMLElement
+      const targetOpt = wrapper.getByText(nameOf(toKey)).closest('[role="option"]') as HTMLElement
+      const original = document.elementFromPoint.bind(document)
+      document.elementFromPoint = () => targetOpt
+      try {
+        await fireEvent.pointerDown(sourceOpt, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+        await fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+        await fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+
+      const sourceFrom = layer.findIndex((item) => item.key === fromKey)
+      const sourceTo = layer.findIndex((item) => item.key === toKey)
+      const expectedKeys = layer.map((item) => item.key)
+      const [movedKey] = expectedKeys.splice(sourceFrom, 1)
+      expectedKeys.splice(sourceTo, 0, movedKey)
+
+      const events = wrapper.emitted('reorder')!
+      expect(events).toHaveLength(1)
+      const itemsArg = events[0][0] as FileItem[]
+      expect(events[0].slice(1)).toEqual([sourceFrom, sourceTo])
+      expect(itemsArg.map((item) => item.key)).toEqual(expectedKeys)
+      expect(itemsArg[sourceTo]?.key).toBe(fromKey)
+      const nextTree = wrapper.emitted('update:files')?.[0]?.[0] as FileItem[]
+      expect(nextTree.map((item) => item.key)).toEqual(expectedKeys)
+    }
+  )
+
+  it('uses folder source indices under nested currentPath and ignores disabled or cross-container drops', async () => {
+    const nested: FileItem[] = [
+      { key: 'n3', name: 'doc-c.txt', type: 'file' },
+      { key: 'n0', name: 'misc.md', type: 'file' },
+      { key: 'n1', name: 'doc-a.txt', type: 'file', disabled: true },
+      { key: 'n2', name: 'doc-b.txt', type: 'file' },
+      { key: 'n4', name: 'doc-e.txt', type: 'file' }
+    ]
+    const tree: FileItem[] = [
+      {
+        key: 'parent',
+        name: 'parent',
+        type: 'folder',
+        children: [
+          { key: 'child', name: 'child', type: 'folder', children: nested },
+          { key: 'sibling', name: 'sibling', type: 'folder', children: [] }
+        ]
+      }
+    ]
+    const wrapper = render(FileManager, {
+      props: {
+        files: tree,
+        currentPath: ['parent', 'child'],
+        searchText: 'doc',
+        sortField: 'name',
+        sortOrder: 'asc',
+        draggable: true
+      }
+    })
+    const option = (name: string) =>
+      wrapper.getByText(name).closest('[role="option"]') as HTMLElement
+    const original = document.elementFromPoint.bind(document)
+    const dragBetween = async (source: HTMLElement, target: HTMLElement | null) => {
+      document.elementFromPoint = () => target
+      try {
+        await fireEvent.pointerDown(source, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+        await fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+        await fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+    }
+
+    await dragBetween(option('doc-e.txt'), option('doc-b.txt'))
+    const events = wrapper.emitted('reorder')!
+    expect(events).toHaveLength(1)
+    const itemsArg = events[0][0] as FileItem[]
+    expect(events[0].slice(1)).toEqual([4, 3])
+    expect(itemsArg.map((item) => item.key)).toEqual(['n3', 'n0', 'n1', 'n4', 'n2'])
+    expect(itemsArg[3]?.key).toBe('n4')
+    const next = wrapper.emitted('update:files')?.[0]?.[0] as FileItem[]
+    expect(next[0]?.children?.[0]?.children?.map((item) => item.key)).toEqual([
+      'n3',
+      'n0',
+      'n1',
+      'n4',
+      'n2'
+    ])
+    expect(next[0]?.children?.[1]?.key).toBe('sibling')
+
+    const other = render(FileManager, {
+      props: { files: [{ key: 'other', name: 'other.txt', type: 'file' }], draggable: true }
+    })
+    const otherOpt = other.getByText('other.txt').closest('[role="option"]') as HTMLElement
+    await dragBetween(option('doc-b.txt'), option('doc-a.txt'))
+    await dragBetween(option('doc-b.txt'), otherOpt)
+    other.unmount()
+    expect(wrapper.emitted('reorder')).toHaveLength(1)
+    expect(wrapper.emitted('update:files')).toHaveLength(1)
   })
 
   it('lays out grid items with a public column count', () => {

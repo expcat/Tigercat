@@ -465,16 +465,192 @@ describe('FileManager (React)', () => {
       fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
       document.elementFromPoint = original
       expect(onReorder).toHaveBeenCalledOnce()
-      expect(onReorder.mock.calls[0].slice(1)).toEqual([fromIndex, toIndex])
+      const sourceFrom = items.findIndex((item) => item.key === processed[fromIndex].key)
+      const sourceTo = items.findIndex((item) => item.key === processed[toIndex].key)
+      expect(onReorder.mock.calls[0].slice(1)).toEqual([sourceFrom, sourceTo])
+      const [itemsArg] = onReorder.mock.calls[0] as [FileItem[]]
+      expect(itemsArg).toHaveLength(items.length)
+      expect(itemsArg[sourceTo]?.key).toBe(processed[fromIndex].key)
       const expectedKeys = items.map((item) => item.key)
-      const [moved] = expectedKeys.splice(items.indexOf(processed[fromIndex]), 1)
-      expectedKeys.splice(items.indexOf(processed[toIndex]), 0, moved)
+      const [moved] = expectedKeys.splice(sourceFrom, 1)
+      expectedKeys.splice(sourceTo, 0, moved)
+      expect(itemsArg.map((item) => item.key)).toEqual(expectedKeys)
       expect((onFilesChange.mock.calls[0][0] as FileItem[]).map((item) => item.key)).toEqual(
         expectedKeys
       )
     } finally {
       spy.mockRestore()
     }
+  })
+
+  it.each([
+    {
+      label: 'filtered+sorted sourceFrom<sourceTo',
+      searchText: 'doc',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k1',
+      toKey: 'k5'
+    },
+    {
+      label: 'filtered+sorted sourceFrom>sourceTo',
+      searchText: 'doc',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k5',
+      toKey: 'k2'
+    },
+    {
+      label: 'search only',
+      searchText: 'doc',
+      sortField: 'none',
+      sortOrder: 'asc',
+      fromKey: 'k1',
+      toKey: 'k5'
+    },
+    {
+      label: 'sort only',
+      searchText: '',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k4',
+      toKey: 'k1'
+    },
+    {
+      label: 'unfiltered and unsorted matches baseline',
+      searchText: '',
+      sortField: 'none',
+      sortOrder: 'asc',
+      fromKey: 'k2',
+      toKey: 'k4'
+    }
+  ] as const)(
+    'reports pre-move source indices on reorder: $label',
+    ({ searchText, sortField, sortOrder, fromKey, toKey }) => {
+      const layer: FileItem[] = [
+        { key: 'k0', name: 'notes.md', type: 'file' },
+        { key: 'k1', name: 'doc-d.txt', type: 'file' },
+        { key: 'k2', name: 'doc-b.txt', type: 'file' },
+        { key: 'k3', name: 'readme.md', type: 'file' },
+        { key: 'k4', name: 'doc-a.txt', type: 'file' },
+        { key: 'k5', name: 'doc-c.txt', type: 'file' }
+      ]
+      const onReorder = vi.fn()
+      const onFilesChange = vi.fn()
+      const { getByText } = render(
+        <FileManager
+          files={layer}
+          searchText={searchText}
+          sortField={sortField}
+          sortOrder={sortOrder}
+          draggable
+          onReorder={onReorder}
+          onFilesChange={onFilesChange}
+        />
+      )
+      const nameOf = (key: string) => layer.find((item) => item.key === key)!.name
+      const sourceOpt = getByText(nameOf(fromKey)).closest('[role="option"]') as HTMLElement
+      const targetOpt = getByText(nameOf(toKey)).closest('[role="option"]') as HTMLElement
+      const original = document.elementFromPoint.bind(document)
+      document.elementFromPoint = () => targetOpt
+      try {
+        fireEvent.pointerDown(sourceOpt, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+        fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+        fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+
+      const sourceFrom = layer.findIndex((item) => item.key === fromKey)
+      const sourceTo = layer.findIndex((item) => item.key === toKey)
+      const expectedKeys = layer.map((item) => item.key)
+      const [movedKey] = expectedKeys.splice(sourceFrom, 1)
+      expectedKeys.splice(sourceTo, 0, movedKey)
+
+      expect(onReorder).toHaveBeenCalledOnce()
+      const [itemsArg, fromArg, toArg] = onReorder.mock.calls[0] as [FileItem[], number, number]
+      expect([fromArg, toArg]).toEqual([sourceFrom, sourceTo])
+      expect(itemsArg.map((item) => item.key)).toEqual(expectedKeys)
+      expect(itemsArg[sourceTo]?.key).toBe(fromKey)
+      const nextTree = onFilesChange.mock.calls[0]?.[0] as FileItem[]
+      expect(nextTree.map((item) => item.key)).toEqual(expectedKeys)
+    }
+  )
+
+  it('uses folder source indices under nested currentPath and ignores disabled or cross-container drops', () => {
+    const nested: FileItem[] = [
+      { key: 'n3', name: 'doc-c.txt', type: 'file' },
+      { key: 'n0', name: 'misc.md', type: 'file' },
+      { key: 'n1', name: 'doc-a.txt', type: 'file', disabled: true },
+      { key: 'n2', name: 'doc-b.txt', type: 'file' },
+      { key: 'n4', name: 'doc-e.txt', type: 'file' }
+    ]
+    const tree: FileItem[] = [
+      {
+        key: 'parent',
+        name: 'parent',
+        type: 'folder',
+        children: [
+          { key: 'child', name: 'child', type: 'folder', children: nested },
+          { key: 'sibling', name: 'sibling', type: 'folder', children: [] }
+        ]
+      }
+    ]
+    const onReorder = vi.fn()
+    const onFilesChange = vi.fn()
+    const { getByText } = render(
+      <FileManager
+        files={tree}
+        currentPath={['parent', 'child']}
+        searchText="doc"
+        sortField="name"
+        sortOrder="asc"
+        draggable
+        onReorder={onReorder}
+        onFilesChange={onFilesChange}
+      />
+    )
+    const option = (name: string) => getByText(name).closest('[role="option"]') as HTMLElement
+    const original = document.elementFromPoint.bind(document)
+    const dragBetween = (source: HTMLElement, target: HTMLElement | null) => {
+      document.elementFromPoint = () => target
+      try {
+        fireEvent.pointerDown(source, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+        fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+        fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+    }
+
+    dragBetween(option('doc-e.txt'), option('doc-b.txt'))
+    expect(onReorder).toHaveBeenCalledOnce()
+    const [itemsArg, fromArg, toArg] = onReorder.mock.calls[0] as [FileItem[], number, number]
+    expect([fromArg, toArg]).toEqual([4, 3])
+    expect(itemsArg.map((item) => item.key)).toEqual(['n3', 'n0', 'n1', 'n4', 'n2'])
+    expect(itemsArg[toArg]?.key).toBe('n4')
+    const next = onFilesChange.mock.calls[0][0] as FileItem[]
+    expect(next[0]?.children?.[0]?.children?.map((item) => item.key)).toEqual([
+      'n3',
+      'n0',
+      'n1',
+      'n4',
+      'n2'
+    ])
+    expect(next[0]?.children?.[1]?.key).toBe('sibling')
+
+    onReorder.mockClear()
+    onFilesChange.mockClear()
+    const other = render(
+      <FileManager files={[{ key: 'other', name: 'other.txt', type: 'file' }]} draggable />,
+      { container: document.body.appendChild(document.createElement('div')) }
+    )
+    const otherOpt = other.getByText('other.txt').closest('[role="option"]') as HTMLElement
+    dragBetween(option('doc-b.txt'), option('doc-a.txt'))
+    dragBetween(option('doc-b.txt'), otherOpt)
+    other.unmount()
+    expect(onReorder).not.toHaveBeenCalled()
+    expect(onFilesChange).not.toHaveBeenCalled()
   })
 
   it('lays out grid items with a public column count', () => {
