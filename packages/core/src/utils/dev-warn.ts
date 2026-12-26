@@ -7,14 +7,13 @@
  */
 
 /**
- * Warnings emit only when `NODE_ENV` is an explicit non-production value.
- * A missing `process` or missing `NODE_ENV` stays silent.
+ * Bundlers (Vite, esbuild, webpack, Vitest) statically replace the literal
+ * `process.env.NODE_ENV` expression, or Node SSR provides it at runtime. Reading
+ * the literal directly lets production builds eliminate the warning strings
+ * without relying on `globalThis.process`; `try/catch` keeps unbundled execution
+ * without `process` silent instead of throwing a `ReferenceError`.
  */
-function isDevEnvironment(): boolean {
-  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-  const env = proc?.env?.NODE_ENV
-  return typeof env === 'string' && env.length > 0 && env !== 'production'
-}
+declare const process: { env: { NODE_ENV?: string } }
 
 /** Bounded de-dupe list. Oldest keys are dropped so the set cannot grow without limit. */
 const WARN_KEY_LIMIT = 200
@@ -28,14 +27,20 @@ const warnedKeys = new Set<string>()
  * @param message Human-readable warning message.
  */
 export function devWarn(key: string, message: string): void {
-  if (!isDevEnvironment() || warnedKeys.has(key)) return
-  if (warnedOrder.length >= WARN_KEY_LIMIT) {
-    const oldest = warnedOrder.shift()
-    if (oldest) warnedKeys.delete(oldest)
+  try {
+    if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production') {
+      if (warnedKeys.has(key)) return
+      if (warnedOrder.length >= WARN_KEY_LIMIT) {
+        const oldest = warnedOrder.shift()
+        if (oldest) warnedKeys.delete(oldest)
+      }
+      warnedOrder.push(key)
+      warnedKeys.add(key)
+      console.warn(message)
+    }
+  } catch {
+    // Silent when process.env.NODE_ENV is neither replaced nor available.
   }
-  warnedOrder.push(key)
-  warnedKeys.add(key)
-  console.warn(message)
 }
 
 export function hasAccessibleName(options: {

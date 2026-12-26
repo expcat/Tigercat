@@ -326,9 +326,11 @@ describe('VirtualList', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')!
     let contentHeight = 90
+    let scrollHeightReads = 0
     Object.defineProperty(Element.prototype, 'scrollHeight', {
       configurable: true,
       get() {
+        if (this.getAttribute('role') === 'listitem') scrollHeightReads += 1
         return this.getAttribute('role') === 'listitem' ? contentHeight : 0
       }
     })
@@ -366,7 +368,28 @@ describe('VirtualList', () => {
       expect(warnSpy).not.toHaveBeenCalled()
       first.unmount()
       second.unmount()
+
+      vi.stubEnv('NODE_ENV', 'production')
+      contentHeight = 90
+      scrollHeightReads = 0
+      core.resetDevWarnCache()
+      warnSpy.mockClear()
+      const prodList = render(VirtualList, {
+        props: {
+          itemCount: 20,
+          itemHeight: 40,
+          height: 120,
+          overscan: 0,
+          getItemKey: (index: number) => `fixed-prod-${index}`
+        },
+        slots: { default: ({ index }: { index: number }) => `Item ${index}` }
+      })
+      await nextTick()
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(scrollHeightReads).toBe(0)
+      prodList.unmount()
     } finally {
+      vi.unstubAllEnvs()
       Object.defineProperty(Element.prototype, 'scrollHeight', original)
       warnSpy.mockRestore()
       core.resetDevWarnCache()

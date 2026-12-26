@@ -30,7 +30,7 @@ import {
 } from '@expcat/tigercat-core'
 import { styleProp } from '../utils/style-prop'
 
-declare const process: { env?: Record<string, string | undefined> } | undefined
+declare const process: { env: { NODE_ENV?: string } }
 
 export type { VirtualListHandle }
 export type VueVirtualListProps = InstanceType<typeof VirtualList>['$props']
@@ -241,14 +241,14 @@ export const VirtualList = defineComponent({
       if (signature === lastFixedDiagSignature) return
       lastFixedDiagSignature = signature
       const viteDev = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV
-      if (
-        typeof process !== 'undefined' &&
-        process.env?.NODE_ENV !== 'production' &&
-        viteDev !== false
-      ) {
-        for (const el of readWindowRowEls()) {
-          warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
+      try {
+        if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production' && viteDev !== false) {
+          for (const el of readWindowRowEls()) {
+            warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
+          }
         }
+      } catch {
+        // Silent when process.env.NODE_ENV is neither replaced nor available.
       }
     }
 

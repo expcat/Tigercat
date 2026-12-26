@@ -28,7 +28,7 @@ import {
   warnFixedRowOverflow
 } from '@expcat/tigercat-core'
 
-declare const process: { env?: Record<string, string | undefined> } | undefined
+declare const process: { env: { NODE_ENV?: string } }
 
 export type { VirtualListHandle }
 
@@ -396,16 +396,20 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     const signature = JSON.stringify([itemHeight ?? 0, keys])
     if (signature === fixedDiagSignatureRef.current) return
     fixedDiagSignatureRef.current = signature
-    if (typeof process === 'undefined') return
-    if (process.env?.NODE_ENV === 'production') return
-    const wrapper = containerRef.current?.firstElementChild?.firstElementChild
-    if (!wrapper) return
-    for (const el of Array.from(wrapper.children)) {
-      warnFixedRowOverflow(
-        'VirtualList.itemHeight',
-        (el as HTMLElement).scrollHeight,
-        itemHeight ?? 0
-      )
+    try {
+      if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production') {
+        const wrapper = containerRef.current?.firstElementChild?.firstElementChild
+        if (!wrapper) return
+        for (const el of Array.from(wrapper.children)) {
+          warnFixedRowOverflow(
+            'VirtualList.itemHeight',
+            (el as HTMLElement).scrollHeight,
+            itemHeight ?? 0
+          )
+        }
+      }
+    } catch {
+      // Silent when process.env.NODE_ENV is neither replaced nor available.
     }
   }, [endIndex, fixedHeight, getItemKey, itemHeight, startIndex])
 
