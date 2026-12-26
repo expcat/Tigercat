@@ -940,13 +940,26 @@ export function getSignatureLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSignature>
 ): Required<TigerLocaleSignature> {
-  const section = resolveLocaleSection(enSection('signature', locale), locale?.signature, overrides)
+  const defaults = enSection('signature', locale)
+  const section = resolveLocaleSection(defaults, locale?.signature, overrides)
   const clearText =
     typeof overrides?.clearText === 'string' && overrides.clearText.trim()
       ? overrides.clearText
       : section.clearText || locale?.common?.clearText || locale?.common?.clearText || 'Clear'
+  const ariaLabel = resolveLocaleText(
+    defaults.ariaLabel,
+    overrides?.ariaLabel,
+    locale?.signature?.ariaLabel
+  )
+  const undoText = resolveLocaleText(
+    defaults.undoText,
+    overrides?.undoText,
+    locale?.signature?.undoText
+  )
   return {
     ...section,
+    ariaLabel,
+    undoText,
     clearText
   }
 }

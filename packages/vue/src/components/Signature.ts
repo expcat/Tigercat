@@ -112,8 +112,12 @@ export const Signature = defineComponent({
     const labels = computed(() =>
       getSignatureLabels(mergedLocale.value, {
         ...props.labels,
-        ariaLabel: props.ariaLabel?.trim() || props.labels?.ariaLabel,
-        undoText: props.undoText?.trim() || props.labels?.undoText,
+        ariaLabel:
+          props.ariaLabel?.trim() ||
+          (props.labels?.ariaLabel?.trim() ? props.labels.ariaLabel : undefined),
+        undoText:
+          props.undoText?.trim() ||
+          (props.labels?.undoText?.trim() ? props.labels.undoText : undefined),
         clearText:
           props.clearText?.trim() ||
           (props.labels?.clearText?.trim() ? props.labels.clearText : undefined)

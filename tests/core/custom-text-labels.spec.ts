@@ -17,7 +17,8 @@ import {
   buildChatMessageStatusInfo,
   getTourLabels,
   getModalLabels,
-  getDrawerLabels
+  getDrawerLabels,
+  getSignatureLabels
 } from '@expcat/tigercat-core'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -347,6 +348,41 @@ describe('custom-text overrides on label resolvers', () => {
     it('reads the official zhCN object', () => {
       expect(getDrawerLabels(zhCN).closeAriaLabel).toBe('关闭')
       expect(getDrawerLabels(zhCN).dialogAriaLabel).toBe('抽屉')
+    })
+  })
+
+  describe('getSignatureLabels', () => {
+    it('falls back ariaLabel and undoText past blank overrides to locale then en-US', () => {
+      for (const blank of [' ', '\t\n', '\u00a0']) {
+        const en = getSignatureLabels(undefined, { ariaLabel: blank, undoText: blank })
+        expect(en.ariaLabel).toBe(enUS.signature?.ariaLabel)
+        expect(en.undoText).toBe(enUS.signature?.undoText)
+
+        const zh = getSignatureLabels(zhCN, { ariaLabel: blank, undoText: blank })
+        expect(zh.ariaLabel).toBe(zhCN.signature?.ariaLabel)
+        expect(zh.undoText).toBe(zhCN.signature?.undoText)
+      }
+
+      const partialLocale = { signature: { ariaLabel: 'Locale Pad', undoText: 'Locale Undo' } }
+      const fromLocale = getSignatureLabels(partialLocale, { ariaLabel: '\t', undoText: '\n' })
+      expect(fromLocale.ariaLabel).toBe('Locale Pad')
+      expect(fromLocale.undoText).toBe('Locale Undo')
+
+      const blankLocale = {
+        signature: { ariaLabel: '  ', undoText: '\t' }
+      }
+      const fromEn = getSignatureLabels(blankLocale, { ariaLabel: ' ', undoText: ' ' })
+      expect(fromEn.ariaLabel).toBe(enUS.signature?.ariaLabel)
+      expect(fromEn.undoText).toBe(enUS.signature?.undoText)
+    })
+
+    it('keeps non-blank overrides verbatim and preserves clearText/common fallback boundaries', () => {
+      const labels = getSignatureLabels(zhCN, { ariaLabel: ' Pad ', undoText: ' 撤回 ' })
+      expect(labels.ariaLabel).toBe(' Pad ')
+      expect(labels.undoText).toBe(' 撤回 ')
+
+      expect(getSignatureLabels({ common: { clearText: 'CommonClear' } }).clearText).toBe('Clear')
+      expect(getSignatureLabels(undefined, { clearText: 'Erase' }).clearText).toBe('Erase')
     })
   })
 })

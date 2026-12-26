@@ -429,6 +429,63 @@ describe('Signature', () => {
     expect(screen.getByRole('button', { name: 'Erase' })).toBeInTheDocument()
   })
 
+  it('falls back to localized defaults when labels.ariaLabel and labels.undoText are whitespace', async () => {
+    for (const blank of [' ', '\t\n ', '\u00a0']) {
+      const { container, unmount } = render(
+        <Signature labels={{ ariaLabel: blank, undoText: blank }} />
+      )
+      await expectNoA11yViolations(container)
+      const canvas = screen.getByRole('textbox')
+      expect(canvas).toHaveAttribute('aria-label', enUS.signature.ariaLabel)
+      expect(canvas.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+      const buttons = container.querySelectorAll('button')
+      expect(buttons[0]?.textContent?.trim()).toBe(enUS.signature.undoText)
+      unmount()
+    }
+
+    render(
+      <ConfigProvider locale={zhTW}>
+        <Signature labels={{ ariaLabel: '\t', undoText: '\u00a0' }} />
+      </ConfigProvider>
+    )
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', zhTW.signature?.ariaLabel)
+    expect(screen.getByRole('button', { name: zhTW.signature?.undoText })).toBeInTheDocument()
+  })
+
+  it('ranks non-blank top-level ariaLabel and undoText above labels while keeping label strings', () => {
+    const { container, rerender } = render(
+      <Signature
+        ariaLabel="  Top Aria  "
+        undoText="  Top Undo  "
+        labels={{ ariaLabel: ' ', undoText: '\t\n' }}
+      />
+    )
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', 'Top Aria')
+    expect(container.querySelectorAll('button')[0]?.textContent).toBe('Top Undo')
+
+    rerender(
+      <Signature
+        ariaLabel=" "
+        undoText={'\t'}
+        labels={{ ariaLabel: '  Label Aria  ', undoText: '  Label Undo  ' }}
+      />
+    )
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', '  Label Aria  ')
+    expect(container.querySelectorAll('button')[0]?.textContent).toBe('  Label Undo  ')
+
+    rerender(
+      <Signature
+        ariaLabel="  "
+        undoText="\n"
+        labels={{ ariaLabel: ' ', undoText: ' ' }}
+        aria-labelledby="external-label"
+      />
+    )
+    const labelledCanvas = screen.getByRole('textbox')
+    expect(labelledCanvas).not.toHaveAttribute('aria-label')
+    expect(labelledCanvas).toHaveAttribute('aria-labelledby', 'external-label')
+  })
+
   describe('Accessibility', () => {
     it('has no accessibility violations for an empty pad', async () => {
       const { container } = render(<Signature />)

@@ -124,8 +124,12 @@ export const Signature = forwardRef<SignatureRef, SignatureProps>(function Signa
     () =>
       getSignatureLabels(mergedLocale, {
         ...labelsOverride,
-        ariaLabel: ariaLabel?.trim() || labelsOverride?.ariaLabel,
-        undoText: undoText?.trim() || labelsOverride?.undoText,
+        ariaLabel:
+          ariaLabel?.trim() ||
+          (labelsOverride?.ariaLabel?.trim() ? labelsOverride.ariaLabel : undefined),
+        undoText:
+          undoText?.trim() ||
+          (labelsOverride?.undoText?.trim() ? labelsOverride.undoText : undefined),
         clearText:
           clearText?.trim() ||
           (labelsOverride?.clearText?.trim() ? labelsOverride.clearText : undefined)
