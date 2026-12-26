@@ -12,21 +12,20 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                                                                                                                   |
-| ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                                                                                                                 |
-| O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。                                                                                                            |
-| O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                        |
-| O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                               |
-| O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                          |
-| O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                                                                  |
-| O231 | W3   | 双端 | 看板卡片数字与同文本字符串 ID 使方向键焦点停在旧卡                               | C30-F03 | 数字与同文本字符串的卡键正确区分，方向键可移到目标卡。                                                                                                       |
-| O232 | W3   | 双端 | 每张看板卡片渲染时重新查找整列的 Tab 停靠点                                      | C30-F04 | 每列每次渲染只求一次有效 Tab 停靠 ID。                                                                                                                       |
-| O233 | W3   | 双端 | 看板每次拖越先读取目标列所有卡片的矩形                                           | C30-F05 | 拖越仅按实际命中需要读取卡片矩形，插入位置正确。                                                                                                             |
-| O234 | W3   | 双端 | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                                                              |
-| O235 | W3   | 双端 | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                                                             |
-| O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                         |
-| O343 | W2   | Vue  | Vue Tree 行根 VNode 缺少 key 导致位移后 DOM 状态串行                             | I01-F72 | Vue Tree renderRow 根 treeitem 节点以 treeKeyId(node.key) 为 key，展开/收起前行导致可见行位移时各行 DOM 按 key 复用，行内未受控 input 值不丢失也不串到别的行 |
+| 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                  |
+| ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------- |
+| O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                |
+| O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。           |
+| O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。       |
+| O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。              |
+| O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。         |
+| O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。 |
+| O231 | W3   | 双端 | 看板卡片数字与同文本字符串 ID 使方向键焦点停在旧卡                               | C30-F03 | 数字与同文本字符串的卡键正确区分，方向键可移到目标卡。      |
+| O232 | W3   | 双端 | 每张看板卡片渲染时重新查找整列的 Tab 停靠点                                      | C30-F04 | 每列每次渲染只求一次有效 Tab 停靠 ID。                      |
+| O233 | W3   | 双端 | 看板每次拖越先读取目标列所有卡片的矩形                                           | C30-F05 | 拖越仅按实际命中需要读取卡片矩形，插入位置正确。            |
+| O234 | W3   | 双端 | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。             |
+| O235 | W3   | 双端 | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。            |
+| O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。        |
 
 ## 实施与验证
 
@@ -127,14 +126,6 @@
 - **收益（估算依据）**　拟减 React 3 例、Vue 2 例，合计由 113→108。本次有 axe 的定向运行中，这五条现有 case 时长和约 14.0 ms。仅描述现有个案时间。合并后运行时间和覆盖率待复测。B00 的两个 TaskBoard 文件窗口分别 343.002 / 126.869 ms，11 份均未进最慢 20。 `BASELINE.md:4686` · `BASELINE.md:4853` · `BASELINE.md:4307`
 - **消费方与回归**　保留两个框架的受控/非受控、点击接线、真实键盘拖放、公告及角色。React `:464,483` 与 Vue `:464,485` 继续执行 axe 及键盘放下。保留 Drag 两端各 7 条和 DragEnhancements 两端各 15 条。后者覆盖 List、Tree、Modal 的正常接线。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`、`pnpm test:coverage:report`、`pnpm test:special`。
-
-### O343 Vue Tree 行根 VNode 缺少 key 导致位移后 DOM 状态串行
-
-- **现状**　packages/vue/src/components/Tree.ts 的 renderRow(rowIndex, fillHeight) 返回的根 div（role=treeitem）props 中没有 key（只有内部 indent span 有 key: index），非虚拟分支直接 view.value.rows.map((_, index) => renderRow(index, false))。React 对应 packages/react/src/components/Tree/render-row.tsx 行根有 key={treeKeyId(node.key)}。O339 验证在 Chromium 149 正式 dist（/Tree 子路径）实测：非虚拟 Tree 可见行为 A（未展开，含子节点 A1）、B（icon 内非受控 input）时，在 B 的 input 输入 typed-in-B，再点击 A 的展开按钮展开 A 使 B 的下标从 1 变为 2，实测 sameInputNodeAfterExpand === false，B 行 input DOM 被替换且 value 变为 ""；反过来若某行 DOM 被相邻位置复用，未受控输入值还可能串到别的 key 行。VirtualList 分支的行由 VirtualList 自身 getItemKey 提供 key，问题集中在非虚拟 view.value.rows.map(...) 直接渲染路径。
-- **实施**　在 packages/vue/src/components/Tree.ts 的 renderRow 根 treeitem VNode props 中加入 key: treeKeyId(node.key)（使用 Core treeKeyId helper，与 React 和 data-tiger-treeitem-key / itemRefs 键口径完全一致，兼容字符串/数字 key 且不碰撞）。确认 renderRow 所有调用点（非虚拟平铺 view.value.rows.map、任何嵌套递归渲染）同一父节点下的兄弟 key 均唯一；不要改动缩进 span 的内部 key 逻辑与 VirtualList 的 getItemKey 行为。补充回归测试时注意 ref 回调中 itemRefs.set/delete 与 VNode key 的协同（ref 在节点复用时不重绑属正常，核对 itemRefs 映射仍正确指向对应行元素）。
-- **收益（以实测为准）**　展开/收起前置节点使可见行下标位移时，保留行（如上方示例中的 B 行）的 input DOM 节点引用不变（sameInputNodeAfterExpand === true），其内未受控输入值原样保留、不串到其他行；移动/过滤/勾选导致行顺序变化时同理按 key 对齐。
-- **消费方与回归**　消费方为所有在非虚拟 Vue Tree 的 #icon、title/自定义节点内容（slot 或 render）中放置未受控 input、自定义组件内部状态或第三方 DOM 挂件的业务。核对 itemRefs（键盘导航 focus()、O327/O338 归属判断、O337/O339 行内焦点守卫）、draggable 拖拽行 DOM 查找、activeKey tabindex 投影与 virtual 分支不受影响。
-- **本地验证**　在 tests/vue/Tree.spec.ts 新增回归用例：构造 A（可展开含子节点）与 B（icon 或 title 插槽含未受控 input）等结构，先在 B 的 input 写入值，再展开 A 或调整 treeData 顺序使 B 位移，断言 B 的行根元素与 input 元素引用均不变（toBe）且 input.value 保留原值，反向收起/移动后也不串值（基点上 toBe 失败）。跑 pnpm exec vitest run tests/vue/Tree.spec.ts 与 TIGER_A11Y=1 同文件、Tree 所在分组（test:group:data 或 test:group:core 按现有映射核对）、types:check、lint、prettier、pnpm build 与两次 pnpm size:check（注意 React Tree subpath 已调至 11 kB、Vue Tree subpath 9 kB 余量情况以 .size-limit.json 为准，仅连续两次超预算才按规则上调并写 CHANGELOG）。
 
 ## 测试空档与折并
 

@@ -708,6 +708,7 @@ export const Tree = defineComponent({
       return h(
         'div',
         {
+          key: treeKeyId(node.key),
           class: classNames(
             getTreeNodeClasses(row.selected, row.disabled, props.blockNode || fillHeight, {
               active: isFocusable,

@@ -142,6 +142,76 @@ describe('Tree', () => {
   })
 
   describe('Expand/Collapse', () => {
+    it('reuses row DOM by treeKeyId and keeps uncontrolled inputs on their own rows when rows shift', async () => {
+      const nodeA: TreeNode = {
+        key: 'a',
+        label: 'Branch A',
+        icon: h('input', { 'aria-label': 'input-a' }),
+        children: [{ key: 'a1', label: 'Child A1', icon: h('input', { 'aria-label': 'input-a1' }) }]
+      }
+      const nodeB: TreeNode = {
+        key: 'b',
+        label: 'Leaf B',
+        icon: h('input', { 'aria-label': 'input-b' })
+      }
+      const nodeNum: TreeNode = {
+        key: 1,
+        label: 'Numeric 1',
+        icon: h('input', { 'aria-label': 'input-num-1' })
+      }
+      const { container, rerender } = render(Tree, {
+        props: { treeData: [nodeA, nodeB, nodeNum] }
+      })
+      const rowByKey = (key: string) =>
+        container.querySelector(`[data-tiger-treeitem-key="${key}"]`) as HTMLElement
+      const inputIn = (row: HTMLElement) => row.querySelector('input') as HTMLInputElement
+      const inputValues = () =>
+        Array.from(container.querySelectorAll<HTMLInputElement>('[role="treeitem"] input')).map(
+          (el) => el.value
+        )
+
+      const rowABefore = rowByKey('s:a')
+      const rowBBefore = rowByKey('s:b')
+      const rowNumBefore = rowByKey('n:1')
+      const inputB = inputIn(rowBBefore)
+      const inputNum = inputIn(rowNumBefore)
+      inputB.value = 'typed-in-b'
+      inputNum.value = 'typed-in-num'
+
+      const toggleA = rowByKey('s:a').querySelector('button') as HTMLButtonElement
+      await fireEvent.click(toggleA)
+      await nextTick()
+
+      expect(rowByKey('s:b')).toBe(rowBBefore)
+      expect(inputIn(rowByKey('s:b'))).toBe(inputB)
+      expect(inputB.value).toBe('typed-in-b')
+      expect(rowByKey('n:1')).toBe(rowNumBefore)
+      expect(inputIn(rowByKey('n:1'))).toBe(inputNum)
+      expect(inputNum.value).toBe('typed-in-num')
+      expect(inputValues()).toEqual(['', '', 'typed-in-b', 'typed-in-num'])
+
+      await fireEvent.click(toggleA)
+      await nextTick()
+      expect(rowByKey('s:b')).toBe(rowBBefore)
+      expect(inputIn(rowByKey('s:b'))).toBe(inputB)
+      expect(inputValues()).toEqual(['', 'typed-in-b', 'typed-in-num'])
+
+      await rerender({ treeData: [nodeNum, nodeA, nodeB] })
+      await nextTick()
+      expect(rowByKey('s:a')).toBe(rowABefore)
+      expect(rowByKey('s:b')).toBe(rowBBefore)
+      expect(inputIn(rowByKey('s:b'))).toBe(inputB)
+      expect(rowByKey('n:1')).toBe(rowNumBefore)
+      expect(inputIn(rowByKey('n:1'))).toBe(inputNum)
+      expect(inputValues()).toEqual(['typed-in-num', '', 'typed-in-b'])
+
+      rowBBefore.focus()
+      await fireEvent.keyDown(rowBBefore, { key: 'ArrowUp' })
+      await nextTick()
+      await nextTick()
+      expect(document.activeElement).toBe(rowABefore)
+    })
+
     it('should expand node when clicking expand icon', async () => {
       const { getByText, queryByText } = render(Tree, {
         props: {
