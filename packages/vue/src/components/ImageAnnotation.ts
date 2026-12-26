@@ -460,10 +460,14 @@ export const ImageAnnotation = defineComponent({
       if (next < props.tools.length) setActiveTool(props.tools[next])
     }
 
-    const renderAnnotation = (annotation: CoreImageAnnotation, isDraft = false) => {
+    const renderAnnotation = (
+      annotation: CoreImageAnnotation,
+      indexById: Map<string, number>,
+      isDraft = false
+    ) => {
       const selected = !isDraft && annotation.id === activeSelectedId.value
       const paint = getImageAnnotationShapePaint(annotation, selected, props.strokeWidth)
-      const index = annotations.value.findIndex((item) => item.id === annotation.id)
+      const index = indexById.get(annotation.id) ?? -1
       const paintAttrs = {
         stroke: paint.stroke,
         'stroke-width': paint.strokeWidth,
@@ -636,6 +640,10 @@ export const ImageAnnotation = defineComponent({
       )
 
     return () => {
+      const annotationIndexById = new Map<string, number>()
+      annotations.value.forEach((item, index) => {
+        if (!annotationIndexById.has(item.id)) annotationIndexById.set(item.id, index)
+      })
       const forwardedAttrs = Object.fromEntries(
         Object.entries(attrs).filter(([key]) => key !== 'class' && key !== 'style')
       )
@@ -761,8 +769,12 @@ export const ImageAnnotation = defineComponent({
                       onDblclick: commitPolygon
                     },
                     [
-                      ...annotations.value.map((annotation) => renderAnnotation(annotation)),
-                      ...(draft.value ? [renderAnnotation(draft.value, true)] : []),
+                      ...annotations.value.map((annotation) =>
+                        renderAnnotation(annotation, annotationIndexById)
+                      ),
+                      ...(draft.value
+                        ? [renderAnnotation(draft.value, annotationIndexById, true)]
+                        : []),
                       ...(props.showLabels
                         ? annotations.value
                             .filter((annotation) => annotation.label)

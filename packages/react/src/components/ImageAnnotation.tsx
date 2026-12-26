@@ -526,146 +526,136 @@ export function ImageAnnotation({
     [isRtl, setActiveTool, toolIndex, tools]
   )
 
-  const renderAnnotation = useCallback(
-    (annotation: CoreImageAnnotation, isDraft = false) => {
-      const selected = !isDraft && annotation.id === activeSelectedId
-      const paint = getImageAnnotationShapePaint(annotation, selected, strokeWidth)
-      const index = annotations.findIndex((item) => item.id === annotation.id)
-      const paintProps = {
-        stroke: paint.stroke,
-        strokeWidth: paint.strokeWidth,
-        fill: paint.fill,
-        fillOpacity: paint.fillOpacity,
-        strokeLinecap: paint.strokeLinecap,
-        strokeLinejoin: paint.strokeLinejoin
-      }
-      const onKeyDown = (event: React.KeyboardEvent<SVGElement>) => {
-        if (isDraft || disabled) return
-        if (
-          event.key === 'ArrowRight' ||
-          event.key === 'ArrowDown' ||
-          event.key === 'ArrowLeft' ||
-          event.key === 'ArrowUp'
-        ) {
-          event.preventDefault()
-          const delta =
-            event.key === 'ArrowRight' || event.key === 'ArrowDown'
-              ? isRtl
-                ? -1
-                : 1
-              : isRtl
-                ? 1
-                : -1
-          const next = stepImageAnnotationShapeIndex(index, annotations.length, delta)
-          setFocusedShape(next)
-          shapeRefs.current[next]?.focus()
-          return
-        }
-        if (isActivationKey(event)) {
-          event.preventDefault()
-          event.stopPropagation()
-          selectAnnotation(annotation)
-          return
-        }
-        if (event.key === 'Delete' || event.key === 'Backspace') {
-          event.preventDefault()
-          event.stopPropagation()
-          removeAnnotation(annotation)
-        }
-      }
+  const annotationIndexById = new Map<string, number>()
+  annotations.forEach((item, index) => {
+    if (!annotationIndexById.has(item.id)) annotationIndexById.set(item.id, index)
+  })
+  const annotationCount = annotations.length
 
-      let geometry: React.ReactNode = null
-      let hit: React.ReactNode = null
-      if (annotation.type === 'rectangle') {
-        geometry = (
-          <rect
-            {...paintProps}
-            x={annotation.x * displayWidth}
-            y={annotation.y * displayHeight}
-            width={annotation.width * displayWidth}
-            height={annotation.height * displayHeight}
-          />
-        )
-      } else if (annotation.type === 'ellipse') {
-        geometry = (
-          <ellipse
-            {...paintProps}
-            cx={(annotation.x + annotation.width / 2) * displayWidth}
-            cy={(annotation.y + annotation.height / 2) * displayHeight}
-            rx={(annotation.width * displayWidth) / 2}
-            ry={(annotation.height * displayHeight) / 2}
-          />
-        )
-      } else if (isImageAnnotationPath(annotation)) {
-        const d = getImageAnnotationPathData(annotation, displayWidth, displayHeight)
-        geometry = (
-          <path
-            {...paintProps}
-            d={d}
-            pointerEvents={annotation.type === 'freehand' ? 'none' : undefined}
-          />
-        )
-        if (!isDraft && annotation.type === 'freehand') {
-          hit = (
-            <path
-              d={d}
-              fill="none"
-              stroke="transparent"
-              strokeWidth={paint.hitStrokeWidth}
-              strokeLinecap={paint.strokeLinecap}
-              strokeLinejoin={paint.strokeLinejoin}
-              pointerEvents="stroke"
-              aria-hidden="true"
-            />
-          )
-        }
+  const renderAnnotation = (annotation: CoreImageAnnotation, isDraft = false) => {
+    const selected = !isDraft && annotation.id === activeSelectedId
+    const paint = getImageAnnotationShapePaint(annotation, selected, strokeWidth)
+    const index = annotationIndexById.get(annotation.id) ?? -1
+    const paintProps = {
+      stroke: paint.stroke,
+      strokeWidth: paint.strokeWidth,
+      fill: paint.fill,
+      fillOpacity: paint.fillOpacity,
+      strokeLinecap: paint.strokeLinecap,
+      strokeLinejoin: paint.strokeLinejoin
+    }
+    const onKeyDown = (event: React.KeyboardEvent<SVGElement>) => {
+      if (isDraft || disabled) return
+      if (
+        event.key === 'ArrowRight' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowUp'
+      ) {
+        event.preventDefault()
+        const delta =
+          event.key === 'ArrowRight' || event.key === 'ArrowDown'
+            ? isRtl
+              ? -1
+              : 1
+            : isRtl
+              ? 1
+              : -1
+        const next = stepImageAnnotationShapeIndex(index, annotationCount, delta)
+        setFocusedShape(next)
+        shapeRefs.current[next]?.focus()
+        return
       }
+      if (isActivationKey(event)) {
+        event.preventDefault()
+        event.stopPropagation()
+        selectAnnotation(annotation)
+        return
+      }
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault()
+        event.stopPropagation()
+        removeAnnotation(annotation)
+      }
+    }
 
-      return (
-        <g
-          key={annotation.id}
-          role="option"
-          tabIndex={-1}
-          aria-label={getImageAnnotationShapeAriaLabel(annotation, labels)}
-          aria-selected={selected}
-          aria-disabled={disabled || undefined}
-          ref={(node: SVGElement | null) => {
-            if (!isDraft && index >= 0) shapeRefs.current[index] = node
-          }}
-          className={classNames(!isDraft && !disabled && imageAnnotationShapeClasses)}
-          {...(isDraft ? {} : { 'data-tiger-annotation-shape': annotation.type })}
-          onKeyDown={isDraft ? undefined : onKeyDown}
-          onPointerDown={
-            isDraft
-              ? undefined
-              : (event: React.PointerEvent<SVGElement>) => {
-                  if (disabled) return
-                  if (canEdit && isImageAnnotationShapeTool(resolvedTool)) return
-                  event.stopPropagation()
-                  selectAnnotation(annotation)
-                  setFocusedShape(index)
-                }
-          }>
-          {geometry}
-          {hit}
-        </g>
+    let geometry: React.ReactNode = null
+    let hit: React.ReactNode = null
+    if (annotation.type === 'rectangle') {
+      geometry = (
+        <rect
+          {...paintProps}
+          x={annotation.x * displayWidth}
+          y={annotation.y * displayHeight}
+          width={annotation.width * displayWidth}
+          height={annotation.height * displayHeight}
+        />
       )
-    },
-    [
-      activeSelectedId,
-      annotations,
-      canEdit,
-      disabled,
-      displayHeight,
-      displayWidth,
-      isRtl,
-      labels,
-      removeAnnotation,
-      resolvedTool,
-      selectAnnotation,
-      strokeWidth
-    ]
-  )
+    } else if (annotation.type === 'ellipse') {
+      geometry = (
+        <ellipse
+          {...paintProps}
+          cx={(annotation.x + annotation.width / 2) * displayWidth}
+          cy={(annotation.y + annotation.height / 2) * displayHeight}
+          rx={(annotation.width * displayWidth) / 2}
+          ry={(annotation.height * displayHeight) / 2}
+        />
+      )
+    } else if (isImageAnnotationPath(annotation)) {
+      const d = getImageAnnotationPathData(annotation, displayWidth, displayHeight)
+      geometry = (
+        <path
+          {...paintProps}
+          d={d}
+          pointerEvents={annotation.type === 'freehand' ? 'none' : undefined}
+        />
+      )
+      if (!isDraft && annotation.type === 'freehand') {
+        hit = (
+          <path
+            d={d}
+            fill="none"
+            stroke="transparent"
+            strokeWidth={paint.hitStrokeWidth}
+            strokeLinecap={paint.strokeLinecap}
+            strokeLinejoin={paint.strokeLinejoin}
+            pointerEvents="stroke"
+            aria-hidden="true"
+          />
+        )
+      }
+    }
+
+    return (
+      <g
+        key={annotation.id}
+        role="option"
+        tabIndex={-1}
+        aria-label={getImageAnnotationShapeAriaLabel(annotation, labels)}
+        aria-selected={selected}
+        aria-disabled={disabled || undefined}
+        ref={(node: SVGElement | null) => {
+          if (!isDraft && index >= 0) shapeRefs.current[index] = node
+        }}
+        className={classNames(!isDraft && !disabled && imageAnnotationShapeClasses)}
+        {...(isDraft ? {} : { 'data-tiger-annotation-shape': annotation.type })}
+        onKeyDown={isDraft ? undefined : onKeyDown}
+        onPointerDown={
+          isDraft
+            ? undefined
+            : (event: React.PointerEvent<SVGElement>) => {
+                if (disabled) return
+                if (canEdit && isImageAnnotationShapeTool(resolvedTool)) return
+                event.stopPropagation()
+                selectAnnotation(annotation)
+                setFocusedShape(index)
+              }
+        }>
+        {geometry}
+        {hit}
+      </g>
+    )
+  }
 
   const renderedLabels = showLabels
     ? annotations

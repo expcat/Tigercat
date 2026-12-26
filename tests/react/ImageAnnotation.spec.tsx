@@ -556,5 +556,78 @@ describe('ImageAnnotation', () => {
         }
       }
     )
+
+    it('renders 100 annotations without calling findIndex on the value array', async () => {
+      const annotations: CoreImageAnnotation[] = Array.from({ length: 100 }, (_, i) => ({
+        id: 'item-' + i,
+        type: 'rectangle',
+        x: 0.01 * i,
+        y: 0.1,
+        width: 0.005,
+        height: 0.05,
+        label: 'Label ' + i
+      }))
+      const findIndexSpy = vi.spyOn(annotations, 'findIndex')
+      try {
+        const { getByRole, getAllByRole, rerender } = await renderLoadedAnnotation(
+          <ImageAnnotation src="/scene.jpg" value={annotations} />
+        )
+        expect(getAllByRole('option')).toHaveLength(100)
+        expect(findIndexSpy).not.toHaveBeenCalled()
+
+        const next = annotations.map((item) => ({ ...item }))
+        const nextFindIndexSpy = vi.spyOn(next, 'findIndex')
+        try {
+          rerender(<ImageAnnotation src="/scene.jpg" value={next} showLabels={false} />)
+          expect(getAllByRole('option')).toHaveLength(100)
+          expect(nextFindIndexSpy).not.toHaveBeenCalled()
+        } finally {
+          nextFindIndexSpy.mockRestore()
+        }
+
+        const listbox = getByRole('listbox')
+        listbox.focus()
+        fireEvent.keyDown(listbox, { key: 'ArrowRight' })
+        expect(document.activeElement).toHaveAccessibleName('Label 0, Rectangle annotation')
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+        expect(document.activeElement).toHaveAccessibleName('Label 1, Rectangle annotation')
+
+        // In-place mutations on the same array reference must stay visible.
+        const swapped = annotations.slice(2)
+        swapped.unshift(annotations[1], annotations[0])
+        annotations.splice(0, annotations.length, ...swapped)
+        rerender(<ImageAnnotation src="/scene.jpg" value={annotations} alt="v2" />)
+        expect(findIndexSpy).not.toHaveBeenCalled()
+        const afterSwap = getAllByRole('option')
+        expect(afterSwap[0]).toHaveAccessibleName('Label 1, Rectangle annotation')
+        expect(afterSwap[1]).toHaveAccessibleName('Label 0, Rectangle annotation')
+        fireEvent.keyDown(afterSwap[0], { key: 'ArrowRight' })
+        expect(document.activeElement).toBe(afterSwap[1])
+
+        listbox.focus()
+        fireEvent.keyDown(listbox, { key: 'ArrowRight' })
+        expect(document.activeElement).toBe(afterSwap[0])
+
+        // Exclude the canvas keydown handler's single active-id lookup from render counts.
+        findIndexSpy.mockClear()
+        const extra: CoreImageAnnotation = {
+          id: 'item-100',
+          type: 'rectangle',
+          x: 0.2,
+          y: 0.2,
+          width: 0.005,
+          height: 0.05,
+          label: 'Label 100'
+        }
+        annotations.push(extra)
+        rerender(<ImageAnnotation src="/scene.jpg" value={annotations} alt="v3" />)
+        expect(findIndexSpy).not.toHaveBeenCalled()
+        const afterPush = getAllByRole('option')
+        fireEvent.keyDown(afterPush[afterPush.length - 1], { key: 'ArrowRight' })
+        expect(document.activeElement).toBe(afterPush[0])
+      } finally {
+        findIndexSpy.mockRestore()
+      }
+    })
   })
 })
