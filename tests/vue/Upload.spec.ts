@@ -326,6 +326,50 @@ describe('Upload', () => {
       expect(onError).toHaveBeenCalledOnce()
     })
 
+    it('settles chunk-limit files on manual submit and keeps the queue moving', async () => {
+      const onError = vi.fn()
+      const customRequest = vi.fn(({ onSuccess }: UploadRequestOptions) => onSuccess?.({}))
+      let uploadRef: { submit: () => Promise<void> } | undefined
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(Upload, {
+              ref: (instance) => {
+                uploadRef = (instance ?? undefined) as { submit: () => Promise<void> } | undefined
+              },
+              autoUpload: false,
+              queue: true,
+              chunkSize: 1,
+              customRequest,
+              onError
+            })
+        }
+      })
+      const { container, getByText } = render(Host)
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement
+
+      await fireEvent.change(input, {
+        target: { files: [new File([new Uint8Array(10_001)], 'over.bin')] }
+      })
+      await uploadRef?.submit()
+
+      await waitFor(() => expect(onError).toHaveBeenCalledOnce())
+      expect(onError).toHaveBeenCalledWith(
+        new Error('Upload exceeds the chunk limit of 10000'),
+        expect.objectContaining({ name: 'over.bin', status: 'error' })
+      )
+      const errorRow = getByText('over.bin').closest('li')
+      const errorText = getByText('Upload exceeds the chunk limit of 10000')
+      expect(errorRow).toHaveAttribute('aria-describedby', errorText.id)
+      expect(errorText.id).not.toBe('')
+
+      await fireEvent.change(input, { target: { files: [new File(['k'], 'ok.txt')] } })
+      await uploadRef?.submit()
+
+      await waitFor(() => expect(customRequest).toHaveBeenCalledOnce())
+      expect(customRequest.mock.calls[0]?.[0].file.name).toBe('ok.txt')
+    })
+
     it('should emit change event when file is selected', async () => {
       const onChange = vi.fn()
       const { container } = render(Upload, {

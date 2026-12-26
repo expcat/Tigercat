@@ -231,6 +231,7 @@ export interface UploadProps {
 
   /**
    * Chunk size in bytes. When set, customRequest is called once per chunk.
+   * Files exceeding 10,000 chunks settle as `error` and fire `onError` without blocking others.
    */
   chunkSize?: number
 

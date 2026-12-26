@@ -44,7 +44,7 @@ Note: 界面、进度、`submit` 和表单写入用同一份列表。`name` 是�
 - `autoUpload?`: `boolean`; default `true`. Whether to start uploading as soon as files are accepted. When `false`, files stay `rea...
 - `queue?`: `boolean`; default `false`. Enable queued upload execution for selected files.
 - `maxConcurrent?`: `number`; default `2`. Maximum concurrent uploads when queue is enabled.
-- `chunkSize?`: `number`; default `-`. Chunk size in bytes. When set, customRequest is called once per chunk.
+- `chunkSize?`: `number`; default `-`. Chunk size in bytes. When set, customRequest is called once per chunk. Files exceeding...
 - `resumable?`: `boolean`; default `false`. Retry skips completed chunks only for the same item, File and effective chunk size.
 - `beforeUpload?`: `(file: File) => boolean | Promise<boolean>`; default `-`. Before upload callback - return false to prevent upload
 - `locale?`: `Partial<TigerLocale>`; default `-`. Locale overrides for Upload UI text.

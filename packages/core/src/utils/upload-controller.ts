@@ -132,6 +132,12 @@ export function createUploadController(options: {
     return changed
   }
 
+  function failFile(uid: string, error: unknown): void {
+    const err = error instanceof Error ? error : new Error(String(error))
+    const current = patchUid(uid, { status: 'error', error: err.message })
+    if (current) options.callbacks.onError?.(err, current)
+  }
+
   function requestOne(
     file: File,
     uid: string,
@@ -244,7 +250,13 @@ export function createUploadController(options: {
       const chunkConfig = resumeKey && requestedSize ? { ...config } : undefined
       patchUid(uid, { status: 'uploading', progress: 0, error: undefined })
 
-      const chunks = requestedSize ? createUploadChunks(file, requestedSize) : []
+      let chunks: UploadChunk[]
+      try {
+        chunks = requestedSize ? createUploadChunks(file, requestedSize) : []
+      } catch (error) {
+        failFile(uid, error)
+        return false
+      }
 
       let response: unknown
       if (chunks.length <= 1) {
@@ -291,33 +303,45 @@ export function createUploadController(options: {
   }
 
   async function uploadAccepted(added: UploadFile[]): Promise<void> {
+    if (!options.getConfig().autoUpload) return
+    await dispatchUploads(added)
+  }
+
+  async function dispatchUploads(files: UploadFile[]): Promise<void> {
     const config = options.getConfig()
-    if (!config.autoUpload) return
     if (!config.customRequest && !config.action) return
 
     if (config.queue) {
-      const queueItems = added.flatMap((item) =>
-        item.file ? [createUploadQueueItem(item.file, item.uid, config.chunkSize)] : []
-      )
-      options.callbacks.onQueueChange?.(queueItems)
-      await runUploadQueue(
-        queueItems,
-        async (item) => {
-          const uploadFile = liveList().find((candidate) => candidate.uid === item.id)
-          if (!uploadFile || removedUids.has(item.id) || disposed) return false
-          return uploadOne(uploadFile)
-        },
-        {
-          concurrency: config.maxConcurrent,
-          onChange: options.callbacks.onQueueChange,
-          signal: queueAbort.signal
+      const queueItems: UploadQueueItem[] = []
+      for (const item of files) {
+        if (!item.file || removedUids.has(item.uid) || disposed) continue
+        try {
+          queueItems.push(createUploadQueueItem(item.file, item.uid, config.chunkSize))
+        } catch (error) {
+          failFile(item.uid, error)
         }
-      )
+      }
+      if (queueItems.length > 0) {
+        options.callbacks.onQueueChange?.(queueItems)
+        await runUploadQueue(
+          queueItems,
+          async (item) => {
+            const uploadFile = liveList().find((candidate) => candidate.uid === item.id)
+            if (!uploadFile || removedUids.has(item.id) || disposed) return false
+            return uploadOne(uploadFile)
+          },
+          {
+            concurrency: config.maxConcurrent,
+            onChange: options.callbacks.onQueueChange,
+            signal: queueAbort.signal
+          }
+        )
+      }
       return
     }
 
-    for (const uploadFile of added) {
-      if (removedUids.has(uploadFile.uid)) continue
+    for (const uploadFile of files) {
+      if (removedUids.has(uploadFile.uid) || disposed) continue
       try {
         await uploadOne(uploadFile)
       } catch {
@@ -378,36 +402,7 @@ export function createUploadController(options: {
       }
     }
     if (ready.length === 0) return
-    if (!config.customRequest && !config.action) return
-
-    if (config.queue) {
-      const queueItems = ready.map((item) =>
-        createUploadQueueItem(item.file as File, item.uid, config.chunkSize)
-      )
-      options.callbacks.onQueueChange?.(queueItems)
-      await runUploadQueue(
-        queueItems,
-        async (item) => {
-          const uploadFile = liveList().find((candidate) => candidate.uid === item.id)
-          if (!uploadFile || removedUids.has(item.id) || disposed) return false
-          return uploadOne(uploadFile)
-        },
-        {
-          concurrency: config.maxConcurrent,
-          onChange: options.callbacks.onQueueChange,
-          signal: queueAbort.signal
-        }
-      )
-      return
-    }
-
-    for (const item of ready) {
-      try {
-        await uploadOne(item)
-      } catch {
-        // error already patched
-      }
-    }
+    await dispatchUploads(ready)
   }
 
   function abort(uid?: string): void {

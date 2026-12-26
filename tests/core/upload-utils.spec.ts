@@ -113,6 +113,14 @@ describe('upload-utils chunk and queue helpers', () => {
 
     expect(item).toMatchObject({ id: 'file-1', file, status: 'queued', progress: 0 })
     expect(item.chunks).toHaveLength(2)
+
+    const oversized = new File([new Uint8Array(10_001)], 'over.bin')
+    expect(() => createUploadChunks(oversized, 1)).toThrow(
+      'Upload exceeds the chunk limit of 10000'
+    )
+    expect(() => createUploadQueueItem(oversized, 'over', 1)).toThrow(
+      'Upload exceeds the chunk limit of 10000'
+    )
   })
 
   it('runs queued uploads with status updates', async () => {
@@ -510,6 +518,84 @@ describe('createUploadController', () => {
     controller.dispose()
     expect(abort).toHaveBeenCalledOnce()
   })
+
+  it.each([false, true])(
+    'settles over-limit auto uploads as error and continues when queue is %s',
+    async (queue) => {
+      const host = createHost()
+      const requests: string[] = []
+      const onError = vi.fn()
+      const onSuccess = vi.fn()
+      const controller = createUploadController({
+        host,
+        getConfig: () => ({
+          autoUpload: true,
+          queue,
+          maxConcurrent: 2,
+          resumable: false,
+          chunkSize: 1,
+          customRequest: ({ file, onSuccess: succeed }) => {
+            requests.push(file.name)
+            succeed?.({})
+          }
+        }),
+        callbacks: { onError, onSuccess }
+      })
+      const over = new File([new Uint8Array(10_001)], 'over.bin')
+
+      await expect(
+        controller.processFiles([new File(['a'], 'first.txt'), over, new File(['b'], 'last.txt')])
+      ).resolves.toBeUndefined()
+
+      expect(requests).toEqual(['first.txt', 'last.txt'])
+      expect(host.snapshot().map((item) => item.status)).toEqual(['success', 'error', 'success'])
+      expect(host.snapshot()[1]?.error).toBe('Upload exceeds the chunk limit of 10000')
+      expect(onError).toHaveBeenCalledExactlyOnceWith(
+        new Error('Upload exceeds the chunk limit of 10000'),
+        host.snapshot()[1]
+      )
+      expect(onSuccess).toHaveBeenCalledTimes(2)
+      controller.dispose()
+    }
+  )
+
+  it.each([false, true])(
+    'settles over-limit manual submit as error and continues when queue is %s',
+    async (queue) => {
+      const host = createHost()
+      const requests: string[] = []
+      const onError = vi.fn()
+      const controller = createUploadController({
+        host,
+        getConfig: () => ({
+          autoUpload: false,
+          queue,
+          maxConcurrent: 2,
+          resumable: false,
+          chunkSize: 1,
+          customRequest: ({ file, onSuccess: succeed }) => {
+            requests.push(file.name)
+            succeed?.({})
+          }
+        }),
+        callbacks: { onError }
+      })
+      const over = new File([new Uint8Array(10_001)], 'over.bin')
+
+      await controller.processFiles([over, new File(['k'], 'ok.txt')])
+      expect(host.snapshot().map((item) => item.status)).toEqual(['ready', 'ready'])
+
+      await expect(controller.submit()).resolves.toBeUndefined()
+
+      expect(requests).toEqual(['ok.txt'])
+      expect(host.snapshot().map((item) => item.status)).toEqual(['error', 'success'])
+      expect(onError).toHaveBeenCalledExactlyOnceWith(
+        new Error('Upload exceeds the chunk limit of 10000'),
+        host.snapshot()[0]
+      )
+      controller.dispose()
+    }
+  )
 })
 
 describe('upload-utils chrome tokens', () => {
