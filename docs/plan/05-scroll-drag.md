@@ -27,6 +27,7 @@
 | O235 | W3   | 双端 | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                                                                                                |
 | O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                                                            |
 | O342 | W2   | Vue  | Vue VirtualList 固定行诊断移除 import.meta.env 残留                              | I01-F71 | Vue VirtualList 固定行溢出诊断只用可被静态替换的字面量 process.env.NODE_ENV 守卫，生产包不残留 import.meta.env，固定行挂载/更新在非诊断分支不调用 getItemKey 生成诊断签名，开发态溢出仍告警一次 |
+| O343 | W2   | Vue  | Vue Tree 行根 VNode 缺少 key 导致位移后 DOM 状态串行                             | I01-F72 | Vue Tree renderRow 根 treeitem 节点以 treeKeyId(node.key) 为 key，展开/收起前行导致可见行位移时各行 DOM 按 key 复用，行内未受控 input 值不丢失也不串到别的行                                    |
 
 ## 实施与验证
 
@@ -135,6 +136,14 @@
 - **收益（以实测为准）**　生产 dist 不再残留 `import.meta` 或 `viteDev`；非固定行或生产构建下挂载/更新固定行 VirtualList 时固定行诊断的 `getItemKey` 额外调用为 0；开发态固定行溢出仍按原契约告警一次。
 - **消费方与回归**　消费方为非 Vite 打包器（esbuild/rollup/webpack 只替换 process.env.NODE_ENV、不 define import.meta.env）以及所有使用 Vue VirtualList 固定行模式的业务页面。需确认既有 O187 与 O333 在 tests/vue/VirtualList.spec.ts 的用例不依赖 `import.meta.env` mock（若依赖 `import.meta.env.DEV` 需改为 stub `NODE_ENV` 后重新评估），并注意当前 Vue (full) size 预算余量很小，避免增加字节。
 - **本地验证**　新增或补充 tests/vue/VirtualList.spec.ts 回归用例：模拟仅替换字面量 `process.env.NODE_ENV`（不注入 `import.meta.env` 或令 `import.meta.env` 为 `{}`）时 dev 告警 0→1 且幂等、production 为 0 且固定行诊断不额外调用 `getItemKey`（可用 `vi.stubEnv` 或模块变换探针，探针存 `.local/review/2026-12-11/scratch/`）；对 tsup 产物执行 `grep -rn "import.meta" packages/vue/dist/` 确认 0 命中，并用 esbuild 不 define `import.meta.env`、仅 define `process.env.NODE_ENV: "\"production\""` 对 `@expcat/tigercat-vue/VirtualList` 做 bundle + minify 探针，确认产物不含 `import.meta`、不含固定行告警文案。跑 `pnpm test:group:scroll -- --framework vue`（或仓库现有对应分组命令）、相关 types/lint/prettier、`pnpm build` + `pnpm size:check`（按 `.size-limit.json` 现有预算）。
+
+### O343 Vue Tree 行根 VNode 缺少 key 导致位移后 DOM 状态串行
+
+- **现状**　packages/vue/src/components/Tree.ts 的 renderRow(rowIndex, fillHeight) 返回的根 div（role=treeitem）props 中没有 key（只有内部 indent span 有 key: index），非虚拟分支直接 view.value.rows.map((_, index) => renderRow(index, false))。React 对应 packages/react/src/components/Tree/render-row.tsx 行根有 key={treeKeyId(node.key)}。O339 验证在 Chromium 149 正式 dist（/Tree 子路径）实测：非虚拟 Tree 可见行为 A（未展开，含子节点 A1）、B（icon 内非受控 input）时，在 B 的 input 输入 typed-in-B，再点击 A 的展开按钮展开 A 使 B 的下标从 1 变为 2，实测 sameInputNodeAfterExpand === false，B 行 input DOM 被替换且 value 变为 ""；反过来若某行 DOM 被相邻位置复用，未受控输入值还可能串到别的 key 行。VirtualList 分支的行由 VirtualList 自身 getItemKey 提供 key，问题集中在非虚拟 view.value.rows.map(...) 直接渲染路径。
+- **实施**　在 packages/vue/src/components/Tree.ts 的 renderRow 根 treeitem VNode props 中加入 key: treeKeyId(node.key)（使用 Core treeKeyId helper，与 React 和 data-tiger-treeitem-key / itemRefs 键口径完全一致，兼容字符串/数字 key 且不碰撞）。确认 renderRow 所有调用点（非虚拟平铺 view.value.rows.map、任何嵌套递归渲染）同一父节点下的兄弟 key 均唯一；不要改动缩进 span 的内部 key 逻辑与 VirtualList 的 getItemKey 行为。补充回归测试时注意 ref 回调中 itemRefs.set/delete 与 VNode key 的协同（ref 在节点复用时不重绑属正常，核对 itemRefs 映射仍正确指向对应行元素）。
+- **收益（以实测为准）**　展开/收起前置节点使可见行下标位移时，保留行（如上方示例中的 B 行）的 input DOM 节点引用不变（sameInputNodeAfterExpand === true），其内未受控输入值原样保留、不串到其他行；移动/过滤/勾选导致行顺序变化时同理按 key 对齐。
+- **消费方与回归**　消费方为所有在非虚拟 Vue Tree 的 #icon、title/自定义节点内容（slot 或 render）中放置未受控 input、自定义组件内部状态或第三方 DOM 挂件的业务。核对 itemRefs（键盘导航 focus()、O327/O338 归属判断、O337/O339 行内焦点守卫）、draggable 拖拽行 DOM 查找、activeKey tabindex 投影与 virtual 分支不受影响。
+- **本地验证**　在 tests/vue/Tree.spec.ts 新增回归用例：构造 A（可展开含子节点）与 B（icon 或 title 插槽含未受控 input）等结构，先在 B 的 input 写入值，再展开 A 或调整 treeData 顺序使 B 位移，断言 B 的行根元素与 input 元素引用均不变（toBe）且 input.value 保留原值，反向收起/移动后也不串值（基点上 toBe 失败）。跑 pnpm exec vitest run tests/vue/Tree.spec.ts 与 TIGER_A11Y=1 同文件、Tree 所在分组（test:group:data 或 test:group:core 按现有映射核对）、types:check、lint、prettier、pnpm build 与两次 pnpm size:check（注意 React Tree subpath 已调至 11 kB、Vue Tree subpath 9 kB 余量情况以 .size-limit.json 为准，仅连续两次超预算才按规则上调并写 CHANGELOG）。
 
 ## 测试空档与折并
 
