@@ -86,6 +86,21 @@ function peelA11y(rest: Record<string, unknown>): {
   return { a11y, root }
 }
 
+function isSameAxisState(a: ScrollAreaState['x'], b: ScrollAreaState['x']): boolean {
+  return (
+    a.scrollable === b.scrollable &&
+    Object.is(a.thumbSize, b.thumbSize) &&
+    Object.is(a.thumbOffset, b.thumbOffset) &&
+    Object.is(a.progress, b.progress) &&
+    a.atStart === b.atStart &&
+    a.atEnd === b.atEnd
+  )
+}
+
+function isSameScrollAreaState(a: ScrollAreaState, b: ScrollAreaState): boolean {
+  return isSameAxisState(a.x, b.x) && isSameAxisState(a.y, b.y)
+}
+
 export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(function ScrollArea(
   {
     axis = 'vertical',
@@ -141,8 +156,10 @@ export const ScrollArea = forwardRef<ScrollAreaInstance, ScrollAreaProps>(functi
             y: true
           })
         : base
-    stateRef.current = next
-    setState(next)
+    if (!isSameScrollAreaState(stateRef.current, next)) {
+      stateRef.current = next
+      setState(next)
+    }
     setMeasured(true)
   }, [axis, minThumbSize, nativeBars, scrollbar, scrollbarSize])
 

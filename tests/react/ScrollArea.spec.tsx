@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, act } from '@testing-library/react'
 import React from 'react'
 import { ScrollArea } from '@expcat/tigercat-react/ScrollArea'
-import type { ScrollAreaInstance } from '@expcat/tigercat-core'
+import type { ScrollAreaInstance, ScrollAreaScrollDetail } from '@expcat/tigercat-core'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 type Dimensions = Partial<
@@ -120,6 +120,136 @@ describe('ScrollArea', () => {
       const detail = onScroll.mock.calls.at(-1)![0]
       expect(detail.scrollTop).toBe(100)
       expect(detail.state.y.progress).toBeCloseTo(0.5)
+    })
+
+    it('skips same-value view commits and reuses the state reference without dropping real changes', () => {
+      vi.useFakeTimers()
+      try {
+        const details: ScrollAreaScrollDetail[] = []
+        const instance = React.createRef<ScrollAreaInstance>()
+        let commits = 0
+        const { container } = render(
+          <React.Profiler
+            id="scroll-area"
+            onRender={() => {
+              commits++
+            }}>
+            <ScrollArea
+              ref={instance}
+              axis="both"
+              scrollbar="always"
+              scrollbarSize="md"
+              onScroll={(detail) => details.push(detail)}>
+              <p>wide and tall</p>
+            </ScrollArea>
+          </React.Profiler>
+        )
+        const viewport = getViewport(container)
+        stubViewport(viewport, {
+          scrollHeight: 400,
+          clientHeight: 200,
+          scrollWidth: 600,
+          clientWidth: 200
+        })
+        fireEvent.scroll(viewport)
+        viewport.scrollTop = 40
+        act(() => {
+          fireEvent.scroll(viewport)
+        })
+        // Flush React's boolean-state bailout pass for setScrolling(true) after the position change;
+        // each same-value event below runs in its own act() batch like a separate browser scroll event.
+        act(() => {
+          viewport.dispatchEvent(new Event('scroll', { bubbles: true }))
+        })
+        const root = container.querySelector('[data-scroll-area]') as HTMLElement
+        expect(root.getAttribute('data-scrolling')).toBe('')
+
+        const snapshot = instance.current!.getState()
+        commits = 0
+        const beforeSame = details.length
+        for (let i = 0; i < 10; i++) {
+          act(() => {
+            viewport.dispatchEvent(new Event('scroll', { bubbles: true }))
+          })
+        }
+
+        expect(details.length).toBe(beforeSame + 10)
+        expect(commits).toBe(0)
+        expect(instance.current!.getState()).toBe(snapshot)
+        for (const detail of details.slice(beforeSame)) {
+          expect(detail.state).toBe(snapshot)
+          expect(detail.scrollTop).toBe(40)
+          expect(detail.scrollLeft).toBe(0)
+        }
+
+        act(() => {
+          vi.advanceTimersByTime(599)
+        })
+        expect(root.getAttribute('data-scrolling')).toBe('')
+        act(() => {
+          vi.advanceTimersByTime(1)
+        })
+        expect(root.getAttribute('data-scrolling')).toBeNull()
+
+        commits = 0
+        act(() => {
+          viewport.scrollTop = 120
+          viewport.dispatchEvent(new Event('scroll', { bubbles: true }))
+        })
+        expect(commits).toBe(1)
+        expect(details.length).toBe(beforeSame + 11)
+        expect(instance.current!.getState()).not.toBe(snapshot)
+        expect(details.at(-1)!.state).toBe(instance.current!.getState())
+        expect(details.at(-1)!.state.y.progress).toBeCloseTo(0.6)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('keeps stateRef and rendered state in sync after reentrant position writes and prop changes', () => {
+      const details: ScrollAreaScrollDetail[] = []
+      let viewport: HTMLElement
+      const props = { scrollbarSize: 'md' as const }
+      const renderTree = (size: 'md' | 'lg') => (
+        <ScrollArea
+          axis="both"
+          scrollbar="always"
+          scrollbarSize={size}
+          onScroll={(detail) => {
+            details.push(detail)
+            if (detail.scrollTop === 50) viewport.scrollTop = 90
+          }}>
+          <p>wide and tall</p>
+        </ScrollArea>
+      )
+      const utils = render(renderTree(props.scrollbarSize))
+      viewport = getViewport(utils.container)
+      stubViewport(viewport, {
+        scrollHeight: 400,
+        clientHeight: 200,
+        scrollWidth: 600,
+        clientWidth: 200
+      })
+      fireEvent.scroll(viewport)
+
+      viewport.scrollTop = 50
+      fireEvent.scroll(viewport)
+      const firstCount = details.length
+      expect(details.at(-1)!.scrollTop).toBe(50)
+      expect(viewport.scrollTop).toBe(90)
+
+      // The next sync (native scroll frame after the reentrant write) must read 90.
+      fireEvent.scroll(viewport)
+      expect(details.at(-1)!.scrollTop).toBe(90)
+      expect(details.at(-1)!.state.y.progress).toBeCloseTo(0.45)
+      expect(details.length).toBe(firstCount + 1)
+      const afterReentrant = details.at(-1)!.state
+
+      utils.rerender(renderTree('lg'))
+      fireEvent.scroll(viewport)
+      expect(details.at(-1)!.scrollTop).toBe(90)
+      expect(details.at(-1)!.state).not.toBe(afterReentrant)
+      expect(details.at(-1)!.state.y.thumbSize).not.toBe(afterReentrant.y.thumbSize)
     })
   })
 
