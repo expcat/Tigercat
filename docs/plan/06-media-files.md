@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                                                                                                                                                                                                                                  |
 | ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O110 | W5   | 测试 | 两端 Signature 各有一条被现有用例完全覆盖的测试                  | C13-F06 | 两端各少一次重复挂载，保留签名输入与输出断言。                                                                                                                                                                                                              |
-| O114 | W2   | 双端 | Vue ImageCropper 换输出格式时可能用新扩展名交付旧编码            | C14-F06 | 切换格式后扩展名、MIME 与实际编码一致。                                                                                                                                                                                                                     |
 | O115 | W2   | 双端 | React ImagePreview 从 Infinity 交回索引控制时短暂提交末图        | C14-F07 | Infinity 回退不临时提交错误末图，仍尊重有效受控索引。                                                                                                                                                                                                       |
 | O116 | W5   | 测试 | Vue ImageGroup 的默认 slot 与 class 透传可共用一次挂载           | C14-F08 | ImageGroup 单次挂载同时验证默认 slot 与 class。                                                                                                                                                                                                             |
 | O117 | W2   | 双端 | 超过分片上限的文件停在上传中或排队中                             | C15-F01 | 超过分片上限会终结为 error 并通知，队列能继续。                                                                                                                                                                                                             |
@@ -38,14 +37,6 @@
 - **收益（估算依据）**　可少 2 个用例及各 1 次组件渲染/绘制准备。未测删除后的耗时或覆盖率。B00 整个 React/Vue Signature spec 用例窗口分别为 149.437 / 101.743 ms，不可当作两条用例的节省。
 - **消费方与回归**　两端只读可聚焦、ARIA、绘制变化事件与 payload 必须由所保留用例继续保护。两个 axe 调用及独立 a11y 套件保留。B00 `BASELINE.md:5689,5890` 是 statements/functions/branches/lines 的逐文件覆盖快照，不能据此声称删后满足全仓门槛。
 - **本地验证**　`pnpm exec vitest run tests/react/Signature.spec.tsx tests/vue/Signature.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O114 Vue ImageCropper 换输出格式时可能用新扩展名交付旧编码
-
-- **现状**　Vue `packages/vue/src/components/ImageCropper.ts:372–395` 在 Canvas 编码前读 `props.outputType`，await 后为文件再次读取。React `packages/react/src/components/ImageCropper.tsx:298–313` 的同一次调用使用捕获值。
-- **实施**　在 Vue 调用 Canvas 前读取一次输出类型，编码和命名复用该值。两次读取变一次，在复现用例修正一个文件名。浏览器对未知 MIME 的编码回退是另一输入。
-- **收益（实测依据）**　单次在途导出期间更改格式会产生 MIME 与文件扩展名不同的结果。
-- **消费方与回归**　Vue ImageCropper 公开 ref、依文件后缀分类的上传或保存流程。CropUpload 会用 `withCropFile` 改用原文件名，该契约另见 `packages/core/src/utils/crop-upload-utils.ts:25–33`。显式质量、比例和 ROI 仍按调用时的值。
-- **本地验证**　`pnpm exec vitest run tests/vue/ImageCropper.spec.ts tests/react/ImageCropper.spec.tsx tests/core/image-utils.spec.ts`。
 
 ### O115 React ImagePreview 从 Infinity 交回索引控制时短暂提交末图
 

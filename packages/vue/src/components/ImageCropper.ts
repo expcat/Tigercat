@@ -392,6 +392,7 @@ export const ImageCropper = defineComponent({
     }
 
     const getCropResult = (): Promise<CropResult> => {
+      const outputType = props.outputType
       return new Promise((resolve, reject) => {
         if (status.value !== 'ready' || !imageRef.value) {
           reject(new Error('Image not loaded'))
@@ -404,12 +405,12 @@ export const ImageCropper = defineComponent({
             rect,
             displayWidth.value,
             displayHeight.value,
-            props.outputType,
+            outputType,
             props.quality,
             { rotation: rotation.value, flipX: flipX.value, circular: props.circular }
           )
             .then((blob) => {
-              const extension = ((props.outputType ?? 'image/png').split('/')[1] || 'png').replace(
+              const extension = ((outputType ?? 'image/png').split('/')[1] || 'png').replace(
                 'jpeg',
                 'jpg'
               )

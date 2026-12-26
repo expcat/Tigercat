@@ -342,6 +342,44 @@ describe('ImageCropper', () => {
     expect(result.cropRect.width).toBeGreaterThan(0)
   })
 
+  it('keeps encoded MIME and file extension from the call-time outputType when it changes mid-export', async () => {
+    const cropper = ref<ImageCropperRef | null>(null)
+    const outputType = ref<'image/png' | 'image/jpeg'>('image/png')
+    const { container } = render({
+      components: { ImageCropper },
+      setup() {
+        return { cropper, outputType }
+      },
+      template: `<ImageCropper ref="cropper" :output-type="outputType" src="/test.jpg" />`
+    })
+    await waitFor(() =>
+      expect(container.querySelector('[data-image-cropper-status="ready"]')).toBeInTheDocument()
+    )
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D)
+    const toBlobSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+      cb: BlobCallback,
+      type?: string
+    ) {
+      const encodedType = type ?? 'image/png'
+      setTimeout(() => cb(new Blob(['encoded'], { type: encodedType })), 20)
+    })
+    try {
+      const pending = cropper.value!.getCropResult()
+      expect(toBlobSpy).toHaveBeenCalledTimes(1)
+      expect(toBlobSpy.mock.calls[0]?.[1]).toBe('image/png')
+      outputType.value = 'image/jpeg'
+      const result = await pending
+      expect(result.blob.type).toBe('image/png')
+      expect(result.file.type).toBe('image/png')
+      expect(result.file.name).toBe('crop.png')
+    } finally {
+      getContextSpy.mockRestore()
+      toBlobSpy.mockRestore()
+    }
+  })
+
   describe('Accessibility', () => {
     it('should have no accessibility violations on the loaded cropper', async () => {
       const { container } = render({
