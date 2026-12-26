@@ -9,7 +9,7 @@ import * as core from '@expcat/tigercat-core'
 import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
 import { Tree } from '@expcat/tigercat-vue/Tree'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
-import { renderWithProps, expectNoA11yViolations } from '../utils'
+import { axe, renderWithProps, expectNoA11yViolations } from '../utils'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 
 const sampleTreeData = [
@@ -403,7 +403,7 @@ describe('Tree', () => {
         },
         attrs: { role: 'treegrid' }
       })
-      const outerTreeEl = container.querySelector('[role="tree"]') as HTMLElement
+      const outerTreeEl = container.querySelector('[role="treegrid"]') as HTMLElement
       const innerTreeEl = container.querySelector(
         '[data-testid="inner-tree"] [role="tree"]'
       ) as HTMLElement
@@ -1062,6 +1062,104 @@ describe('Tree', () => {
   })
 
   describe('Accessibility', () => {
+    it('places custom role on the tree container with working keyboard, labelling and nested ownership', async () => {
+      const innerTree = h(Tree, {
+        treeData: [
+          { key: 'i1', label: 'InnerOne' },
+          { key: 'shared', label: 'InnerTwo' }
+        ],
+        selectable: true
+      })
+      const { container } = render(Tree, {
+        props: {
+          treeData: [
+            { key: 'o1', label: 'OuterOne', icon: innerTree },
+            { key: 'shared', label: 'OuterTwo' },
+            { key: 'o3', label: 'OuterThree' }
+          ],
+          searchable: true,
+          multiple: true,
+          selectable: true
+        },
+        attrs: {
+          role: 'treegrid',
+          id: 'outer-tree',
+          'data-custom': 'yes',
+          'aria-labelledby': 'outer-label',
+          'aria-label': 'ignored-label'
+        }
+      })
+
+      expect(container.querySelectorAll('[role="treegrid"]')).toHaveLength(1)
+      const outerGrid = container.querySelector('[role="treegrid"]') as HTMLElement
+      expect(outerGrid.querySelector(':scope > [role="tree"]')).toBeNull()
+      expect(
+        Array.from(outerGrid.querySelectorAll<HTMLElement>('[role="tree"]')).every(
+          (el) => el.closest('[data-tiger-treeitem-key]') != null
+        )
+      ).toBe(true)
+      const wrapper = container.firstElementChild as HTMLElement
+      expect(wrapper.hasAttribute('role')).toBe(false)
+      expect(wrapper.getAttribute('id')).toBe('outer-tree')
+      expect(wrapper.getAttribute('data-custom')).toBe('yes')
+      expect(outerGrid.parentElement).toBe(wrapper)
+      expect(outerGrid.getAttribute('aria-labelledby')).toBe('outer-label')
+      expect(outerGrid.hasAttribute('aria-label')).toBe(false)
+      expect(outerGrid.getAttribute('aria-multiselectable')).toBe('true')
+      expect(wrapper.querySelector('input[type="search"]')?.closest('[role]')).toBeNull()
+
+      const outerRows = Array.from(
+        outerGrid.querySelectorAll<HTMLElement>(':scope > [data-tiger-treeitem-key]')
+      )
+      expect(outerRows).toHaveLength(3)
+      outerRows[0].focus()
+      await fireEvent.keyDown(outerRows[0], { key: 'ArrowDown' })
+      await nextTick()
+      expect(document.activeElement).toBe(outerRows[1])
+      await fireEvent.keyDown(outerRows[1], { key: 'End' })
+      await nextTick()
+      expect(document.activeElement).toBe(outerRows[2])
+      await fireEvent.keyDown(outerRows[2], { key: 'Home' })
+      await nextTick()
+      expect(document.activeElement).toBe(outerRows[0])
+
+      const innerTreeEl = outerRows[0].querySelector('[data-tiger-tree-root]') as HTMLElement
+      expect(innerTreeEl.getAttribute('role')).toBe('tree')
+      const innerRows = Array.from(
+        innerTreeEl.querySelectorAll<HTMLElement>('[data-tiger-treeitem-key]')
+      )
+      innerRows[0].focus()
+      await fireEvent.keyDown(innerRows[0], { key: 'ArrowDown' })
+      await nextTick()
+      expect(document.activeElement).toBe(innerRows[1])
+      fireEvent.keyDown(innerRows[1], { key: 'Enter' })
+      await nextTick()
+      expect(innerRows[1].getAttribute('aria-selected')).toBe('true')
+      expect(outerRows[1].getAttribute('aria-selected')).toBe('false')
+
+      const plain = render(Tree, { props: { treeData: sampleTreeData } })
+      const defaultTree = plain.container.querySelector('[data-tiger-tree-root]') as HTMLElement
+      expect(defaultTree.getAttribute('role')).toBe('tree')
+      expect(plain.container.firstElementChild?.hasAttribute('role')).toBe(false)
+
+      const empty = render(Tree, {
+        props: { treeData: [] },
+        attrs: { role: 'treegrid' }
+      })
+      expect(empty.container.querySelector('[role="treegrid"]')).toBeNull()
+      expect(empty.container.firstElementChild?.hasAttribute('role')).toBe(false)
+
+      // treegrid per ARIA expects row children while Tree rows are treeitem; verify
+      // no other axe rules fail (such as nesting a second role=tree inside treegrid).
+      const results = await axe(container, {
+        rules: {
+          'aria-required-children': { enabled: false },
+          'aria-required-parent': { enabled: false }
+        }
+      })
+      expect(results.violations).toEqual([])
+    })
+
     it('should have no accessibility violations', async () => {
       const { container } = render(Tree, {
         props: {

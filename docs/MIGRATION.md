@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+### Tree 自定义 role 落在树容器而非外层包装 div（O338，非破坏性缺陷修复与选择器说明）
+
+- **变化**　双端 `Tree` 通过 attrs / HTMLAttributes 传入自定义 `role`（例如 `role="treegrid"`）时，该 `role` 现在落在承载 `treeitem` 的树容器元素（`treeBody`，带 `data-tiger-tree-root`）上，不再落在外层包装 `<div>` 上；外层包装 div 不再带 `role`。原先「外层自定义 `role` 包裹内层硬编码 `role="tree"` 与搜索框」的结构修正为非破坏性缺陷修复。
+- **不变的场景**　不传 `role` 时非空树容器仍为 `role="tree"`、外层包装 div 无 `role`；`id`、`data-*`、`class`、`style` 仍在外层包装 div 上；React `ref` 仍指向外层包装 div，Vue 组件实例 `ref` 的 `$el` 也仍是外层包装 div；`aria-label` / `aria-labelledby` / `aria-multiselectable` 仍与自定义 `role` 一起位于树容器上。空数据态原本不渲染树容器，现也不输出自定义 `role`（空态 div 与外层 div 均无 `role`）。公开 props、事件、类型与包导出签名均未改变。
+- **迁移**　无需修改组件调用。若自定义 CSS、测试查询或脚本依赖「自定义 `role` 在外层包装元素上」（如 `.root[role="treegrid"]` 或 `root.matches('[role="treegrid"]')`），请改用 `[data-tiger-tree-root]` 或外层元素的后代/直接子选择器定位承载 `treeitem` 的树容器：
+
+```css
+/* 旧：匹配外层包装 div（含搜索框） */
+/* .outer[role="treegrid"] */
+
+/* 新：匹配承载 treeitem 的树容器 */
+.outer > [data-tiger-tree-root] {
+  outline-offset: 2px;
+}
+```
+
 下一破坏性版本的迁移，按决策编号排列。
 
 ### Affix / Anchor / BackTop / ScrollSpy 滚动根自动迁移时机与 getter 调用（O317，行为变更）

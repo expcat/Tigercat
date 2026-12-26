@@ -14,6 +14,8 @@ import type { TreeProps } from './Tree/types'
 
 export type { TreeProps } from './Tree/types'
 
+const TREE_ROOT_SELECTOR = '[data-tiger-tree-root]'
+
 export const Tree = forwardRef<HTMLDivElement, TreeProps>(function Tree(props, ref) {
   const ctx = useTreeState(props)
   const {
@@ -66,6 +68,7 @@ export const Tree = forwardRef<HTMLDivElement, TreeProps>(function Tree(props, r
     itemHeight: _itemHeight,
     locale: _locale,
     className: _className,
+    role,
     'aria-labelledby': _labelledBy,
     'aria-label': _htmlAriaLabel,
     ...rest
@@ -87,7 +90,8 @@ export const Tree = forwardRef<HTMLDivElement, TreeProps>(function Tree(props, r
     <div className={treeEmptyStateClasses}>{ctx.emptyText}</div>
   ) : (
     <div
-      role="tree"
+      role={role ?? 'tree'}
+      data-tiger-tree-root=""
       aria-label={ctx.ariaLabel}
       aria-labelledby={ctx.labelledBy}
       aria-multiselectable={ctx.multiple || undefined}
@@ -97,7 +101,8 @@ export const Tree = forwardRef<HTMLDivElement, TreeProps>(function Tree(props, r
         const target = event.target as HTMLElement
         const rowEl = target.closest('[data-tiger-treeitem-key]')
         const attr = rowEl?.getAttribute('data-tiger-treeitem-key')
-        if (attr == null || !rowEl || rowEl.closest('[role="tree"]') !== event.currentTarget) return
+        if (attr == null || !rowEl || rowEl.closest(TREE_ROOT_SELECTOR) !== event.currentTarget)
+          return
         const control = target.closest(TREE_INLINE_CONTROL_SELECTOR)
         if (
           control &&

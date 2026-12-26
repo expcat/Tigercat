@@ -110,6 +110,7 @@ import { useTigerConfig } from './tiger-config'
 import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 const spinnerSvg = getSpinnerSVG('spinner')
+const TREE_ROOT_SELECTOR = '[data-tiger-tree-root]'
 
 function checkedKeysInput(
   value: TreeNodeKey[] | TreeCheckedState | undefined
@@ -954,6 +955,14 @@ export const Tree = defineComponent({
     }
 
     return () => {
+      const {
+        class: attrClass,
+        style: attrStyle,
+        'aria-label': _ariaLabel,
+        'aria-labelledby': _labelledBy,
+        role,
+        ...restAttrs
+      } = attrs as Record<string, unknown>
       const labelledBy =
         typeof attrs['aria-labelledby'] === 'string' ? attrs['aria-labelledby'] : undefined
       const name = labelledBy
@@ -984,7 +993,8 @@ export const Tree = defineComponent({
         : h(
             'div',
             {
-              role: 'tree',
+              role: (typeof role === 'string' && role) || 'tree',
+              'data-tiger-tree-root': '',
               ref: treeRootRef,
               'aria-label': name,
               'aria-labelledby': labelledBy,
@@ -1007,7 +1017,7 @@ export const Tree = defineComponent({
                 if (
                   attr == null ||
                   !rowEl ||
-                  rowEl.closest('[role="tree"]') !== event.currentTarget
+                  rowEl.closest(TREE_ROOT_SELECTOR) !== event.currentTarget
                 ) {
                   return
                 }
@@ -1044,14 +1054,6 @@ export const Tree = defineComponent({
                 ]
               : view.value.rows.map((_, index) => renderRow(index, false))
           )
-
-      const {
-        class: attrClass,
-        style: attrStyle,
-        'aria-label': _ariaLabel,
-        'aria-labelledby': _labelledBy,
-        ...restAttrs
-      } = attrs as Record<string, unknown>
 
       return h(
         'div',
