@@ -24,6 +24,7 @@
 | O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待               | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                       |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线          | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                  |
 | O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住            | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。 |
+| O349 | W5 | Core | 评估并统一 label resolver 纯空白文案回退规则（跨组件泛化） | I01-F78 | 盘点 Core 各 get*Labels resolver 中承载可访问名称、live region 状态播报与可见按钮/提示文案的字段，形成统一的纯空白回退口径与 clearText 类已批准例外清单，并在选定的 resolver 上落地与测试一致。 |
 
 ## 实施与验证
 
@@ -138,6 +139,13 @@
 - **消费方与回归**　只改本地发布检查脚本，不改包产物、exports 与测试。`pnpm publish:check` 在当前 UTF-8 产物上继续通过，tarball 冒烟与四个示例的结果不变。
 - **本地验证**　`pnpm publish:check --skip-build`、`pnpm format:check`。
 
+### O349 评估并统一 label resolver 纯空白文案回退规则（跨组件泛化）
+
+- **现状**　O344 修复了 Signature ariaLabel/undoText 纯空白回退（labels.ariaLabel=" " 原会导致 axe aria-input-field-name/button-name 违规），独立验证确认其余未专门处理字段仍透传纯空白字符串：getSignatureLabels(undefined, { invalidValueText: " " }) 返回 " "，在 value="not-a-signature" 无效态下双端渲染 textContent 仅为 " " 的 <p role="status" aria-live="polite"> 或 FormItem 空错误提示（用户看不到错误说明、读屏播报空白，但 axe wcag2a/2aa 违规为 0）。横向看 getInputLabels(undefined, { clearAriaLabel: " " }) 等同样返回 " "，而 Modal/Drawer 部分字段用 pickLocaleText/resolveLocaleText 做了空白保护，O108/O344 类单点修补呈碎片化。
+- **实施**　先盘点（写进报告对照表，只覆盖真实被组件渲染或用于 aria/FormItem/role=status 的文案字段，排除未被组件消费的纯数据字段）：列出各 get*Labels 中哪些字段已有非空白回退保护、哪些直接经 resolveLocaleSection/deepMergeLocale 透传纯空白、哪些属于已确认契约不得改动（例如 Signature clearText 不回退 Provider common.clearText 的 V-C13-06/O108 边界，以及设计上允许用户显式清空某些非关键文本的字段若有证据支撑）。同时明确与 deepMergeLocale「空字符串 "" 视为未设置而跳过、纯空白 " " 原样合并」既有约定的边界，避免同一字段在 locale 层和 labels 层对 "" 与 " " 处理互相矛盾。基于盘点给出最小一致性方案并实施（优先复用 resolveLocaleText/pickLocaleText 等既有 Core helper，不新造平行工具，不改公开导出与返回类型 Required<TigerLocaleXxx>，已批准的例外边界一律不动）。若盘点发现部分字段属于公开语义变更，拆出说明并写 docs/MIGRATION.md，不要静默改已批准契约。
+- **收益（以实测为准）**　调用方从外部 JSON/配置下发 labels 混入空格、换行、tab、nbsp 等纯空白值时，关键无障碍名称、状态播报与可见提示文案统一回退到非空默认文案而不是渲染空白节点；正常非空白自定义文案（含首尾空格原串保留策略）行为可预期。
+- **消费方与回归**　Core 各 get*Labels 直接调用方与消费这些 labels 的 React/Vue 组件。重点回归已归档任务锁定的文案边界（如 O108/V-C13-06 clearText 边界、O344 Signature ariaLabel/undoText 回退、各 Modal/Drawer 既有 pickLocaleText 行为）以及只传空字符串 "" 做部分语言包覆盖的既有测试（确认不被误改）。
+- **本地验证**　为盘点后选定修改的 resolver 在 tests/core/ 补纯空白（" "、"\t\n"、"\u00a0"）与空串 "" 对照用例（对基线失败的新增回退断言先确认失败再实现），并跑相关组件 spec（含 TIGER_A11Y=1）确认无可访问名称/播报回归。
 ## 测试空档与折并
 
 按钮保留 disabled、事件取消和 iframe 全屏退出。Watermark 用可观察的重绘代替固定等待。AvatarGroup 的溢出名称、Alert 首屏与延后打开、Result 真实渲染、AppShell 侧栏和 tabs 操作都要由真实组件覆盖。类名、词典回退和主题变量由 Core spec 验一次，provider 保留挂载、切换与嵌套订阅。
