@@ -26,6 +26,7 @@ export type FileSortOrder = 'asc' | 'desc'
 export type FileColumn = 'size' | 'type' | 'modified'
 
 export interface FileItem {
+  /** Unique key among siblings in the same folder (`1` and `'1'` are distinct). */
   key: string | number
   name: string
   type: FileType

@@ -591,7 +591,11 @@ export const FileManager = defineComponent({
       const visible = fileWindow.virtual
         ? model.value.processedItems.slice(fileWindow.start, fileWindow.end)
         : model.value.processedItems
-      const rows = visible.map((item) => renderItem(item, model.value.processedItems.indexOf(item)))
+      // Window slices processedItems, so start + localIndex is its index (0-based when non-virtual).
+      // Same-folder keys are unique, so siblings never share an item reference.
+      const rows = visible.map((item, localIndex) =>
+        renderItem(item, fileWindow.start + localIndex)
+      )
       const content =
         model.value.processedItems.length > 0
           ? h(

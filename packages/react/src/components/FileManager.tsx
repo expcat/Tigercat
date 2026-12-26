@@ -563,11 +563,11 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <div
                 className={viewMode === 'grid' ? 'grid gap-2' : undefined}
                 style={{ ...gridStyle, transform: `translateY(${fileWindow.offsetTop}px)` }}>
-                {visibleItems.map((item) => renderFileOption(item))}
+                {visibleItems.map((item, localIndex) => renderFileOption(item, localIndex))}
               </div>
             </div>
           ) : (
-            visibleItems.map((item) => renderFileOption(item))
+            visibleItems.map((item, localIndex) => renderFileOption(item, localIndex))
           )}
         </div>
       ) : (
@@ -586,8 +586,10 @@ export const FileManager: React.FC<FileManagerProps> = ({
     </div>
   )
 
-  function renderFileOption(item: FileItem) {
-    const index = model.processedItems.indexOf(item)
+  function renderFileOption(item: FileItem, localIndex: number) {
+    // Window slices processedItems, so start + localIndex is its index (0-based when non-virtual).
+    // Same-folder keys are unique, so siblings never share an item reference.
+    const index = fileWindow.start + localIndex
     const isSelected = model.selectedSet.has(item.key)
     const itemClass = getFileItemClasses(viewMode, isSelected, Boolean(item.disabled))
     const canDrag = model.canReorder && !item.disabled

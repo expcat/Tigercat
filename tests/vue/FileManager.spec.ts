@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { FileManager } from '@expcat/tigercat-vue/FileManager'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import type { FileItem } from '@expcat/tigercat-core'
@@ -427,6 +427,81 @@ describe('FileManager (Vue)', () => {
     const next = wrapper.emitted('update:files')?.[0]?.[0] as FileItem[]
     expect(next[0]?.children?.map((item) => item.name)).toEqual(['c.ts', 'a.ts', 'b.ts'])
     expect(next[1]?.name).toBe('README.md')
+  })
+
+  it('binds virtual window items to processedItems indices after filter and sort', async () => {
+    const items: FileItem[] = Array.from({ length: 120 }, (_, i) => ({
+      key: `src-${i}`,
+      name: `${i % 3 === 0 ? 'Misc' : 'Doc'} ${String(i).padStart(3, '0')}`,
+      type: 'file',
+      size: i
+    }))
+    const processed = items
+      .filter((item) => item.name.toLowerCase().includes('doc'))
+      .sort((a, b) => b.name.localeCompare(a.name, undefined, { sensitivity: 'base' }))
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.getAttribute('role') === 'listbox' ? 240 : 0
+    })
+    try {
+      const wrapper = render(FileManager, {
+        props: {
+          files: items,
+          searchText: 'doc',
+          sortField: 'name',
+          sortOrder: 'desc',
+          draggable: true,
+          style: 'height: 240px'
+        }
+      })
+      await nextTick()
+      const container = wrapper.container
+      const host = container.querySelector('[role="listbox"]') as HTMLElement
+      host.scrollTop = 600
+      await fireEvent.scroll(host)
+      const opts = Array.from(container.querySelectorAll('[role="option"]')) as HTMLElement[]
+      expect(opts.length).toBeGreaterThan(2)
+      expect(opts.length).toBeLessThan(processed.length)
+      const start = Number(opts[0].getAttribute('data-option-index'))
+      expect(start).toBeGreaterThan(0)
+      opts.forEach((opt, localIndex) => {
+        const index = start + localIndex
+        expect(opt.getAttribute('data-option-index')).toBe(String(index))
+        expect(opt.getAttribute('data-drag-index')).toBe(String(index))
+        expect(opt.textContent).toContain(processed[index].name)
+      })
+
+      await fireEvent.focus(opts[0])
+      await fireEvent.keyDown(opts[0], { key: 'ArrowDown' })
+      await waitFor(() => {
+        expect((document.activeElement as HTMLElement)?.getAttribute('data-option-index')).toBe(
+          String(start + 1)
+        )
+      })
+
+      const source = opts[2]
+      const target = opts[0]
+      const fromIndex = Number(source.getAttribute('data-option-index'))
+      const toIndex = Number(target.getAttribute('data-option-index'))
+      const original = document.elementFromPoint.bind(document)
+      document.elementFromPoint = () => target
+      await fireEvent.pointerDown(source, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+      await fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      await fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      document.elementFromPoint = original
+      const reorderEvents = wrapper.emitted('reorder')!
+      expect(reorderEvents).toHaveLength(1)
+      expect(reorderEvents[0].slice(1)).toEqual([fromIndex, toIndex])
+      const expectedKeys = items.map((item) => item.key)
+      const [moved] = expectedKeys.splice(items.indexOf(processed[fromIndex]), 1)
+      expectedKeys.splice(items.indexOf(processed[toIndex]), 0, moved)
+      expect(
+        (wrapper.emitted('update:files')![0][0] as FileItem[]).map((item) => item.key)
+      ).toEqual(expectedKeys)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('lays out grid items with a public column count', () => {

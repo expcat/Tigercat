@@ -401,6 +401,82 @@ describe('FileManager (React)', () => {
     expect(next[1]?.name).toBe('README.md')
   })
 
+  it('binds virtual window items to processedItems indices after filter and sort', async () => {
+    const items: FileItem[] = Array.from({ length: 120 }, (_, i) => ({
+      key: `src-${i}`,
+      name: `${i % 3 === 0 ? 'Misc' : 'Doc'} ${String(i).padStart(3, '0')}`,
+      type: 'file',
+      size: i
+    }))
+    const processed = items
+      .filter((item) => item.name.toLowerCase().includes('doc'))
+      .sort((a, b) => b.name.localeCompare(a.name, undefined, { sensitivity: 'base' }))
+    const onReorder = vi.fn()
+    const onFilesChange = vi.fn()
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.getAttribute('role') === 'listbox' ? 240 : 0
+    })
+    try {
+      const { container, getAllByRole } = render(
+        <FileManager
+          files={items}
+          searchText="doc"
+          sortField="name"
+          sortOrder="desc"
+          draggable
+          onReorder={onReorder}
+          onFilesChange={onFilesChange}
+          style={{ height: 240 }}
+        />
+      )
+      const host = container.querySelector('[role="listbox"]') as HTMLElement
+      host.scrollTop = 600
+      fireEvent.scroll(host)
+      const opts = getAllByRole('option') as HTMLElement[]
+      expect(opts.length).toBeGreaterThan(2)
+      expect(opts.length).toBeLessThan(processed.length)
+      const start = Number(opts[0].getAttribute('data-option-index'))
+      expect(start).toBeGreaterThan(0)
+      opts.forEach((opt, localIndex) => {
+        const index = start + localIndex
+        expect(opt.getAttribute('data-option-index')).toBe(String(index))
+        expect(opt.getAttribute('data-drag-index')).toBe(String(index))
+        expect(opt.textContent).toContain(processed[index].name)
+      })
+
+      fireEvent.focus(opts[0])
+      fireEvent.keyDown(opts[0], { key: 'ArrowDown' })
+      await waitFor(() => {
+        expect((document.activeElement as HTMLElement)?.getAttribute('data-option-index')).toBe(
+          String(start + 1)
+        )
+      })
+
+      const source = opts[2]
+      const target = opts[0]
+      const fromIndex = Number(source.getAttribute('data-option-index'))
+      const toIndex = Number(target.getAttribute('data-option-index'))
+      const original = document.elementFromPoint.bind(document)
+      document.elementFromPoint = () => target
+      fireEvent.pointerDown(source, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      document.elementFromPoint = original
+      expect(onReorder).toHaveBeenCalledOnce()
+      expect(onReorder.mock.calls[0].slice(1)).toEqual([fromIndex, toIndex])
+      const expectedKeys = items.map((item) => item.key)
+      const [moved] = expectedKeys.splice(items.indexOf(processed[fromIndex]), 1)
+      expectedKeys.splice(items.indexOf(processed[toIndex]), 0, moved)
+      expect((onFilesChange.mock.calls[0][0] as FileItem[]).map((item) => item.key)).toEqual(
+        expectedKeys
+      )
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('lays out grid items with a public column count', () => {
     const { getByRole } = render(<FileManager files={files} viewMode="grid" gridColumns={2} />)
     expect(getByRole('listbox')).toHaveStyle({ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' })
