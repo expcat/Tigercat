@@ -10,12 +10,14 @@ import {
   exportDataToMarkdown,
   exportDataToXlsx,
   downloadDataExport,
+  runDataExport,
   resolveDataExportFilename,
   resolveDataExportColumns,
   formatDataExportCellValue,
   sanitizeDataExportRows
 } from '@expcat/tigercat-core/utils/data-export'
 import type { TableColumn } from '@expcat/tigercat-core'
+import type { RunDataExportInput } from '../../packages/core/src/utils/data-export'
 import { exportData } from '../../packages/core/src/utils/data-export-utils'
 
 const columns: TableColumn[] = [
@@ -308,5 +310,114 @@ describe('downloadDataExport', () => {
     appendSpy.mockRestore()
     removeSpy.mockRestore()
     revokeURL.mockRestore()
+  })
+})
+
+describe('runDataExport parity with sync serializers', () => {
+  async function captureDownload(input: RunDataExportInput<Record<string, unknown>>) {
+    const blobs: Blob[] = []
+    const clicked: string[] = []
+    let rafs = 0
+    const rafCallAtFirstCell: number[] = []
+    const inputWithSpy: RunDataExportInput<Record<string, unknown>> = {
+      ...input,
+      cellFormatter: (value, column, record) => {
+        rafCallAtFirstCell.push(rafs)
+        return input.cellFormatter ? input.cellFormatter(value, column, record) : value
+      }
+    }
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      blobs.push(blob as Blob)
+      return `blob:mock-${blobs.length}`
+    })
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      clicked.push(this.download)
+    })
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafs += 1
+      return setTimeout(() => cb(0), 0) as unknown as number
+    })
+    try {
+      const format = await runDataExport(inputWithSpy)
+      const bytes = blobs.length ? new Uint8Array(await blobs[0]!.arrayBuffer()) : null
+      return { format, bytes, clicked, rafs, firstCellAfterRafs: rafCallAtFirstCell[0] }
+    } finally {
+      createUrl.mockRestore()
+      revokeUrl.mockRestore()
+      click.mockRestore()
+      raf.mockRestore()
+    }
+  }
+
+  function toExportBytes(content: Uint8Array | string): Uint8Array {
+    return typeof content === 'string' ? new TextEncoder().encode(content) : content
+  }
+
+  it('writes identical bytes to sync serializers for sparse rows across chunk boundaries', async () => {
+    const rows = new Array<Record<string, unknown>>(405)
+    for (let index = 0; index < rows.length; index++) {
+      if (index !== 199 && index !== 200 && index !== 201 && index !== 0 && index !== 404) {
+        rows[index] = { name: `Row ${index}`, age: index, city: `C${index}` }
+      }
+    }
+
+    for (const format of ['csv', 'markdown', 'xlsx'] as const) {
+      const syncBytes = toExportBytes(
+        format === 'xlsx'
+          ? exportDataToXlsx(columns, rows)
+          : format === 'csv'
+            ? exportDataToCsv(columns, rows)
+            : exportDataToMarkdown(columns, rows)
+      )
+      const result = await captureDownload({
+        columns,
+        dataSource: rows,
+        format,
+        fileName: 'sparse'
+      })
+      expect(result.bytes?.length).toBe(syncBytes.length)
+      if (result.bytes && result.bytes.length === syncBytes.length) {
+        let diff = 0
+        for (let index = 0; index < syncBytes.length; index++) {
+          if (result.bytes[index] !== syncBytes[index]) diff++
+        }
+        expect(diff).toBe(0)
+      }
+      expect(result.clicked).toEqual([`sparse.${format === 'markdown' ? 'md' : format}`])
+      expect(result.rafs).toBe(3)
+    }
+  })
+
+  it('keeps first-frame yield and 200-row chunk yields at frame boundaries', async () => {
+    for (const count of [0, 200, 201, 400, 401]) {
+      const items = Array.from({ length: count }, (_, index) => ({
+        ...data[index % 2],
+        age: index
+      }))
+      const expectedRafs = count <= 200 ? 1 : count <= 400 ? 2 : 3
+      for (const format of ['csv', 'markdown', 'xlsx'] as const) {
+        const syncBytes = toExportBytes(
+          format === 'xlsx'
+            ? exportDataToXlsx(columns, items)
+            : format === 'csv'
+              ? exportDataToCsv(columns, items)
+              : exportDataToMarkdown(columns, items)
+        )
+        const result = await captureDownload({ columns, dataSource: items, format })
+        expect(result.bytes?.length).toBe(syncBytes.length)
+        if (result.bytes && result.bytes.length === syncBytes.length) {
+          let diff = 0
+          for (let index = 0; index < syncBytes.length; index++) {
+            if (result.bytes[index] !== syncBytes[index]) diff++
+          }
+          expect(diff).toBe(0)
+        }
+        expect(result.rafs).toBe(expectedRafs)
+        if (count > 0) expect(result.firstCellAfterRafs).toBe(1)
+      }
+    }
   })
 })

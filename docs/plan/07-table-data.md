@@ -17,7 +17,6 @@
 | O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入                             | K10-F06 | 同一行窗口输入只验一次，保留越界和不同 overscan。                                                                                                                                                                                                          |
 | O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table                           | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                                                                                                                                                                                                                     |
 | O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线                              | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。                                                                                                                                                                                                   |
-| O199 | W3   | 双端 | 内置导出的同步和分帧路径各自拼装同一份文件                        | C25-F09 | 同步/分帧三种格式 Blob 字节相同，稀疏行与帧边界一致。                                                                                                                                                                                                      |
 | O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击                        | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。                                                                                                                                                                                                             |
 | O358 | W3   | 双端 | 虚拟表格 scrollport 滚动后缺少可聚焦性与 region 语义导致 axe 违规 | I01-F87 | 开启虚拟窗口（effectiveVirtual=true）时，外层滚动容器（virtualScrollerRef 对应的 div）在初始未滚动与滚动到任意位置后，axe（wcag2a/2aa/21a/21aa）scrollable-region-focusable 违规均为 0；该滚动容器具备 tabIndex=0、role=region 与 aria-label（取 ariaLabel |     | tableLabels.tableAriaLabel），键盘 Tab 可聚焦该滚动容器且原生方向键可滚动，Table 既有单元格/行键盘导航、scrollToIndex、分页与 SSR 初始 DOM 契约不回退（若 SSR 增加属性需双端逐字节一致且 hydrate 0 警告）。 |
 
@@ -48,14 +47,6 @@
 - **收益（估算依据）**　可审查性提升，减少误把测试夹具当生产菜单的风险。可删两份仅供测试面板共 433 行，净减量取决于需保留的真实行为断言。
 - **消费方与回归**　两端 Table 筛选、列显隐/宽度、选择禁用、格式化 CSV 和发布子路径。不要直接删除其余五个 W9 用例或依靠 panel 测试代替真实交互。Vue 面板的 `onWidths` 从未使用。React 的 inactive 标签求值、input/change 与滑块 defaultValue 差异仅属于这份未接线面板，不单独报生产缺陷。
 - **本地验证**　`pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/w9-bind.spec.tsx tests/vue/w9-bind.spec.ts tests/react/Table.spec.tsx tests/vue/Table.spec.ts`、`pnpm test:coverage:report`。
-
-### O199 内置导出的同步和分帧路径各自拼装同一份文件
-
-- **现状**　同步 xlsx 在 `packages/core/src/utils/data-export-utils.ts:219–256` 批内生成单元格及 zip。分帧 xlsx 重复同样的 header、row、OOXML 收尾（同文件 :408–434）。浏览器 `serializers` 探针以 401 行、2 列，三种格式分别比较同步返回与 `runDataExport` 的 Blob，均逐字节一致且各 3 次 rAF。
-- **实施**　复用各格式的表头、单行编码和收尾，保留一个同步驱动与一个按 200 行分批的异步驱动，稀疏位置采用同步已有策略。估计能合并约 25–40 行同构实现。401 行最多省 399 次非分块边界的 `await`，维持 3 次真实 rAF。分帧前后的整表拼接、编码与下载依旧同步，未推算总耗时。
-- **收益（估算依据）**　三种格式的表头、行写法及 xlsx 档案收尾重复，已经出现同一稀疏输入只在分帧分支抛错。可省的微任务及行数由源码推导，实测的是文件一致性、帧次数和错误。 复核补充（2026-12-11）：2,499 行 × 40 列含表头正好是 100,000 格上限（`packages/core/src/utils/data-export-value.ts:19`）。生产源码内存打包、Chromium 149、每项 10 轮：同步 `exportData` 整次耗时 csv / markdown / xlsx 为 33.0 / 38.3 / 57.3 ms（p95 36.4 / 43.8 / 104.6），xlsx 每轮有一个超过 50 ms 的任务，最大 126.3 ms。内存插桩的分段计时：同步路径的行处理为 33.5 / 41.0 / 37.6 ms，xlsx 编码 6.1 ms、zip 13.6 ms，拼接中位数不超过 0.3 ms；分帧 `runDataExport` 让出 13 次，每 200 行一批 3.8 到 4.5 ms，最后一段 5.3 / 3.7 / 28.9 ms，没有超过 50 ms 的任务。合并后按相同输入复测分段耗时，三种格式的输出须与当前逐字节一致。
-- **消费方与回归**　公开同步 `/utils/data-export`、双端 DataExport 的加载和下载、Table CSV 共用单元格规则、SSR 下载守卫、BOM/CRLF、Markdown 链接、上限错误、xlsx 空格与行号。保留首帧让步与文件名，三种格式的首尾和分批边界都要核对。
-- **本地验证**　`pnpm exec vitest run tests/core/{data-export-utils,table-export-utils,browser-only-guards}.spec.ts tests/react/DataExport.spec.tsx tests/vue/DataExport.spec.ts`。
 
 ### O200 工具栏分页 spec 可去掉双端重复的挂载和点击
 
