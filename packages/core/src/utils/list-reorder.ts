@@ -106,6 +106,7 @@ interface RegisteredController {
 }
 
 const registries = new WeakMap<Document, Set<RegisteredController>>()
+const activeRecordLists = new WeakMap<Set<RegisteredController>, RegisteredController[]>()
 
 function registryFor(doc: Document): Set<RegisteredController> {
   let set = registries.get(doc)
@@ -119,6 +120,21 @@ function registryFor(doc: Document): Set<RegisteredController> {
 function activeRegistry(): Set<RegisteredController> | null {
   if (!isBrowser()) return null
   return registryFor(document)
+}
+
+function invalidateActiveRecords(registry: Set<RegisteredController> | null): void {
+  if (registry) activeRecordLists.delete(registry)
+}
+
+function activeDragRecords(registry: Set<RegisteredController>): RegisteredController[] {
+  const cached = activeRecordLists.get(registry)
+  if (cached) return cached
+  const active: RegisteredController[] = []
+  for (const peer of registry) {
+    if (peer.getSession()?.state.isDragging) active.push(peer)
+  }
+  activeRecordLists.set(registry, active)
+  return active
 }
 
 function resolveLockAxis(config: DragConfig): 'x' | 'y' | undefined {
@@ -140,7 +156,7 @@ function draggingPeers(
 ): RegisteredController[] {
   if (!registry) return []
   const peers: RegisteredController[] = []
-  for (const peer of registry) {
+  for (const peer of activeDragRecords(registry)) {
     if (peer === self) continue
     if (!peer.getSession()?.state.isDragging) continue
     if (!peer.allowsCross()) continue
@@ -184,6 +200,7 @@ export function createListReorderController(
 
   const clearSession = () => {
     session = null
+    invalidateActiveRecords(registry)
     emit()
     notifyPeers()
   }
@@ -199,7 +216,7 @@ export function createListReorderController(
     if (session) return { ...session.state }
     if (!registry) return createDragState()
     const containerId = containerOf()
-    for (const peer of registry) {
+    for (const peer of activeDragRecords(registry)) {
       if (peer === record) continue
       const peerSession = peer.getSession()
       if (!peerSession?.state.isDragging) continue
@@ -244,6 +261,7 @@ export function createListReorderController(
       callbacks.onDragEnd?.({ item: result.item, cancelled: false })
       session.endedAfterDrop = true
       session = null
+      invalidateActiveRecords(registry)
     }
     emit()
     if (result) notifyPeers()
@@ -294,6 +312,7 @@ export function createListReorderController(
     if (session?.state.isDragging) {
       handleDragEnd(session.state, true, session.getCallbacks())
     }
+    invalidateActiveRecords(registry)
 
     const state = createDragState()
     const sourceContainerId = item.containerId ?? containerOf()
@@ -307,6 +326,7 @@ export function createListReorderController(
       lastDropItem: null
     }
     registry?.add(record)
+    invalidateActiveRecords(registry)
     emit()
     // Peers may still show the session this one replaced.
     if (replacedLiveSession) notifyPeers()
@@ -349,6 +369,7 @@ export function createListReorderController(
     if (!session) return
     if (session.endedAfterDrop || !session.state.isDragging) {
       session = null
+      invalidateActiveRecords(registry)
       emit()
       notifyPeers()
       return
@@ -356,6 +377,7 @@ export function createListReorderController(
     const isCancelled = cancelled ?? !session.didDrop
     handleDragEnd(session.state, isCancelled, session.getCallbacks())
     session = null
+    invalidateActiveRecords(registry)
     emit()
     notifyPeers()
   }
@@ -580,6 +602,7 @@ export function createListReorderController(
       registry?.delete(record)
       if (session) {
         session = null
+        invalidateActiveRecords(registry)
         emit()
         notifyPeers()
       }

@@ -7,7 +7,8 @@ import {
   clearActiveListDrag,
   createListReorderController,
   reorderSequence,
-  type DragItem
+  type DragItem,
+  type ListReorderController
 } from '@expcat/tigercat-core'
 
 function items(): DragItem[] {
@@ -315,5 +316,140 @@ describe('createListReorderController', () => {
     expect(bindings.extraClass).toBe('is-dragging')
     expect(bindings['data-dragging']).toBe(true)
     expect(controller.getZoneBindings()).not.toHaveProperty('aria-dropeffect')
+  })
+
+  it('avoids full-registry scans when cross-container hover switches targets and releases on cancel/unmount', () => {
+    const controllers: ListReorderController[] = []
+    const nativeIterator = Set.prototype[Symbol.iterator]
+    let passSizes: number[] = []
+    const countRegistrySets = (value: unknown): boolean =>
+      typeof (value as { getSession?: unknown } | null)?.getSession === 'function'
+    try {
+      for (let i = 0; i < 48; i++) {
+        const controller: ListReorderController = createListReorderController({
+          getContainerId: () => 'c' + i,
+          getConfig: () => ({ crossContainer: true }),
+          getCallbacks: () => ({})
+        })
+        controller.subscribe(() => {
+          controller.getState()
+        })
+        controllers.push(controller)
+      }
+      controllers[0].startDrag({ id: 'a', index: 0, containerId: 'c0' })
+      controllers[1].getItemBindings({ id: 'x', index: 0, containerId: 'c1' }).onDragOver({
+        preventDefault: () => {}
+      })
+
+      Set.prototype[Symbol.iterator] = function* <T>(this: Set<T>): Generator<T> {
+        let counted = false
+        let passIndex = -1
+        for (const value of { [Symbol.iterator]: () => nativeIterator.call(this) }) {
+          if (!counted && countRegistrySets(value)) {
+            passSizes.push(0)
+            passIndex = passSizes.length - 1
+            counted = true
+          }
+          if (counted) passSizes[passIndex]++
+          yield value
+        }
+      }
+
+      controllers[0].dragOver({ id: 'x', index: 0, containerId: 'c0' }, undefined, 'c0')
+      passSizes = []
+      for (const target of [1, 0, 1, 0]) {
+        controllers[target].dragOver({ id: 'x', index: 0, containerId: 'c' + target })
+        expect(passSizes).toHaveLength(1)
+        const registrySize = passSizes[0]
+        expect(registrySize).toBeGreaterThanOrEqual(48)
+        passSizes = []
+        for (const controller of controllers) {
+          controller.getState()
+          controller.getItemBindings({ id: 'y', index: 0, containerId: 'c0' })
+        }
+        expect(passSizes).toEqual([])
+        passSizes = []
+        expect(controllers[0].getState().targetContainerId).toBe('c' + target)
+      }
+
+      controllers[0].endDrag(true)
+      passSizes = []
+      controllers[1].dragOver({ id: 'x', index: 0, containerId: 'c1' })
+      expect(passSizes).toEqual([])
+      expect(controllers[1].getState().isDragging).toBe(false)
+
+      controllers[0].startDrag({ id: 'a', index: 0, containerId: 'c0' })
+      controllers[1].dragOver({ id: 'x', index: 0, containerId: 'c1' })
+      controllers[0].dispose()
+      passSizes = []
+      controllers[1].dragOver({ id: 'x', index: 0, containerId: 'c1' })
+      expect(passSizes).toEqual([])
+      expect(controllers[1].getState().isDragging).toBe(false)
+    } finally {
+      Set.prototype[Symbol.iterator] = nativeIterator
+      for (const controller of controllers) controller.dispose()
+    }
+  })
+
+  it('reads live target/config and invalidates derived peers on synchronous callback changes', () => {
+    let peerCross = true
+    const peerA = createListReorderController({
+      getContainerId: () => 'a-box',
+      getConfig: () => ({ crossContainer: peerCross }),
+      getCallbacks: () => ({})
+    })
+    const peerB = createListReorderController({
+      getContainerId: () => 'b-box',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({})
+    })
+    const source = createListReorderController({
+      getContainerId: () => 'left',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({
+        onDragOver: ({ containerId }) => {
+          if (containerId === 'third') {
+            peerA.endDrag(true)
+            peerB.endDrag(true)
+            peerB.startDrag({ id: 'b2', index: 0, containerId: 'third' })
+            peerB.dragOver({ id: 'b2', index: 1, containerId: 'right' }, undefined, 'right')
+          }
+        }
+      })
+    })
+    const receiver = createListReorderController({
+      getContainerId: () => 'right',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({})
+    })
+    try {
+      peerA.subscribe(() => {})
+      peerB.subscribe(() => {})
+      source.subscribe(() => {})
+      peerA.startDrag({ id: 'a1', index: 0, containerId: 'a-box' })
+      peerA.dragOver({ id: 'a1', index: 1, containerId: 'right' }, undefined, 'right')
+      source.startDrag({ id: 'a', index: 0, containerId: 'left' })
+      expect(receiver.getState().draggedItem?.id).toBe('a1')
+
+      receiver.dragOver({ id: 'x', index: 0, containerId: 'right' })
+      expect(source.getState().targetContainerId).toBe('left')
+      expect(peerA.getState().targetContainerId).toBe('right')
+
+      peerCross = false
+      receiver.dragOver({ id: 'x', index: 0, containerId: 'right' })
+      expect(source.getState().targetContainerId).toBe('right')
+      expect(peerA.getState().targetContainerId).toBe('right')
+
+      source.dragOver({ id: 'x', index: 0, containerId: 'third' }, undefined, 'third')
+      expect(source.getState().targetContainerId).toBe('third')
+      expect(receiver.getState().draggedItem?.id).toBe('b2')
+      expect(receiver.getState().sourceContainerId).toBe('third')
+
+      peerB.dispose()
+      expect(receiver.getState().isDragging).toBe(false)
+    } finally {
+      clearActiveListDrag()
+      for (const controller of [source, receiver, peerA, peerB]) controller.dispose()
+    }
   })
 })
