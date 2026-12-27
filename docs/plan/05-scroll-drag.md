@@ -21,7 +21,6 @@
 | O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                                                                                                                                           |
 | O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                                                                                                                                                                                   |
 | O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                                                                                                                                          |
-| O352 | W3   | 双端 | TaskBoard 列根 key 未区分数字与同文本字符串列 ID                                 | I01-F81 | 同一看板同时含数字 1 与字符串 '1' 两列时，两端列节点 key 互不重复，React 无 duplicate key 警告，换序后列局部状态不串列。                                                                                                                                                      |
 | O353 | W3   | 双端 | TaskBoard 空列保留 role=list 却无 listitem 子项触发 axe aria-required-children   | I01-F82 | 含空列（含全空列、过滤后无可见卡、自定义 renderEmptyColumn / empty-column 插槽）的 TaskBoard 在未关闭任何规则的完整 axe（wcag2a/2aa/21a/21aa）下 aria-required-children 违规为 0；非空列卡片 listitem 计数与空列键盘 Enter 投放保持可用。                                     |
 | O354 | W3   | 双端 | List 拖拽 finishDrop 未防护 onDrop 回调内同步结束或替换会话导致的空引用异常      | I01-F83 | 在 ListReorderController 的 onDrop 用户回调内同步调用自身 endDrag(true)、clearSession、startDrag 替换会话、dispose 或 clearActiveListDrag 时，finishDrop 不抛 TypeError、不写入新会话的字段，且 onDragEnd、订阅通知与跨容器 peer 通知次数和顺序与不发生重入时的既有契约一致。 |
 | O355 | W3   | 双端 | TaskBoard 过滤高亮背景使卡片描述文字颜色对比度低于 WCAG 4.5:1                    | I01-F84 | 加载真实 Tailwind CSS（完整预编译样式表）后，TaskBoard 非空过滤高亮卡片在亮色（默认/modern 等亮色主题）与暗色主题下的描述文字与标题文字通过 axe color-contrast（WCAG AA ≥ 4.5:1），高亮态与非高亮态背景仍可视觉区分，且非过滤态颜色与公开 token 契约不变。                    |
@@ -85,14 +84,6 @@
 - **收益（估算依据）**　拟减 React 3 例、Vue 2 例，合计由 113→108。本次有 axe 的定向运行中，这五条现有 case 时长和约 14.0 ms。仅描述现有个案时间。合并后运行时间和覆盖率待复测。B00 的两个 TaskBoard 文件窗口分别 343.002 / 126.869 ms，11 份均未进最慢 20。 `BASELINE.md:4686` · `BASELINE.md:4853` · `BASELINE.md:4307`
 - **消费方与回归**　保留两个框架的受控/非受控、点击接线、真实键盘拖放、公告及角色。React `:464,483` 与 Vue `:464,485` 继续执行 axe 及键盘放下。保留 Drag 两端各 7 条和 DragEnhancements 两端各 15 条。后者覆盖 List、Tree、Modal 的正常接线。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`、`pnpm test:coverage:report`、`pnpm test:special`。
-
-### O352 TaskBoard 列根 key 未区分数字与同文本字符串列 ID
-
-- **现状**　O231 修复了卡片级 key 与焦点查找（提交 14af3ffe），但两端列根列表渲染 key 仍为 String(col.id)（packages/react/src/components/TaskBoard.tsx ColumnItem 约 :716 key={String(col.id)}、packages/vue/src/components/TaskBoard.ts 约 :643 key: String(column.id)）。columns 同时含 { id: 1 } 与 { id: '1' } 两列时 key 同为 '1'。O231 验证对话在正式 dist 实测：React 开发态输出 2 条 Encountered two children with the same key, '1' 错误（生产态无警告文本但 key 仍重复），Vue 换序两列虽更新 DOM 顺序，但 diff 以同键节点配对而非按类型配对，列级局部状态（折叠覆盖、拖拽瞬态 class 等）存在跨列继承风险。
-- **实施**　两端列根渲染 key 统一改用已导出的 treeKeyId(col.id)（或等价的类型化键函数，与列内 columnRovingKey 的 typeof 区分语义保持一致），不改公开 props、列 ID 类型定义（number | string）或 data 属性契约。
-- **收益（以实测为准）**　columns=[{id:1,title:'A',...},{id:'1',title:'B',...}] 时，React 开发态 duplicate key 警告从 2 条降为 0 条；受控倒序、局部列状态（如折叠/拖拽瞬态类名）与列 roving 焦点在两列间各自独立、不串列。普通纯字符串列 ID 场景客户端行为不变。
-- **消费方与回归**　TaskBoard 普通纯字符串列 ID、跨列拖拽、泳道分组/折叠（swimlanes/swimlaneField 下列 ID 与分组键关系先读源码确认）、列内卡片 roving 与键盘抓取、SSR HTML 结构（key 不输出到 DOM 时 SSR 逐字节不变）。核对是否存在按 String(col.id) 选择列 DOM 的内部代码，有则同步保证正确。
-- **本地验证**　TIGER_A11Y=1 pnpm exec vitest run tests/core/task-board-utils.spec.ts tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts
 
 ### O353 TaskBoard 空列保留 role=list 却无 listitem 子项触发 axe aria-required-children
 

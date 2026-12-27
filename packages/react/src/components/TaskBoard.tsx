@@ -705,7 +705,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
 
         return (
           <ColumnItem
-            key={String(col.id)}
+            key={treeKeyId(col.id)}
             viewColumn={viewColumn}
             isDropTarget={Boolean(isDropTarget)}
             isColDragging={isColDragging}

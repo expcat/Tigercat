@@ -1313,4 +1313,88 @@ describe('TaskBoard (React)', () => {
       lowerSpy.mockRestore()
     }
   })
+
+  it('keeps numeric and string column keys distinct across controlled reorder', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const HeaderDraft = ({ title }: { title: string }) => {
+      const [draft, setDraft] = React.useState('')
+      return (
+        <input
+          aria-label={`Header ${title}`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      )
+    }
+    const numCol: TaskBoardColumn = {
+      id: 1,
+      title: 'NumCol',
+      cards: [
+        { id: 'n1', title: 'NumCard1' },
+        { id: 'n2', title: 'NumCard2' }
+      ]
+    }
+    const strCol: TaskBoardColumn = {
+      id: '1',
+      title: 'StrCol',
+      cards: [
+        { id: 's1', title: 'StrCard1' },
+        { id: 's2', title: 'StrCard2' },
+        { id: 's3', title: 'StrCard3' }
+      ]
+    }
+    const header = (col: TaskBoardColumn) => <HeaderDraft title={col.title} />
+    try {
+      const { container, rerender } = render(
+        <TaskBoard columns={[numCol, strCol]} renderColumnHeader={header} />
+      )
+      const columnsOf = () =>
+        Array.from(container.querySelectorAll<HTMLElement>('[data-tiger-taskboard-column]'))
+      const colByTitle = (title: string) =>
+        columnsOf().find(
+          (el) => el.querySelector('[role="list"]')?.getAttribute('aria-label') === title
+        )!
+
+      const numColEl = colByTitle('NumCol')
+      const strColEl = colByTitle('StrCol')
+      fireEvent.change(screen.getByLabelText('Header NumCol'), {
+        target: { value: 'num-draft' }
+      })
+      fireEvent.change(screen.getByLabelText('Header StrCol'), {
+        target: { value: 'str-draft' }
+      })
+
+      const numCards = cardElements(numColEl)
+      const strCards = cardElements(strColEl)
+      numCards[0].focus()
+      await pressCardKey(numCards[0], 'ArrowDown')
+      strCards[0].focus()
+      await pressCardKey(strCards[0], 'ArrowDown')
+      await pressCardKey(strCards[1], 'ArrowDown')
+
+      expect(cardElements(numColEl).map((el) => el.tabIndex)).toEqual([-1, 0])
+      expect(cardElements(strColEl).map((el) => el.tabIndex)).toEqual([-1, -1, 0])
+
+      rerender(<TaskBoard columns={[strCol, numCol]} renderColumnHeader={header} />)
+
+      const reordered = columnsOf()
+      expect(reordered).toHaveLength(2)
+      expect(reordered[0]).toBe(strColEl)
+      expect(reordered[1]).toBe(numColEl)
+      expect(columnsOf().map((el) => el.getAttribute('data-tiger-taskboard-column-id'))).toEqual([
+        '1',
+        '1'
+      ])
+      expect((screen.getByLabelText('Header NumCol') as HTMLInputElement).value).toBe('num-draft')
+      expect((screen.getByLabelText('Header StrCol') as HTMLInputElement).value).toBe('str-draft')
+      expect(cardElements(numColEl).map((el) => el.tabIndex)).toEqual([-1, 0])
+      expect(cardElements(strColEl).map((el) => el.tabIndex)).toEqual([-1, -1, 0])
+      const keyErrors = errorSpy.mock.calls.filter((call) =>
+        call.some((arg) => typeof arg === 'string' && arg.includes('same key'))
+      )
+      expect(keyErrors).toHaveLength(0)
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
 })

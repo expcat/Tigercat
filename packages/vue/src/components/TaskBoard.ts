@@ -638,7 +638,7 @@ export const TaskBoard = defineComponent({
       return h(
         'div',
         {
-          key: String(column.id),
+          key: treeKeyId(column.id),
           class: colClasses,
           onVnodeMounted: (vnode: VNode) =>
             bindTaskBoardColumnId(vnode.el as Element | null, column.id),
