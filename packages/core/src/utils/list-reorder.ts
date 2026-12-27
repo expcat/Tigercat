@@ -185,6 +185,7 @@ export function createListReorderController(
   options: ListReorderControllerOptions
 ): ListReorderController {
   let session: ControllerSession | null = null
+  let endingSession: ControllerSession | null = null
   let pointerSession: DocumentDragSession | null = null
   let disposed = false
   const listeners = new Set<() => void>()
@@ -318,8 +319,8 @@ export function createListReorderController(
       }
     }
 
-    const replacedLiveSession = Boolean(session?.state.isDragging)
-    if (session?.state.isDragging) {
+    const hadLiveSession = Boolean(session?.state.isDragging)
+    if (session?.state.isDragging && session !== endingSession) {
       handleDragEnd(session.state, true, session.getCallbacks())
     }
     invalidateActiveRecords(registry)
@@ -339,7 +340,7 @@ export function createListReorderController(
     invalidateActiveRecords(registry)
     emit()
     // Peers may still show the session this one replaced.
-    if (replacedLiveSession) notifyPeers()
+    if (hadLiveSession) notifyPeers()
   }
 
   const dragOver = (
@@ -376,16 +377,25 @@ export function createListReorderController(
   }
 
   const endDrag = (cancelled?: boolean): void => {
-    if (!session) return
-    if (session.endedAfterDrop || !session.state.isDragging) {
+    const activeSession = session
+    if (!activeSession || activeSession === endingSession) return
+    if (activeSession.endedAfterDrop || !activeSession.state.isDragging) {
       session = null
       invalidateActiveRecords(registry)
       emit()
       notifyPeers()
       return
     }
-    const isCancelled = cancelled ?? !session.didDrop
-    handleDragEnd(session.state, isCancelled, session.getCallbacks())
+    const isCancelled = cancelled ?? !activeSession.didDrop
+    endingSession = activeSession
+    try {
+      handleDragEnd(activeSession.state, isCancelled, activeSession.getCallbacks())
+    } finally {
+      endingSession = null
+    }
+    // onDragEnd may have started a new session (startDrag already emitted and
+    // notified peers), cleared the session, or disposed this controller.
+    if (disposed || session !== activeSession) return
     session = null
     invalidateActiveRecords(registry)
     emit()

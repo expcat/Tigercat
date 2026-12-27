@@ -731,4 +731,240 @@ describe('createListReorderController', () => {
       clearActiveListDrag()
     }
   })
+
+  it('keeps a session started in onDragEnd alive on direct endDrag without duplicate cancel', () => {
+    const makeItem = (id: string, containerId = 'left'): DragItem => ({ id, index: 0, containerId })
+    const runCase = (
+      cancelledArg: boolean | undefined,
+      freshContainer: string,
+      hoverPeer: boolean
+    ) => {
+      const events: string[] = []
+      let source: ListReorderController | undefined
+      let once = false
+      const onDragEnd = vi.fn(({ item, cancelled }: DragEndEvent) => {
+        events.push('end:' + item.id + ':' + cancelled)
+        if (!once) {
+          once = true
+          source?.startDrag(makeItem('fresh', freshContainer))
+        }
+      })
+      source = createListReorderController({
+        getContainerId: () => 'left',
+        getConfig: () => ({ crossContainer: true }),
+        getCallbacks: () => ({
+          onDragStart: ({ item }) => events.push('start:' + item.id),
+          onDragEnd
+        })
+      })
+      const peer = createListReorderController({
+        getContainerId: () => 'right',
+        getConfig: () => ({ crossContainer: true }),
+        getCallbacks: () => ({})
+      })
+      let selfNotifies = 0
+      let peerNotifies = 0
+      const peerSeen: string[] = []
+      const unsubSelf = source.subscribe(() => {
+        selfNotifies++
+      })
+      const unsubPeer = peer.subscribe(() => {
+        peerNotifies++
+        const s = peer.getState()
+        peerSeen.push((s.isDragging ? '1' : '0') + ':' + (s.draggedItem?.id ?? '-'))
+      })
+      try {
+        source.startDrag(makeItem('orig'))
+        if (hoverPeer) {
+          source.dragOver(makeItem('r1', 'right'), undefined, 'right')
+          expect(peer.getState().isDragging).toBe(true)
+        }
+        events.length = 0
+        selfNotifies = 0
+        peerNotifies = 0
+        peerSeen.length = 0
+
+        source.endDrag(cancelledArg)
+        const expectedCancelled = cancelledArg ?? true
+        expect(events).toEqual(['end:orig:' + expectedCancelled, 'start:fresh'])
+        expect(selfNotifies).toBe(1)
+        expect(peerNotifies).toBe(1)
+        expect(peerSeen).toEqual([freshContainer === 'right' ? '1:fresh' : '0:-'])
+        const freshState = source.getState()
+        expect(freshState.isDragging).toBe(true)
+        expect(freshState.draggedItem?.id).toBe('fresh')
+        expect(freshState.targetContainerId).toBe(freshContainer)
+
+        if (freshContainer === 'right') {
+          expect(peer.getState().isDragging).toBe(true)
+          expect(peer.getState().draggedItem?.id).toBe('fresh')
+        } else {
+          expect(peer.getState().isDragging).toBe(false)
+          expect(peer.getState().draggedItem).toBeNull()
+        }
+
+        events.length = 0
+        source.endDrag()
+        expect(events).toEqual(['end:fresh:true'])
+        expect(source.getState().isDragging).toBe(false)
+        expect(peer.getState().isDragging).toBe(false)
+      } finally {
+        unsubSelf()
+        unsubPeer()
+        source?.dispose()
+        peer.dispose()
+        clearActiveListDrag()
+      }
+    }
+
+    runCase(true, 'left', false)
+    runCase(undefined, 'left', false)
+    runCase(true, 'left', true)
+    runCase(undefined, 'left', true)
+    runCase(undefined, 'right', true)
+  })
+
+  it('keeps onDragEnd endDrag reentry and cleanup combinations finite and self-consistent', () => {
+    const unguardedEvents: string[] = []
+    let unguardedSource: ListReorderController | undefined
+    unguardedSource = createListReorderController({
+      getContainerId: () => 'left',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({
+        onDragEnd: ({ item, cancelled }) => {
+          unguardedEvents.push('end:' + item.id + ':' + cancelled)
+          unguardedSource?.endDrag()
+        }
+      })
+    })
+    try {
+      unguardedSource.startDrag({ id: 'orig', index: 0, containerId: 'left' })
+      expect(() => unguardedSource?.endDrag()).not.toThrow()
+      expect(unguardedEvents).toEqual(['end:orig:true'])
+      expect(unguardedSource.getState().isDragging).toBe(false)
+    } finally {
+      unguardedSource.dispose()
+      clearActiveListDrag()
+    }
+    const cases: Array<{
+      name: string
+      hook: (self: ListReorderController) => void
+      expectedEvents: string[]
+      selfNotifies: number
+      peerNotifies: number
+    }> = [
+      {
+        name: 'unguarded endDrag',
+        hook: (self) => self.endDrag(),
+        expectedEvents: ['end:orig:true'],
+        selfNotifies: 1,
+        peerNotifies: 1
+      },
+      {
+        name: 'unguarded endDrag(true)',
+        hook: (self) => self.endDrag(true),
+        expectedEvents: ['end:orig:true'],
+        selfNotifies: 1,
+        peerNotifies: 1
+      },
+      {
+        name: 'once endDrag(false)',
+        hook: (self) => {
+          self.endDrag(false)
+        },
+        expectedEvents: ['end:orig:true'],
+        selfNotifies: 1,
+        peerNotifies: 1
+      },
+      {
+        name: 'startDrag then endDrag(true)',
+        hook: (self) => {
+          self.startDrag({ id: 'fresh', index: 0, containerId: 'left' })
+          self.endDrag(true)
+        },
+        expectedEvents: ['end:orig:true', 'start:fresh', 'end:fresh:true'],
+        selfNotifies: 2,
+        peerNotifies: 2
+      },
+      {
+        name: 'clearActiveListDrag',
+        hook: () => clearActiveListDrag(),
+        expectedEvents: ['end:orig:true'],
+        selfNotifies: -1,
+        peerNotifies: -1
+      },
+      {
+        name: 'dispose',
+        hook: (self) => self.dispose(),
+        expectedEvents: ['end:orig:true'],
+        selfNotifies: 1,
+        peerNotifies: 1
+      }
+    ]
+
+    for (const entry of cases) {
+      const events: string[] = []
+      let armed = true
+      const source = createListReorderController({
+        getContainerId: () => 'left',
+        getConfig: () => ({ crossContainer: true }),
+        getCallbacks: () => ({
+          onDragStart: ({ item }) => events.push('start:' + item.id),
+          onDragEnd: ({ item, cancelled }) => {
+            events.push('end:' + item.id + ':' + cancelled)
+            if (armed) {
+              armed = false
+              entry.hook(source)
+            }
+          }
+        })
+      })
+      const peer = createListReorderController({
+        getContainerId: () => 'right',
+        getConfig: () => ({ crossContainer: true }),
+        getCallbacks: () => ({})
+      })
+      let selfNotifies = 0
+      let peerNotifies = 0
+      const unsubSelf = source.subscribe(() => {
+        selfNotifies++
+      })
+      const unsubPeer = peer.subscribe(() => {
+        peerNotifies++
+        peer.getState()
+      })
+      try {
+        if (entry.name === 'clearActiveListDrag') {
+          armed = false
+          source.startDrag({ id: 'orig', index: 0, containerId: 'left' })
+          source.dragOver({ id: 'r1', index: 1, containerId: 'right' }, undefined, 'right')
+          selfNotifies = 0
+          peerNotifies = 0
+          clearActiveListDrag()
+          entry.selfNotifies = selfNotifies
+          entry.peerNotifies = peerNotifies
+          source.endDrag()
+        }
+        armed = true
+        source.startDrag({ id: 'orig', index: 0, containerId: 'left' })
+        source.dragOver({ id: 'r1', index: 1, containerId: 'right' }, undefined, 'right')
+        events.length = 0
+        selfNotifies = 0
+        peerNotifies = 0
+
+        expect(() => source.endDrag(), entry.name).not.toThrow()
+        expect(events, entry.name).toEqual(entry.expectedEvents)
+        expect(source.getState().isDragging, entry.name).toBe(false)
+        expect(peer.getState().isDragging, entry.name).toBe(false)
+        expect(selfNotifies, entry.name).toBe(entry.selfNotifies)
+        expect(peerNotifies, entry.name).toBe(entry.peerNotifies)
+      } finally {
+        unsubSelf()
+        unsubPeer()
+        source.dispose()
+        peer.dispose()
+        clearActiveListDrag()
+      }
+    }
+  })
 })
