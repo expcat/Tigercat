@@ -12,15 +12,16 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                           | 来源    | 可观察验收                                                   |
-| ---- | ---- | ---- | ---------------------------------------------- | ------- | ------------------------------------------------------------ |
-| O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入          | K10-F06 | 同一行窗口输入只验一次，保留越界和不同 overscan。            |
-| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table        | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                       |
-| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线           | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。     |
-| O197 | W3   | 双端 | 关闭列虚拟化或已有固定列时包装层仍逐列解析宽度 | C25-F03 | 关闭窗口或固定列回退时包装层宽度 getter 为零。               |
-| O198 | W3   | 双端 | 只改工具栏占位文字也会重新筛选所有行           | C25-F05 | 仅换 searchPlaceholder 时零次额外 filterFn，真实筛选仍生效。 |
-| O199 | W3   | 双端 | 内置导出的同步和分帧路径各自拼装同一份文件     | C25-F09 | 同步/分帧三种格式 Blob 字节相同，稀疏行与帧边界一致。        |
-| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击     | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。               |
+| 编号 | 波次 | 端   | 任务                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                 |
+| ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入                             | K10-F06 | 同一行窗口输入只验一次，保留越界和不同 overscan。                                                                                                                                                                                                          |
+| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table                           | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                                                                                                                                                                                                                     |
+| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线                              | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。                                                                                                                                                                                                   |
+| O197 | W3   | 双端 | 关闭列虚拟化或已有固定列时包装层仍逐列解析宽度                    | C25-F03 | 关闭窗口或固定列回退时包装层宽度 getter 为零。                                                                                                                                                                                                             |
+| O198 | W3   | 双端 | 只改工具栏占位文字也会重新筛选所有行                              | C25-F05 | 仅换 searchPlaceholder 时零次额外 filterFn，真实筛选仍生效。                                                                                                                                                                                               |
+| O199 | W3   | 双端 | 内置导出的同步和分帧路径各自拼装同一份文件                        | C25-F09 | 同步/分帧三种格式 Blob 字节相同，稀疏行与帧边界一致。                                                                                                                                                                                                      |
+| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击                        | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。                                                                                                                                                                                                             |
+| O358 | W3   | 双端 | 虚拟表格 scrollport 滚动后缺少可聚焦性与 region 语义导致 axe 违规 | I01-F87 | 开启虚拟窗口（effectiveVirtual=true）时，外层滚动容器（virtualScrollerRef 对应的 div）在初始未滚动与滚动到任意位置后，axe（wcag2a/2aa/21a/21aa）scrollable-region-focusable 违规均为 0；该滚动容器具备 tabIndex=0、role=region 与 aria-label（取 ariaLabel |     | tableLabels.tableAriaLabel），键盘 Tab 可聚焦该滚动容器且原生方向键可滚动，Table 既有单元格/行键盘导航、scrollToIndex、分页与 SSR 初始 DOM 契约不回退（若 SSR 增加属性需双端逐字节一致且 hydrate 0 警告）。 |
 
 ## 实施与验证
 
@@ -81,6 +82,14 @@
 - **收益（估算依据）**　可少 2 例、各一次挂载和 Next 点击。B00 两例断言窗口约 15.607 + 11.891 = 27.498 ms，基线定向为 9.577 + 10.267 = 19.844 ms。新增一条既有文本断言，真实回收幅度用相同 reporter 复跑后再填。
 - **消费方与回归**　两端的下一页与每页大小回写、筛选处理、总数字符串和 Vue attrs。保留本地化/禁用 i18n、键盘、焦点、ARIA 和 wrapper 各一处 axe（`BASELINE.md:6431`、`BASELINE.md:6502`）。B00 Vue 工具栏 branches 为 156/205 · 76.09%（`BASELINE.md:5805`），同分母少一条是 75.61%。覆盖线是全局门槛，另观察有变化文件的命中。基线未删用例，删除后覆盖率未测。
 - **本地验证**　`pnpm test:coverage:report`、`pnpm test:a11y`。
+
+### O358 虚拟表格 scrollport 滚动后缺少可聚焦性与 region 语义导致 axe 违规
+
+- **现状**　packages/react/src/components/Table.tsx（约 822 行）与 packages/vue/src/components/Table.ts（约 724 行）在 effectiveVirtual 为 true 时把 tableInner 包进 ref=virtualScrollerRef 的裸 div（只有 style 与 onScroll，无 tabIndex、role、aria-label）。O196 验证在 Chromium 正式 dist 实测：初始未滚动与 SSR DOM 的 axe（wcag2a/2aa/21a/21aa）均为 0 违规，但 scrollToIndex(20) 滚到 scrollTop=800 后运行 axe，React/Vue × 根入口与 /VirtualTable 子路径 4 组在基点与改后均报 1 条 serious 级 scrollable-region-focusable（位于该虚拟滚动容器节点）。O191 已用同一模式修复卡片窗口 scrollport（data-tiger-card-scrollport 加 tabIndex=0、role=region、aria-label=ariaLabel||tableLabels.tableAriaLabel）并通过全规则 axe 验证。
+- **实施**　仅当 effectiveVirtual 为 true 时，给两端虚拟滚动容器 div 加 tabIndex={0}（Vue tabIndex: 0）、role=region（Vue role: 'region'）与 aria-label={ariaLabel || tableLabels.tableAriaLabel}（Vue aria-label: resolvedProps.ariaLabel || ctx.tableLabels.value.tableAriaLabel，按 Vue 侧现有 labels 取值写法对齐），不改内部 table 的 tabIndex/键盘处理与 onVirtualScroll 逻辑，不改 effectiveVirtual / unevenRows 回退判断。核对焦点落在该 scrollport 上时按 PageDown/ArrowDown 能原生滚动且不与 table 内 roving tabindex 冲突；若 table 自身 tabIndex=0 导致 Tab 顺序多一站或焦点样式问题，在报告中如实记录并与基点对比。不新增公开 prop、不改 Core 导出。
+- **收益（以实测为准）**　Chromium 正式 dist、axe-core 4.12.1（wcag2a/2aa/21a/21aa）：scrollToIndex(20) 滚到 scrollTop=800 后，React/Vue × 根入口与 /VirtualTable 子路径（含 Table 直接 virtual 模式）的 scrollable-region-focusable 由基点各 1 条 serious 降为 0，全规则 axe 0 违规；Tab 键可聚焦虚拟滚动容器。
+- **消费方与回归**　两端 Table（virtual 开启）、VirtualTable 与 VirtualTable 间接组合；核对卡片模式 scrollport（O191）不受影响、非虚拟 wrapper 横向滚动不回归（若普通 wrapper 在未开虚拟且横向溢出时也命中 scrollable-region-focusable，单列范围外发现报告，不在本任务强行扩大改动，除非与同一 wrapper 修复天然一致且不改变非溢出 DOM）。核对 SSR renderToString（React/Vue 根入口与子路径 HTML 两端各自与基点对比，属性增加须双端一致且 hydrate 0 警告）。
+- **本地验证**　`pnpm exec vitest run tests/react/Table.spec.tsx tests/vue/Table.spec.ts tests/react/VirtualTable.spec.tsx tests/vue/VirtualTable.spec.ts` 与 `pnpm test:group:data`。
 
 ## 测试空档与折并
 
