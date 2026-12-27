@@ -12,14 +12,15 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                             | 来源    | 可观察验收                                              |
-| ---- | ---- | ---- | ---------------------------------------------------------------- | ------- | ------------------------------------------------------- |
-| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                  | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。        |
-| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content           | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。              |
-| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                   | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。      |
-| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                   | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。         |
-| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器 | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。               |
-| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言               | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。 |
+| 编号 | 波次 | 端   | 任务                                                                 | 来源    | 可观察验收                                                                                                                                                                                                                                                                                      |
+| ---- | ---- | ---- | -------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O038 | W5   | 测试 | Core 焦点 spec 的同类输入与模拟集成可收为 30 例                      | K05-F10 | 合并为 30 例，保留焦点边界、回退及两端组件覆盖。                                                                                                                                                                                                                                                |
+| O128 | W5   | 测试 | 两端 Popover 重复用点击渲染验证字符串 title 与 content               | C16-F06 | 每端一个点击用例同时验证字符串标题与内容。                                                                                                                                                                                                                                                      |
+| O131 | W5   | 测试 | 合并 Dropdown 重复验证默认关闭与禁用点击的用例                       | C17-F02 | 一次挂载覆盖默认关闭与禁用点击，保留独有键盘行为。                                                                                                                                                                                                                                              |
+| O141 | W5   | 测试 | 合并 React NavigationMenu 指示条的两次相同挂载                       | C18-F05 | 一次挂载覆盖指示条 class、尺寸、位移与 resize。                                                                                                                                                                                                                                                 |
+| O146 | W5   | 测试 | Tabs 重复验证懒挂载首帧，Collapse 同级展开用例保留空用的帧调度器     | C19-F03 | 懒挂载首帧只验一次，Collapse 无空帧夹具。                                                                                                                                                                                                                                                       |
+| O174 | W5   | 测试 | 用真实发货隔离检查替换 12 个命令式反馈源码文本断言                   | C22-F03 | 真实发布消费能发现 eager 引入，替代 12 处源码文本断言。                                                                                                                                                                                                                                         |
+| O351 | W2   | 双端 | Pagination 省略号跳页输入框双端 type、软键盘提示与提交后残留值不一致 | I01-F80 | 开启 ellipsisJump 时两端省略号跳页输入框均为 type=text 且 inputmode=numeric（隐式角色同为 textbox），非数字或前缀数字输入（如 '1e'、'0x10'、全角 '１２'）两端跳页结果一致；有效跳页提交后两端该输入框值均清空，未发生有效跳页时保留用户输入；ellipsisJump=false 或未开启时 DOM 与行为完全不变。 |
 
 ## 实施与验证
 
@@ -88,6 +89,14 @@
 - **收益（估算依据）**　B00 的 12 个用例窗口为默认 54.596 ms、special 42.315 ms，分别对本组每个 case 的 duration 求和，包含 `beforeEach` 和 `afterEach`。这是受影响窗口，替代断言和门禁总耗时待测。
 - **消费方与回归**　`vitest.config.ts:97–116` 从覆盖率模式排除本 spec、React Notification、Vue Message、Vue Notification，四项仍经 special 独立运行。保留后两条挂载、两端容器生命周期、关闭动作、键盘、角色、实时区域和独立 axe。覆盖阈值为四项阈值（statements 83%、functions 84%、branches 76%、lines 85%），当前测试通过不代表变更后的覆盖率。通知、消息和反馈 Provider 的运行时实现与根、子路径、生成包入口均应受验收。 `vitest.config.ts:97` `BASELINE.md:5004`
 - **本地验证**　`pnpm test:special`、`pnpm test:coverage:report`、`pnpm test:a11y`、`pnpm quality:release`。
+
+### O351 Pagination 省略号跳页输入框双端 type、软键盘提示与提交后残留值不一致
+
+- **现状**　O304 验证实测（基点 HEAD 97aa841fa，提交 c59db4800）：开启 ellipsisJump 后，React（packages/react/src/components/Pagination.tsx:370-379）省略号旁 input 未写 type（默认 text，隐式 role textbox，inputMode 未设），Vue（packages/vue/src/components/Pagination.ts:597-610）写了 type: 'number'（隐式 role spinbutton，inputmode 未设）。两端 showQuickJumper 快速跳页输入框均已统一为 type="text" inputMode/inputmode="numeric"。浏览器对 type=number 的 value 消毒叠加 Core clampPaginationJump（getPaginationJumperPage 内部 parseInt(value, 10)）造成跨端跳页结果分歧：受控 current=5, pageSize=10, total=200 下输入 '1e'/'1e+' React 跳到第 1 页而 Vue 不跳；'0x10' React 跳到第 1 页而 Vue 跳到第 10 页；全角 '１２' React 不跳而 Vue 跳到第 12 页。此外 React 省略号 wrapper key 为 `ellipsis-${index}`（:358），跳页后 '...' token 下标变化使节点重建从而清空非受控 input，而 Vue 省略号 wrapper（:580）未设 key 且 input 未绑 value，原 input 被复用导致输入 '999' 跳到第 20 页后框内仍残留 '999'（O304 报告 scratch/O304/verify/jump-sanitize.mjs 与 browser-results.json 有实测记录）。
+- **实施**　1) 两端 Pagination 省略号跳页 input 统一写为 type="text" 与 inputMode="numeric"（Vue 写 inputmode: 'numeric' 或 inputMode: 'numeric'，以 SSR 与客户端 DOM 渲染出 inputmode="numeric" 为准，参考同文件 quick jumper 写法），去掉 Vue 的 type: 'number'；不改 aria-label、class、disabled、按钮点击聚焦相邻 input 的行为。2) 统一有效跳页提交后的输入框清空行为：仅当 clampPaginationJump 返回非 null 且发生了有效提交时清空该 input 的当前值（如非受控 input 用 ref/事件目标在有效提交后赋 ''，或两端一致的受控值方案），保证 Vue 不再因无 key 复用残留旧值；输入非法/NaN（clampPaginationJump 返回 null）时不跳页、不清空、保留用户输入。注意 React handlePageChange 默认 source='page' 会设置 focusIntent，不要为本任务改动 Pagination 的焦点迁移策略（D044/V-C19-03 的焦点停靠点保持现状），若同页内有效跳页后输入框仍挂载则焦点不被意外抢走。3) ellipsisJump 未开启（false/undefined）时两个分支输出与基点逐字节一致；simple: true、页数 ≤3 默认 simple 等不渲染省略号跳页入口的分支不变。
+- **收益（以实测为准）**　消除 O304 实测的 3 组跨端跳页结果分歧（'1e'、'0x10'、'１２'）与跳页后残留值分歧（'999'），两端省略号跳页输入框隐式 ARIA 角色统一为 textbox，软键盘 inputmode=numeric 一致。
+- **消费方与回归**　Pagination 根入口与 /Pagination 子路径，开启 ellipsisJump 的 List/Table/DataTableWithToolbar（O304 已透传）；O304 新增测试 tests/react/DataTableWithToolbar.spec.tsx 中 getByRole('textbox', { name: 'Go to page' }) 保持可通过；现有 getByRole('spinbutton') 若有针对省略号输入的断言需同步改为 textbox 或 label 查询并核对无既有契约放宽。回归覆盖：两端省略号按钮点击聚焦对应 input、提交前不触发 change、合法页码 Enter 跳页并回调一次、越界页码夹紧、disabled 下不跳页、showQuickJumper 与 ellipsisJump 同时开启互不干扰、SSR renderToString 中该 input 为 type="text" inputmode="numeric"。本项改变 Vue 省略号输入框 type 与隐式角色（spinbutton→textbox）及提交后清空行为，验证对话须在 CHANGELOG 记录，并在 docs/MIGRATION.md 的 Unreleased 节写明（若依赖 Vue spinbutton 查询或 type=number 消毒行为，改用 input[aria-label] 或 textbox 查询；属破坏性版本内可观察 DOM/可访问面变更）。
+- **本地验证**　pnpm exec vitest run tests/core/pagination-utils.spec.ts tests/react/Pagination.spec.tsx tests/vue/Pagination.spec.ts tests/react/List.spec.tsx tests/vue/List.spec.ts tests/react/Table.spec.tsx tests/vue/Table.spec.ts tests/react/DataTableWithToolbar.spec.tsx tests/vue/DataTableWithToolbar.spec.ts；TIGER_A11Y=1 跑上述 Pagination/List/Table spec；Chromium 正式 dist 前后对照矩阵（含未开启 ellipsisJump 时 SSR HTML 与客户端 DOM 逐字节一致）。
 
 ## 测试空档与折并
 
