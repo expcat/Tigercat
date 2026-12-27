@@ -414,6 +414,7 @@ function ListInner<T extends ListItem>(
           total={paginationTotal}
           simple={simple}
           showQuickJumper={showQuickJumper}
+          ellipsisJump={paginationConfig.ellipsisJump}
           showSizeChanger={paginationConfig.showSizeChanger !== false}
           showTotal={paginationConfig.showTotal !== false}
           totalText={totalText}

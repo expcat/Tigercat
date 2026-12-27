@@ -12,20 +12,19 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                            | 来源             | 可观察验收                                                                                           |
-| ---- | ---- | ---- | --------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------- |
-| O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入                           | K10-F06          | 同一行窗口输入只验一次，保留越界和不同 overscan。                                                    |
-| O191 | W3   | 双端 | 正数卡片行高裁掉窗口外数据却没有可滚动的卡片窗口                | C24-F01          | 正行高的卡片窗口滚动可达首尾，滚动位置与数据一起更新。                                               |
-| O192 | W3   | 双端 | 未开启列窗口时每行都重新构造列条目并逐格查找列位置              | C24-F02          | 未启用列窗口时同一轮复用列条目与索引，内容不变。                                                     |
-| O193 | W3   | 双端 | React 使用分页配置对象时每次提交都使视图缓存失效                | C24-F03、C24-F04 | 分页对象引用不变、选择或宽度变化时不重排稳定数据；改变筛选或排序仍重算。                             |
-| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table                         | C24-F05          | axe 扫描真实表格状态，能检出渲染回归。                                                               |
-| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线                            | C24-F06          | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。                                             |
-| O196 | W3   | 双端 | 重复请求同一虚拟行无法再次滚动                                  | C25-F02          | 手动回顶后再次请求同一索引，仍能滚至目标行。                                                         |
-| O197 | W3   | 双端 | 关闭列虚拟化或已有固定列时包装层仍逐列解析宽度                  | C25-F03          | 关闭窗口或固定列回退时包装层宽度 getter 为零。                                                       |
-| O198 | W3   | 双端 | 只改工具栏占位文字也会重新筛选所有行                            | C25-F05          | 仅换 searchPlaceholder 时零次额外 filterFn，真实筛选仍生效。                                         |
-| O199 | W3   | 双端 | 内置导出的同步和分帧路径各自拼装同一份文件                      | C25-F09          | 同步/分帧三种格式 Blob 字节相同，稀疏行与帧边界一致。                                                |
-| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击                      | C25-F10          | 每端少一次 Next 挂载，保留总计文字与分页回调。                                                       |
-| O304 | W2   | 双端 | 内置分页配置不转发 ellipsisJump，List 与 Table 开不了省略号跳页 | I01-F33          | List 与 Table 的 pagination 配置 ellipsisJump: true 时省略号按钮聚焦跳页输入；不传时输出与行为不变。 |
+| 编号 | 波次 | 端   | 任务                                               | 来源             | 可观察验收                                                               |
+| ---- | ---- | ---- | -------------------------------------------------- | ---------------- | ------------------------------------------------------------------------ |
+| O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入              | K10-F06          | 同一行窗口输入只验一次，保留越界和不同 overscan。                        |
+| O191 | W3   | 双端 | 正数卡片行高裁掉窗口外数据却没有可滚动的卡片窗口   | C24-F01          | 正行高的卡片窗口滚动可达首尾，滚动位置与数据一起更新。                   |
+| O192 | W3   | 双端 | 未开启列窗口时每行都重新构造列条目并逐格查找列位置 | C24-F02          | 未启用列窗口时同一轮复用列条目与索引，内容不变。                         |
+| O193 | W3   | 双端 | React 使用分页配置对象时每次提交都使视图缓存失效   | C24-F03、C24-F04 | 分页对象引用不变、选择或宽度变化时不重排稳定数据；改变筛选或排序仍重算。 |
+| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table            | C24-F05          | axe 扫描真实表格状态，能检出渲染回归。                                   |
+| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线               | C24-F06          | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。                 |
+| O196 | W3   | 双端 | 重复请求同一虚拟行无法再次滚动                     | C25-F02          | 手动回顶后再次请求同一索引，仍能滚至目标行。                             |
+| O197 | W3   | 双端 | 关闭列虚拟化或已有固定列时包装层仍逐列解析宽度     | C25-F03          | 关闭窗口或固定列回退时包装层宽度 getter 为零。                           |
+| O198 | W3   | 双端 | 只改工具栏占位文字也会重新筛选所有行               | C25-F05          | 仅换 searchPlaceholder 时零次额外 filterFn，真实筛选仍生效。             |
+| O199 | W3   | 双端 | 内置导出的同步和分帧路径各自拼装同一份文件         | C25-F09          | 同步/分帧三种格式 Blob 字节相同，稀疏行与帧边界一致。                    |
+| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击         | C25-F10          | 每端少一次 Next 挂载，保留总计文字与分页回调。                           |
 
 ## 实施与验证
 
@@ -125,14 +124,6 @@
 - **收益（估算依据）**　可少 2 例、各一次挂载和 Next 点击。B00 两例断言窗口约 15.607 + 11.891 = 27.498 ms，基线定向为 9.577 + 10.267 = 19.844 ms。新增一条既有文本断言，真实回收幅度用相同 reporter 复跑后再填。
 - **消费方与回归**　两端的下一页与每页大小回写、筛选处理、总数字符串和 Vue attrs。保留本地化/禁用 i18n、键盘、焦点、ARIA 和 wrapper 各一处 axe（`BASELINE.md:6431`、`BASELINE.md:6502`）。B00 Vue 工具栏 branches 为 156/205 · 76.09%（`BASELINE.md:5805`），同分母少一条是 75.61%。覆盖线是全局门槛，另观察有变化文件的命中。基线未删用例，删除后覆盖率未测。
 - **本地验证**　`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O304 两端 List、Table 的内置分页配置不转发 ellipsisJump
-
-- **现状**　O155（提交 `4766b678c`）让两端 Pagination 在 `ellipsisJump` 开启时给省略号按钮加操作：点击后聚焦同容器的跳页输入，提交之前不翻页。内置分页的两个配置类型都没有这个键：`packages/core/src/types/list.ts:63` 的 `ListPaginationConfig` 与 `packages/core/src/types/table.ts:329` 的 `PaginationConfig`。两端 List 渲染 Pagination 时逐个传 props（`packages/vue/src/components/List.ts:479`、`packages/react/src/components/List.tsx:409`），两端 Table 的 `render-pagination` 同样不转发（`packages/vue/src/components/table/render-pagination.ts:68`、`packages/react/src/components/table/render-pagination.tsx:70`）。用 `pagination` 配置对象时因此开不了省略号跳页，O155 任务块里的「内置分页」回归项没有可覆盖的输入。来源是 O155 实现报告的范围外发现（管理对话读类型源码核对），用户于 2026-12-22 批准登记为公开面加法。
-- **实施**　`ListPaginationConfig` 与 `PaginationConfig` 加可选的 `ellipsisJump?: boolean`（默认 `false`，与 Pagination 的 prop 一致），两端 List 与 Table 的内置分页把它转发给 Pagination。不改 Pagination 的公开 props 与默认值，不改 `resolvePaginationDisplayMode` 对 simple 与快速跳转的显示规则。props 文档、API 基线与 MCP 快照重跑生成器；纯加法，不需要迁移说明。
-- **收益（实测依据）**　`pagination={{ ellipsisJump: true }}` 时，List 与 Table 的省略号按钮点击后聚焦跳页输入，提交前不翻页，与直接用 Pagination 的行为一致；不传时 HTML 与行为不变。
-- **消费方与回归**　List、Table 的 `pagination`（对象、`false`、省略）、`remote` 模式、simple 模式、受控 `current` 与 `pageSize`、`DataTableWithToolbar` 的分页透传、SSR 输出、两端 Pagination 子路径。O155 的回归项「List/Table 默认分页」继续通过。
-- **本地验证**　`pnpm exec vitest run tests/vue/List.spec.ts tests/react/List.spec.tsx tests/vue/Table.spec.ts tests/react/Table.spec.tsx tests/vue/DataTableWithToolbar.spec.ts tests/react/DataTableWithToolbar.spec.tsx`；Chromium 两端 List、Table 开启 `ellipsisJump` 后点击省略号、输入页码、Enter 跳页，并与不传时的 SSR 对照；`pnpm docs:api:check`、`pnpm api:baseline:check`。
 
 ## 测试空档与折并
 

@@ -234,6 +234,69 @@ describe('List', () => {
     expect(emitted()['page-change']).toEqual([[{ current: 5, pageSize: 10 }]])
   })
 
+  it('forwards pagination.ellipsisJump to focus the jumper input and jump on Enter', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      key: i + 1,
+      title: 'Item ' + (i + 1)
+    }))
+
+    render(List, {
+      props: {
+        dataSource: items,
+        pagination: { pageSize: 10, ellipsisJump: true },
+        onPageChange
+      }
+    })
+
+    const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+    const inputs = Array.from(
+      screen.getByRole('navigation').querySelectorAll('input[aria-label="Go to page"]')
+    )
+    expect(buttons.length).toBeGreaterThan(0)
+
+    await user.click(buttons[0])
+    expect(inputs[0]).toHaveFocus()
+    expect(onPageChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+
+    await user.type(inputs[0], '15')
+    expect(onPageChange).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(onPageChange).toHaveBeenCalledWith({ current: 15, pageSize: 10 })
+    expect(screen.getByRole('button', { name: 'Page 15' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Item 141')).toBeTruthy()
+  })
+
+  it('keeps plain ellipsis when pagination.ellipsisJump is false or omitted', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      key: i + 1,
+      title: 'Item ' + (i + 1)
+    }))
+
+    const { container, rerender } = render(List, {
+      props: {
+        dataSource: items,
+        pagination: { pageSize: 10, ellipsisJump: false },
+        onPageChange
+      }
+    })
+    for (let pass = 0; pass < 2; pass++) {
+      expect(screen.queryByRole('button', { name: 'Go to page' })).toBeNull()
+      const ellipsis = Array.from(
+        screen.getByRole('navigation').querySelectorAll('span[aria-hidden="true"]')
+      ).find((el) => el.textContent === '...')
+      expect(ellipsis?.textContent).toBe('...')
+      if (ellipsis) await user.click(ellipsis)
+      expect(onPageChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+      await rerender({ dataSource: items, pagination: { pageSize: 10 }, onPageChange })
+    }
+  })
+
   it('keeps client-side slicing when remote is not set (regression)', () => {
     const items = Array.from({ length: 15 }, (_, i) => ({
       key: i + 1,

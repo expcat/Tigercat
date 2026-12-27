@@ -214,6 +214,29 @@ describe('DataTableWithToolbar (React)', () => {
     expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
   })
 
+  it('threads pagination.ellipsisJump through to Table ellipsis jump', async () => {
+    const onPageChange = vi.fn()
+    render(
+      <DataTableWithToolbar<RowData>
+        columns={columns}
+        dataSource={[{ id: 1, name: 'A' }]}
+        pagination={{ current: 1, pageSize: 10, total: 200, ellipsisJump: true }}
+        onPageChange={onPageChange}
+      />
+    )
+
+    const button = screen.getAllByRole('button', { name: 'Go to page' })[0]
+    const input = screen.getAllByRole('textbox', { name: 'Go to page' })[0]
+    await userEvent.click(button)
+    expect(input).toHaveFocus()
+    expect(onPageChange).not.toHaveBeenCalled()
+
+    await userEvent.type(input, '12')
+    expect(onPageChange).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Enter}')
+    expect(onPageChange).toHaveBeenCalledWith({ current: 12, pageSize: 10 })
+  })
+
   function stubCardViewport(isCard: boolean) {
     window.matchMedia = ((query: string) => ({
       matches: isCard && query.includes('max-width'),

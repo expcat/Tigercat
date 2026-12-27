@@ -401,6 +401,12 @@ export interface PaginationConfig {
   showQuickJumper?: boolean
 
   /**
+   * Ellipsis opens a page jump. The value is clamped with the quick jumper.
+   * @default false
+   */
+  ellipsisJump?: boolean
+
+  /**
    * Whether to show total count
    * @default true
    */

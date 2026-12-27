@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { Table } from '@expcat/tigercat-react/Table'
 import { Dropdown, DropdownMenu, DropdownItem } from '@expcat/tigercat-react/Dropdown'
@@ -1082,6 +1083,88 @@ describe('Table', () => {
       })
       expect(getByText('Person 11')).toBeInTheDocument()
       expect(queryByText('Person 1')).not.toBeInTheDocument()
+    })
+
+    it('forwards pagination.ellipsisJump to focus the jumper input and jump on Enter', async () => {
+      const user = userEvent.setup()
+      const onPageChange = vi.fn()
+      const rows = Array.from({ length: 200 }, (_, i) => ({
+        id: i + 1,
+        name: 'Row ' + (i + 1),
+        age: 20,
+        email: 'row' + (i + 1) + '@example.com'
+      }))
+
+      render(
+        <Table
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 10, ellipsisJump: true }}
+          onPageChange={onPageChange}
+        />
+      )
+
+      const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+      const inputs = Array.from(
+        screen.getByRole('navigation').querySelectorAll('input[aria-label="Go to page"]')
+      )
+      expect(buttons.length).toBeGreaterThan(0)
+
+      await user.click(buttons[0])
+      expect(inputs[0]).toHaveFocus()
+      expect(onPageChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+
+      await user.type(inputs[0], '15')
+      expect(onPageChange).not.toHaveBeenCalled()
+      await user.keyboard('{Enter}')
+      expect(onPageChange).toHaveBeenCalledWith({ current: 15, pageSize: 10 })
+      expect(screen.getByRole('button', { name: 'Page 15' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      expect(screen.getByText('Row 141')).toBeInTheDocument()
+    })
+
+    it('keeps plain ellipsis when pagination.ellipsisJump is false or omitted', async () => {
+      const user = userEvent.setup()
+      const onPageChange = vi.fn()
+      const rows = Array.from({ length: 200 }, (_, i) => ({
+        id: i + 1,
+        name: 'Row ' + (i + 1),
+        age: 20,
+        email: 'row' + (i + 1) + '@example.com'
+      }))
+
+      const { container, rerender } = render(
+        <Table
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 10, ellipsisJump: false }}
+          onPageChange={onPageChange}
+        />
+      )
+      for (let pass = 0; pass < 2; pass++) {
+        expect(screen.queryByRole('button', { name: 'Go to page' })).not.toBeInTheDocument()
+        const ellipsis = Array.from(
+          screen.getByRole('navigation').querySelectorAll('span[aria-hidden="true"]')
+        ).find((el) => el.textContent === '...')
+        expect(ellipsis?.textContent).toBe('...')
+        if (ellipsis) await user.click(ellipsis)
+        expect(onPageChange).not.toHaveBeenCalled()
+        expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
+          'aria-current',
+          'page'
+        )
+        rerender(
+          <Table
+            columns={columns}
+            dataSource={rows}
+            pagination={{ pageSize: 10 }}
+            onPageChange={onPageChange}
+          />
+        )
+      }
     })
 
     it('should show all rows when default page size is changed via the size select', async () => {

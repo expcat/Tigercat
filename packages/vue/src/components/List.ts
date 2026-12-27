@@ -484,6 +484,7 @@ export const List = defineComponent({
           total: paginationTotal.value,
           simple,
           showQuickJumper,
+          ellipsisJump: paginationConfig.ellipsisJump,
           showSizeChanger: paginationConfig.showSizeChanger !== false,
           showTotal: paginationConfig.showTotal !== false,
           totalText,

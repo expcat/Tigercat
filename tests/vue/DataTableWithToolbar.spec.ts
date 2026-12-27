@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { h } from 'vue'
-import { render, screen, within } from '@testing-library/vue'
+import { fireEvent, render, screen, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { DataTableWithToolbar } from '@expcat/tigercat-vue/DataTableWithToolbar'
@@ -200,6 +200,33 @@ describe('DataTableWithToolbar (Vue)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
     expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
+  })
+
+  it('threads pagination.ellipsisJump through to Table ellipsis jump', async () => {
+    const onPageChange = vi.fn()
+    render(DataTableWithToolbar, {
+      props: {
+        columns,
+        dataSource: [{ id: 1, name: 'A' }],
+        pagination: { current: 1, pageSize: 10, total: 200, ellipsisJump: true }
+      },
+      attrs: {
+        onPageChange
+      }
+    })
+
+    const button = screen.getAllByRole('button', { name: 'Go to page' })[0]
+    const input = Array.from(
+      screen.getByRole('navigation').querySelectorAll('input[aria-label="Go to page"]')
+    )[0]
+    await userEvent.click(button)
+    expect(input).toHaveFocus()
+    expect(onPageChange).not.toHaveBeenCalled()
+
+    await fireEvent.update(input, '12')
+    expect(onPageChange).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onPageChange).toHaveBeenCalledWith({ current: 12, pageSize: 10 })
   })
 
   it('threads responsiveMode, cardBreakpoint and hideInCard through to Table', () => {

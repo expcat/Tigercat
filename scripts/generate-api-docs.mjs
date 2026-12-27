@@ -565,7 +565,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   List: {
     notes:
-      "分页默认关（与 Table 默认开、`pageSize` 10 相反）。传入 `pagination` 才渲染 Pagination：页数大于 3 时自动展示可点击页码与跳页输入框，3 页及以内为上一页/下一页加页码指示的简洁模式，可用 `pagination.simple` / `pagination.showQuickJumper` 显式覆盖。服务端分页用 `pagination.remote: true`（与 Table `pagination.remote`、工具栏 `toolbar.searchMode: 'remote'` 是三套独立开关）：此时 `dataSource` 即当前页数据，组件跳过内部切片原样渲染，总页数与总数文案由 `pagination.total` 计算，`current`/`pageSize` 变为受控属性，业务侧监听 `page-change`（React `onPageChange`）后按新页码重新请求。虚拟窗高是 `virtualHeight`，不是 TreeSelect overlay `height` / Select `listHeight`。虚拟容器保留命名列表语义，可用 Tab 聚焦、方向键滚动；名称读取 `aria-labelledby` / `aria-label`，缺省沿用 `locale.scrollArea.ariaLabel`。`renderItem` 配行点击时，行可 Tab 聚焦并用 Enter / Space 激活，内部控件独立响应。`loading` 时内容区为 inert、内置行按钮和拖拽手柄禁用，保留 aria-busy，加载结束后恢复交互。" +
+      "分页默认关（与 Table 默认开、`pageSize` 10 相反）。传入 `pagination` 才渲染 Pagination：页数大于 3 时自动展示可点击页码与跳页输入框，3 页及以内为上一页/下一页加页码指示的简洁模式，可用 `pagination.simple` / `pagination.showQuickJumper` 显式覆盖。`pagination.ellipsisJump: true` 让省略号点击后聚焦跳页输入（默认 false）。服务端分页用 `pagination.remote: true`（与 Table `pagination.remote`、工具栏 `toolbar.searchMode: 'remote'` 是三套独立开关）：此时 `dataSource` 即当前页数据，组件跳过内部切片原样渲染，总页数与总数文案由 `pagination.total` 计算，`current`/`pageSize` 变为受控属性，业务侧监听 `page-change`（React `onPageChange`）后按新页码重新请求。虚拟窗高是 `virtualHeight`，不是 TreeSelect overlay `height` / Select `listHeight`。虚拟容器保留命名列表语义，可用 Tab 聚焦、方向键滚动；名称读取 `aria-labelledby` / `aria-label`，缺省沿用 `locale.scrollArea.ariaLabel`。`renderItem` 配行点击时，行可 Tab 聚焦并用 Enter / Space 激活，内部控件独立响应。`loading` 时内容区为 inert、内置行按钮和拖拽手柄禁用，保留 aria-busy，加载结束后恢复交互。" +
       '虚拟模式下，React 的 `renderItem` / `item` / `meta` / `actions` 回调、Vue 的同名插槽与用于行渲染的函数式 `rowKey` 只处理虚拟窗口请求的行，包括 `virtualOverscan` 额外请求的行。把状态写入、全量统计和数据预处理放到数据更新处，按已展示的行统计时用行组件的挂载逻辑。和 `grid` 同时开启时优先用网格。'
   },
   DataTableWithToolbar: {
@@ -576,7 +576,7 @@ const COMPONENT_USAGE_NOTES = {
   Table: {
     uses: ['TableColumn', 'Pagination', 'row selection', 'expandable rows'],
     notes:
-      '`column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideable` 可见性不同）。有固定列时 `<colgroup>` 钉宽。卡片模式要显式 `responsiveMode="card"`。`hiddenColumnKeys` 受控。默认开分页（`pageSize` 10）；List 分页默认关。`pagination.remote: true` 不做本地筛排切（与工具栏 `toolbar.searchMode: \'remote\'` 不是同一个 remote）。内置导出只出 CSV。按本次导出的原始记录排除无字段的纯渲染列。显示列都没有 `cellFormatter` 时，直接序列化原始记录，省去一次逐格预读。`column.cellFormatter(value, record)` 只格式化该列，其他显示列按 `dataKey || key` 读取原值并沿用 CSV 转换规则。'
+      '`column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideable` 可见性不同）。有固定列时 `<colgroup>` 钉宽。卡片模式要显式 `responsiveMode="card"`。`hiddenColumnKeys` 受控。默认开分页（`pageSize` 10）；List 分页默认关。`pagination.remote: true` 不做本地筛排切（与工具栏 `toolbar.searchMode: \'remote\'` 不是同一个 remote）。`pagination.ellipsisJump: true` 让省略号点击后聚焦跳页输入（默认 false）。内置导出只出 CSV。按本次导出的原始记录排除无字段的纯渲染列。显示列都没有 `cellFormatter` 时，直接序列化原始记录，省去一次逐格预读。`column.cellFormatter(value, record)` 只格式化该列，其他显示列按 `dataKey || key` 读取原值并沿用 CSV 转换规则。'
   },
   Drag: {
     notes:

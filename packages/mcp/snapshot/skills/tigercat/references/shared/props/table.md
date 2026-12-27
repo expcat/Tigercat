@@ -15,7 +15,7 @@ description: Compact generated Tigercat Data props reference
 
 Uses: `TableColumn`, `Pagination`, `row selection`, `expandable rows`.
 
-Note: `column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideable` 可见性不同）。有固定列时 `<colgroup>` 钉宽。卡片模式要显式 `responsiveMode="card"`。`hiddenColumnKeys` 受控。默认开分页（`pageSize` 10）；List 分页默认关。`pagination.remote: true` 不做本地筛排切（与工具栏 `toolbar.searchMode: 'remote'` 不是同一个 remote）。内置导出只出 CSV。按本次导出的原始记录排除无字段的纯渲染列。显示列都没有 `cellFormatter` 时，直接序列化原始记录，省去一次逐格预读。`column.cellFormatter(value, record)` 只格式化该列，其他显示列按 `dataKey || key` 读取原值并沿用 CSV 转换规则。
+Note: `column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideable` 可见性不同）。有固定列时 `<colgroup>` 钉宽。卡片模式要显式 `responsiveMode="card"`。`hiddenColumnKeys` 受控。默认开分页（`pageSize` 10）；List 分页默认关。`pagination.remote: true` 不做本地筛排切（与工具栏 `toolbar.searchMode: 'remote'` 不是同一个 remote）。`pagination.ellipsisJump: true` 让省略号点击后聚焦跳页输入（默认 false）。内置导出只出 CSV。按本次导出的原始记录排除无字段的纯渲染列。显示列都没有 `cellFormatter` 时，直接序列化原始记录，省去一次逐格预读。`column.cellFormatter(value, record)` 只格式化该列，其他显示列按 `dataKey || key` 读取原值并沿用 CSV 转换规则。
 
 | Prop          | Type                        | Default            | Notes                                                                                      |
 | ------------- | --------------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
