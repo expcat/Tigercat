@@ -284,13 +284,22 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
       nodes.push(<div key="drop-end" className={taskBoardDropIndicatorClasses} />)
     }
     cardsContent = nodes
+  } else if (isDropTarget) {
+    cardsContent = <div key="drop-empty" className={taskBoardDropIndicatorClasses} />
+  } else if (renderEmptyColumn) {
+    const emptyNode = renderEmptyColumn(column)
+    cardsContent =
+      React.isValidElement(emptyNode) &&
+      (emptyNode.props as { role?: string }).role === 'listitem' ? (
+        emptyNode
+      ) : (
+        <div role="listitem">{emptyNode}</div>
+      )
   } else {
-    cardsContent = isDropTarget ? (
-      <div key="drop-empty" className={taskBoardDropIndicatorClasses} />
-    ) : renderEmptyColumn ? (
-      renderEmptyColumn(column)
-    ) : (
-      <div className={taskBoardEmptyClasses}>{resolveLocaleText(labels.emptyColumnText)}</div>
+    cardsContent = (
+      <div role="listitem" className={taskBoardEmptyClasses}>
+        {resolveLocaleText(labels.emptyColumnText)}
+      </div>
     )
   }
 

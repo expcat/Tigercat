@@ -4,6 +4,7 @@ import {
   ref,
   watch,
   h,
+  isVNode,
   PropType,
   type VNode,
   onMounted,
@@ -575,17 +576,23 @@ export const TaskBoard = defineComponent({
             h('div', { key: 'drop-end', class: taskBoardDropIndicatorClasses })
           ])
         }
+      } else if (isDropTarget) {
+        cards = [h('div', { key: 'drop-empty', class: taskBoardDropIndicatorClasses })]
+      } else if (slots['empty-column']) {
+        const slotNodes = slots['empty-column']({ column })
+        const onlyNode = slotNodes.length === 1 ? slotNodes[0] : undefined
+        cards =
+          isVNode(onlyNode) &&
+          (onlyNode.props as Record<string, unknown> | null)?.role === 'listitem'
+            ? slotNodes
+            : [h('div', { role: 'listitem' }, slotNodes)]
       } else {
         cards = [
-          isDropTarget
-            ? h('div', { key: 'drop-empty', class: taskBoardDropIndicatorClasses })
-            : slots['empty-column']
-              ? slots['empty-column']({ column })
-              : h(
-                  'div',
-                  { class: taskBoardEmptyClasses },
-                  resolveLocaleText(labels.value.emptyColumnText)
-                )
+          h(
+            'div',
+            { role: 'listitem', class: taskBoardEmptyClasses },
+            resolveLocaleText(labels.value.emptyColumnText)
+          )
         ]
       }
 

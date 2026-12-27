@@ -6,10 +6,11 @@ import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { TaskBoard } from '@expcat/tigercat-react/TaskBoard'
 import { kanbanFilterHighlightClasses, type TaskBoardColumn } from '@expcat/tigercat-core'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
-import { expectNoA11yViolationsIsolated } from '../utils/react'
+import { axe, expectNoA11yViolationsIsolated } from '../utils/a11y-helpers'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
 function boardDragTransfer() {
@@ -753,9 +754,72 @@ describe('TaskBoard (React)', () => {
     })
 
     it('has listitem role on cards', () => {
-      render(<TaskBoard columns={columns} />)
-      const items = screen.getAllByRole('listitem')
+      const { container } = render(<TaskBoard columns={columns} />)
+      const items = container.querySelectorAll('[data-tiger-taskboard-card][role="listitem"]')
       expect(items.length).toBe(3)
+    })
+
+    it('passes full axe with aria-required-children enabled for empty states', async () => {
+      const control = document.createElement('div')
+      control.innerHTML = '<div role="list"><div>No items</div></div>'
+      document.body.appendChild(control)
+      const controlResults = await axe(control, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+        rules: { 'aria-required-children': { enabled: true } }
+      })
+      control.remove()
+      expect(controlResults.violations.map((v) => v.id)).toContain('aria-required-children')
+
+      const axeFull = (el: HTMLElement) =>
+        axe(el, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+          rules: { 'aria-required-children': { enabled: true } }
+        })
+
+      const scenarios: React.ReactElement[] = [
+        <TaskBoard key="one-empty" columns={columns} />,
+        <TaskBoard
+          key="all-empty"
+          defaultColumns={[
+            { id: 'x', title: 'X', cards: [] },
+            { id: 'y', title: 'Y', cards: [] }
+          ]}
+        />,
+        <TaskBoard key="filter-empty" columns={columns} filterText="no-such-task" />,
+        <TaskBoard
+          key="custom-empty"
+          columns={columns}
+          renderEmptyColumn={() => (
+            <div>
+              <span>Nothing here</span>
+              <button type="button">Clear filter</button>
+            </div>
+          )}
+        />
+      ]
+
+      for (const scenario of scenarios) {
+        const { container, unmount } = render(scenario)
+        const results = await axeFull(container)
+        expect(results.violations).toEqual([])
+        expect(results.passes.some((p) => p.id === 'aria-required-children')).toBe(true)
+        unmount()
+      }
+
+      const { container } = render(<TaskBoard columns={columns} />)
+      expect(screen.getAllByRole('list')).toHaveLength(3)
+      expect(
+        container.querySelectorAll('[data-tiger-taskboard-card][role="listitem"]')
+      ).toHaveLength(3)
+      const emptyList = screen.getByRole('list', { name: 'Done' })
+      expect(emptyList).toHaveAttribute('tabindex', '0')
+      const emptyItems = emptyList.querySelectorAll('[role="listitem"]')
+      expect(emptyItems).toHaveLength(1)
+      expect(emptyItems[0]).not.toHaveAttribute('tabindex')
+
+      const ssrHtml = renderToStaticMarkup(<TaskBoard columns={columns} />)
+      expect(ssrHtml).toContain('role="listitem"')
+      expect(ssrHtml).toContain('No tasks')
     })
 
     it('cards are focusable', () => {
