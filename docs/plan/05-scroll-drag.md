@@ -20,7 +20,6 @@
 | O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                           |
 | O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                      |
 | O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                              |
-| O233 | W3   | 双端 | 看板每次拖越先读取目标列所有卡片的矩形                                           | C30-F05 | 拖越仅按实际命中需要读取卡片矩形，插入位置正确。                                                                         |
 | O234 | W3   | 双端 | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                          |
 | O235 | W3   | 双端 | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                         |
 | O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                     |
@@ -77,14 +76,6 @@
 - **收益（估算依据）**　合并重复挂载后仍能观察失败条件。缺少改后耗时和覆盖率。
 - **消费方与回归**　两端分别保留 ref/expose、scroll、焦点、ARIA、方向、错误/重试、Promise、默认 viewport 与显式 root 的观察生命周期。Core 继续测范围算术、锚定、RTL/反向与 fallback 几何。保留六个组件 spec 的 axe 入口、三个独立 a11y 套件与现有浏览器用例。Tree 的条件点击、blockNode 等弱断言另在已查范围列明，不把 Graph 覆盖和 runtime estimate 当删测依据。
 - **本地验证**　`pnpm exec vitest run tests/{react/VirtualList.spec.tsx,vue/VirtualList.spec.ts,react/InfiniteScroll.spec.tsx,vue/InfiniteScroll.spec.ts}`、`pnpm test:coverage:report`。
-
-### O233 看板每次拖越先读取目标列所有卡片的矩形
-
-- **现状**　`visibleCardRects` 先查询所有卡片并逐个读 `getBoundingClientRect`，随后 `getDropIndex` 遇到首个满足中心点的卡即返回。HTML5 `cardDragOver` 与触摸 RAF 都调用这条链。两端列体 276 px、卡高 42 px、间距为 Example 的 12 px，视口交叠 5 张。 定位于 `packages/core/src/utils/task-board-drag.ts:149`、`packages/core/src/utils/task-board-drag.ts:336`、`packages/core/src/utils/task-board-drag.ts:427`。
-- **实施**　共享控制器按原 DOM 顺序遍历，读取一个矩形即应用同一中心点规则，找到插入点便停止。保留数组版 `getDropIndex` 和同一比较规则。在页面上同一节点列表的 56 组交替 A/B 里，1,000 张的顶端由 1,000→1 次读、中点由 1,000→501，返回索引分别恒为 0、500。顶端纯几何 p50/p95 React 为 0.6/0.9→0/0.1 ms，Vue 为 0.6/1.7→0/0.1 ms。计时分辨率为 0.1 ms，尾端最坏仍需读全部。
-- **收益（实测依据）**　活跃拖越中的矩形读取从 DOM 逐次计数，另在相同节点做按需读取对照。两类时间分别记录，整帧与真机触摸收益待测。
-- **消费方与回归**　两端看板鼠标与触摸、实际 42 px 之外的不等高卡、占位线、卡内 slot、空列、泳道、过滤与 WIP。沿用列体滚动、DOM 遍历顺序和 `resolveCardDropSourceIndex` 归源映射，以首次布局完成后再读为准。
-- **本地验证**　`pnpm exec vitest run tests/core/task-board-{drag,utils,view}.spec.ts tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`、`pnpm test:group:composite -- --filter TaskBoard`。
 
 ### O234 跨容器拖越切换目标时，各项绑定重复扫描同一注册表
 

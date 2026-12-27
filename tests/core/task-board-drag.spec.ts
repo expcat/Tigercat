@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
+  getDropIndex,
   createTaskBoardDragController,
   createDefaultDragSnapshot,
   bindTaskBoardColumnId,
@@ -792,6 +793,110 @@ describe('createTaskBoardDragController', () => {
     it('init and dispose do not throw', () => {
       expect(() => ctrl.init()).not.toThrow()
       expect(() => ctrl.dispose()).not.toThrow()
+    })
+  })
+
+  describe('on-demand card rect reads during dragover', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+    })
+
+    function makeTallColumn(count: number) {
+      const container = document.createElement('div')
+      const cards: HTMLElement[] = []
+      const rects: DOMRect[] = []
+      const readOrder: number[] = []
+      let top = 0
+      for (let i = 0; i < count; i++) {
+        if (i % 7 === 0) {
+          const indicator = document.createElement('div')
+          container.appendChild(indicator)
+        }
+        const el = document.createElement('div')
+        el.setAttribute('data-tiger-taskboard-card', '')
+        const inner = document.createElement('button')
+        el.appendChild(inner)
+        const height = [24, 42, 60, 30][i % 4]
+        const rect = makeRect(0, top, 200, height)
+        top += height
+        rects.push(rect)
+        const index = i
+        vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => {
+          readOrder.push(index)
+          return rect
+        })
+        cards.push(el)
+        container.appendChild(el)
+      }
+      return { container, cards, rects, readOrder }
+    }
+
+    it('HTML5 cardDragOver reads rects in DOM order only until getDropIndex matches', () => {
+      const { container, rects, readOrder } = makeTallColumn(1000)
+      ctrl.cardDragStart(makeDT(), card0, col0)
+
+      const firstMid = rects[0].top + rects[0].height / 2
+      const equalMidY = rects[10].top + rects[10].height / 2
+      const expectedMiddle = getDropIndex(rects[500].top + 1, rects)
+      const cases = [
+        { y: firstMid - 1, reads: 1 },
+        { y: equalMidY, reads: getDropIndex(equalMidY, rects) + 1 },
+        { y: rects[500].top + 1, reads: expectedMiddle + 1 },
+        { y: rects[999].top + rects[999].height, reads: 1000 }
+      ]
+
+      for (const { y, reads } of cases) {
+        readOrder.length = 0
+        ctrl.cardDragOver(y, container, cols[1])
+        expect(cbs.lastSnap.dropIndex).toBe(getDropIndex(y, rects))
+        expect(readOrder).toEqual(Array.from({ length: reads }, (_, i) => i))
+      }
+
+      const empty = document.createElement('div')
+      ctrl.cardDragOver(50, empty, cols[1])
+      expect(cbs.lastSnap.dropIndex).toBe(0)
+    })
+
+    it('touch RAF dragover reads target column card rects on demand', () => {
+      const frames = installFrameScheduler()
+      const board = document.createElement('div')
+      board.setAttribute('data-tiger-task-board', '')
+      const todo = document.createElement('div')
+      todo.setAttribute('data-tiger-taskboard-column', '')
+      bindTaskBoardColumnId(todo, 'todo')
+      const { container: doing, readOrder } = makeTallColumn(1000)
+      doing.setAttribute('data-tiger-taskboard-column', '')
+      bindTaskBoardColumnId(doing, 'doing')
+      board.append(todo, doing)
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+
+      const rects = Array.from(doing.querySelectorAll('[data-tiger-taskboard-card]')).map((el) =>
+        (el as HTMLElement).getBoundingClientRect()
+      )
+      readOrder.length = 0
+      cbs = createMockCallbacks({ getBoardEl: () => board })
+      ctrl = createTaskBoardDragController(cbs)
+      ctrl.init()
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing.querySelector('button'))
+
+      try {
+        ctrl.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+        const y = rects[500].top + rects[500].height / 2
+        ctrl.cardTouchMove(makeTouchEvent(50, y))
+        frames.flush()
+
+        expect(cbs.lastSnap.dropTargetColumnId).toBe('doing')
+        expect(cbs.lastSnap.dropIndex).toBe(getDropIndex(y, rects))
+        expect(readOrder).toEqual(Array.from({ length: getDropIndex(y, rects) + 1 }, (_, i) => i))
+      } finally {
+        ctrl.dispose()
+      }
     })
   })
 })

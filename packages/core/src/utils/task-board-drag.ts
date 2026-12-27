@@ -146,12 +146,14 @@ export function createDefaultDragSnapshot(): TaskBoardDragSnapshot {
   }
 }
 
-function visibleCardRects(container: HTMLElement): DOMRect[] {
-  const rects: DOMRect[] = []
-  container.querySelectorAll('[data-tiger-taskboard-card]').forEach((el) => {
-    rects.push(el.getBoundingClientRect())
-  })
-  return rects
+function cardDropIndexInContainer(pointerY: number, container: HTMLElement): number {
+  const cards = container.querySelectorAll('[data-tiger-taskboard-card]')
+  const probe: DOMRect[] = []
+  for (let i = 0; i < cards.length; i++) {
+    probe[0] = cards[i].getBoundingClientRect()
+    if (getDropIndex(pointerY, probe) === 0) return i
+  }
+  return cards.length
 }
 
 export function createTaskBoardDragController(
@@ -345,7 +347,7 @@ export function createTaskBoardDragController(
 
     cardDragOver(clientY, bodyEl, column) {
       if (!snap.drag || snap.drag.type !== 'card') return
-      const dropIndex = getDropIndex(clientY, visibleCardRects(bodyEl))
+      const dropIndex = cardDropIndexInContainer(clientY, bodyEl)
       setDropTarget(column.id, dropIndex)
     },
 
@@ -449,7 +451,7 @@ export function createTaskBoardDragController(
           boardEl?.contains(colEl) &&
           (colEl.closest('[data-tiger-task-board]') ?? boardEl) === boardEl
         ) {
-          const dropIndex = getDropIndex(st.currentY, visibleCardRects(colEl))
+          const dropIndex = cardDropIndexInContainer(st.currentY, colEl)
           setDropTarget(colId, dropIndex)
         } else {
           setDropTarget(null, -1)
