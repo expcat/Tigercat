@@ -15,11 +15,13 @@ function VirtualTableInner<T extends Record<string, unknown>>(
   ref: React.ForwardedRef<VirtualTableHandle>
 ): React.ReactElement {
   const [scrollIndex, setScrollIndex] = useState<number | undefined>(undefined)
+  const [scrollCommand, setScrollCommand] = useState<{ seq: number; index: number }>()
   useImperativeHandle(
     ref,
     () => ({
       scrollToIndex(index: number) {
         setScrollIndex(index)
+        setScrollCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, index }))
       }
     }),
     []
@@ -47,7 +49,8 @@ function VirtualTableInner<T extends Record<string, unknown>>(
     overscan: props.overscan ?? 2,
     pagination: props.pagination === undefined ? false : props.pagination,
     rowSelection,
-    scrollToIndex: scrollIndex
+    scrollToIndex: scrollIndex,
+    _scrollCommand: scrollCommand
   }
   delete (tableProps as { 'data-testid'?: string })['data-testid']
   return (

@@ -367,13 +367,22 @@ export const Table = defineComponent({
 
     onMounted(() => attachResizeObserver())
 
+    function scrollVirtualToIndex(index: number | undefined) {
+      if (typeof index !== 'number' || !virtualScrollerRef.value) return
+      const top = Math.max(0, index) * props.virtualItemHeight
+      virtualScrollerRef.value.scrollTop = top
+      ctx.virtualScrollTop.value = top
+    }
+
     watch(
       () => props.scrollToIndex,
-      (index) => {
-        if (typeof index !== 'number' || !virtualScrollerRef.value) return
-        const top = Math.max(0, index) * props.virtualItemHeight
-        virtualScrollerRef.value.scrollTop = top
-        ctx.virtualScrollTop.value = top
+      (index) => scrollVirtualToIndex(index)
+    )
+
+    watch(
+      () => props._scrollCommand,
+      (command) => {
+        if (command) scrollVirtualToIndex(command.index)
       }
     )
 

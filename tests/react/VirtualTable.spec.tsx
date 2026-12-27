@@ -182,6 +182,33 @@ describe('VirtualTable (React)', () => {
     expect(container.textContent).toContain('Row 501')
   })
 
+  it('scrollToIndex scrolls again to the same index after returning to the top', () => {
+    const ref = React.createRef<{ scrollToIndex: (index: number) => void }>()
+    const { container } = render(
+      <VirtualTable
+        ref={ref}
+        dataSource={makeData(30)}
+        columns={columns}
+        virtualItemHeight={40}
+        virtualHeight={200}
+      />
+    )
+    const scroller = container.querySelector('table')?.parentElement as HTMLElement
+    act(() => {
+      ref.current?.scrollToIndex(20)
+    })
+    expect(scroller.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+    fireEvent.scroll(scroller, { target: { scrollTop: 0 } })
+    expect(scroller.scrollTop).toBe(0)
+    expect(container.textContent).not.toContain('Row 21')
+    act(() => {
+      ref.current?.scrollToIndex(20)
+    })
+    expect(scroller.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+  })
+
   it('moves arrow-key focus beyond the rendered virtual window', () => {
     const { container } = render(
       <VirtualTable

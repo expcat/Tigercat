@@ -238,6 +238,10 @@ export const tableProps = {
   width: { type: [Number, String] as PropType<number | 'auto'>, default: 'auto' },
   overscan: { type: Number, default: 5 },
   scrollToIndex: { type: Number, default: undefined },
+  _scrollCommand: {
+    type: Object as PropType<{ seq: number; index: number }>,
+    default: undefined
+  },
   sorts: { type: Array as PropType<TableSortLevel[]>, default: undefined },
   columnWidths: { type: Object as PropType<Record<string, number>>, default: undefined },
   grid: { type: Boolean, default: false },

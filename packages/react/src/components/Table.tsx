@@ -126,6 +126,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
   width = 'auto',
   overscan = 5,
   scrollToIndex,
+  _scrollCommand: scrollCommand,
   sorts,
   columnWidths,
   grid = false,
@@ -427,12 +428,21 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
   const [virtualScrollTop, setVirtualScrollTop] = useState(0)
   const [columnScrollLeft, setColumnScrollLeft] = useState(0)
   const virtualScrollerRef = useRef<HTMLDivElement>(null)
+  const scrollVirtualToIndex = useCallback(
+    (index: number | undefined) => {
+      if (typeof index !== 'number' || !virtualScrollerRef.current) return
+      const top = Math.max(0, index) * virtualItemHeight
+      virtualScrollerRef.current.scrollTop = top
+      setVirtualScrollTop(top)
+    },
+    [virtualItemHeight]
+  )
   useEffect(() => {
-    if (typeof scrollToIndex !== 'number' || !virtualScrollerRef.current) return
-    const top = Math.max(0, scrollToIndex) * virtualItemHeight
-    virtualScrollerRef.current.scrollTop = top
-    setVirtualScrollTop(top)
-  }, [scrollToIndex, virtualItemHeight])
+    scrollVirtualToIndex(scrollToIndex)
+  }, [scrollToIndex, scrollVirtualToIndex])
+  useEffect(() => {
+    if (scrollCommand) scrollVirtualToIndex(scrollCommand.index)
+  }, [scrollCommand, scrollVirtualToIndex])
   const [virtualClientHeight, setVirtualClientHeight] = useState(0)
   const declaredRowHeight = virtualItemHeight
   const unevenRows = Object.values(measuredRowHeights).some(

@@ -149,6 +149,37 @@ describe('VirtualTable (Vue)', () => {
     expect(container.textContent).toContain('Row 501')
   })
 
+  it('exposes scrollToIndex that repeats after returning to the top', async () => {
+    const exposed = ref<VirtualTableHandle | null>(null)
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(VirtualTable, {
+            ref: (value: VirtualTableHandle | null) => {
+              exposed.value = value
+            },
+            dataSource: makeData(30),
+            columns,
+            virtualItemHeight: 40,
+            virtualHeight: 200
+          })
+      }
+    })
+    const { container } = render(Wrapper)
+    const scroller = container.querySelector('table')!.parentElement!
+    exposed.value?.scrollToIndex(20)
+    await nextTick()
+    expect(scroller.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+    await fireEvent.scroll(scroller, { target: { scrollTop: 0 } })
+    expect(scroller.scrollTop).toBe(0)
+    expect(container.textContent).not.toContain('Row 21')
+    exposed.value?.scrollToIndex(20)
+    await nextTick()
+    expect(scroller.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+  })
+
   it('moves arrow-key focus beyond the rendered virtual window', async () => {
     const { container } = render(VirtualTable, {
       props: {

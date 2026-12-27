@@ -13,6 +13,8 @@ import type {
  */
 export interface TableProps<T = Record<string, unknown>> extends CoreTableProps<T> {
   className?: string
+  /** @internal Imperative scroll command with a per-call sequence. */
+  _scrollCommand?: { seq: number; index: number }
 }
 
 /**

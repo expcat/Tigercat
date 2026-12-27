@@ -19,9 +19,11 @@ export const VirtualTable = defineComponent({
   emits: tableEmits as unknown as string[],
   setup(props, { attrs, slots, emit, expose }) {
     const scrollIndex = ref<number | undefined>(undefined)
+    const scrollCommand = ref<{ seq: number; index: number } | undefined>(undefined)
     expose({
       scrollToIndex(index: number) {
         scrollIndex.value = index
+        scrollCommand.value = { seq: (scrollCommand.value?.seq ?? 0) + 1, index }
       }
     } satisfies VirtualTableHandle)
 
@@ -60,6 +62,7 @@ export const VirtualTable = defineComponent({
           pagination: props.pagination === undefined ? false : props.pagination,
           rowSelection,
           scrollToIndex: scrollIndex.value,
+          _scrollCommand: scrollCommand.value,
           ...forwardedEmits
         },
         slots
