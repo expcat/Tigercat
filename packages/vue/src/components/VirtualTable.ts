@@ -45,12 +45,19 @@ export const VirtualTable = defineComponent({
         : undefined
       // The wrapper contract only virtualizes plain numeric-width columns;
       // fixed columns or unresolved widths fall back to full rendering.
-      const columnGuard = resolveVirtualTableColumnVirtualization({
-        virtualizeColumns: props.virtualizeColumns,
-        hasFixedColumns: (props.columns ?? []).some((column) => !!column.fixed),
-        widths: getVirtualTableColumnWidths([...(props.columns ?? [])], props.columnWidths),
-        viewportWidth: typeof props.width === 'number' ? props.width : 0
-      })
+      const columns = props.columns
+      const hasFixedColumns =
+        !!props.virtualizeColumns && (columns?.some((column) => !!column.fixed) ?? false)
+      const columnGuard = props.virtualizeColumns
+        ? resolveVirtualTableColumnVirtualization({
+            virtualizeColumns: props.virtualizeColumns,
+            hasFixedColumns,
+            widths: hasFixedColumns
+              ? []
+              : getVirtualTableColumnWidths(columns ?? [], props.columnWidths),
+            viewportWidth: typeof props.width === 'number' ? props.width : 0
+          })
+        : { active: false, viewportWidth: 0 }
       return h(
         Table,
         {

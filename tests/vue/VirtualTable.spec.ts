@@ -328,4 +328,54 @@ describe('VirtualTable (Vue)', () => {
     expect(dataRowsOf(container)).toHaveLength(5)
     expect(container.querySelector('nav')).toBeTruthy()
   })
+
+  it('skips width getter reads when column window is off or falls back to fixed columns', async () => {
+    const rows: Record<string, unknown>[] = []
+
+    const runCase = async (fixedFirst: boolean, flag: boolean) => {
+      let reads = 0
+      const cols = Array.from({ length: 16 }, (_, i) => {
+        const col: TableColumn = { key: `c${i}`, title: `Col ${i}` }
+        if (i === 0 && fixedFirst) col.fixed = 'start'
+        Object.defineProperty(col, 'width', {
+          enumerable: true,
+          get() {
+            reads += 1
+            return 100
+          }
+        })
+        return col
+      })
+      // Table treats 0 as a valid controlled width (>= 0), whereas the wrapper
+      // guard only accepts positive widths and would read column.width itself.
+      const widths: Record<string, number> = Object.fromEntries(cols.map((col) => [col.key, 0]))
+      const tick = ref(0)
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h('div', [
+              h('button', { type: 'button', onClick: () => tick.value++ }, 'bump'),
+              h(VirtualTable, {
+                class: `outer-${tick.value}`,
+                columns: cols,
+                columnWidths: widths,
+                dataSource: rows,
+                width: 800,
+                virtualizeColumns: flag
+              })
+            ])
+        }
+      })
+      const view = render(Host)
+      reads = 0
+      await fireEvent.click(view.getByRole('button', { name: 'bump' }))
+      await nextTick()
+      expect(reads).toBe(0)
+      expect(view.container.querySelectorAll('thead th')).toHaveLength(16)
+      view.unmount()
+    }
+
+    await runCase(false, false)
+    await runCase(true, true)
+  })
 })
