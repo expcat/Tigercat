@@ -1153,4 +1153,40 @@ describe('TaskBoard (Vue)', () => {
       expect(document.activeElement).toBe(items[i])
     }
   })
+
+  it('resolves one tab stop per column render without repeated finds on 1,000 cards', async () => {
+    const fixtureCards = Array.from({ length: 1000 }, (_, index) => ({
+      id: `c${index}`,
+      title: `Task ${index}`
+    }))
+    const findSpy = vi.spyOn(Array.prototype, 'find')
+    try {
+      const { container, rerender } = render(TaskBoard, {
+        props: { columns: [{ id: 'todo', title: 'To Do', cards: fixtureCards }] }
+      })
+      await nextTick()
+      const fixtureFinds = () => findSpy.mock.contexts.filter((ctx) => ctx === fixtureCards).length
+      const items = cardElements(container)
+      expect(items).toHaveLength(1000)
+      expect(items.filter((el) => el.tabIndex === 0)).toEqual([items[0]])
+      expect(fixtureFinds()).toBeLessThanOrEqual(1)
+
+      findSpy.mockClear()
+      await pressCardKey(items[0], 'ArrowDown')
+      expect(items.filter((el) => el.tabIndex === 0)).toEqual([items[1]])
+      expect(fixtureFinds()).toBeLessThanOrEqual(1)
+
+      findSpy.mockClear()
+      const filteredCards = fixtureCards.slice(2)
+      await rerender({ columns: [{ id: 'todo', title: 'To Do', cards: filteredCards }] })
+      const remaining = cardElements(container)
+      expect(remaining).toHaveLength(998)
+      expect(remaining.filter((el) => el.tabIndex === 0)).toEqual([remaining[0]])
+      expect(
+        findSpy.mock.contexts.filter((ctx) => ctx === filteredCards).length
+      ).toBeLessThanOrEqual(1)
+    } finally {
+      findSpy.mockRestore()
+    }
+  })
 })

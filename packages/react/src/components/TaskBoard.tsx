@@ -30,7 +30,6 @@ import {
   describeTaskBoardGrabAnnouncement,
   isTaskBoardNestedControl,
   nextTaskBoardRovingCardId,
-  taskBoardRovingTabIndex,
   appendDefaultTaskBoardCard,
   appendDefaultTaskBoardColumn,
   createTaskBoardDragController,
@@ -61,7 +60,7 @@ interface CardItemProps {
   card: TaskBoardCard
   column: TaskBoardColumn
   visibleCards: readonly TaskBoardCard[]
-  rovingId: string | number | null
+  tabIndex: 0 | -1
   onRovingChange: (cardId: string | number) => void
   isDragging: boolean
   isKbGrabbed: boolean
@@ -80,7 +79,7 @@ const CardItem: React.FC<CardItemProps> = ({
   card,
   column,
   visibleCards,
-  rovingId,
+  tabIndex,
   onRovingChange,
   isDragging,
   isKbGrabbed,
@@ -102,7 +101,7 @@ const CardItem: React.FC<CardItemProps> = ({
     <div
       className={cardClasses}
       draggable={draggable}
-      tabIndex={draggable ? taskBoardRovingTabIndex(visibleCards, card.id, rovingId) : -1}
+      tabIndex={tabIndex}
       role="listitem"
       title={dragHintText}
       data-tiger-taskboard-card=""
@@ -214,6 +213,9 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
   const column = viewColumn.source
   const wipOver = isWipExceeded(column)
   const cardCount = getColumnCardCount(column)
+  const rovingActive =
+    rovingId == null ? undefined : viewColumn.visibleCards.find((card) => card.id === rovingId)
+  const dockId = rovingActive?.id ?? viewColumn.visibleCards[0]?.id
 
   const colClasses = classNames(
     taskBoardColumnClasses,
@@ -232,7 +234,7 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
         card={card}
         column={column}
         visibleCards={viewColumn.visibleCards}
-        rovingId={rovingId}
+        tabIndex={draggable && card.id === dockId ? 0 : -1}
         onRovingChange={onRovingChange}
         isDragging={dragStateId === card.id}
         isKbGrabbed={kbDragStateId === card.id}

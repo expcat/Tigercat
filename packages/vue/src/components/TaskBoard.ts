@@ -43,7 +43,6 @@ import {
   describeTaskBoardGrabAnnouncement,
   isTaskBoardNestedControl,
   nextTaskBoardRovingCardId,
-  taskBoardRovingTabIndex,
   appendDefaultTaskBoardCard,
   appendDefaultTaskBoardColumn,
   createTaskBoardDragController,
@@ -329,7 +328,8 @@ export const TaskBoard = defineComponent({
     const renderCard = (
       card: TaskBoardCard,
       column: TaskBoardColumn,
-      visibleCards: readonly TaskBoardCard[]
+      visibleCards: readonly TaskBoardCard[],
+      tabIndex: 0 | -1
     ) => {
       const isDragging = dragSnap.value.drag?.type === 'card' && dragSnap.value.drag.id === card.id
       const isKbGrabbed =
@@ -346,13 +346,7 @@ export const TaskBoard = defineComponent({
         key: treeKeyId(card.id),
         class: cardClasses,
         draggable: props.draggable,
-        tabindex: props.draggable
-          ? taskBoardRovingTabIndex(
-              visibleCards,
-              card.id,
-              rovingCardIds.value.get(columnRovingKey(column.id))
-            )
-          : -1,
+        tabindex: tabIndex,
         role: 'listitem',
         title: labels.value.dragHintText,
         'data-tiger-taskboard-card': '',
@@ -413,6 +407,10 @@ export const TaskBoard = defineComponent({
 
     const renderColumnNode = (viewColumn: (typeof view.value.columns)[number]) => {
       const column = viewColumn.source
+      const rovingId = rovingCardIds.value.get(columnRovingKey(column.id))
+      const rovingActive =
+        rovingId == null ? undefined : viewColumn.visibleCards.find((card) => card.id === rovingId)
+      const dockId = rovingActive?.id ?? viewColumn.visibleCards[0]?.id
       const kbGrabbing = dragSnap.value.kbDrag?.type === 'card'
       const isDropTarget =
         (dragSnap.value.drag?.type === 'card' || kbGrabbing) &&
@@ -517,7 +515,14 @@ export const TaskBoard = defineComponent({
             h('div', { key: `drop-${visibleIndex}`, class: taskBoardDropIndicatorClasses })
           )
         }
-        nodes.push(renderCard(card, column, viewColumn.visibleCards))
+        nodes.push(
+          renderCard(
+            card,
+            column,
+            viewColumn.visibleCards,
+            props.draggable && card.id === dockId ? 0 : -1
+          )
+        )
         return nodes
       }
 
