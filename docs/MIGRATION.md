@@ -580,6 +580,111 @@ React：
 - **影响**　直接调用公开 `getSelectVirtualWindow` 计算分组虚拟布局偏移或占位高度的外部代码，拿到的分组 `offsetTop` / `totalHeight` 会比旧版大（差额来自每个组头模型高度差 8px 或 4px）；`shouldVirtualizeSelectList` 在 sm / md 临界 `listHeight` 的返回由 `false` 变 `true`。渲染结果层面，虚拟 Select 的 sticky 组头现在在滚动容器内正常吸顶，不再随切片 `transform` 被限制在单个切片底部并下移遮挡选项；键盘和打开定位后活动项落在视窗内且不被组头遮挡。无组列表的虚拟窗口、对齐与 DOM 不变。
 - **迁移**　若你的代码直接调用 `getSelectVirtualWindow` 对分组列表自行定位或计算总高，按 **32px** 组头高度重算行偏移与容器高度（或直接改用返回值中的 `offsetTop` / `totalHeight`，不要自行叠加旧的 24 / 28px 组头常量）；若依赖了分组虚拟 Select 打开态 SSR HTML 中特定的 `totalHeight` 像素值或 sm 窗口末尾多出的那一行选项，更新快照断言。正常通过两端 `<Select>` 组件使用的场景无需改动业务代码。
 
+### Pagination 省略号跳页输入框统一为 `type="text"` 并在提交后清空（O351，可观察 DOM / 可访问角色变更）
+
+- **变化**　开启 `ellipsisJump` 时，省略号旁的跳页 `<input>` 两端统一输出 `type="text"` 与 `inputmode="numeric"`，隐式 ARIA 角色同为 `textbox`。其中 **Vue** 由原先的 `type="number"`（隐式角色 `spinbutton`）改为 `type="text"`（隐式角色 `textbox`），浏览器不再对该输入框做 `type=number` 的 value 消毒；**React** 原先缺省 `type` 属性（`input.type` 已为 `text`），现补上显式 `type="text"` 与 `inputMode="numeric"`，`type` 属性由无变为 `"text"`。按 Enter 提交时（两端均显式检查 `disabled`）：只要 `clampPaginationJump(value, totalPages)` 返回非 `null`（`parseInt(value, 10)` 能解析出整数前缀，再夹紧到 `[1, totalPages]`，且 `totalPages > 0`），就执行提交逻辑并把该输入框 DOM `value` 清空为 `''`。**注意：同页有效页码（如当前第 5 页输入 `'5'`，或当前第 20 页输入 `'999'` 夹紧回第 20 页）也会清空输入框**——此时内部 `handlePageChange` 因页码未变提前返回、不触发 `onChange` / `update:current` / `change` 事件，但 `input.value` 仍被置为 `''`；输入无法解析出数字前缀（`clampPaginationJump` 返回 `null`，如 `''`、`'abc'`、全角 `'１２'`、`'-abc'`）或组件 `disabled` 时则不跳页、不清空并保留输入。由于输入框是非受控的，用户主动清空后提交、或受控 `current` 未随事件回写导致停在原页但 `clampPaginationJump` 非 `null` 时，输入框同样会被清空。
+- **跳页结果对齐**　原先 Vue `type="number"` 消毒与两端 `parseInt(value, 10)` 叠加造成的跨端分歧已消除：`'1e'`、`'1e+'` 两端均跳第 1 页且清空；`'0x10'` 两端均按前缀 `0` 夹紧跳第 1 页且清空（基点 Vue 被消毒为 `'010'` 跳第 10 页）；全角 `'１２'` 与 `'abc'` 两端均不跳页并保留原输入（基点 Vue 对 `'１２'` 跳第 12 页、对 `'abc'` 消毒成空串且不保留原文）。有效跳页提交后不再因省略号 wrapper key 或节点复用残留旧文本（基点实测第 5 页输 `'8'` 到第 8 页后两端原 input 残留 `'8'`，第 5 页输 `'999'` 到第 20 页时 Vue 与 List 内嵌 Pagination 的 React/Vue 残留 `'999'`，同页输 `'5'` 两端均残留 `'5'`，改后全部清空为 `''`）。
+- **不变的场景**　`ellipsisJump` 未传或为 `false`、`simple: true`、页数过少不渲染省略号跳页入口的分支，SSR HTML 与客户端初始 DOM 与基点逐字节一致；`aria-label`（默认 `enUS` 下为 `'Go to page'`，随 locale `pagination.jumpToPageAriaLabel` 变化）、`class="w-12"`、`disabled` 属性、点击省略号 `...` 按钮聚焦相邻输入框、`showQuickJumper` 末尾快速跳页输入框（仍为 `type="text" inputmode="numeric"`）以及分页焦点迁移策略（`focusIntent` 与 V-C19-03 既有落点）均未改变。公开 props、事件与类型签名未变。
+- **迁移**：通过 `onChange` / `v-model:current` / `update:current` 接收翻页的常规业务代码无需修改。若测试、自动化脚本或自定义样式依赖 Vue 旧版省略号输入框的 `spinbutton` 角色、`type="number"` 选择器或字符消毒行为，请改为 `textbox` 角色或 label / 属性选择器定位，且不要依赖提交后输入框保留已提交文本：
+
+Vue：
+
+```ts
+import { fireEvent, render, screen } from '@testing-library/vue'
+import { Pagination } from '@expcat/tigercat-vue/Pagination'
+
+// 旧写法（仅适配旧 Vue type="number"）：screen.getAllByRole('spinbutton', { name: 'Go to page' })
+// 新写法（两端通用）：getAllByRole('textbox', { name: 'Go to page' })
+async function verifyVueEllipsisJump() {
+  const view = render(Pagination, {
+    props: { defaultCurrent: 5, total: 200, pageSize: 10, ellipsisJump: true }
+  })
+
+  const input = screen.getAllByRole('textbox', { name: 'Go to page' })[0] as HTMLInputElement
+  // 也可按属性定位：document.querySelector('nav input[aria-label="Go to page"][inputmode="numeric"]')
+  const bySelector = document.querySelector(
+    'nav input[aria-label="Go to page"][inputmode="numeric"]'
+  ) as HTMLInputElement | null
+  if (
+    bySelector !== input ||
+    input.type !== 'text' ||
+    input.getAttribute('inputmode') !== 'numeric'
+  ) {
+    throw new Error('expected text input with numeric inputmode')
+  }
+
+  // '1e' 现可完整输入并按前缀跳第 1 页，提交后输入框清空
+  await fireEvent.update(input, '1e')
+  await fireEvent.keyDown(input, { key: 'Enter' })
+  if (input.value !== '') throw new Error('expected cleared input after page 1 jump')
+
+  // 全角数字不再被当作 12 跳页，原值保留
+  await fireEvent.update(input, '１２')
+  await fireEvent.keyDown(input, { key: 'Enter' })
+  if (input.value !== '１２') throw new Error('expected fullwidth input preserved')
+
+  // 同页有效页码（当前第 1 页输入 '1'）不触发翻页，但输入框同样清空
+  await fireEvent.update(input, '1')
+  await fireEvent.keyDown(input, { key: 'Enter' })
+  if (input.value !== '') throw new Error('expected cleared input after same-page submit')
+
+  view.unmount()
+}
+
+await verifyVueEllipsisJump()
+```
+
+React：
+
+```tsx
+import React from 'react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { Pagination } from '@expcat/tigercat-react/Pagination'
+
+// 若自动化脚本原先混用 spinbutton / textbox 定位 Vue 与 React，现可统一用 textbox：
+// document.querySelectorAll('nav input[aria-label="Go to page"]') 也仍适用
+export function checkEllipsisJumpInput() {
+  const pages: number[] = []
+  const view = render(
+    <Pagination
+      defaultCurrent={5}
+      total={200}
+      pageSize={10}
+      ellipsisJump
+      showQuickJumper
+      onChange={(next) => pages.push(next)}
+    />
+  )
+
+  const input = screen.getAllByRole('textbox', { name: 'Go to page' })[0] as HTMLInputElement
+  if (input.getAttribute('type') !== 'text' || input.getAttribute('inputmode') !== 'numeric') {
+    throw new Error('expected explicit type=text and inputmode=numeric')
+  }
+
+  fireEvent.change(input, { target: { value: '0x10' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  // '0x10' 按 parseInt 前缀解析为 0 并夹紧到第 1 页，输入框清空
+  if (pages.join(',') !== '1' || input.value !== '') {
+    throw new Error('unexpected 0x10 jump result')
+  }
+
+  const ellipsisInputs = document.querySelectorAll('nav input[aria-label="Go to page"]')
+  if (ellipsisInputs.length === 0) throw new Error('expected ellipsis jump inputs in nav')
+
+  // 末尾 showQuickJumper 输入框不受本项影响，仍为 textbox
+  const quickJumper = screen.getByLabelText('Go to') as HTMLInputElement
+  if (quickJumper === input || quickJumper.type !== 'text') {
+    throw new Error('quick jumper should remain a separate text input')
+  }
+
+  view.unmount()
+  return pages
+}
+
+const pages = checkEllipsisJumpInput()
+if (pages.join(',') !== '1') throw new Error('expected one page-change callback')
+```
+
 ### D001 未编号的公开名
 
 Core 根入口移除了 `logicalEdge`。Vue 和 React 应用都可在使用固定列的位置直接计算逻辑边。

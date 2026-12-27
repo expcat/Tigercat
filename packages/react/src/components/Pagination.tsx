@@ -368,13 +368,18 @@ export const Pagination: React.FC<PaginationProps> = ({
                   ...
                 </button>
                 <input
+                  type="text"
+                  inputMode="numeric"
                   aria-label={labels.jumpToPageAriaLabel}
                   className="w-12"
                   disabled={disabled}
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter') return
-                    const next = clampPaginationJump(event.currentTarget.value, totalPages)
-                    if (next != null) handlePageChange(next)
+                    const inputEl = event.currentTarget
+                    const next = clampPaginationJump(inputEl.value, totalPages)
+                    if (next == null || disabled) return
+                    handlePageChange(next)
+                    inputEl.value = ''
                   }}
                 />
                 <span className="sr-only">{hidden}</span>

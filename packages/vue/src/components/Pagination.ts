@@ -595,17 +595,18 @@ export const Pagination = defineComponent({
                       '...'
                     ),
                     h('input', {
-                      type: 'number',
+                      type: 'text',
+                      inputmode: 'numeric',
                       class: 'w-12',
                       'aria-label': labels.value.jumpToPageAriaLabel,
                       disabled: props.disabled,
                       onKeydown: (event: KeyboardEvent) => {
                         if (event.key !== 'Enter') return
-                        const next = clampPaginationJump(
-                          (event.currentTarget as HTMLInputElement).value,
-                          pages
-                        )
-                        if (next != null) handlePageChange(next)
+                        const inputEl = event.currentTarget as HTMLInputElement
+                        const next = clampPaginationJump(inputEl.value, pages)
+                        if (next == null || props.disabled) return
+                        handlePageChange(next)
+                        inputEl.value = ''
                       }
                     }),
                     h('span', { class: 'sr-only' }, hidden)
