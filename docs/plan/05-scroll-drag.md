@@ -12,18 +12,19 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                                                                               |
-| ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                                                                             |
-| O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。                                                                        |
-| O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                    |
-| O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                           |
-| O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                      |
-| O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                              |
-| O234 | W3   | 双端 | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                          |
-| O235 | W3   | 双端 | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                         |
-| O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                     |
-| O352 | W3   | 双端 | TaskBoard 列根 key 未区分数字与同文本字符串列 ID                                 | I01-F81 | 同一看板同时含数字 1 与字符串 '1' 两列时，两端列节点 key 互不重复，React 无 duplicate key 警告，换序后列局部状态不串列。 |
+| 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                                                                                                                                                                                                |
+| ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                                                                                                                                                                                              |
+| O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。                                                                                                                                                                                         |
+| O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                                                                                                     |
+| O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                                                                                                            |
+| O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                                                                                                       |
+| O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                                                                                                                                               |
+| O234 | W3   | 双端 | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。                                                                                                                                                                                           |
+| O235 | W3   | 双端 | TaskBoard 两端在渲染已过滤的卡片时再次做全文匹配                                 | C30-F07 | 已过滤卡片不再全文匹配，可见集合和高亮完全一致。                                                                                                                                                                                          |
+| O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                                                                                                      |
+| O352 | W3   | 双端 | TaskBoard 列根 key 未区分数字与同文本字符串列 ID                                 | I01-F81 | 同一看板同时含数字 1 与字符串 '1' 两列时，两端列节点 key 互不重复，React 无 duplicate key 警告，换序后列局部状态不串列。                                                                                                                  |
+| O353 | W3   | 双端 | TaskBoard 空列保留 role=list 却无 listitem 子项触发 axe aria-required-children   | I01-F82 | 含空列（含全空列、过滤后无可见卡、自定义 renderEmptyColumn / empty-column 插槽）的 TaskBoard 在未关闭任何规则的完整 axe（wcag2a/2aa/21a/21aa）下 aria-required-children 违规为 0；非空列卡片 listitem 计数与空列键盘 Enter 投放保持可用。 |
 
 ## 实施与验证
 
@@ -108,6 +109,14 @@
 - **收益（以实测为准）**　columns=[{id:1,title:'A',...},{id:'1',title:'B',...}] 时，React 开发态 duplicate key 警告从 2 条降为 0 条；受控倒序、局部列状态（如折叠/拖拽瞬态类名）与列 roving 焦点在两列间各自独立、不串列。普通纯字符串列 ID 场景客户端行为不变。
 - **消费方与回归**　TaskBoard 普通纯字符串列 ID、跨列拖拽、泳道分组/折叠（swimlanes/swimlaneField 下列 ID 与分组键关系先读源码确认）、列内卡片 roving 与键盘抓取、SSR HTML 结构（key 不输出到 DOM 时 SSR 逐字节不变）。核对是否存在按 String(col.id) 选择列 DOM 的内部代码，有则同步保证正确。
 - **本地验证**　TIGER_A11Y=1 pnpm exec vitest run tests/core/task-board-utils.spec.ts tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts
+
+### O353 TaskBoard 空列保留 role=list 却无 listitem 子项触发 axe aria-required-children
+
+- **现状**　packages/react/src/components/TaskBoard.tsx:398 与 packages/vue/src/components/TaskBoard.ts:603 的列体容器无条件带 role='list'，visibleCards.length === 0 时额外给 tabIndex=0 供键盘投放，但列内只有空态提示（或自定义 renderEmptyColumn / empty-column 内容），没有 role='listitem' 子项，完整 axe（未关闭规则）报 aria-required-children（WCAG 1.3.1）。O233 验证对话在基点与改后 Chromium 正式 dist 独立复现：非空看板 4 组入口 0 违规，含空列时 4 组均命中该规则（如 div[aria-label='B']）。现有测试显式锁定空列也是 list（tests/react/TaskBoard.spec.tsx:749-753 与 tests/vue/TaskBoard.spec.ts:715-719 的 getAllByRole('list') 为 3，:801/:788 用 querySelectorAll('[role="list"]')[2] 派发 Enter 做键盘投放），且 getAllByRole('listitem') 断言总数为 3（React :755-758 / Vue :720-723，本意是数 3 张卡片）。现有 a11y 用例未报是因为 tests/utils/a11y-helpers.ts:66 的 expectNoA11yViolationsIsolated 全局关闭了 aria-required-children。
+- **实施**　采用兼容方案（不改列体 role='list' 契约、不改键盘投放目标）：列体继续保留 role='list' 与空列 tabIndex=0，将默认空态提示以及自定义 renderEmptyColumn / empty-column 插槽内容统一包在一个带 role='listitem' 的容器内（若已有稳定外层空态容器则直接在该容器上加 role='listitem'，避免多余嵌套；不要给 listitem 加额外 tabIndex，也不要影响列体自身的 keyDown Enter 投放判定，先读 TaskBoard 两端 keyDown 中 target / closest('[role="list"]') 逻辑确认）。同步把 tests/react/TaskBoard.spec.tsx 与 tests/vue/TaskBoard.spec.ts 中「has listitem role on cards」的 getAllByRole('listitem') 计数断言收紧为只匹配卡片的定位（如 container.querySelectorAll('[data-tiger-taskboard-card][role="listitem"]') 或等价的 within/role 查询），保持 getAllByRole('list') === 3 与空列键盘投放断言不变；不要简单关闭 axe 规则了事。新增测试覆盖空列、全空列、过滤后空列及自定义空态插槽下完整 axe 为 0 违规（用例内显式启用 aria-required-children 或使用不受 helper 全局关闭影响的完整 axe 调用）。若实现中发现该结构仍触发 axe 其他规则冲突，记录实测证据并在不改变非空列契约前提下选择最小替代结构。
+- **收益（以实测为准）**　含空列的 TaskBoard 完整 axe aria-required-children 违规数从每空列 1 条降为 0；getAllByRole('list') === 3、空列 Enter 键盘投放与非空列卡片读屏语义保持不变。
+- **消费方与回归**　TaskBoard 非空列、空态文案、renderEmptyColumn / empty-column 自定义空态、键盘抓取与向空列投放、泳道 swimlanes 下空分组列、过滤后空列、SSR HTML（renderToStaticMarkup / renderToString 能正常渲染空态结构）。
+- **本地验证**　TIGER_A11Y=1 pnpm exec vitest run tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts && pnpm test:a11y
 
 ## 测试空档与折并
 
