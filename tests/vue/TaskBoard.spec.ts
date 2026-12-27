@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
 import { h, defineComponent, ref, nextTick } from 'vue'
 import { TaskBoard } from '@expcat/tigercat-vue/TaskBoard'
-import type { TaskBoardColumn } from '@expcat/tigercat-core'
+import { kanbanFilterHighlightClasses, type TaskBoardColumn } from '@expcat/tigercat-core'
 import { expectNoA11yViolationsIsolated } from '../utils'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
@@ -1187,6 +1187,52 @@ describe('TaskBoard (Vue)', () => {
       ).toBeLessThanOrEqual(1)
     } finally {
       findSpy.mockRestore()
+    }
+  })
+
+  it('highlights all visible cards on non-blank filter without re-matching each card', async () => {
+    const sourceCards = Array.from({ length: 1000 }, (_, index) => ({
+      id: 'c' + index,
+      title: 'Needle ' + index
+    }))
+    const fixtureTitles = new Set(sourceCards.map((card) => card.title))
+    const lowerSpy = vi.spyOn(String.prototype, 'toLowerCase')
+    const titleLowerCalls = () =>
+      lowerSpy.mock.contexts.filter((ctx) => fixtureTitles.has(String(ctx))).length
+    const highlighted = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]')).filter(
+        (el) => el.classList.contains(kanbanFilterHighlightClasses)
+      )
+    try {
+      const { container, rerender } = render(TaskBoard, {
+        props: {
+          columns: [{ id: 'todo', title: 'To Do', cards: sourceCards }],
+          filterText: 'NEEDLE'
+        }
+      })
+      await nextTick()
+      let items = Array.from(container.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]'))
+      expect(items.map((el) => el.getAttribute('data-tiger-taskboard-card-id'))).toEqual(
+        sourceCards.map((card) => card.id)
+      )
+      expect(highlighted(container)).toEqual(items)
+      expect(titleLowerCalls()).toBeLessThanOrEqual(1000)
+
+      await rerender({
+        columns: [{ id: 'todo', title: 'To Do', cards: sourceCards }],
+        filterText: '   '
+      })
+      items = Array.from(container.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]'))
+      expect(items).toHaveLength(1000)
+      expect(highlighted(container)).toHaveLength(0)
+
+      await rerender({
+        columns: [{ id: 'todo', title: 'To Do', cards: [{ id: 'b', title: 'Beta' }] }],
+        filterText: 'Beta '
+      })
+      expect(container.querySelectorAll('[data-tiger-taskboard-card]')).toHaveLength(0)
+    } finally {
+      lowerSpy.mockRestore()
     }
   })
 })

@@ -64,15 +64,6 @@ import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { hasEmitHandler } from '../utils/emit-with-return'
 
-function cardMatchesFilter(card: TaskBoardCard, filterText: string): boolean {
-  if (!filterText.trim()) return false
-  const lower = filterText.toLowerCase()
-  return (
-    (card.title ?? '').toLowerCase().includes(lower) ||
-    (card.description ?? '').toLowerCase().includes(lower)
-  )
-}
-
 export interface VueTaskBoardProps {
   columns?: TaskBoardColumn[]
   defaultColumns?: TaskBoardColumn[]
@@ -184,6 +175,8 @@ export const TaskBoard = defineComponent({
     )
 
     const collapsedOverride = ref<Record<string, boolean>>({})
+
+    const hasFilterText = computed(() => Boolean((props.filterText || '').trim()))
 
     const view = computed(() =>
       resolveTaskBoardView({
@@ -337,7 +330,7 @@ export const TaskBoard = defineComponent({
       const cardClasses = classNames(
         taskBoardCardClasses,
         isDragging && taskBoardCardDraggingClasses,
-        cardMatchesFilter(card, props.filterText || '') && kanbanFilterHighlightClasses,
+        hasFilterText.value && kanbanFilterHighlightClasses,
         isKbGrabbed &&
           'ring-2 ring-[var(--tiger-primary)] ring-offset-2 shadow-[0_0_12px_rgba(37,99,235,0.25)]'
       )

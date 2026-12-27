@@ -47,15 +47,6 @@ import { createTaskBoardMoveGuard } from '../../../core/src/internal/task-board-
 import { useTigerConfig } from './tiger-config'
 import { useControlledState } from '../hooks/useControlledState'
 
-function cardMatchesFilter(card: TaskBoardCard, filterText: string): boolean {
-  if (!filterText.trim()) return false
-  const lower = filterText.toLowerCase()
-  return (
-    (card.title ?? '').toLowerCase().includes(lower) ||
-    (card.description ?? '').toLowerCase().includes(lower)
-  )
-}
-
 interface CardItemProps {
   card: TaskBoardCard
   column: TaskBoardColumn
@@ -165,7 +156,7 @@ interface ColumnItemProps {
   draggable: boolean
   columnDraggable: boolean
   labels: ReturnType<typeof getTaskBoardLabels>
-  filterText: string
+  hasFilterText: boolean
   renderCardProp?: (ctx: {
     card: TaskBoardCard
     column: TaskBoardColumn
@@ -194,7 +185,7 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
   draggable,
   columnDraggable,
   labels,
-  filterText,
+  hasFilterText,
   renderCardProp,
   renderColumnHeader,
   renderColumnFooter,
@@ -240,7 +231,7 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
         isKbGrabbed={kbDragStateId === card.id}
         draggable={draggable}
         dragHintText={labels.dragHintText}
-        filterHit={cardMatchesFilter(card, filterText)}
+        filterHit={hasFilterText}
         renderCard={renderCardProp}
         dragCtrl={dragCtrl}
       />
@@ -521,6 +512,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
       labels.unassignedSwimlaneText
     ]
   )
+  const hasFilterText = Boolean(filterText.trim())
 
   const columnsRef = useRef(currentColumns)
   columnsRef.current = currentColumns
@@ -721,7 +713,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
             draggable={draggable}
             columnDraggable={columnDraggable}
             labels={labels}
-            filterText={filterText}
+            hasFilterText={hasFilterText}
             renderCardProp={renderCardProp}
             renderColumnHeader={renderColumnHeader}
             renderColumnFooter={renderColumnFooter}
