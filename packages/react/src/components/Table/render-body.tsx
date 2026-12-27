@@ -36,6 +36,7 @@ import {
   type TableVirtualWindow,
   type TigerLocaleTable
 } from '@expcat/tigercat-core'
+import { createTableColumnIndexLookup } from '../../../../core/src/internal/table-body-columns'
 import { Checkbox } from '../Checkbox'
 import { Radio } from '../Radio'
 import { ExpandIcon } from './icons'
@@ -127,6 +128,9 @@ export function renderTableBody(ctx: TableContext, view: RenderBodyViewProps): R
       </tbody>
     )
   }
+
+  const bodyEntries = columnEntries ?? getTableColumnRenderEntries(ctx.displayColumns)
+  const getColumnIndex = createTableColumnIndexLookup(ctx.displayColumns, grid)
 
   function getDelegatedRow(event: React.SyntheticEvent): {
     key: string | number
@@ -306,7 +310,7 @@ export function renderTableBody(ctx: TableContext, view: RenderBodyViewProps): R
           <React.Fragment key={slot}>{renderChromeTd(slot)}</React.Fragment>
         ))}
 
-        {(columnEntries ?? getTableColumnRenderEntries(ctx.displayColumns)).map((entry) => {
+        {bodyEntries.map((entry) => {
           if (entry.kind === 'spacer') {
             return (
               <td
@@ -317,7 +321,7 @@ export function renderTableBody(ctx: TableContext, view: RenderBodyViewProps): R
             )
           }
           const column = entry.column
-          const columnIndex = ctx.displayColumns.indexOf(column)
+          const columnIndex = getColumnIndex(column)
           const dataKey = column.dataKey || column.key
           const cellValue = record[dataKey]
 

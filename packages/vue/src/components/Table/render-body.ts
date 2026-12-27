@@ -33,6 +33,7 @@ import {
   type TableVirtualWindow,
   type TigerLocaleTable
 } from '@expcat/tigercat-core'
+import { createTableColumnIndexLookup } from '../../../../core/src/internal/table-body-columns'
 import { styleProp } from '../../utils/style-prop'
 import { Checkbox } from '../Checkbox'
 import { Empty } from '../Empty'
@@ -108,6 +109,11 @@ export function renderTableBody(
       ])
     ])
   }
+
+  const bodyEntries =
+    (props as TableInternalProps & { columnEntries?: TableColumnRenderEntry[] }).columnEntries ??
+    getTableColumnRenderEntries(ctx.displayColumns.value)
+  const getColumnIndex = createTableColumnIndexLookup(ctx.displayColumns.value, props.grid)
 
   function getDelegatedRow(event: Event): {
     key: string | number
@@ -245,9 +251,6 @@ export function renderTableBody(
 
     cells.push(...chrome.leading.map((slot) => chromeTd(slot)))
 
-    const bodyEntries =
-      (props as TableInternalProps & { columnEntries?: TableColumnRenderEntry[] }).columnEntries ??
-      getTableColumnRenderEntries(ctx.displayColumns.value)
     bodyEntries.forEach((entry) => {
       if (entry.kind === 'spacer') {
         cells.push(
@@ -260,7 +263,7 @@ export function renderTableBody(
         return
       }
       const column = entry.column
-      const columnIndex = ctx.displayColumns.value.indexOf(column)
+      const columnIndex = getColumnIndex(column)
       const dataKey = column.dataKey || column.key
       const cellValue = record[dataKey]
 

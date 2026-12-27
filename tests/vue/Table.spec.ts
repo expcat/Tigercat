@@ -9,6 +9,20 @@ import { renderToString } from '@vue/server-renderer'
 import { nextTick, h } from 'vue'
 import { Table } from '@expcat/tigercat-vue/Table'
 import type { TableColumn } from '@expcat/tigercat-core'
+
+const tableEntrySpy = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    getTableColumnRenderEntries: (
+      ...args: Parameters<typeof actual.getTableColumnRenderEntries>
+    ) => {
+      tableEntrySpy.count += 1
+      return actual.getTableColumnRenderEntries(...args)
+    }
+  }
+})
 import { renderWithProps, expectNoA11yViolationsIsolated } from '../utils'
 
 const columns = [
@@ -2225,5 +2239,35 @@ describe('R11 regressions', () => {
     await fireEvent.keyDown(combobox, { key: 'Escape' })
     expect(onCellChange).not.toHaveBeenCalled()
     expect(container.querySelector('[role="combobox"]')).toBeNull()
+  })
+})
+
+describe('O192 body column entries reuse', () => {
+  it('builds column entries once per body render without column window and keeps first indexOf positions', () => {
+    const colA: TableColumn = { key: 'a', title: 'A' }
+    const cols = Array.from({ length: 19 }, () => colA)
+    cols[2] = { key: 'c', title: 'C' }
+    const rows = Array.from({ length: 30 }, (_, i) => ({ id: i, a: `a${i}`, c: `c${i}` }))
+
+    tableEntrySpy.count = 0
+    const { container } = render(Table, {
+      props: {
+        columns: cols,
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false,
+        virtualizeColumns: false,
+        grid: true
+      }
+    })
+
+    expect(tableEntrySpy.count).toBe(2)
+    const bodyRows = container.querySelectorAll('tbody tr[data-tiger-table-row-index]')
+    expect(bodyRows).toHaveLength(30)
+    expect(bodyRows[0].querySelector('td')?.getAttribute('data-tiger-grid-cell')).toBe('0-0')
+    expect(cols.indexOf(colA)).toBe(0)
+    expect(bodyRows[0].lastElementChild?.getAttribute('data-tiger-grid-cell')).toBe('0-0')
+    expect(bodyRows[29].children[2]?.getAttribute('data-tiger-grid-cell')).toBe('29-2')
+    expect(container.querySelector('colgroup')).toBeNull()
   })
 })
