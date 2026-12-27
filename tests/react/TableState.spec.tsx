@@ -335,6 +335,86 @@ describe('useTableState', () => {
     })
   })
 
+  describe('Pipeline cache boundaries (O193)', () => {
+    it('keeps stable sort cached across page changes and parent updates with a stable pagination object', () => {
+      let sortCalls = 0
+      const countedColumns = [
+        {
+          key: 'name',
+          title: 'Name',
+          sortFn: (a: unknown, b: unknown) => {
+            sortCalls++
+            return String(a).localeCompare(String(b))
+          }
+        },
+        { key: 'age', title: 'Age' }
+      ]
+      const pagination = { defaultPageSize: 2 }
+      const defaultSort = { key: 'name', direction: 'asc' as const }
+      const stableInput = makeInput({ columns: countedColumns, pagination, defaultSort })
+      const { result, rerender } = renderHook(
+        ({ input }: { input: UseTableStateInput }) => useTableState(input),
+        {
+          initialProps: { input: stableInput }
+        }
+      )
+
+      sortCalls = 0
+      act(() => result.current.handlePageChange(2))
+      expect(result.current.currentPage).toBe(2)
+      expect(result.current.paginatedData.map((row) => row.name)).toEqual(['Carol', 'Dora'])
+      expect(sortCalls).toBe(0)
+
+      rerender({ input: { ...stableInput } })
+      expect(sortCalls).toBe(0)
+
+      act(() => result.current.handleFilter('status', 'enabled'))
+      expect(result.current.processedData.every((row) => row.status === 'enabled')).toBe(true)
+      expect(sortCalls).toBeGreaterThan(0)
+    })
+
+    it('does not re-sort stable rows on row selection or measured geometry changes', () => {
+      let sortCalls = 0
+      const countedColumns = [
+        {
+          key: 'name',
+          title: 'Name',
+          sortFn: (a: unknown, b: unknown) => {
+            sortCalls++
+            return String(a).localeCompare(String(b))
+          }
+        }
+      ]
+      const rowSelection = { showCheckbox: true }
+      const defaultSort = { key: 'name', direction: 'asc' as const }
+      const baseInput = makeInput({
+        columns: countedColumns,
+        pagination: false,
+        rowSelection,
+        defaultSort
+      })
+      const { result, rerender } = renderHook(
+        ({ input }: { input: UseTableStateInput }) => useTableState(input),
+        { initialProps: { input: baseInput } }
+      )
+
+      sortCalls = 0
+      act(() => result.current.handleSelectRow(2, true))
+      expect(result.current.selectedRowKeys).toContain(2)
+      expect(result.current.someSelected).toBe(true)
+      expect(sortCalls).toBe(0)
+
+      rerender({
+        input: { ...baseInput, measuredColumnWidths: { name: 140 }, containerWidth: 640 }
+      })
+      expect(sortCalls).toBe(0)
+
+      rerender({ input: { ...baseInput, sort: { key: 'name', direction: 'desc' } } })
+      expect(sortCalls).toBeGreaterThan(0)
+      expect(result.current.paginatedData[0].name).toBe('Dora')
+    })
+  })
+
   describe('Accessibility', () => {
     it('supports accessible table semantics derived from state', async () => {
       const container = document.createElement('div')

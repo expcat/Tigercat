@@ -6,6 +6,15 @@ import {
   EMPTY_TABLE_HIDDEN_KEYS,
   EMPTY_TABLE_RECORDS,
   applyTableColumnOrder,
+  calculatePagination,
+  buildTableGroupBlocks,
+  getFixedColumnOffsets,
+  hasTableSelectionColumn,
+  paginateData,
+  resolveTableDisplayColumns,
+  resolveTablePaginationTotal,
+  resolveTableProcessedRows,
+  indexTableDataSource,
   commitTableCellEdit,
   freezeTableColumnWidths,
   getNextTableColumnFixed,
@@ -29,7 +38,6 @@ import {
   resolveTableQueryPage,
   resolveTableRowKeys,
   resolveTableSelectLoadedKeys,
-  resolveTableView,
   shouldSkipTableLocalProcessing,
   tableRowKeyId,
   type TableColumn,
@@ -37,7 +45,26 @@ import {
 } from '@expcat/tigercat-core'
 import { downloadTableExport, exportTableData } from '@expcat/tigercat-core/utils/table-export'
 import { formatTableCsvColumns } from '../../../../core/src/internal/table-csv'
+import {
+  prepareTableData,
+  projectTableData,
+  type TablePipelineOps
+} from '../../../../core/src/internal/table-pipeline'
 import type { TableContext, TableEmitFn, TableInternalProps } from './types'
+
+const tablePipelineOps: TablePipelineOps = {
+  indexTableDataSource,
+  resolveTableProcessedRows,
+  resolveTableDisplayColumns,
+  resolveTableRowKeys,
+  paginateData,
+  buildTableGroupBlocks,
+  resolveTablePaginationTotal,
+  calculatePagination,
+  getTableSelectionState,
+  hasTableSelectionColumn,
+  getFixedColumnOffsets
+}
 
 /**
  * Owns reactive state for Table. Submitters and the derived view live in core.
@@ -157,8 +184,9 @@ export function useTableState(
     isColumnFixedControlled.value ? (props.columnFixed ?? {}) : fixedOverrides.value
   )
 
+  const getRowKeyFn = computed(() => props.rowSelection?.getRowKey)
   const sourceRowKeys = computed(() =>
-    resolveTableRowKeys(sourceData.value, props.rowKey, props.rowSelection?.getRowKey)
+    resolveTableRowKeys(sourceData.value, props.rowKey, getRowKeyFn.value)
   )
 
   const multiSort = ref(props.sorts)
@@ -182,13 +210,9 @@ export function useTableState(
   const dragLive = ref('')
   const previousSelectionCount = ref<number | null>(null)
 
-  // A fresh toolbar pagination object need not invalidate the row calculation.
-  const paginated = computed(() => paginationConfig.value !== null)
-  const remote = computed(() => paginationConfig.value?.remote)
-  const localProcessing = computed(() => paginationConfig.value?.localProcessing)
-  const total = computed(() => paginationConfig.value?.total)
-  const view = computed(() =>
-    resolveTableView({
+  const skipLocalProcessing = computed(() => shouldSkipTableLocalProcessing(paginationMerged.value))
+  const prepared = computed(() =>
+    prepareTableData(tablePipelineOps, {
       columns: props.columns,
       dataSource: sourceData.value,
       hiddenColumnKeys: hiddenColumnKeys.value,
@@ -199,23 +223,27 @@ export function useTableState(
       filterMode: props.filterMode,
       advancedFilterRules: props.advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES,
       groupBy: props.groupBy,
-      pagination: paginated.value
-        ? { remote: remote.value, localProcessing: localProcessing.value, total: total.value }
-        : false,
+      skipLocalProcessing: skipLocalProcessing.value,
+      rowKey: props.rowKey,
+      getRowKey: getRowKeyFn.value,
+      sourceRowKeys: sourceRowKeys.value,
+      sortLocale: sortLocale?.value,
+      sorts: multiSort.value
+    })
+  )
+  const view = computed(() =>
+    projectTableData(tablePipelineOps, {
+      prepared: prepared.value,
+      pagination: paginationMerged.value,
       currentPage: currentPage.value,
       currentPageSize: currentPageSize.value,
-      rowKey: props.rowKey,
-      getRowKey: props.rowSelection?.getRowKey,
-      sourceRowKeys: sourceRowKeys.value,
       rowSelection: props.rowSelection,
       expandable: props.expandable,
       selectedRowKeys: selectedRowKeys.value,
       columnWidths: widthMap.value,
       measuredColumnWidths: measuredColumnWidths.value,
       containerWidth: containerSize?.value.width,
-      sortLocale: sortLocale?.value,
-      rowDraggable: props.rowDraggable,
-      sorts: multiSort.value
+      rowDraggable: props.rowDraggable
     })
   )
 

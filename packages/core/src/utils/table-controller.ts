@@ -20,6 +20,11 @@ import { devWarn } from './dev-warn'
 import { filterDataAdvanced } from './table-filter-utils'
 import { buildTableGroupBlocks, type TableGroupBlock } from './table-group-utils'
 import {
+  prepareTableData,
+  projectTableData,
+  type TablePipelineOps
+} from '../internal/table-pipeline'
+import {
   calculatePagination,
   filterHiddenColumns,
   filterTableData,
@@ -453,137 +458,54 @@ export function resolveTableProcessedRows<T>(options: {
     : toIndexedRows(dataSource, records)
 }
 
+const tablePipelineOps: TablePipelineOps = {
+  indexTableDataSource,
+  resolveTableProcessedRows,
+  resolveTableDisplayColumns,
+  resolveTableRowKeys,
+  paginateData,
+  buildTableGroupBlocks,
+  resolveTablePaginationTotal,
+  calculatePagination,
+  getTableSelectionState,
+  hasTableSelectionColumn,
+  getFixedColumnOffsets
+}
+
 export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
-  const columns = input.columns
-  const dataSource = input.dataSource
   const pagination = mergeTablePagination(input.pagination)
-  const paginationConfig = pagination === false ? null : pagination
   const skipLocal = shouldSkipTableLocalProcessing(pagination)
-  const filters = input.filters ?? EMPTY_TABLE_FILTERS
-  const sort = input.sort ?? DEFAULT_TABLE_SORT
-  const filterMode = input.filterMode ?? 'basic'
-  const advancedFilterRules = input.advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES
-  const rowKey = input.rowKey ?? 'id'
-  const selectedRowKeys = input.selectedRowKeys ?? EMPTY_TABLE_SELECTED_KEYS
-
-  const displayColumns = resolveTableDisplayColumns({
-    columns,
-    columnOrder: input.columnOrder,
+  const prepared = prepareTableData(tablePipelineOps, {
+    columns: input.columns,
+    dataSource: input.dataSource,
     hiddenColumnKeys: input.hiddenColumnKeys,
-    fixedOverrides: input.fixedOverrides
-  })
-
-  let processedRows = resolveTableProcessedRows({
-    dataSource,
-    columns,
-    filters,
-    sort,
-    filterMode,
-    advancedFilterRules,
+    columnOrder: input.columnOrder,
+    fixedOverrides: input.fixedOverrides,
+    filters: input.filters,
+    sort: input.sort,
+    filterMode: input.filterMode,
+    advancedFilterRules: input.advancedFilterRules,
+    groupBy: input.groupBy,
     skipLocalProcessing: skipLocal,
+    rowKey: input.rowKey,
+    getRowKey: input.getRowKey,
+    sourceRowKeys: input.sourceRowKeys,
     sortLocale: input.sortLocale,
     sorts: input.sorts
   })
-
-  // Grouping reads every row's group value once. `groupKeys` lines up with the
-  // grouped rows, so the page blocks reuse it instead of reading each row again.
-  let groupKeys: string[] | null = null
-  if (input.groupBy && !skipLocal) {
-    // Same field as `resolveGroupCellValue`: `dataKey || key`, else `groupBy`.
-    const groupColumn = columns.find((column) => column.key === input.groupBy)
-    const groupField = groupColumn ? getTableColumnDataKey(groupColumn) : input.groupBy
-    const grouped = new Map<string, TableIndexedRow<T>[]>()
-    for (const row of processedRows) {
-      const key = String((row.record as Record<string, unknown>)[groupField] ?? '')
-      const groupRows = grouped.get(key)
-      if (groupRows) groupRows.push(row)
-      else grouped.set(key, [row])
-    }
-    // Flatten in first-appearance order, keeping each row's group key.
-    const groupedRows = new Array<TableIndexedRow<T>>(processedRows.length)
-    const groupedKeys = new Array<string>(processedRows.length)
-    let position = 0
-    for (const [key, groupRows] of grouped) {
-      for (const row of groupRows) {
-        groupedRows[position] = row
-        groupedKeys[position] = key
-        position += 1
-      }
-    }
-    processedRows = groupedRows
-    groupKeys = groupedKeys
-  }
-
-  const processedData = processedRows.map((row) => row.record)
-  const sourceKeys =
-    input.sourceRowKeys && input.sourceRowKeys.length === dataSource.length
-      ? input.sourceRowKeys
-      : resolveTableRowKeys(dataSource, rowKey, input.getRowKey)
-  const processedRowKeys = processedRows.map(
-    (row) => sourceKeys[row.sourceIndex] ?? row.sourceIndex
-  )
-
-  let pageStart = 0
-  let pageRows = processedRows
-  if (pagination !== false && !pagination.remote) {
-    const size = Math.max(1, input.currentPageSize)
-    const page = Math.max(1, input.currentPage)
-    pageStart = (page - 1) * size
-    pageRows = paginateData(processedRows, input.currentPage, input.currentPageSize)
-  }
-
-  const paginatedData = pageRows.map((row) => row.record)
-  const pageSourceIndices = pageRows.map((row) => row.sourceIndex)
-  const pageRowKeys = pageRows.map((row) => sourceKeys[row.sourceIndex] ?? row.sourceIndex)
-
-  const groupBlocks = groupKeys
-    ? buildTableGroupBlocks({
-        rows: processedData,
-        groupKeys,
-        pageStart,
-        pageEnd: pageStart + pageRows.length
-      })
-    : null
-
-  const total = resolveTablePaginationTotal(pagination, processedData.length)
-  const paginationInfo =
-    pagination === false
-      ? null
-      : calculatePagination(total, input.currentPage, input.currentPageSize)
-
-  const selectionState = getTableSelectionState({
-    records: paginatedData,
-    rowKeys: pageRowKeys,
-    selectedRowKeys,
-    getCheckboxProps: input.rowSelection?.getCheckboxProps
+  return projectTableData(tablePipelineOps, {
+    prepared,
+    pagination,
+    currentPage: input.currentPage,
+    currentPageSize: input.currentPageSize,
+    rowSelection: input.rowSelection,
+    expandable: input.expandable,
+    selectedRowKeys: input.selectedRowKeys ?? EMPTY_TABLE_SELECTED_KEYS,
+    columnWidths: input.columnWidths,
+    measuredColumnWidths: input.measuredColumnWidths,
+    containerWidth: input.containerWidth,
+    rowDraggable: input.rowDraggable
   })
-
-  let totalColumnCount = displayColumns.length
-  if (hasTableSelectionColumn(input.rowSelection)) totalColumnCount += 1
-  if (input.expandable) totalColumnCount += 1
-  if (input.rowDraggable) totalColumnCount += 1
-
-  return {
-    displayColumns,
-    processedData,
-    paginatedData,
-    pageRowKeys,
-    processedRowKeys,
-    pageSourceIndices,
-    groupBlocks,
-    paginationInfo,
-    paginationConfig,
-    allSelected: selectionState.allSelected,
-    someSelected: selectionState.someSelected,
-    selectableRowKeys: selectionState.selectableRowKeys,
-    totalColumnCount,
-    fixedColumnsInfo: getFixedColumnOffsets(
-      displayColumns,
-      input.measuredColumnWidths,
-      input.containerWidth,
-      input.columnWidths
-    )
-  }
 }
 
 export {

@@ -9,14 +9,14 @@
   {
     "name": "Vue (full)",
     "path": "packages/vue/dist/index.mjs",
-    "limit": "278 kB",
+    "limit": "279 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
   {
     "name": "React (full)",
     "path": "packages/react/dist/index.mjs",
-    "limit": "273 kB",
+    "limit": "274 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",
@@ -93,14 +93,14 @@
   {
     "name": "Vue Table subpath",
     "path": "packages/vue/dist/components/Table.mjs",
-    "limit": "35 kB",
+    "limit": "36 kB",
     "gzip": true,
     "ignore": ["@expcat/tigercat-core", "vue"]
   },
   {
     "name": "React Table subpath",
     "path": "packages/react/dist/components/Table.mjs",
-    "limit": "33 kB",
+    "limit": "34 kB",
     "gzip": true,
     "ignore": [
       "@expcat/tigercat-core",

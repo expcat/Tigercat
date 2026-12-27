@@ -4,6 +4,15 @@
 
 ## Unreleased
 
+### Table 稳定数据缓存边界与纯函数约定（O193，非破坏性缓存优化与使用约定说明）
+
+- **变化**　Table 内部把稳定数据准备（筛选、排序、分组重排、显示列与行键）与投影（页切片、分页信息、组块、选择状态、固定列偏移）分开缓存（Core 新增包内内部模块 `internal/table-pipeline.ts`，不进公开导出；公开 `resolveTableView` 签名不变）。React 对 `mergeTablePagination(pagination)` 按 `pagination` 对象引用缓存。在源数据、筛选与排序引用不变时，选择行、翻页、测量列宽/容器宽度变化或父组件无关重渲染不再重跑稳定段的 `sortFn` 与筛选函数；替换数据引用、改变筛选、改变排序、改变 `groupBy` 或切换 `remote` / `localProcessing` 仍会完整重算。
+- **不变的场景**　公开 props、事件名称、次数与顺序（含分页开启时触发筛选仍依次发出 `filter` → `page` → `change`）、分页/选择/分组/列固定结果、SSR 输出 HTML 与包导出签名均不变。Vue 对响应式（`ref` / `reactive`）`dataSource` 与 `pagination` 内部字段的深层修改仍通过响应式追踪正常生效。
+- **迁移**　每次变更数据或分页配置时传入新数组/新对象引用，或使用 Vue 响应式状态的调用方无需修改。若此前依赖「保持引用不变、原地修改内部字段后靠无关 render 触发重算」，需调整：
+  - **React 原地修改同一个 `pagination` 对象字段**：例如直接改 `pagination.pageSize` 或 `pagination.total` 后仅触发父组件重渲染，基点会每次重新 `mergeTablePagination` 得到新副本而采用新字段值；改后 `paginationMerged` 按引用缓存，仍使用旧配置，直到传入新的 `pagination` 对象引用。
+  - **React 原地修改 `dataSource` / `filters` / `sort` 内部字段**：保持同一引用时，准备段 `useMemo` 不因无关 render 重跑（`dataSource` 同引用原地改字段在基点 D055 后已如此，本次缓存边界固定后不再依赖父 render 副作用触发）。请改为 `setData([...next])`、`setFilters({ ...next })`、传入新 `pagination={{ ...pagination, pageSize: 25 }}` 或显式更新受控 `sort` / `filters`。
+  - **比较器与过滤器按纯函数约定**：`sortFn` 与 `filterFn` 须视为纯计算函数，不要在比较器内部写副作用或触发状态更新。依赖比较器/过滤器副作用的写法请迁移到 `onChange` / `onSortChange` / `onFilterChange` 等明确事件中。Vue 使用非响应式原始数组/对象原地修改时同样需替换引用。
+
 ### Tree 自定义 role 落在树容器而非外层包装 div（O338，非破坏性缺陷修复与选择器说明）
 
 - **变化**　双端 `Tree` 通过 attrs / HTMLAttributes 传入自定义 `role`（例如 `role="treegrid"`）时，该 `role` 现在落在承载 `treeitem` 的树容器元素（`treeBody`，带 `data-tiger-tree-root`）上，不再落在外层包装 `<div>` 上；外层包装 div 不再带 `role`。原先「外层自定义 `role` 包裹内层硬编码 `role="tree"` 与搜索框」的结构修正为非破坏性缺陷修复。

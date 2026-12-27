@@ -13,6 +13,15 @@ import {
   getNextTableSelectAllKeys,
   getNextTableSelectRowKeys,
   getNextTableSortState,
+  calculatePagination,
+  buildTableGroupBlocks,
+  getFixedColumnOffsets,
+  hasTableSelectionColumn,
+  paginateData,
+  resolveTableDisplayColumns,
+  resolveTablePaginationTotal,
+  resolveTableProcessedRows,
+  indexTableDataSource,
   mergeTableFilterValue,
   mergeTablePagination,
   commitValidatedCellEdit,
@@ -29,7 +38,6 @@ import {
   resolveTableQueryPage,
   resolveTableRowKeys,
   resolveTableSelectLoadedKeys,
-  resolveTableView,
   shouldSkipTableLocalProcessing,
   tableRowKeyId,
   type FilterRule,
@@ -43,7 +51,26 @@ import {
 } from '@expcat/tigercat-core'
 import { downloadTableExport, exportTableData } from '@expcat/tigercat-core/utils/table-export'
 import { formatTableCsvColumns } from '../../../../core/src/internal/table-csv'
+import {
+  prepareTableData,
+  projectTableData,
+  type TablePipelineOps
+} from '../../../../core/src/internal/table-pipeline'
 import type { TableContext, TableProps } from './types'
+
+const tablePipelineOps: TablePipelineOps = {
+  indexTableDataSource,
+  resolveTableProcessedRows,
+  resolveTableDisplayColumns,
+  resolveTableRowKeys,
+  paginateData,
+  buildTableGroupBlocks,
+  resolveTablePaginationTotal,
+  calculatePagination,
+  getTableSelectionState,
+  hasTableSelectionColumn,
+  getFixedColumnOffsets
+}
 
 /**
  * Inputs consumed by the Table state hook. Mirrors the props that influence
@@ -149,7 +176,7 @@ export function useTableState(input: UseTableStateInput): TableContext {
   const isFiltersControlled = filters !== undefined
   const isHiddenColumnsControlled = hiddenColumnKeys !== undefined
 
-  const paginationMerged = mergeTablePagination(pagination)
+  const paginationMerged = useMemo(() => mergeTablePagination(pagination), [pagination])
   const paginationConfig: PaginationConfig | null =
     paginationMerged === false ? null : paginationMerged
   const isCurrentPageControlled = paginationConfig?.current !== undefined
@@ -261,20 +288,21 @@ export function useTableState(input: UseTableStateInput): TableContext {
   const effectiveColumnOrder = isColumnOrderControlled
     ? columnOrderProp
     : (columnOrder ?? undefined)
-  const effectiveFixedOverrides = isColumnFixedControlled ? (columnFixedProp ?? {}) : fixedOverrides
-
-  const sourceRowKeys = useMemo(
-    () => resolveTableRowKeys(sourceData, rowKey, rowSelection?.getRowKey),
-    [sourceData, rowKey, rowSelection]
+  const effectiveFixedOverrides = useMemo(
+    () => (isColumnFixedControlled ? (columnFixedProp ?? {}) : fixedOverrides),
+    [isColumnFixedControlled, columnFixedProp, fixedOverrides]
   )
 
-  // The toolbar can supply a fresh pagination object without changing the rows.
-  // Keep display options on paginationConfig and key the view by its inputs.
-  const paginated = paginationConfig !== null
-  const { remote, localProcessing, total } = paginationConfig ?? {}
-  const view = useMemo(
+  const getRowKey = rowSelection?.getRowKey
+  const sourceRowKeys = useMemo(
+    () => resolveTableRowKeys(sourceData, rowKey, getRowKey),
+    [sourceData, rowKey, getRowKey]
+  )
+
+  const skipLocalProcessing = shouldSkipTableLocalProcessing(paginationMerged)
+  const prepared = useMemo(
     () =>
-      resolveTableView({
+      prepareTableData(tablePipelineOps, {
         columns,
         dataSource: sourceData,
         hiddenColumnKeys: effectiveHiddenColumnKeys,
@@ -285,20 +313,11 @@ export function useTableState(input: UseTableStateInput): TableContext {
         filterMode,
         advancedFilterRules: advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES,
         groupBy,
-        pagination: paginated ? { remote, localProcessing, total } : false,
-        currentPage,
-        currentPageSize,
+        skipLocalProcessing,
         rowKey,
-        getRowKey: rowSelection?.getRowKey,
+        getRowKey,
         sourceRowKeys,
-        rowSelection,
-        expandable,
-        selectedRowKeys,
-        columnWidths: widthMap,
-        measuredColumnWidths,
-        containerWidth,
         sortLocale,
-        rowDraggable,
         sorts: multiSort
       }),
     [
@@ -312,23 +331,42 @@ export function useTableState(input: UseTableStateInput): TableContext {
       filterMode,
       advancedFilterRules,
       groupBy,
-      paginated,
-      remote,
-      localProcessing,
-      total,
+      skipLocalProcessing,
+      rowKey,
+      getRowKey,
+      sourceRowKeys,
+      sortLocale,
+      multiSort
+    ]
+  )
+
+  const view = useMemo(
+    () =>
+      projectTableData(tablePipelineOps, {
+        prepared,
+        pagination: paginationMerged,
+        currentPage,
+        currentPageSize,
+        rowSelection,
+        expandable,
+        selectedRowKeys,
+        columnWidths: widthMap,
+        measuredColumnWidths,
+        containerWidth,
+        rowDraggable
+      }),
+    [
+      prepared,
+      paginationMerged,
       currentPage,
       currentPageSize,
-      rowKey,
       rowSelection,
-      sourceRowKeys,
       expandable,
       selectedRowKeys,
-      measuredColumnWidths,
       widthMap,
+      measuredColumnWidths,
       containerWidth,
-      sortLocale,
-      rowDraggable,
-      multiSort
+      rowDraggable
     ]
   )
 
