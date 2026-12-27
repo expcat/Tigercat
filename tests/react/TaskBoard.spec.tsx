@@ -13,6 +13,87 @@ import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { axe, expectNoA11yViolationsIsolated } from '../utils/a11y-helpers'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
+function readRgb(color: string): { r: number; g: number; b: number; a: number } {
+  const hex = color.trim()
+  if (hex.startsWith('#')) {
+    const full =
+      hex.length === 4
+        ? hex
+            .slice(1)
+            .split('')
+            .map((ch) => ch + ch)
+            .join('')
+        : hex.slice(1)
+    return {
+      r: Number.parseInt(full.slice(0, 2), 16),
+      g: Number.parseInt(full.slice(2, 4), 16),
+      b: Number.parseInt(full.slice(4, 6), 16),
+      a: 1
+    }
+  }
+  const parts = (hex.match(/[\d.]+/g) ?? []).map(Number)
+  return { r: parts[0] ?? 0, g: parts[1] ?? 0, b: parts[2] ?? 0, a: parts[3] ?? 1 }
+}
+
+function compositeOver(
+  fg: { r: number; g: number; b: number; a: number },
+  bg: { r: number; g: number; b: number }
+): string {
+  const channel = (f: number, b: number) => Math.round(f * fg.a + b * (1 - fg.a))
+  return (
+    'rgb(' + channel(fg.r, bg.r) + ', ' + channel(fg.g, bg.g) + ', ' + channel(fg.b, bg.b) + ')'
+  )
+}
+
+function contrastRatioOf(fgCss: string, bgCss: string): number {
+  const luminance = (css: string) => {
+    const { r, g, b } = readRgb(css)
+    const lin = (v: number) => {
+      const s = v / 255
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    }
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  }
+  const a = luminance(fgCss)
+  const b = luminance(bgCss)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+function installTaskBoardContrastCss(): { style: HTMLStyleElement; clearVars: () => void } {
+  const style = document.createElement('style')
+  const esc = (cls: string) => '.' + cls.replace(/[^a-zA-Z0-9_-]/g, (ch) => '\\' + ch)
+  const bgHl = esc(kanbanFilterHighlightClasses)
+  style.textContent = [
+    ':root { --tiger-surface: #ffffff; --tiger-text: #111827; --tiger-text-secondary: #6b7280; }',
+    '.dark { --tiger-surface: #0f172a; --tiger-text: #f1f5f9; --tiger-text-secondary: #cbd5e1; }',
+    esc('bg-[var(--tiger-surface)]') + ' { background-color: var(--tiger-surface); }',
+    bgHl + ' { background-color: rgba(180, 83, 9, 0.2); }',
+    '.dark ' + bgHl + ' { background-color: rgba(251, 191, 36, 0.2); }',
+    esc('text-[var(--tiger-text)]') + ' { color: var(--tiger-text); }',
+    esc('text-[var(--tiger-text-secondary)]') + ' { color: var(--tiger-text-secondary); }'
+  ].join('\n')
+  document.head.appendChild(style)
+  return {
+    style,
+    clearVars: () => {
+      document.documentElement.classList.remove('dark')
+    }
+  }
+}
+
+function expectCardTextContrast(card: HTMLElement): void {
+  const surface = readRgb(
+    getComputedStyle(document.documentElement).getPropertyValue('--tiger-surface')
+  )
+  const bgCss = compositeOver(readRgb(getComputedStyle(card).backgroundColor), surface)
+  const children = Array.from(card.children).slice(0, 2)
+  expect(children).toHaveLength(2)
+  for (const child of children) {
+    const fg = compositeOver(readRgb(getComputedStyle(child).color), readRgb(bgCss))
+    expect(contrastRatioOf(fg, bgCss)).toBeGreaterThanOrEqual(4.5)
+  }
+}
+
 function boardDragTransfer() {
   let stored = ''
   return {
@@ -1375,6 +1456,41 @@ describe('TaskBoard (React)', () => {
       expect(container.querySelectorAll('[data-tiger-taskboard-card]')).toHaveLength(0)
     } finally {
       lowerSpy.mockRestore()
+    }
+  })
+
+  it('keeps highlighted and normal card text at >=4.5:1 contrast across themes', () => {
+    const { style, clearVars } = installTaskBoardContrastCss()
+    const boardCols: TaskBoardColumn[] = [
+      {
+        id: 'todo',
+        title: 'To Do',
+        cards: [{ id: 'c1', title: 'Alpha title', description: 'Alpha detail' }]
+      }
+    ]
+    try {
+      const { container, rerender } = render(<TaskBoard columns={boardCols} filterText="Alpha" />)
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle('dark', dark)
+        const highlightedCard = cardElements(container)[0]
+        expectCardTextContrast(highlightedCard)
+        expect(getComputedStyle(highlightedCard.children[1]).color).toBe(
+          getComputedStyle(highlightedCard.children[0]).color
+        )
+      }
+
+      document.documentElement.classList.remove('dark')
+      const highlightedBg = getComputedStyle(cardElements(container)[0]).backgroundColor
+      rerender(<TaskBoard columns={boardCols} filterText="" />)
+      const normalCard = cardElements(container)[0]
+      expect(getComputedStyle(normalCard).backgroundColor).not.toBe(highlightedBg)
+      expect(getComputedStyle(normalCard.children[1]).color).not.toBe(
+        getComputedStyle(normalCard.children[0]).color
+      )
+      expectCardTextContrast(normalCard)
+    } finally {
+      clearVars()
+      style.remove()
     }
   })
 

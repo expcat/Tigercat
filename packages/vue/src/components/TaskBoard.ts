@@ -392,7 +392,11 @@ export const TaskBoard = defineComponent({
         card.description
           ? h(
               'div',
-              { class: 'mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2' },
+              {
+                class: hasFilterText.value
+                  ? 'mt-1 text-xs text-[var(--tiger-text)] line-clamp-2'
+                  : 'mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2'
+              },
               card.description
             )
           : null

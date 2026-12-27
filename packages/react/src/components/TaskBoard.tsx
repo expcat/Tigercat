@@ -138,7 +138,12 @@ const CardItem: React.FC<CardItemProps> = ({
         <>
           <div className="font-medium text-sm text-[var(--tiger-text)]">{card.title}</div>
           {card.description && (
-            <div className="mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2">
+            <div
+              className={
+                filterHit
+                  ? 'mt-1 text-xs text-[var(--tiger-text)] line-clamp-2'
+                  : 'mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2'
+              }>
               {card.description}
             </div>
           )}
