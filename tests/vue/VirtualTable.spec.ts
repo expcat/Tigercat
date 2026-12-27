@@ -4,13 +4,13 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, screen } from '@testing-library/vue'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import type { VirtualTableHandle } from '@expcat/tigercat-vue/VirtualTable'
 import { VirtualTable } from '@expcat/tigercat-vue/VirtualTable'
 import type { TableColumn } from '@expcat/tigercat-core'
-import { expectNoA11yViolations } from '../utils'
+import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils'
 
 const columns: TableColumn[] = [
   { key: 'id', title: 'ID', width: 80 },
@@ -178,6 +178,55 @@ describe('VirtualTable (Vue)', () => {
     await nextTick()
     expect(scroller.scrollTop).toBe(800)
     expect(container.textContent).toContain('Row 21')
+  })
+
+  it('labels the virtual scrollport with ariaLabel or tableAriaLabel after scrolling', async () => {
+    const originalGetRect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.matches('tr[data-tiger-table-row-index]')) {
+        return { ...originalGetRect.call(this), height: 40, bottom: 40 } as DOMRect
+      }
+      return originalGetRect.call(this)
+    })
+    const exposed = ref<VirtualTableHandle | null>(null)
+    const ariaLabel = ref<string | undefined>(undefined)
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(VirtualTable, {
+            ref: (value: VirtualTableHandle | null) => {
+              exposed.value = value
+            },
+            dataSource: makeData(100),
+            columns,
+            virtualItemHeight: 40,
+            virtualHeight: 200,
+            ariaLabel: ariaLabel.value
+          })
+      }
+    })
+    const { container } = render(Wrapper)
+    const scrollport = container.querySelector('table')!.parentElement!
+    expect(scrollport.getAttribute('tabindex')).toBe('0')
+    expect(scrollport.getAttribute('role')).toBe('region')
+    expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+
+    exposed.value?.scrollToIndex(20)
+    await nextTick()
+    expect(scrollport.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+    await expectNoA11yViolationsIsolated(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+    })
+
+    ariaLabel.value = 'Virtual users'
+    await nextTick()
+    const updatedScroller = container.querySelector('table')!.parentElement!
+    expect(updatedScroller.getAttribute('aria-label')).toBe('Virtual users')
+    expect(container.querySelector('[data-tiger-virtual="enabled"]')).not.toBeNull()
+    vi.restoreAllMocks()
   })
 
   it('moves arrow-key focus beyond the rendered virtual window', async () => {

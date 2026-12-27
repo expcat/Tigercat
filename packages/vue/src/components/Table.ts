@@ -722,6 +722,9 @@ export const Table = defineComponent({
               'div',
               {
                 ref: virtualScrollerRef,
+                tabindex: 0,
+                role: 'region',
+                'aria-label': resolvedProps.ariaLabel || tableLabels.value.tableAriaLabel,
                 style: virtualScrollerStyle,
                 onScroll: onVirtualScroll
               },

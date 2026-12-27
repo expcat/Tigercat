@@ -7,7 +7,7 @@ import { render, fireEvent, screen, act } from '@testing-library/react'
 import React, { useState } from 'react'
 import { VirtualTable } from '@expcat/tigercat-react/VirtualTable'
 import type { TableColumn } from '@expcat/tigercat-core'
-import { expectNoA11yViolations } from '../utils/react'
+import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils/react'
 
 const columns: TableColumn[] = [
   { key: 'id', title: 'ID', width: 80 },
@@ -207,6 +207,47 @@ describe('VirtualTable (React)', () => {
     })
     expect(scroller.scrollTop).toBe(800)
     expect(container.textContent).toContain('Row 21')
+  })
+
+  it('labels the virtual scrollport with ariaLabel or tableAriaLabel after scrolling', async () => {
+    const originalGetRect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.matches('tr[data-tiger-table-row-index]')) {
+        return { ...originalGetRect.call(this), height: 40, bottom: 40 } as DOMRect
+      }
+      return originalGetRect.call(this)
+    })
+    const ref = React.createRef<{ scrollToIndex: (index: number) => void }>()
+    const props = {
+      dataSource: makeData(100),
+      columns,
+      virtualItemHeight: 40,
+      virtualHeight: 200
+    }
+    const { container, rerender } = render(<VirtualTable ref={ref} {...props} />)
+    const scrollport = container.querySelector('table')!.parentElement as HTMLElement
+    expect(scrollport.getAttribute('tabindex')).toBe('0')
+    expect(scrollport.getAttribute('role')).toBe('region')
+    expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+
+    act(() => {
+      ref.current?.scrollToIndex(20)
+    })
+    expect(scrollport.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+    await expectNoA11yViolationsIsolated(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+    })
+
+    act(() => {
+      rerender(<VirtualTable ref={ref} {...props} ariaLabel="Virtual users" />)
+    })
+    const updatedScroller = container.querySelector('table')!.parentElement as HTMLElement
+    expect(container.querySelector('[data-tiger-virtual="enabled"]')).not.toBeNull()
+    expect(updatedScroller.getAttribute('aria-label')).toBe('Virtual users')
+    vi.restoreAllMocks()
   })
 
   it('moves arrow-key focus beyond the rendered virtual window', () => {

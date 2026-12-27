@@ -822,6 +822,9 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     (effectiveVirtual ? (
       <div
         ref={virtualScrollerRef}
+        tabIndex={0}
+        role="region"
+        aria-label={ariaLabel || tableLabels.tableAriaLabel}
         style={virtualScrollerStyle}
         onScroll={(e) => {
           const target = e.target as HTMLDivElement

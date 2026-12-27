@@ -705,6 +705,44 @@ describe('Table', () => {
       expect(scroller.contains(pagination)).toBe(false)
     })
 
+    it('exposes a focusable labeled region on the virtual scrollport only', async () => {
+      const rows = Array.from({ length: 60 }, (_, index) => ({
+        id: index + 1,
+        name: `User ${index}`,
+        age: index,
+        email: `user${index}@example.com`
+      }))
+      const baseProps = { columns, dataSource: rows, pagination: false as const }
+      const { container, rerender } = await renderSettled({
+        ...baseProps,
+        virtual: true,
+        virtualHeight: 200,
+        size: 'sm'
+      })
+      const wrapper = container.querySelector('[data-tiger-virtual="enabled"]') as HTMLElement
+      const scrollport = wrapper.querySelector('table')!.parentElement as HTMLElement
+      expect(scrollport).not.toBe(wrapper)
+      expect(scrollport.tabIndex).toBe(0)
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      expect(scrollport.contains(wrapper.querySelector('table'))).toBe(true)
+
+      const axeOptions = {
+        runOnly: { type: 'tag' as const, values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+      }
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+      scrollport.scrollTop = 800
+      await fireEvent.scroll(scrollport)
+      expect(scrollport.tabIndex).toBe(0)
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      await rerender({ ...baseProps, virtual: false })
+      const plainWrapper = container.querySelector('table')!.parentElement as HTMLElement
+      expect(plainWrapper.getAttribute('role')).toBeNull()
+      expect(plainWrapper.getAttribute('tabindex')).toBeNull()
+      expect(plainWrapper.getAttribute('aria-label')).toBeNull()
+    })
+
     it('pads the virtual window with borderless spacer rows', async () => {
       const rows = Array.from({ length: 40 }, (_, index) => ({
         id: index,
