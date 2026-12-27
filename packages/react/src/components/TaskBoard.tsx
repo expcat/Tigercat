@@ -124,7 +124,9 @@ const CardItem: React.FC<CardItemProps> = ({
         onRovingChange(nextId)
         e.preventDefault()
         const nextKey = treeKeyId(nextId)
-        const list = e.currentTarget.closest('[role="list"]')
+        const list =
+          e.currentTarget.closest('[data-tiger-taskboard-column-body]') ??
+          e.currentTarget.closest('[role="list"]')
         queueMicrotask(() => {
           const target = Array.from(
             list?.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]') ?? []
@@ -245,7 +247,9 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
   }
 
   let cardsContent: React.ReactNode
+  let hasSwimlanes = false
   if (viewColumn.groups && viewColumn.groups.length > 0) {
+    hasSwimlanes = true
     let offset = 0
     const nodes: React.ReactNode[] = viewColumn.groups.map((group) => {
       const prefix = offset
@@ -272,8 +276,11 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
               {group.cards.length}
             </span>
           </button>
-          {!group.swimlane.collapsed &&
-            group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))}
+          {!group.swimlane.collapsed && group.cards.length > 0 && (
+            <div role="list">
+              {group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))}
+            </div>
+          )}
         </div>
       )
     })
@@ -400,9 +407,10 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
 
       <div
         className={taskBoardColumnBodyClasses}
-        role="list"
+        role={hasSwimlanes ? 'group' : 'list'}
         aria-label={column.title}
         tabIndex={viewColumn.visibleCards.length === 0 ? 0 : undefined}
+        data-tiger-taskboard-column-body=""
         onDragOver={(e) => {
           e.preventDefault()
           dragCtrl.cardDragOver(e.clientY, e.currentTarget as HTMLElement, column)

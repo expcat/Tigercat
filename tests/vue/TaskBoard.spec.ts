@@ -1118,6 +1118,207 @@ describe('TaskBoard (Vue)', () => {
       ).toBeNull()
       expect(screen.queryByText('Bug task')).not.toBeInTheDocument()
     })
+
+    it('passes full axe with aria-required-children and aria-required-parent enabled', async () => {
+      const axeFull = (el: HTMLElement) =>
+        axe(el, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+          rules: {
+            'aria-required-children': { enabled: true },
+            'aria-required-parent': { enabled: true },
+            'aria-allowed-role': { enabled: true }
+          }
+        })
+      const assertRuleIdsClean = (results: Awaited<ReturnType<typeof axeFull>>) => {
+        const ids = results.violations.map((v) => v.id)
+        expect(ids).not.toContain('aria-required-children')
+        expect(ids).not.toContain('aria-required-parent')
+        expect(ids).not.toContain('aria-allowed-role')
+      }
+
+      const control = document.createElement('div')
+      control.innerHTML = '<div role="list"><button type="button">Lane</button></div>'
+      document.body.appendChild(control)
+      const controlResults = await axeFull(control)
+      control.remove()
+      expect(controlResults.violations.map((v) => v.id)).toContain('aria-required-children')
+
+      const laneDefs = [
+        { id: 'bug', label: 'Bugs' },
+        { id: 'feature', label: 'Features' },
+        { id: 'docs', label: 'Docs' }
+      ]
+      const partialColumns: TaskBoardColumn[] = [
+        {
+          id: 'todo',
+          title: 'To Do',
+          cards: [{ id: 'b1', title: 'Bug task', type: 'bug' }]
+        },
+        {
+          id: 'doing',
+          title: 'Doing',
+          cards: [{ id: 'f1', title: 'Feature task', type: 'feature' }]
+        }
+      ]
+      const scenarios = [
+        {
+          name: 'partial empty lanes',
+          columns: partialColumns,
+          swimlanes: laneDefs,
+          hasVisibleList: true
+        },
+        {
+          name: 'all empty lanes',
+          columns: [
+            { id: 'todo', title: 'To Do', cards: [] },
+            { id: 'doing', title: 'Doing', cards: [] }
+          ],
+          swimlanes: laneDefs,
+          hasVisibleList: false
+        },
+        {
+          name: 'all collapsed lanes',
+          columns: partialColumns,
+          swimlanes: laneDefs.map((lane) => ({ ...lane, collapsed: true })),
+          hasVisibleList: false
+        },
+        {
+          name: 'lanes with cards',
+          columns: [
+            {
+              id: 'todo',
+              title: 'To Do',
+              cards: [
+                { id: 'b1', title: 'Bug task', type: 'bug' },
+                { id: 'f1', title: 'Feature task', type: 'feature' },
+                { id: 'd1', title: 'Doc task', type: 'docs' }
+              ]
+            }
+          ],
+          swimlanes: laneDefs,
+          hasVisibleList: true
+        }
+      ]
+
+      for (const scenario of scenarios) {
+        const { container, unmount } = render(TaskBoard, {
+          props: {
+            columns: scenario.columns,
+            swimlanes: scenario.swimlanes,
+            swimlaneField: 'type',
+            'aria-label': scenario.name
+          }
+        })
+        const results = await axeFull(container)
+        assertRuleIdsClean(results)
+        if (scenario.hasVisibleList) {
+          expect(results.passes.some((p) => p.id === 'aria-required-children')).toBe(true)
+          expect(results.passes.some((p) => p.id === 'aria-required-parent')).toBe(true)
+          for (const list of Array.from(container.querySelectorAll('[role="list"]'))) {
+            expect(list.querySelector('button')).toBeNull()
+            expect(
+              list.querySelectorAll('[data-tiger-taskboard-card][role="listitem"]').length
+            ).toBeGreaterThan(0)
+          }
+        } else {
+          const bodies = Array.from(
+            container.querySelectorAll('[data-tiger-taskboard-column] [role="group"]')
+          )
+          expect(bodies.length).toBe(scenario.columns.length)
+          for (const body of bodies) {
+            expect(body).toHaveAttribute('tabindex', '0')
+          }
+        }
+        unmount()
+      }
+    })
+
+    it('keeps cross-swimlane roving focus and empty-swimlane keyboard drop working', async () => {
+      const initial: TaskBoardColumn[] = [
+        {
+          id: 'todo',
+          title: 'To Do',
+          cards: [
+            { id: 'a1', title: 'Alpha', type: 'bug' },
+            { id: 'b1', title: 'Beta', type: 'feature' }
+          ]
+        },
+        { id: 'empty', title: 'Empty Lane', cards: [] }
+      ]
+      const Wrapper = defineComponent({
+        setup() {
+          const cols = ref(initial)
+          return () =>
+            h(TaskBoard, {
+              columns: cols.value,
+              'onUpdate:columns': (next: TaskBoardColumn[]) => {
+                cols.value = next
+              },
+              swimlanes: [
+                { id: 'bug', label: 'Bugs' },
+                { id: 'feature', label: 'Features' }
+              ],
+              swimlaneField: 'type'
+            })
+        }
+      })
+      const { container, unmount } = render(Wrapper)
+
+      const cardA1 = container.querySelector<HTMLElement>('[data-tiger-taskboard-card-id="a1"]')!
+      const cardB1 = container.querySelector<HTMLElement>('[data-tiger-taskboard-card-id="b1"]')!
+      cardA1.focus()
+      await pressCardKey(cardA1, 'ArrowDown')
+      expect(document.activeElement).toBe(cardB1)
+      expect(cardB1).toHaveAttribute('tabindex', '0')
+      expect(cardA1).toHaveAttribute('tabindex', '-1')
+
+      await pressCardKey(cardB1, 'ArrowUp')
+      expect(document.activeElement).toBe(cardA1)
+      expect(cardA1).toHaveAttribute('tabindex', '0')
+
+      await fireEvent.keyDown(cardA1, { key: 'Enter' })
+      const emptyColumn = container.querySelector('[data-tiger-taskboard-column-id="empty"]')!
+      const emptyBody = emptyColumn.querySelector<HTMLElement>('[aria-label="Empty Lane"]')!
+      expect(emptyBody).toHaveAttribute('tabindex', '0')
+      await fireEvent.keyDown(emptyBody, { key: 'Enter' })
+      await waitFor(() => {
+        expect(
+          container.querySelector(
+            '[data-tiger-taskboard-column-id="empty"] [data-tiger-taskboard-card-id="a1"]'
+          )
+        ).not.toBeNull()
+      })
+      unmount()
+
+      const PlainWrapper = defineComponent({
+        setup() {
+          const cols = ref(columns)
+          return () =>
+            h(TaskBoard, {
+              columns: cols.value,
+              'onUpdate:columns': (next: TaskBoardColumn[]) => {
+                cols.value = next
+              }
+            })
+        }
+      })
+      const plain = render(PlainWrapper)
+      expect(screen.getAllByRole('list')).toHaveLength(3)
+      const plainEmptyList = plain.container.querySelectorAll<HTMLElement>('[role="list"]')[2]
+      await fireEvent.keyDown(
+        plain.container.querySelector('[data-tiger-taskboard-card-id="c1"]')!,
+        { key: 'Enter' }
+      )
+      await fireEvent.keyDown(plainEmptyList, { key: 'Enter' })
+      await waitFor(() => {
+        expect(
+          plain.container.querySelector(
+            '[data-tiger-taskboard-column-id="done"] [data-tiger-taskboard-card-id="c1"]'
+          )
+        ).not.toBeNull()
+      })
+      plain.unmount()
+    })
   })
 
   describe('Column description', () => {

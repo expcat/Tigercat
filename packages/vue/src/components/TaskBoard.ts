@@ -373,7 +373,10 @@ export const TaskBoard = defineComponent({
           rovingCardIds.value = nextMap
           e.preventDefault()
           const nextKey = treeKeyId(nextId)
-          const list = (e.currentTarget as HTMLElement | null)?.closest('[role="list"]')
+          const currentEl = e.currentTarget as HTMLElement | null
+          const list =
+            currentEl?.closest('[data-tiger-taskboard-column-body]') ??
+            currentEl?.closest('[role="list"]')
           queueMicrotask(() => {
             const target = Array.from(
               list?.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]') ?? []
@@ -525,7 +528,9 @@ export const TaskBoard = defineComponent({
       }
 
       let cards
+      let hasSwimlanes = false
       if (viewColumn.groups && viewColumn.groups.length > 0) {
+        hasSwimlanes = true
         let offset = 0
         cards = viewColumn.groups.map((group) => {
           const prefix = offset
@@ -564,7 +569,13 @@ export const TaskBoard = defineComponent({
               ),
               group.swimlane.collapsed
                 ? null
-                : group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))
+                : group.cards.length > 0
+                  ? h(
+                      'div',
+                      { role: 'list' },
+                      group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))
+                    )
+                  : null
             ]
           )
         })
@@ -604,9 +615,10 @@ export const TaskBoard = defineComponent({
         'div',
         {
           class: taskBoardColumnBodyClasses,
-          role: 'list',
+          role: hasSwimlanes ? 'group' : 'list',
           'aria-label': column.title,
           tabindex: viewColumn.visibleCards.length === 0 ? 0 : undefined,
+          'data-tiger-taskboard-column-body': '',
           onDragover: (e: DragEvent) => {
             e.preventDefault()
             dragCtrl.cardDragOver(e.clientY, e.currentTarget as HTMLElement, column)
