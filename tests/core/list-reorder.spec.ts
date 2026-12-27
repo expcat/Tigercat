@@ -7,6 +7,8 @@ import {
   clearActiveListDrag,
   createListReorderController,
   reorderSequence,
+  type DragDropEvent,
+  type DragEndEvent,
   type DragItem,
   type ListReorderController
 } from '@expcat/tigercat-core'
@@ -450,6 +452,283 @@ describe('createListReorderController', () => {
     } finally {
       clearActiveListDrag()
       for (const controller of [source, receiver, peerA, peerB]) controller.dispose()
+    }
+  })
+
+  it.each(['endDrag', 'clearSession', 'startDrag', 'dispose', 'clearActiveListDrag'] as const)(
+    'keeps finishDrop consistent when onDrop synchronously calls %s',
+    (action) => {
+      const callbacksLog: string[] = []
+      let source: ListReorderController | undefined
+      const onDragStart = vi.fn(({ item }: { item: DragItem }) => {
+        callbacksLog.push('start:' + item.id)
+      })
+      const onDragEnd = vi.fn(({ item, cancelled }: DragEndEvent) => {
+        callbacksLog.push('end:' + item.id + ':' + cancelled)
+      })
+      const onDrop = vi.fn((event: DragDropEvent) => {
+        callbacksLog.push('drop:' + event.item.id)
+        if (!source) return
+        if (action === 'endDrag') source.endDrag(true)
+        else if (action === 'startDrag') {
+          source.startDrag({ id: 'next', index: 0, containerId: 'left' })
+        } else if (action === 'dispose') source.dispose()
+        else clearActiveListDrag()
+      })
+      source = createListReorderController({
+        getContainerId: () => 'left',
+        getConfig: () => ({ crossContainer: true }),
+        getCallbacks: () => ({ onDragStart, onDrop, onDragEnd })
+      })
+      const peer = createListReorderController({
+        getContainerId: () => 'right',
+        getConfig: () => ({ crossContainer: true }),
+        getCallbacks: () => ({})
+      })
+      let selfNotifies = 0
+      let peerNotifies = 0
+      const unsubSelf = source.subscribe(() => {
+        selfNotifies++
+        source?.getState()
+      })
+      const unsubPeer = peer.subscribe(() => {
+        peerNotifies++
+        peer.getState()
+      })
+
+      try {
+        // Measure the non-reentrant clearSession contract on the same session layout.
+        let clearBaseline: { self: number; peer: number } | null = null
+        if (action === 'clearSession' || action === 'clearActiveListDrag') {
+          source.startDrag(items()[0])
+          selfNotifies = 0
+          peerNotifies = 0
+          clearActiveListDrag()
+          clearBaseline = { self: selfNotifies, peer: peerNotifies }
+          callbacksLog.length = 0
+          onDragStart.mockClear()
+          onDragEnd.mockClear()
+          onDrop.mockClear()
+        }
+        if (action === 'clearActiveListDrag') {
+          peer.startDrag({ id: 'peer-item', index: 0, containerId: 'right' })
+        }
+        source.startDrag(items()[0])
+        source.dragOver(items()[2])
+        callbacksLog.length = 0
+        selfNotifies = 0
+        peerNotifies = 0
+
+        const dropResult = (() => {
+          try {
+            return { value: source!.drop(), threw: null as unknown }
+          } catch (error) {
+            return { value: null, threw: error }
+          }
+        })()
+        expect(dropResult.threw).toBeNull()
+        expect(dropResult.value?.item.id).toBe('a')
+        expect(onDrop).toHaveBeenCalledTimes(1)
+
+        if (action === 'endDrag') {
+          expect(callbacksLog).toEqual(['drop:a', 'end:a:true'])
+          expect(selfNotifies).toBe(1)
+          expect(peerNotifies).toBe(1)
+          expect(source!.getState().isDragging).toBe(false)
+        } else if (action === 'startDrag') {
+          expect(callbacksLog).toEqual(['drop:a', 'end:a:true', 'start:next'])
+          expect(selfNotifies).toBe(1)
+          expect(peerNotifies).toBe(1)
+          expect(source!.getState().isDragging).toBe(true)
+          expect(source!.getState().draggedItem?.id).toBe('next')
+        } else if (action === 'dispose') {
+          expect(callbacksLog).toEqual(['drop:a'])
+          expect(selfNotifies).toBe(1)
+          expect(peerNotifies).toBe(1)
+          expect(source!.getState().isDragging).toBe(false)
+        } else {
+          expect(callbacksLog).toEqual(['drop:a'])
+          expect(clearBaseline).not.toBeNull()
+          expect(selfNotifies).toBe(clearBaseline!.self)
+          expect(peerNotifies).toBe(clearBaseline!.peer)
+          expect(source!.getState().isDragging).toBe(false)
+          expect(peer.getState().isDragging).toBe(false)
+        }
+      } finally {
+        unsubSelf()
+        unsubPeer()
+        source?.dispose()
+        peer.dispose()
+        clearActiveListDrag()
+      }
+    }
+  )
+
+  it('does not write old drop fields into a replacement session and keeps normal drop order', () => {
+    const sequence: string[] = []
+    let replaceOnDrop = false
+    let reenterOnDragEnd = false
+    const onDragEnd = vi.fn(({ item, cancelled }: DragEndEvent) => {
+      sequence.push('end:' + item.id + ':' + cancelled)
+      if (reenterOnDragEnd && !cancelled) {
+        source.startDrag({ id: 'after', index: 0, containerId: 'left' })
+      }
+    })
+    const source = createListReorderController({
+      getContainerId: () => 'left',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({
+        onDrop: () => {
+          sequence.push('drop')
+          if (replaceOnDrop) {
+            source.startDrag({ id: 'fresh', index: 0, containerId: 'left' })
+          }
+        },
+        onDragEnd
+      })
+    })
+    let selfNotifies = 0
+    let peerNotifies = 0
+    const peer = createListReorderController({
+      getContainerId: () => 'right',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({})
+    })
+    const unsubSelf = source.subscribe(() => {
+      selfNotifies++
+      source.getState()
+    })
+    const unsubPeer = peer.subscribe(() => {
+      peerNotifies++
+      peer.getState()
+    })
+
+    try {
+      // Normal non-reentrant drop: exact callback and notification order baseline.
+      source.startDrag(items()[0])
+      source.dragOver(items()[2])
+      sequence.length = 0
+      selfNotifies = 0
+      peerNotifies = 0
+      const normalResult = source.drop()
+      source.endDrag()
+      expect(normalResult?.item.id).toBe('a')
+      expect(sequence).toEqual(['drop', 'end:a:false'])
+      expect(selfNotifies).toBe(1)
+      expect(peerNotifies).toBe(1)
+      expect(source.getState().isDragging).toBe(false)
+
+      // Replacement inside onDrop must survive with clean didDrop/endedAfterDrop fields.
+      replaceOnDrop = true
+      source.startDrag(items()[1])
+      source.dragOver(items()[2])
+      sequence.length = 0
+      selfNotifies = 0
+      peerNotifies = 0
+      const replacedResult = source.drop()
+      expect(replacedResult?.item.id).toBe('b')
+      expect(sequence).toEqual(['drop', 'end:b:true'])
+      expect(selfNotifies).toBe(1)
+      expect(peerNotifies).toBe(1)
+      expect(source.getState().isDragging).toBe(true)
+      expect(source.getState().draggedItem?.id).toBe('fresh')
+
+      // A clean new session ends with cancelled=true (didDrop=false, endedAfterDrop=false).
+      sequence.length = 0
+      source.endDrag()
+      expect(sequence).toEqual(['end:fresh:true'])
+      expect(source.getState().isDragging).toBe(false)
+
+      // Secondary reentry from onDragEnd itself must not clear the newly started session.
+      replaceOnDrop = false
+      reenterOnDragEnd = true
+      source.startDrag(items()[0])
+      source.dragOver(items()[2])
+      sequence.length = 0
+      expect(() => source.drop()).not.toThrow()
+      expect(sequence).toEqual(['drop', 'end:a:false'])
+      expect(source.getState().isDragging).toBe(true)
+      expect(source.getState().draggedItem?.id).toBe('after')
+      expect(source.endDrag()).toBeUndefined()
+      expect(source.getState().isDragging).toBe(false)
+      expect(() => peer.drop()).not.toThrow()
+    } finally {
+      unsubSelf()
+      unsubPeer()
+      source.dispose()
+      peer.dispose()
+      clearActiveListDrag()
+    }
+  })
+
+  it('notifies a hovered peer once when onDragEnd starts a replacement session', () => {
+    let replaceOnDragEnd = false
+    const endEvents: Array<{ id: string | number; cancelled: boolean }> = []
+    const source = createListReorderController({
+      getContainerId: () => 'left',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({
+        onDragEnd: (event) => {
+          endEvents.push({ id: event.item.id, cancelled: event.cancelled })
+          if (replaceOnDragEnd && !event.cancelled) {
+            replaceOnDragEnd = false
+            source.startDrag({ id: 'next', index: 0, containerId: 'left' })
+          }
+        }
+      })
+    })
+    const peer = createListReorderController({
+      getContainerId: () => 'right',
+      getConfig: () => ({ crossContainer: true }),
+      getCallbacks: () => ({})
+    })
+    let lastSeenPeerDragging = false
+    const peerNotificationsDuringDrop: boolean[] = []
+    let inDrop = false
+    const unsubSelf = source.subscribe(() => {})
+    const unsubPeer = peer.subscribe(() => {
+      const state = peer.getState()
+      lastSeenPeerDragging = state.isDragging
+      if (inDrop) peerNotificationsDuringDrop.push(state.isDragging)
+    })
+
+    try {
+      replaceOnDragEnd = true
+      source.startDrag({ id: 'a', index: 0, containerId: 'left' })
+      source.dragOver({ id: 'c', index: 0, containerId: 'right' }, undefined, 'right')
+      expect(peer.getState().isDragging).toBe(true)
+      expect(peer.getState().draggedItem?.id).toBe('a')
+
+      let dropError: unknown = null
+      let dropValue: DragDropEvent | null = null
+      inDrop = true
+      try {
+        dropValue = source.drop()
+      } catch (error) {
+        dropError = error
+      } finally {
+        inDrop = false
+      }
+
+      expect(dropError).toBeNull()
+      expect(dropValue?.item.id).toBe('a')
+      expect(source.getState().isDragging).toBe(true)
+      expect(source.getState().draggedItem?.id).toBe('next')
+      expect(endEvents).toEqual([{ id: 'a', cancelled: false }])
+      expect(peerNotificationsDuringDrop.length).toBeGreaterThanOrEqual(1)
+      expect(lastSeenPeerDragging).toBe(false)
+      expect(peer.getState().isDragging).toBe(false)
+
+      endEvents.length = 0
+      source.endDrag()
+      expect(endEvents).toEqual([{ id: 'next', cancelled: true }])
+      expect(source.getState().isDragging).toBe(false)
+    } finally {
+      unsubSelf()
+      unsubPeer()
+      source.dispose()
+      peer.dispose()
+      clearActiveListDrag()
     }
   })
 })

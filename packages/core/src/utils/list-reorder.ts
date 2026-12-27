@@ -252,14 +252,24 @@ export function createListReorderController(
 
   const finishDrop = (event?: DragBindingEvent): DragDropEvent | null => {
     if (event) event.preventDefault()
-    if (!session?.state.isDragging) return null
-    const callbacks = session.getCallbacks()
-    const result = handleDrop(session.state, callbacks)
-    session.didDrop = result != null
-    session.lastDropItem = result?.item ?? null
+    const activeSession = session
+    if (!activeSession?.state.isDragging) return null
+    const callbacks = activeSession.getCallbacks()
+    const result = handleDrop(activeSession.state, callbacks)
+    activeSession.didDrop = result != null
+    activeSession.lastDropItem = result?.item ?? null
+    // Reentrant endDrag, clearSession, startDrag, dispose, or clearActiveListDrag
+    // inside onDrop already ran their own cleanup and notifications.
+    if (session !== activeSession || disposed) return result
     if (result) {
+      activeSession.endedAfterDrop = true
       callbacks.onDragEnd?.({ item: result.item, cancelled: false })
-      session.endedAfterDrop = true
+      if (session !== activeSession || disposed) {
+        // onDragEnd may have started a new session after handleDrop already reset
+        // activeSession.state.isDragging to false, so startDrag skipped notifyPeers.
+        if (!disposed && session) notifyPeers()
+        return result
+      }
       session = null
       invalidateActiveRecords(registry)
     }
