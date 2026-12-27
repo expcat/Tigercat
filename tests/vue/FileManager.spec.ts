@@ -299,6 +299,61 @@ describe('FileManager (Vue)', () => {
     expect(getByText('c.txt')).toBeTruthy()
   })
 
+  it('enters numeric key folders from controlled currentPath with mixed segments', () => {
+    const numericTree: FileItem[] = [
+      {
+        key: 'dir',
+        name: 'dir',
+        type: 'folder',
+        children: [
+          {
+            key: 2,
+            name: 'two-number',
+            type: 'folder',
+            children: [{ key: 'num-file', name: 'numeric-key.txt', type: 'file' }]
+          },
+          {
+            key: '2',
+            name: 'two-string',
+            type: 'folder',
+            children: [{ key: 'str-file', name: 'string-key.txt', type: 'file' }]
+          }
+        ]
+      }
+    ]
+    const { getByText, queryByText } = render(FileManager, {
+      props: { files: numericTree, currentPath: ['dir', 2] }
+    })
+    expect(getByText('numeric-key.txt')).toBeTruthy()
+    expect(queryByText('string-key.txt')).toBeNull()
+  })
+
+  it('enters numeric key folders from defaultCurrentPath and navigates from there', async () => {
+    const numericTree: FileItem[] = [
+      {
+        key: 2,
+        name: 'two-number',
+        type: 'folder',
+        children: [{ key: 'num-file', name: 'default-numeric.txt', type: 'file' }]
+      },
+      {
+        key: '2',
+        name: 'two-string',
+        type: 'folder',
+        children: [{ key: 'str-file', name: 'default-string.txt', type: 'file' }]
+      }
+    ]
+    const { getByText, queryByText } = render(FileManager, {
+      props: { files: numericTree, defaultCurrentPath: [2] }
+    })
+    expect(getByText('default-numeric.txt')).toBeTruthy()
+    expect(queryByText('default-string.txt')).toBeNull()
+
+    await fireEvent.click(getByText('Root'))
+    expect(getByText('two-number')).toBeTruthy()
+    expect(getByText('two-string')).toBeTruthy()
+  })
+
   it('enters a folder without a parent path handler', async () => {
     const { getByText, queryByText } = render(FileManager, { props: { files } })
     await fireEvent.dblClick(getByText('src'))

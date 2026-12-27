@@ -16,6 +16,7 @@
     "./text.tsx",
     "./comment-thread.ts",
     "./chart-vue-props.ts",
-    "./w10-fix3.tsx"
+    "./w10-fix3.tsx",
+    "./file-manager-vue.ts"
   ]
 }

@@ -126,11 +126,11 @@ export const FileManager = defineComponent({
       default: 'asc'
     },
     currentPath: {
-      type: Array as PropType<string[]>,
+      type: Array as PropType<(string | number)[]>,
       default: undefined
     },
     defaultCurrentPath: {
-      type: Array as PropType<string[]>,
+      type: Array as PropType<(string | number)[]>,
       default: undefined
     },
     showHidden: { type: Boolean, default: false },
