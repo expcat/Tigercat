@@ -1072,6 +1072,75 @@ describe('DataTableWithToolbar (React)', () => {
     expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled()
   })
 
+  it('does not re-run filterFn when only searchPlaceholder changes', () => {
+    const rows = Array.from({ length: 1000 }, (_, id) => ({
+      id,
+      name: id % 2 ? 'odd' : 'even'
+    }))
+    const filterFn = vi.fn((value: unknown, condition: unknown) => value === condition)
+    const filterColumns: TableColumn<RowData>[] = [
+      { key: 'name', title: 'Name', filter: { filterFn } }
+    ]
+    const toolbarFilters = [
+      { key: 'name', label: 'Name', value: 'even', options: [{ label: 'Even', value: 'even' }] }
+    ]
+    const toolbar = { filters: toolbarFilters, searchPlaceholder: 'Before' }
+    const pagination = { pageSize: 10 }
+    const { container, rerender } = render(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        toolbar={toolbar}
+      />
+    )
+    expect(filterFn).toHaveBeenCalledTimes(1000)
+    expect(filterFn.mock.calls[0]).toEqual(['even', 'even'])
+    filterFn.mockClear()
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        className="wrapper-only"
+        toolbar={toolbar}
+      />
+    )
+    expect(filterFn).not.toHaveBeenCalled()
+    filterFn.mockClear()
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        toolbar={{ filters: toolbarFilters, searchPlaceholder: 'After' }}
+      />
+    )
+    expect(screen.getByPlaceholderText('After')).toBeInTheDocument()
+    expect(filterFn).not.toHaveBeenCalled()
+    const bodyRows = () =>
+      Array.from(container.querySelectorAll('tbody tr[data-tiger-table-page-index]')).map(
+        (row) => row.textContent
+      )
+    expect(bodyRows()[0]).toContain('even')
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        toolbar={{
+          filters: [{ ...toolbarFilters[0], value: 'odd' }],
+          searchPlaceholder: 'After'
+        }}
+      />
+    )
+    expect(filterFn).toHaveBeenCalled()
+    expect(bodyRows()[0]).toContain('odd')
+  })
+
   it('updates bulk count from inner table selection', async () => {
     render(
       <DataTableWithToolbar<RowData>

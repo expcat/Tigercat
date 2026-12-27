@@ -17,7 +17,6 @@
 | O063 | W5   | 测试 | 两个 Core spec 重复断言同一行窗口输入                             | K10-F06 | 同一行窗口输入只验一次，保留越界和不同 overscan。                                                                                                                                                                                                          |
 | O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table                           | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                                                                                                                                                                                                                     |
 | O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线                              | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。                                                                                                                                                                                                   |
-| O198 | W3   | 双端 | 只改工具栏占位文字也会重新筛选所有行                              | C25-F05 | 仅换 searchPlaceholder 时零次额外 filterFn，真实筛选仍生效。                                                                                                                                                                                               |
 | O199 | W3   | 双端 | 内置导出的同步和分帧路径各自拼装同一份文件                        | C25-F09 | 同步/分帧三种格式 Blob 字节相同，稀疏行与帧边界一致。                                                                                                                                                                                                      |
 | O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击                        | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。                                                                                                                                                                                                             |
 | O358 | W3   | 双端 | 虚拟表格 scrollport 滚动后缺少可聚焦性与 region 语义导致 axe 违规 | I01-F87 | 开启虚拟窗口（effectiveVirtual=true）时，外层滚动容器（virtualScrollerRef 对应的 div）在初始未滚动与滚动到任意位置后，axe（wcag2a/2aa/21a/21aa）scrollable-region-focusable 违规均为 0；该滚动容器具备 tabIndex=0、role=region 与 aria-label（取 ariaLabel |     | tableLabels.tableAriaLabel），键盘 Tab 可聚焦该滚动容器且原生方向键可滚动，Table 既有单元格/行键盘导航、scrollToIndex、分页与 SSR 初始 DOM 契约不回退（若 SSR 增加属性需双端逐字节一致且 hydrate 0 警告）。 |
@@ -49,14 +48,6 @@
 - **收益（估算依据）**　可审查性提升，减少误把测试夹具当生产菜单的风险。可删两份仅供测试面板共 433 行，净减量取决于需保留的真实行为断言。
 - **消费方与回归**　两端 Table 筛选、列显隐/宽度、选择禁用、格式化 CSV 和发布子路径。不要直接删除其余五个 W9 用例或依靠 panel 测试代替真实交互。Vue 面板的 `onWidths` 从未使用。React 的 inactive 标签求值、input/change 与滑块 defaultValue 差异仅属于这份未接线面板，不单独报生产缺陷。
 - **本地验证**　`pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/w9-bind.spec.tsx tests/vue/w9-bind.spec.ts tests/react/Table.spec.tsx tests/vue/Table.spec.ts`、`pnpm test:coverage:report`。
-
-### O198 只改工具栏占位文字也会重新筛选所有行
-
-- **现状**　React 的视图 memo 依赖整个 `toolbar`（`packages/react/src/components/DataTableWithToolbar.tsx:193–196,211–219`）。Vue 的 `viewRows` 直接跟踪 `props.toolbar`（`packages/vue/src/components/DataTableWithToolbar.ts:220–227`）。`toolbarIdentity` 探针固定 rows、columns、toolbar.filters、pagination 对象，不设置内层列过滤，首挂各 1,000 次，普通父更新各 0 次，只改占位文字各 1,000 次。
-- **实施**　只让视图依赖标准化的远程开关、数据、列、搜索、实际筛选与已提交查询。Vue 可先解析布尔 computed。React 依赖布尔值。该样本避免一整遍 1,000 行谓词调用。父级同时新建 `filters` 或 rows 引用的情况不承诺相同收益。
-- **收益（实测依据）**　双端对同一份 1,000 行数据与筛选定义，只替换工具栏配置的 `searchPlaceholder` 时各多调 1,000 次 `filterFn`。同一工具栏对象只更新外壳 class 的对照为零。
-- **消费方与回归**　双端工具栏默认值、受控搜索、filtersExtra、query、远程原数组引用、使用 `filterFn` 的应用。保留配置变为 remote 时跳过本地过滤、切回 local 时用最新条件，保留 `filterFn` 参数与顺序。
-- **本地验证**　`pnpm exec vitest run tests/core/table-toolbar-utils.spec.ts tests/react/DataTableWithToolbar.spec.tsx tests/vue/DataTableWithToolbar.spec.ts`。
 
 ### O199 内置导出的同步和分帧路径各自拼装同一份文件
 

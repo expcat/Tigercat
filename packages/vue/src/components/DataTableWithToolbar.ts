@@ -190,8 +190,11 @@ export const DataTableWithToolbar = defineComponent({
     const resolvedHiddenKeys = computed(() =>
       props.hiddenColumnKeys !== undefined ? props.hiddenColumnKeys : internalHiddenKeys.value
     )
+    const toolbarFilters = computed(() => props.toolbar?.filters)
+    const queryFields = computed(() => props.query?.fields)
+    const isRemoteSearch = computed(() => isToolbarSearchRemote(props.toolbar))
     const resolvedFilters = computed(() =>
-      resolveToolbarFilterMap(props.toolbar?.filters, internalFilters.value, extraFilterKeys.value)
+      resolveToolbarFilterMap(toolbarFilters.value, internalFilters.value, extraFilterKeys.value)
     )
     const searchListener = () => {
       return hasEmitHandler(instance, 'search') || hasEmitHandler(instance, 'search-change')
@@ -207,10 +210,10 @@ export const DataTableWithToolbar = defineComponent({
     const hasColumnSettings = computed(() => Boolean(props.toolbar?.showColumnSettings))
     const viewRows = computed(() => {
       const rows = (props.dataSource ?? []) as Record<string, unknown>[]
-      if (isToolbarSearchRemote(props.toolbar)) return rows
+      if (isRemoteSearch.value) return rows
       // Only fields still present in query apply their submitted scalars.
       const activeQuery: Record<string, TableToolbarFilterValue> = {}
-      for (const field of props.query?.fields ?? []) {
+      for (const field of queryFields.value ?? []) {
         if (Object.prototype.hasOwnProperty.call(submittedQuery.value, field.key)) {
           activeQuery[field.key] = submittedQuery.value[field.key]
         }

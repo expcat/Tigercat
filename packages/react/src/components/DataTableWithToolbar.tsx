@@ -190,6 +190,7 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
   const hasFiltersExtra = Boolean(toolbar?.filtersExtra)
   const hasBulkActions = Boolean(toolbar?.bulkActions && toolbar.bulkActions.length > 0)
   const hasColumnSettings = Boolean(toolbar?.showColumnSettings)
+  const isRemoteSearch = isToolbarSearchRemote(toolbar)
   if (query) {
     const api = query.api ?? {
       getQueryValues: () => readQueryValues(query.fields, queryDraft)
@@ -200,7 +201,7 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
 
   const viewRows = useMemo(() => {
     const sourceRows = (dataSource ?? []) as T[]
-    if (isToolbarSearchRemote(toolbar)) return sourceRows
+    if (isRemoteSearch) return sourceRows
     // Only fields still present in query apply their submitted scalars.
     const activeQuery: Record<string, TableToolbarFilterValue> = {}
     for (const field of query?.fields ?? []) {
@@ -212,7 +213,15 @@ export const DataTableWithToolbar = <T extends Record<string, unknown> = Record<
       ...resolvedFilters,
       ...queryScalarsForLocalView(activeQuery)
     })
-  }, [columns, dataSource, query?.fields, resolvedFilters, searchValue, submittedQuery, toolbar])
+  }, [
+    columns,
+    dataSource,
+    isRemoteSearch,
+    query?.fields,
+    resolvedFilters,
+    searchValue,
+    submittedQuery
+  ])
 
   const selectedKeys = resolveToolbarSelectedKeys(
     rowSelection?.selectedRowKeys,
