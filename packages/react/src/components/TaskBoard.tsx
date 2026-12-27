@@ -107,6 +107,7 @@ const CardItem: React.FC<CardItemProps> = ({
       title={dragHintText}
       data-tiger-taskboard-card=""
       data-tiger-taskboard-card-id={String(card.id)}
+      data-tiger-taskboard-card-key={treeKeyId(card.id)}
       onDragStart={(e) => {
         if (e.dataTransfer) dragCtrl.cardDragStart(e.dataTransfer, card, column)
       }}
@@ -132,15 +133,12 @@ const CardItem: React.FC<CardItemProps> = ({
         if (nextId == null || nextId === card.id) return
         onRovingChange(nextId)
         e.preventDefault()
+        const nextKey = treeKeyId(nextId)
         const list = e.currentTarget.closest('[role="list"]')
-        const escaped =
-          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-            ? CSS.escape(String(nextId))
-            : String(nextId)
         queueMicrotask(() => {
-          const target = list?.querySelector(
-            `[data-tiger-taskboard-card-id="${escaped}"]`
-          ) as HTMLElement | null
+          const target = Array.from(
+            list?.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]') ?? []
+          ).find((el) => el.getAttribute('data-tiger-taskboard-card-key') === nextKey)
           target?.focus()
         })
       }}>
@@ -230,7 +228,7 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
     }
     nodes.push(
       <CardItem
-        key={String(card.id)}
+        key={treeKeyId(card.id)}
         card={card}
         column={column}
         visibleCards={viewColumn.visibleCards}

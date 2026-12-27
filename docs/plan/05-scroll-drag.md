@@ -20,7 +20,6 @@
 | O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。              |
 | O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。         |
 | O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。 |
-| O231 | W3   | 双端 | 看板卡片数字与同文本字符串 ID 使方向键焦点停在旧卡                               | C30-F03 | 数字与同文本字符串的卡键正确区分，方向键可移到目标卡。      |
 | O232 | W3   | 双端 | 每张看板卡片渲染时重新查找整列的 Tab 停靠点                                      | C30-F04 | 每列每次渲染只求一次有效 Tab 停靠 ID。                      |
 | O233 | W3   | 双端 | 看板每次拖越先读取目标列所有卡片的矩形                                           | C30-F05 | 拖越仅按实际命中需要读取卡片矩形，插入位置正确。            |
 | O234 | W3   | 双端 | 跨容器拖越切换目标时，各项绑定重复扫描同一注册表                                 | C30-F06 | 跨容器切换只访问活跃会话，取消/卸载后注册释放。             |
@@ -78,14 +77,6 @@
 - **收益（估算依据）**　合并重复挂载后仍能观察失败条件。缺少改后耗时和覆盖率。
 - **消费方与回归**　两端分别保留 ref/expose、scroll、焦点、ARIA、方向、错误/重试、Promise、默认 viewport 与显式 root 的观察生命周期。Core 继续测范围算术、锚定、RTL/反向与 fallback 几何。保留六个组件 spec 的 axe 入口、三个独立 a11y 套件与现有浏览器用例。Tree 的条件点击、blockNode 等弱断言另在已查范围列明，不把 Graph 覆盖和 runtime estimate 当删测依据。
 - **本地验证**　`pnpm exec vitest run tests/{react/VirtualList.spec.tsx,vue/VirtualList.spec.ts,react/InfiniteScroll.spec.tsx,vue/InfiniteScroll.spec.ts}`、`pnpm test:coverage:report`。
-
-### O231 看板卡片数字与同文本字符串 ID 使方向键焦点停在旧卡
-
-- **现状**　`nextTaskBoardRovingCardId` 按严格相等选中下一张，随后两端把 ID 转成 `String` 后取第一个 DOM 命中，卡片渲染键也转为相同文本。对照数字 `1` 与字符串 `'2'`，方向键能在 Number、String 两节点来回。 定位于 `packages/core/src/types/task-board.ts:8`、`packages/core/src/utils/task-board-utils.ts:455`、`packages/react/src/components/TaskBoard.tsx:127`。
-- **实施**　两端使用泳道已用的 `treeKeyId` 区分卡片渲染键和列内焦点查找，保留已有字符串数据属性供定位。混合 ID 的两张卡恢复方向键来回切换，每一步转移焦点 1 次。
-- **收益（实测依据）**　两端在同一列有数字 `1`、字符串 `'1'` 时均复现，实际焦点与唯一的 Tab 停靠点分离。
-- **消费方与回归**　双端默认渲染与卡片 slot/renderer、过滤、折叠泳道、重排后的焦点、卡内按钮与 link、键盘抓取和 SSR。焦点查找需保留选择器转义或使用同列节点上的值比较，涵盖引号和空格。卡 ID 在事件与源索引中仍按原类型区分。
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/core/task-board-utils.spec.ts tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`。
 
 ### O232 每张看板卡片渲染时重新查找整列的 Tab 停靠点
 

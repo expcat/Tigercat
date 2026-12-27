@@ -343,7 +343,7 @@ export const TaskBoard = defineComponent({
       )
 
       const cardAttrs = {
-        key: String(card.id),
+        key: treeKeyId(card.id),
         class: cardClasses,
         draggable: props.draggable,
         tabindex: props.draggable
@@ -357,6 +357,7 @@ export const TaskBoard = defineComponent({
         title: labels.value.dragHintText,
         'data-tiger-taskboard-card': '',
         'data-tiger-taskboard-card-id': String(card.id),
+        'data-tiger-taskboard-card-key': treeKeyId(card.id),
         onDragstart: (e: DragEvent) => {
           if (e.dataTransfer) dragCtrl.cardDragStart(e.dataTransfer, card, column)
         },
@@ -383,15 +384,12 @@ export const TaskBoard = defineComponent({
           nextMap.set(columnRovingKey(column.id), nextId)
           rovingCardIds.value = nextMap
           e.preventDefault()
+          const nextKey = treeKeyId(nextId)
           const list = (e.currentTarget as HTMLElement | null)?.closest('[role="list"]')
-          const escaped =
-            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-              ? CSS.escape(String(nextId))
-              : String(nextId)
           queueMicrotask(() => {
-            const target = list?.querySelector(
-              `[data-tiger-taskboard-card-id="${escaped}"]`
-            ) as HTMLElement | null
+            const target = Array.from(
+              list?.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]') ?? []
+            ).find((el) => el.getAttribute('data-tiger-taskboard-card-key') === nextKey)
             target?.focus()
           })
         }

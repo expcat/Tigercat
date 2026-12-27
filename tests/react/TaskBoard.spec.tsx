@@ -23,6 +23,18 @@ function boardDragTransfer() {
   }
 }
 
+function cardElements(container: HTMLElement): HTMLElement[] {
+  const list = container.querySelector('[role="list"]')!
+  return Array.from(list.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]'))
+}
+
+async function pressCardKey(card: HTMLElement, key: string): Promise<void> {
+  fireEvent.keyDown(card, { key })
+  await act(async () => {
+    await Promise.resolve()
+  })
+}
+
 const columns: TaskBoardColumn[] = [
   {
     id: 'todo',
@@ -1143,5 +1155,77 @@ describe('TaskBoard (React)', () => {
     const fallback = blank.container.querySelector('[data-tiger-task-board]')
     expect(fallback).toHaveAttribute('role', 'region')
     expect(fallback).toHaveAttribute('aria-label', 'Task Board')
+  })
+
+  it('moves focus between numeric and string card ids and keeps one tab stop', async () => {
+    const scenarios: Array<{ ids: Array<string | number>; custom: boolean }> = [
+      { ids: [1, '1'], custom: false },
+      { ids: [1, '1'], custom: true },
+      { ids: ['1', 1], custom: false },
+      { ids: [1, '2'], custom: false },
+      { ids: [1, '2'], custom: true }
+    ]
+    for (const { ids, custom } of scenarios) {
+      const fixture: TaskBoardColumn[] = [
+        {
+          id: 'todo',
+          title: 'To Do',
+          cards: ids.map((id, index) => ({ id, title: `Task ${index}` }))
+        }
+      ]
+      const { container, unmount } = render(
+        <TaskBoard
+          columns={fixture}
+          renderCard={custom ? ({ card }) => <span>{card.title}</span> : undefined}
+        />
+      )
+      const items = cardElements(container)
+      expect(items).toHaveLength(2)
+      expect(items.map((el) => el.getAttribute('data-tiger-taskboard-card-id'))).toEqual(
+        ids.map(String)
+      )
+      const focusSpy = vi.fn()
+      const onFocus = (event: Event) => {
+        if (items.includes(event.target as HTMLElement)) focusSpy()
+      }
+      container.addEventListener('focus', onFocus, true)
+
+      items[0].focus()
+      expect(document.activeElement).toBe(items[0])
+      focusSpy.mockClear()
+
+      await pressCardKey(items[0], 'ArrowDown')
+      expect(document.activeElement).toBe(items[1])
+      expect(focusSpy).toHaveBeenCalledTimes(1)
+      expect(items.filter((el) => el.tabIndex === 0)).toEqual([items[1]])
+
+      await pressCardKey(items[1], 'ArrowUp')
+      expect(document.activeElement).toBe(items[0])
+      expect(focusSpy).toHaveBeenCalledTimes(2)
+      expect(items.filter((el) => el.tabIndex === 0)).toEqual([items[0]])
+
+      container.removeEventListener('focus', onFocus, true)
+      unmount()
+    }
+  })
+
+  it('moves focus across card ids with selector-special characters', async () => {
+    const ids = ['a"b', 'c]d', 'e\\f', 'g h', 'i\nj', 'n:1', 's:1']
+    const fixture: TaskBoardColumn[] = [
+      { id: 'todo', title: 'To Do', cards: ids.map((id) => ({ id, title: id })) }
+    ]
+    const { container } = render(<TaskBoard columns={fixture} />)
+    const items = cardElements(container)
+    expect(items).toHaveLength(ids.length)
+    items[0].focus()
+
+    for (let i = 1; i < items.length; i++) {
+      await pressCardKey(items[i - 1], 'ArrowDown')
+      expect(document.activeElement).toBe(items[i])
+    }
+    for (let i = items.length - 2; i >= 0; i--) {
+      await pressCardKey(items[i + 1], 'ArrowUp')
+      expect(document.activeElement).toBe(items[i])
+    }
   })
 })
