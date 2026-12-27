@@ -41,7 +41,6 @@ import {
   virtualizeMiddleColumns,
   getTableColumnRenderEntries,
   parseWidthToPx,
-  cardVirtualWindow,
   nextGridCell,
   resolveTableKeyboardMode,
   getTableCardSortValue,
@@ -65,6 +64,12 @@ import {
   type TigerLocaleInput
 } from '@expcat/tigercat-core'
 import { tableWidthKey } from '../../../core/src/internal/table-widths'
+import {
+  cardWindowSpacers,
+  measureCardListGeometry,
+  resolveCardWindowRange,
+  resolveCardWindowStride
+} from '../../../core/src/internal/table-card-window'
 import { useTigerConfig } from './tiger-config'
 import { Button } from './Button'
 import { Checkbox } from './Checkbox'
@@ -106,6 +111,13 @@ export const Table = defineComponent({
     const measuredRowHeights = ref<Record<number, number>>({})
     const measuredContainerSize = ref({ width: 0, height: 0 })
     const virtualScrollerRef = ref<HTMLElement | null>(null)
+    const cardListRef = ref<HTMLElement | null>(null)
+    const cardScrollerRef = ref<HTMLElement | null>(null)
+    const cardStride = ref<number | null>(null)
+    const cardUneven = ref(false)
+    const cardClientHeight = ref(0)
+    let cardObserver: ResizeObserver | undefined
+    let cardObservedEl: HTMLElement | null = null
     const pendingVirtualFocus = ref<{ row: number; column?: number } | null>(null)
     watch(
       pendingVirtualFocus,
@@ -370,14 +382,19 @@ export const Table = defineComponent({
       () => {
         ctx.virtualScrollTop.value = 0
         if (virtualScrollerRef.value) virtualScrollerRef.value.scrollTop = 0
+        if (cardScrollerRef.value) cardScrollerRef.value.scrollTop = 0
       }
     )
 
     onUpdated(() => {
       const scroller = virtualScrollerRef.value
-      if (!scroller) return
-      if (virtualClientHeight.value !== scroller.clientHeight) {
+      if (scroller && virtualClientHeight.value !== scroller.clientHeight) {
         virtualClientHeight.value = scroller.clientHeight
+      }
+      syncCardGeometry()
+      const cardScroller = cardScrollerRef.value
+      if (cardScroller && Math.abs(cardScroller.scrollTop - ctx.virtualScrollTop.value) > 1) {
+        cardScroller.scrollTop = ctx.virtualScrollTop.value
       }
     })
 
@@ -407,7 +424,44 @@ export const Table = defineComponent({
     onBeforeUnmount(() => {
       stopCardViewport?.()
       resizeController.disconnect()
+      cardObserver?.disconnect()
     })
+
+    function syncCardGeometry() {
+      const resolvedProps = props as TableInternalProps
+      const active =
+        resolvedProps.responsiveMode === 'card' &&
+        isCardViewport.value &&
+        !resolvedProps.loading &&
+        ctx.paginatedData.value.length > 0 &&
+        typeof resolvedProps.cardItemHeight === 'number' &&
+        Number.isFinite(resolvedProps.cardItemHeight) &&
+        resolvedProps.cardItemHeight > 0 &&
+        typeof resolvedProps.virtualHeight === 'number' &&
+        Number.isFinite(resolvedProps.virtualHeight) &&
+        resolvedProps.virtualHeight > 0
+      const listEl = active ? cardListRef.value : null
+      const el = cardScrollerRef.value
+      const measured = measureCardListGeometry(listEl, active)
+      const nextStride = measured.stride
+      const nextUneven = measured.uneven
+      const nextClientHeight = el ? el.clientHeight : 0
+      if (cardStride.value !== nextStride) cardStride.value = nextStride
+      if (cardUneven.value !== nextUneven) cardUneven.value = nextUneven
+      if (cardClientHeight.value !== nextClientHeight) {
+        cardClientHeight.value = nextClientHeight
+      }
+      if (listEl !== cardObservedEl) {
+        cardObserver?.disconnect()
+        cardObserver = undefined
+        cardObservedEl = listEl
+        if (listEl && typeof ResizeObserver !== 'undefined') {
+          cardObserver = new ResizeObserver(syncCardGeometry)
+          cardObserver.observe(listEl)
+        }
+      }
+    }
+    onMounted(syncCardGeometry)
 
     return () => {
       const resolvedProps = props as TableInternalProps
@@ -738,13 +792,22 @@ export const Table = defineComponent({
           )
         }
 
-        const cardHeightWindow = cardVirtualWindow({
+        const cardWindowInput = {
+          cardItemHeight: resolvedProps.cardItemHeight,
+          virtualHeight: resolvedProps.virtualHeight,
+          count: ctx.paginatedData.value.length,
           scrollTop: ctx.virtualScrollTop.value,
-          viewportHeight: virtualClientHeight.value || 240,
-          cardHeight: resolvedProps.cardItemHeight,
-          variable: false,
-          count: ctx.paginatedData.value.length
-        })
+          clientHeight: cardClientHeight.value,
+          stride: cardStride.value,
+          uneven: cardUneven.value
+        }
+        const cardHeightWindow = resolveCardWindowRange(cardWindowInput)
+        const cardWindowStride = resolveCardWindowStride(cardWindowInput)
+        const cardSpacers = cardWindowSpacers(
+          cardHeightWindow,
+          cardWindowStride,
+          ctx.paginatedData.value.length
+        )
 
         if (resolvedProps.loading) {
           // Data is hidden under the overlay, matching table tbody.
@@ -761,25 +824,19 @@ export const Table = defineComponent({
             )
           )
         } else {
-          const cardStart = cardHeightWindow
-            ? cardHeightWindow.start
-            : effectiveVirtual && virtualWindow
-              ? virtualWindow.startIndex
-              : 0
-          const cardEnd = cardHeightWindow
-            ? cardHeightWindow.end
-            : effectiveVirtual && virtualWindow
-              ? virtualWindow.endIndex + 1
-              : ctx.paginatedData.value.length
-          if (effectiveVirtual && virtualWindow && virtualWindow.topPad > 0) {
-            cardChildren.push(
+          const cardStart = cardHeightWindow ? cardHeightWindow.start : 0
+          const cardEnd = cardHeightWindow ? cardHeightWindow.end : ctx.paginatedData.value.length
+          const windowItems: VNodeChild[] = []
+          if (cardHeightWindow && cardSpacers.top > 0) {
+            windowItems.push(
               h('div', {
+                key: '__tiger-card-spacer-top',
                 'aria-hidden': 'true',
-                style: { height: `${virtualWindow.topPad}px` }
+                style: { height: `${cardSpacers.top}px` }
               })
             )
           }
-          cardChildren.push(
+          windowItems.push(
             ...ctx.paginatedData.value.slice(cardStart, cardEnd).map((record, offset) => {
               const index = cardStart + offset
               const sourceIndex = ctx.pageSourceIndices.value[index] ?? index
@@ -1019,6 +1076,7 @@ export const Table = defineComponent({
                 'div',
                 {
                   key,
+                  'data-tiger-card-item': '',
                   class: classNames(
                     getTableResponsiveCardClasses(resolvedProps.cardPadding),
                     resolvedCardClassName
@@ -1058,26 +1116,52 @@ export const Table = defineComponent({
               )
             })
           )
-          if (effectiveVirtual && virtualWindow && virtualWindow.bottomPad > 0) {
-            cardChildren.push(
+          if (cardHeightWindow && cardSpacers.bottom > 0) {
+            windowItems.push(
               h('div', {
+                key: '__tiger-card-spacer-bottom',
                 'aria-hidden': 'true',
-                style: { height: `${virtualWindow.bottomPad}px` }
+                style: { height: `${cardSpacers.bottom}px` }
               })
             )
+          }
+          if (cardHeightWindow) {
+            cardChildren.push(
+              h(
+                'div',
+                {
+                  ref: cardScrollerRef,
+                  class: 'grid gap-3',
+                  'data-tiger-card-scrollport': '',
+                  tabindex: 0,
+                  role: 'region',
+                  'aria-label': resolvedProps.ariaLabel || tableLabels.value.tableAriaLabel,
+                  style: {
+                    height: `${Number(resolvedProps.virtualHeight)}px`,
+                    overflowY: 'auto',
+                    alignContent: 'start'
+                  },
+                  onScroll: (event: Event) => {
+                    ctx.virtualScrollTop.value = (event.currentTarget as HTMLElement).scrollTop
+                  }
+                },
+                windowItems
+              )
+            )
+          } else {
+            cardChildren.push(...windowItems)
           }
         }
 
         return h(
           'div',
           {
+            ref: cardListRef,
             class: tableCardListVisibleClasses,
             'data-tiger-table-mobile': 'card',
             'data-tiger-card-window': cardHeightWindow
               ? `${cardHeightWindow.start}-${cardHeightWindow.end}`
-              : undefined,
-            ...styleProp(effectiveVirtual ? virtualScrollerStyle : undefined),
-            onScroll: effectiveVirtual ? onVirtualScroll : undefined
+              : undefined
           },
           cardChildren
         )

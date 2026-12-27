@@ -895,8 +895,8 @@ export interface TableProps<T = Record<string, unknown>> {
   columnWidths?: Record<string, number>
 
   /**
-   * Card-mode row height in px. A positive number virtualizes the card list.
-   * Unmeasured or variable heights leave the window.
+   * Card-mode row height in px. Windows cards in their own scrollport. Uses measured
+   * stride and positive `virtualHeight`; invalid values or uneven heights render all cards.
    */
   cardItemHeight?: number
 

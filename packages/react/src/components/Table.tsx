@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   classNames,
   canUseTableVirtualWindow,
@@ -19,7 +27,6 @@ import {
   virtualizeMiddleColumns,
   getTableColumnRenderEntries,
   parseWidthToPx,
-  cardVirtualWindow,
   nextGridCell,
   resolveTableKeyboardMode,
   getTableCardSortValue,
@@ -53,6 +60,12 @@ import {
   type TigerLocaleInput
 } from '@expcat/tigercat-core'
 import { tableWidthKey } from '../../../core/src/internal/table-widths'
+import {
+  cardWindowSpacers,
+  measureCardListGeometry,
+  resolveCardWindowRange,
+  resolveCardWindowStride
+} from '../../../core/src/internal/table-card-window'
 import { useTigerConfig } from './tiger-config'
 import { Button } from './Button'
 import { Checkbox } from './Checkbox'
@@ -494,9 +507,78 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     columnLockable ||
     ctx.displayColumns.some((column) => column.fixed === 'start' || column.fixed === 'end')
 
+  const cardListRef = useRef<HTMLDivElement>(null)
+  const cardScrollerRef = useRef<HTMLDivElement>(null)
+  const [cardGeometry, setCardGeometry] = useState({
+    stride: null as number | null,
+    uneven: false,
+    clientHeight: 0
+  })
+  const cardGeometryRef = useRef(cardGeometry)
+  const cardObserverRef = useRef<{ el: HTMLElement; stop: () => void } | null>(null)
+  const cardCandidate =
+    showCardTree &&
+    typeof cardItemHeight === 'number' &&
+    Number.isFinite(cardItemHeight) &&
+    cardItemHeight > 0 &&
+    typeof virtualHeight === 'number' &&
+    Number.isFinite(virtualHeight) &&
+    virtualHeight > 0
+  useLayoutEffect(() => {
+    const listEl =
+      cardCandidate && typeof window !== 'undefined' && !loading && ctx.paginatedData.length > 0
+        ? cardListRef.current
+        : null
+    const applyMeasure = () => {
+      const measured = measureCardListGeometry(
+        listEl,
+        cardGeometryRef.current.uneven || Boolean(cardScrollerRef.current)
+      )
+      const scroller = cardScrollerRef.current
+      const next = {
+        stride: measured.stride,
+        uneven: measured.uneven,
+        clientHeight: scroller ? scroller.clientHeight : 0
+      }
+      const prev = cardGeometryRef.current
+      if (
+        prev.stride !== next.stride ||
+        prev.uneven !== next.uneven ||
+        prev.clientHeight !== next.clientHeight
+      ) {
+        cardGeometryRef.current = next
+        setCardGeometry(next)
+      }
+    }
+    applyMeasure()
+    if (cardObserverRef.current && cardObserverRef.current.el !== listEl) {
+      cardObserverRef.current.stop()
+      cardObserverRef.current = null
+    }
+    if (listEl && !cardObserverRef.current && typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(applyMeasure)
+      observer.observe(listEl)
+      cardObserverRef.current = { el: listEl, stop: () => observer.disconnect() }
+    }
+  })
+  useLayoutEffect(() => {
+    const scroller = cardScrollerRef.current
+    if (scroller && Math.abs(scroller.scrollTop - virtualScrollTop) > 1) {
+      scroller.scrollTop = virtualScrollTop
+    }
+  })
+  useEffect(
+    () => () => {
+      cardObserverRef.current?.stop()
+      cardObserverRef.current = null
+    },
+    []
+  )
+
   useEffect(() => {
     setVirtualScrollTop(0)
     if (virtualScrollerRef.current) virtualScrollerRef.current.scrollTop = 0
+    if (cardScrollerRef.current) cardScrollerRef.current.scrollTop = 0
   }, [ctx.currentPage])
 
   const wrapperStyle = useMemo(() => {
@@ -711,14 +793,19 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     overflow: 'auto' as const
   }
 
-  const cardHeightWindow = cardVirtualWindow({
+  const cardWindowInput = {
+    cardItemHeight,
+    virtualHeight,
+    count: ctx.paginatedData.length,
     scrollTop: virtualScrollTop,
-    viewportHeight: typeof virtualHeight === 'number' ? virtualHeight : 240,
-    cardHeight: cardItemHeight,
-    variable: false,
-    count: ctx.paginatedData.length
-  })
-  const cardStart = cardHeightWindow?.start ?? virtualWindow?.startIndex ?? 0
+    clientHeight: cardGeometry.clientHeight,
+    stride: cardGeometry.stride,
+    uneven: cardGeometry.uneven
+  }
+  const cardHeightWindow = resolveCardWindowRange(cardWindowInput)
+  const cardStride = resolveCardWindowStride(cardWindowInput)
+  const cardSpacers = cardWindowSpacers(cardHeightWindow, cardStride, ctx.paginatedData.length)
+  const cardStart = cardHeightWindow?.start ?? 0
 
   const tableContent =
     showTableTree &&
@@ -781,6 +868,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
       {showCardTree && (
         <div
+          ref={cardListRef}
           className={tableCardListVisibleClasses}
           data-tiger-table-mobile="card"
           data-tiger-card-window={
@@ -829,25 +917,27 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
               />
             </div>
           ) : null}
-          {loading ? null : ctx.paginatedData.length === 0 ? (
-            <div
-              className={getTableResponsiveCardClasses(cardPadding)}
-              role="status"
-              aria-live="polite">
-              <Empty showImage={false} description={tableLabels.emptyText} />
-            </div>
-          ) : (
-            <>
-              {effectiveVirtual && virtualWindow && virtualWindow.topPad > 0 ? (
-                <div aria-hidden="true" style={{ height: `${virtualWindow.topPad}px` }} />
-              ) : null}
-              {ctx.paginatedData
-                .slice(
-                  cardStart,
-                  cardHeightWindow?.end ??
-                    (virtualWindow ? virtualWindow.endIndex + 1 : ctx.paginatedData.length)
-                )
-                .map((record, offset) => {
+          {(() => {
+            const cardItems = loading ? null : ctx.paginatedData.length === 0 ? (
+              <div
+                className={getTableResponsiveCardClasses(cardPadding)}
+                role="status"
+                aria-live="polite">
+                <Empty showImage={false} description={tableLabels.emptyText} />
+              </div>
+            ) : (
+              <>
+                {cardHeightWindow && cardSpacers.top > 0 ? (
+                  <div
+                    key="__tiger-card-spacer-top"
+                    aria-hidden="true"
+                    style={{ height: `${cardSpacers.top}px` }}
+                  />
+                ) : null}
+                {(cardHeightWindow
+                  ? ctx.paginatedData.slice(cardStart, cardHeightWindow.end)
+                  : ctx.paginatedData
+                ).map((record, offset) => {
                   const index = cardStart + offset
                   const sourceIndex = ctx.pageSourceIndices[index] ?? index
                   const key = ctx.pageRowKeys[index]
@@ -932,6 +1022,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                   return (
                     <div
                       key={key}
+                      data-tiger-card-item=""
                       className={classNames(
                         getTableResponsiveCardClasses(cardPadding),
                         resolvedCardClassName
@@ -1109,11 +1200,34 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                     </div>
                   )
                 })}
-              {effectiveVirtual && virtualWindow && virtualWindow.bottomPad > 0 ? (
-                <div aria-hidden="true" style={{ height: `${virtualWindow.bottomPad}px` }} />
-              ) : null}
-            </>
-          )}
+                {cardHeightWindow && cardSpacers.bottom > 0 ? (
+                  <div
+                    key="__tiger-card-spacer-bottom"
+                    aria-hidden="true"
+                    style={{ height: `${cardSpacers.bottom}px` }}
+                  />
+                ) : null}
+              </>
+            )
+            if (!cardHeightWindow || loading || ctx.paginatedData.length === 0) return cardItems
+            return (
+              <div
+                ref={cardScrollerRef}
+                className="grid gap-3"
+                data-tiger-card-scrollport=""
+                tabIndex={0}
+                role="region"
+                aria-label={ariaLabel || tableLabels.tableAriaLabel}
+                style={{
+                  height: `${Number(virtualHeight)}px`,
+                  overflowY: 'auto',
+                  alignContent: 'start'
+                }}
+                onScroll={(e) => setVirtualScrollTop(e.currentTarget.scrollTop)}>
+                {cardItems}
+              </div>
+            )
+          })()}
         </div>
       )}
 

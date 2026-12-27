@@ -416,6 +416,126 @@ describe('Table', () => {
       )
     })
 
+    it('reaches the end of a card window on scroll and falls back when unscrollable', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: `row-${index}` }))
+      const cardColumns: TableColumn[] = [{ key: 'name', title: 'Name', cardTitle: true }]
+      const props = {
+        columns: cardColumns,
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, queryByText, rerender } = render(<Table {...props} />)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const initialWindow = cardList.getAttribute('data-tiger-card-window')
+      expect(initialWindow).toBeTruthy()
+      expect(initialWindow).not.toBe('0-30')
+      expect(queryByText('row-0')).toBeInTheDocument()
+      expect(queryByText('row-29')).not.toBeInTheDocument()
+
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')
+      const target = scrollport ?? cardList
+      target.scrollTop = 100000
+      fireEvent.scroll(target)
+      expect(queryByText('row-29')).toBeInTheDocument()
+      expect(scrollport).toBeTruthy()
+      Object.defineProperty(scrollport!, 'clientHeight', { value: 120, configurable: true })
+      scrollport!.scrollTop = 100000
+      fireEvent.scroll(scrollport!)
+
+      expect(queryByText('row-29')).toBeInTheDocument()
+      const endWindow = cardList.getAttribute('data-tiger-card-window')!
+      expect(endWindow).not.toBe(initialWindow)
+      expect(Number(endWindow.split('-')[1])).toBe(30)
+
+      rerender(<Table {...props} virtualHeight={0} />)
+      expect(cardList.getAttribute('data-tiger-card-window')).toBeNull()
+      expect(cardList.querySelector('[data-tiger-card-scrollport]')).toBeNull()
+      expect(queryByText('row-29')).toBeInTheDocument()
+    })
+
+    it('restores card scrollTop clamped between commits without blocking real scrolls', () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: 'row-' + index }))
+      const props = {
+        columns: [{ key: 'name', title: 'Name', cardTitle: true }] as TableColumn[],
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, queryByText, rerender } = render(<Table {...props} />)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')!
+      Object.defineProperty(scrollport, 'clientHeight', { value: 120, configurable: true })
+      Object.defineProperty(scrollport, 'scrollHeight', { value: 1968, configurable: true })
+
+      const targetTop = 1968 - 120
+      scrollport.scrollTop = targetTop
+      fireEvent.scroll(scrollport)
+      expect(cardList.getAttribute('data-tiger-card-window')?.split('-')[1]).toBe('30')
+
+      act(() => {
+        scrollport.scrollTop = 1704 - 120
+      })
+      rerender(<Table {...props} />)
+      expect(scrollport.scrollTop).toBe(targetTop)
+      expect(cardList.getAttribute('data-tiger-card-window')?.split('-')[1]).toBe('30')
+      expect(queryByText('row-29')).toBeInTheDocument()
+
+      scrollport.scrollTop = 660
+      fireEvent.scroll(scrollport)
+      expect(scrollport.scrollTop).toBe(660)
+      expect(cardList.getAttribute('data-tiger-card-window')).not.toBe('26-30')
+    })
+
+    it('exposes a focusable labeled card scrollport without rowSelection or row clicks', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: `row-${index}` }))
+      const cardColumns: TableColumn[] = [{ key: 'name', title: 'Name', cardTitle: true }]
+      const props = {
+        columns: cardColumns,
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, queryByText, rerender } = render(<Table {...props} />)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')!
+      expect(scrollport).toBeTruthy()
+      expect(scrollport.getAttribute('tabindex')).toBe('0')
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      expect(queryByText('row-29')).not.toBeInTheDocument()
+      Object.defineProperty(scrollport, 'clientHeight', { value: 120, configurable: true })
+      Object.defineProperty(scrollport, 'scrollHeight', { value: 1968, configurable: true })
+
+      const axeOptions = {
+        runOnly: { type: 'tag' as const, values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+      }
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      scrollport.scrollTop = 100000
+      fireEvent.scroll(scrollport)
+      expect(queryByText('row-29')).toBeInTheDocument()
+      expect(scrollport.getAttribute('tabindex')).toBe('0')
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      rerender(<Table {...props} ariaLabel="Custom cards" />)
+      expect(scrollport.getAttribute('aria-label')).toBe('Custom cards')
+    })
+
     it('renders Empty and custom cards in card mode', () => {
       stubCardViewport(true)
       const empty = render(

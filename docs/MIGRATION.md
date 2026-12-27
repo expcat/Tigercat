@@ -20,6 +20,12 @@
 }
 ```
 
+### Table 卡片窗口使用独立滚动容器并在参数非法或卡片不等高时完整渲染（O191，行为与 DOM 结构变更说明）
+
+- **变化**　双端 `Table` 在 `responsiveMode="card"`（且处于卡片视口）、`cardItemHeight` 为正有限数、`virtualHeight` 为正有限数且已渲染卡片等高（高度差容差 2px）时，卡片窗口化放进独立滚动容器 `<div class="grid gap-3" data-tiger-card-scrollport="" tabindex="0" role="region" aria-label="..." style="height: <virtualHeight>px; overflow-y: auto; align-content: start">`（`aria-label` 取 `ariaLabel` 或 locale `tableAriaLabel`，与表格本体一致）。旧版仅按参数切片却没有自己的可滚动容器（30 行、`cardItemHeight=40`、`virtualHeight=120` 时基点 React 停在 `0-5`、Vue 停在 `0-8`，`row-29` 不可达），`cardItemHeight` 非正有限/缺省或 `virtualHeight` 非正有限时还可能切出 `0-0` 或异常窗口。改后按实测卡片间距（默认卡片 stride 66px）与稳定 key 上下垫片（`aria-hidden="true"`）维持总高 `count * stride - 12`，渲染提交后以 1px 容差对齐 DOM `scrollTop`，避免跳底回弹；`cardItemHeight` 非正有限/缺省、`virtualHeight` 非正有限或当前已挂载卡片高度差 >2px（如参差 custom `renderCard`、`expandable` 展开变高）时回退完整渲染全部当前页卡片（无 `data-tiger-card-window`、无 scrollport、无垫片、列表根无 inline style）。`data-tiger-card-window` 仍在外层 `div[data-tiger-table-mobile="card"]` 上，格式仍为 `start-end`（当前页切片 exclusive end）。全选 Checkbox 与排序 Select 仍在 scrollport 外上方。
+- **不变的场景**　非卡片模式（默认/`table` 表格模式 DOM、虚拟行窗口、列窗口、垫片 `<td>` 与事件）不变；`rowSelection` 选择框 `aria-label` 仍按页内 `index + 1` 编号；公开 props 类型、事件与导出签名不变；未传 `cardItemHeight` 或回退分支的卡片结构与基点一致（卡片项外层新增 `data-tiger-card-item=""` 标识属性），卡片列表根 class `grid gap-3 p-3` 保留。
+- **迁移**　props 无需改动。若自定义 CSS、DOM 查询或测试依赖「`[data-tiger-table-mobile="card"]` 的直接子节点就是卡片项」或依赖「旧死窗口只渲染前 5 / 8 行」，改用 `[data-tiger-card-item]`（或 `[data-tiger-card-scrollport] [data-tiger-card-item]`）后代选择器并按新窗口行为断言。启用窗口时新增一个命名的 `role="region"` 地标与 Tab 停靠点，键盘顺序为「全选 → Sort → scrollport（默认可访问名 `Data table`）→ 卡片内可聚焦控件」，页面若有 `role="region"` 计数断言需留意。外部代码直接写 scrollport 的 DOM `scrollTop` 时请同时派发 `scroll` 事件以同步组件滚动状态。
+
 下一破坏性版本的迁移，按决策编号排列。
 
 ### FileManager onReorder / reorder 的 fromIndex、toIndex 改为移动前源层下标（O348，破坏性变更）

@@ -190,6 +190,134 @@ describe('Table', () => {
       expect(labels).toEqual(['Age'])
     })
 
+    it('reaches the end of a card window on scroll and falls back when unscrollable', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: `row-${index}` }))
+      const props = {
+        columns: [{ key: 'name', title: 'Name', cardTitle: true }],
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container } = await renderSettled(props)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const initialWindow = cardList.getAttribute('data-tiger-card-window')
+      expect(initialWindow).toBeTruthy()
+      expect(initialWindow).not.toBe('0-30')
+      expect(container.textContent).toContain('row-0')
+      expect(container.textContent).not.toContain('row-29')
+
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')
+      const target = scrollport ?? cardList
+      target.scrollTop = 100000
+      await fireEvent.scroll(target)
+      await nextTick()
+      expect(container.textContent).toContain('row-29')
+      expect(scrollport).toBeTruthy()
+      Object.defineProperty(scrollport!, 'clientHeight', { value: 120, configurable: true })
+      scrollport!.scrollTop = 100000
+      await fireEvent.scroll(scrollport!)
+      await nextTick()
+
+      expect(container.textContent).toContain('row-29')
+      const endWindow = cardList.getAttribute('data-tiger-card-window')!
+      expect(endWindow).not.toBe(initialWindow)
+      expect(Number(endWindow.split('-')[1])).toBe(30)
+
+      const fallback = await renderSettled({ ...props, virtualHeight: 0 })
+      const fallbackList = fallback.container.querySelector('[data-tiger-table-mobile="card"]')!
+      expect(fallbackList.getAttribute('data-tiger-card-window')).toBeNull()
+      expect(fallbackList.querySelector('[data-tiger-card-scrollport]')).toBeNull()
+      expect(fallback.container.textContent).toContain('row-29')
+    })
+
+    it('restores card scrollTop when patch clamps it and keeps late native scroll in sync', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: 'row-' + index }))
+      const { container } = await renderSettled({
+        columns: [{ key: 'name', title: 'Name', cardTitle: true }],
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      })
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')!
+      Object.defineProperty(scrollport, 'clientHeight', { value: 120, configurable: true })
+      Object.defineProperty(scrollport, 'scrollHeight', { value: 1968, configurable: true })
+
+      const targetTop = 1968 - 120
+      const clampedTop = 1704 - 120
+      scrollport.scrollTop = targetTop
+      scrollport.dispatchEvent(new Event('scroll'))
+      scrollport.scrollTop = clampedTop
+      await nextTick()
+      await nextTick()
+
+      expect(scrollport.scrollTop).toBe(targetTop)
+      expect(cardList.getAttribute('data-tiger-card-window')?.split('-')[1]).toBe('30')
+      expect(container.textContent).toContain('row-29')
+
+      await fireEvent.scroll(scrollport)
+      await nextTick()
+      expect(scrollport.scrollTop).toBe(targetTop)
+      expect(cardList.getAttribute('data-tiger-card-window')?.split('-')[1]).toBe('30')
+      expect(container.textContent).toContain('row-29')
+
+      scrollport.scrollTop = 660
+      await fireEvent.scroll(scrollport)
+      await nextTick()
+      expect(scrollport.scrollTop).toBe(660)
+      expect(cardList.getAttribute('data-tiger-card-window')).not.toBe('26-30')
+    })
+
+    it('exposes a focusable labeled card scrollport without rowSelection or row clicks', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: `row-${index}` }))
+      const props = {
+        columns: [{ key: 'name', title: 'Name', cardTitle: true }],
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, rerender } = await renderSettled(props)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')!
+      expect(scrollport).toBeTruthy()
+      expect(scrollport.getAttribute('tabindex')).toBe('0')
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      expect(container.textContent).not.toContain('row-29')
+      Object.defineProperty(scrollport, 'clientHeight', { value: 120, configurable: true })
+      Object.defineProperty(scrollport, 'scrollHeight', { value: 1968, configurable: true })
+
+      const axeOptions = {
+        runOnly: { type: 'tag' as const, values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+      }
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      scrollport.scrollTop = 100000
+      await fireEvent.scroll(scrollport)
+      await nextTick()
+      expect(container.textContent).toContain('row-29')
+      expect(scrollport.getAttribute('tabindex')).toBe('0')
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      await rerender({ ...props, ariaLabel: 'Custom cards' })
+      await nextTick()
+      expect(scrollport.getAttribute('aria-label')).toBe('Custom cards')
+    })
+
     it('respects a configurable cardBreakpoint', async () => {
       stubCardViewport(true)
       const { container } = await renderSettled({

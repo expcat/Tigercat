@@ -73,7 +73,7 @@ Note: `column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideabl
 - `scrollToIndex?`: `number`; default `-`. Scroll the virtual window so this row index is visible.
 - `sorts?`: `{ key: string; direction: 'asc' | 'desc' }[]`; default `-`. Controlled multi-sort. Order is the priority order. Omitted keeps the single `sort` state.
 - `columnWidths?`: `Record<string, number>`; default `-`. Controlled px override column.width. Unspecified widths use the first measurement.
-- `cardItemHeight?`: `number`; default `-`. Card-mode row height in px. A positive number virtualizes the card list. Unmeasured or...
+- `cardItemHeight?`: `number`; default `-`. Card-mode row height in px. Windows cards in their own scrollport. Uses measured stride...
 - `grid?`: `boolean`; default `false`. Grid keyboard. Default is the native table: header sort buttons, one row tab stop.
 - `collapsedGroupKeys?`: `string[]`; default `-`. Collapsed group keys. The header count stays the full group.
 - `groupBy?`: `string`; default `-`. Group rows by column key
