@@ -24,6 +24,7 @@
 | O352 | W3   | 双端 | TaskBoard 列根 key 未区分数字与同文本字符串列 ID                                 | I01-F81 | 同一看板同时含数字 1 与字符串 '1' 两列时，两端列节点 key 互不重复，React 无 duplicate key 警告，换序后列局部状态不串列。                                                                                                                                                      |
 | O353 | W3   | 双端 | TaskBoard 空列保留 role=list 却无 listitem 子项触发 axe aria-required-children   | I01-F82 | 含空列（含全空列、过滤后无可见卡、自定义 renderEmptyColumn / empty-column 插槽）的 TaskBoard 在未关闭任何规则的完整 axe（wcag2a/2aa/21a/21aa）下 aria-required-children 违规为 0；非空列卡片 listitem 计数与空列键盘 Enter 投放保持可用。                                     |
 | O354 | W3   | 双端 | List 拖拽 finishDrop 未防护 onDrop 回调内同步结束或替换会话导致的空引用异常      | I01-F83 | 在 ListReorderController 的 onDrop 用户回调内同步调用自身 endDrag(true)、clearSession、startDrag 替换会话、dispose 或 clearActiveListDrag 时，finishDrop 不抛 TypeError、不写入新会话的字段，且 onDragEnd、订阅通知与跨容器 peer 通知次数和顺序与不发生重入时的既有契约一致。 |
+| O355 | W3   | 双端 | TaskBoard 过滤高亮背景使卡片描述文字颜色对比度低于 WCAG 4.5:1                    | I01-F84 | 加载真实 Tailwind CSS（完整预编译样式表）后，TaskBoard 非空过滤高亮卡片在亮色（默认/modern 等亮色主题）与暗色主题下的描述文字与标题文字通过 axe color-contrast（WCAG AA ≥ 4.5:1），高亮态与非高亮态背景仍可视觉区分，且非过滤态颜色与公开 token 契约不变。                    |
 
 ## 实施与验证
 
@@ -108,6 +109,14 @@
 - **收益（以实测为准）**　onDrop 内同步取消/结束/替换会话、dispose 或 clearActiveListDrag 的 5 类重入路径 TypeError 次数由 5 次降为 0 次；替换会话场景新会话被误写 didDrop/endedAfterDrop 次数降为 0；正常无重入 drop 的事件与通知序列与基点逐项一致。
 - **消费方与回归**　两端 useDrag、Drag、DragEnhancements、List、Tree、FileManager，公开 Core createListReorderController 与 handleDrop；正常跨容器/同容器 drop、拖放取消（endDrag(true)）、onDragOver 内重入（applyDragOver 已防护，回归确认不回退）、订阅通知次数、跨容器数组提交与 clearActiveListDrag（注意 V-C30-05 关联 O236/D001 的口径，本任务不改 clearActiveListDrag 本身）。
 - **本地验证**　pnpm exec vitest run tests/core/list-reorder.spec.ts tests/core/drag.spec.ts tests/react/useDrag.spec.tsx tests/react/Drag.spec.tsx tests/vue/useDrag.spec.ts tests/vue/Drag.spec.ts
+
+### O355 TaskBoard 过滤高亮背景使卡片描述文字颜色对比度低于 WCAG 4.5:1
+
+- **现状**　packages/core/src/utils/task-board-view.ts:28 导出 kanbanFilterHighlightClasses = 'bg-[var(--tiger-warning)]/20'，卡片描述文字使用 text-[var(--tiger-text-secondary)]。O235 验证对话在 Chromium 149 正式 dist 加载真实 Tailwind CSS（亮色主题、--tiger-warning 为 #b45309）后跑完整 axe：高亮合成背景色 #e4d5cc 上 text-[var(--tiger-text-secondary)]（#6b7280）的 12px 常规字重描述文字对比度仅 3.38:1（低于 WCAG AA 要求的 4.5:1），20 张高亮卡报 20 个 color-contrast 违规节点；基点与 O235 改后 20/20 节点完全相同（属长期既有缺陷，非 O235 引入）。注意：TaskBoard 单测与多数浏览器探针在未加载完整 Tailwind CSS 的页面里跑 axe 时不会报 color-contrast（背景未被真实上色），因此必须在加载完整构建后 CSS 的页面中复测验收。暗色主题下 --tiger-warning（如 #fbbf24）20% 透明度叠加深色背景的对比度也需同步实测。
+- **实施**　只调整高亮态样式组合或高亮背景实现，不改动非过滤态文本颜色 token（--tiger-text-secondary 本身保持原值）与过滤逻辑。先在 Chromium 加载完整 Tailwind CSS 实测亮色默认主题与暗色主题下几种最小调整的效果（例如在不高亮背景处叠加纯高亮边框/左侧色条 + 更低透明度背景，或在保留 warning 色语义下改用达到 ≥4.5:1 的前景/背景组合：可测 bg-[var(--tiger-warning)]/8、/5、改为 outline/border 高亮加极浅底色，或高亮卡内描述文字改用 text-[var(--tiger-text)]（需核对 token 名称在 packages/core/src/theme-runtime 或 tailwind 配置中存在且非硬编码色值）等方案），选择同时满足亮色与暗色 color-contrast ≥4.5:1、高亮态肉眼可与非高亮态明确区分、SSR 无样式表时不报错的最小方案。若修改了共享常量 kanbanFilterHighlightClasses（定义在 packages/core/src/utils/task-board-view.ts:28），先确认它是否从 Core 根或子路径公开导出（grep packages/core/src 导出表并跑 pnpm api:baseline:check / docs:api:check）——若属公开导出且值变更，在报告中明确写出常量名与前后字符串供验证对话核对 CHANGELOG 与 API 基线（常量引用名和导出路径不变、仅 Tailwind 类字符串值调整）。若两端组件内还有各自的额外类拼接同步调整。更新或新增 axe color-contrast 测试时确保页面注入了真实编译后的高亮背景与文本颜色 CSS（或在测试里注入对应的计算后 CSS 变量与类规则，不要只断言类名存在）。
+- **收益（以实测为准）**　加载真实 Tailwind CSS 后，含高亮卡的 TaskBoard 完整 axe（wcag2a/2aa/21a/21aa，不关闭 color-contrast）在亮色与暗色主题下 color-contrast 违规由 20 条（20 张高亮卡）降为 0 条。
+- **消费方与回归**　TaskBoard 默认卡片标题/描述、自定义 renderCard / card slot（外部容器高亮样式对内部自定义文字的影响在报告中说明）、亮色/暗色主题切换、过滤与空白查询切换、SSR HTML、其他引用 kanbanFilterHighlightClasses 的位置（grep 全仓确认是否仅 TaskBoard 使用）。
+- **本地验证**　TIGER_A11Y=1 pnpm exec vitest run tests/core/kanban-utils.spec.ts tests/core/task-board-view.spec.ts tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts && pnpm test:a11y
 
 ## 测试空档与折并
 
