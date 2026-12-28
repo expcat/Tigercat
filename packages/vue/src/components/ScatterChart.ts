@@ -62,6 +62,11 @@ export interface VueScatterChartProps extends CoreScatterChartProps {
 
 export type ScatterChartProps = VueScatterChartProps
 
+interface ScatterGradientDef {
+  id: string
+  color: string
+}
+
 export const ScatterChart = defineComponent({
   name: 'TigerScatterChart',
   inheritAttrs: false,
@@ -253,6 +258,34 @@ export const ScatterChart = defineComponent({
       })
     )
 
+    const pointGradients = computed(() => {
+      if (!props.gradient) return { defs: [], fills: new Map<number, string>() }
+      const byKey = new Map<string, ScatterGradientDef>()
+      const fills = new Map<number, string>()
+      for (const point of points.value) {
+        const key = JSON.stringify([
+          'radial',
+          '35%',
+          '35%',
+          '65%',
+          'objectBoundingBox',
+          'pad',
+          [
+            ['0%', CHART_SURFACE_FILL, 0.5],
+            ['50%', point.color, 0.95],
+            ['100%', point.color, 1]
+          ]
+        ])
+        let def = byKey.get(key)
+        if (!def) {
+          def = { id: `${gradientPrefix}-g${byKey.size}`, color: point.color }
+          byKey.set(key, def)
+        }
+        fills.set(point.index, `url(#${def.id})`)
+      }
+      return { defs: Array.from(byKey.values()), fills }
+    })
+
     const legendItems = computed<ChartLegendItem[]>(() =>
       buildChartLegendItems({
         data: props.data,
@@ -296,11 +329,12 @@ export const ScatterChart = defineComponent({
         ? h(
             'defs',
             null,
-            points.value.map((point) =>
+            pointGradients.value.defs.map((def) =>
               h(
                 'radialGradient',
                 {
-                  id: `${gradientPrefix}-${point.index}`,
+                  id: def.id,
+                  key: def.id,
                   cx: '35%',
                   cy: '35%',
                   r: '65%'
@@ -313,12 +347,12 @@ export const ScatterChart = defineComponent({
                   }),
                   h('stop', {
                     offset: '50%',
-                    'stop-color': point.color,
+                    'stop-color': def.color,
                     'stop-opacity': '0.95'
                   }),
                   h('stop', {
                     offset: '100%',
-                    'stop-color': point.color,
+                    'stop-color': def.color,
                     'stop-opacity': '1'
                   })
                 ]
@@ -416,7 +450,9 @@ export const ScatterChart = defineComponent({
                       }
 
                       const shared = {
-                        fill: point.fill,
+                        fill: props.gradient
+                          ? pointGradients.value.fills.get(point.index)
+                          : point.fill,
                         opacity: hidden ? 0 : opacity,
                         'pointer-events': hidden ? 'none' : undefined,
                         stroke: props.pointBorderColor,

@@ -4,6 +4,36 @@
 
 ## Unreleased
 
+### Bar / Scatter 渐变 defs 去重后的内部 ID 变更（O207，行为与 DOM 结构变更说明）
+
+- **变化**　开启 `gradient`（默认开启）时，双端 `BarChart` 与 `ScatterChart` 在各自图表实例内部按完整解析后的渐变参数（渐变类型、坐标、`objectBoundingBox`、`pad` 及全部 stops 颜色与透明度）对 `<defs>` 去重：同色柱（`bar.color`）共享 1 个 `<linearGradient>`，同色点（`point.color`）共享 1 个 `<radialGradient>`。内部渐变 ID 后缀由按标记下标编号的 `${gradientPrefix}-${bar.index}` / `${gradientPrefix}-${point.index}`（如 `tiger-bar-grad-v-0-0`、`tiger-bar-grad-v-0-3`）改为按完整渐变参数首次出现顺序编号的 `${gradientPrefix}-g0`、`${gradientPrefix}-g1`…（实例前缀 `tiger-bar-grad-<id>` / `tiger-scatter-grad-<id>` 本身不变）。1,000 个同色标记时渐变定义数由 1,000 降为 1，`<defs>` 子树节点数分别减少 2,997（Bar）与 3,996（Scatter）；配色全不相同时定义数仍为标记数。各标记自身的 `fill="url(#…)"` 会自动指向对应的共享渐变 ID。
+- **不变的场景**　公开 props、事件、类型、包导出签名与 Core 布局输出均未改变；`objectBoundingBox` 渐变仍按每根柱 / 每个点自身的边界绘制，正常画布视觉、hover/selection/图例隐藏恢复状态与 `serializeChartSvg` / `downloadChartSvg` 导出 SVG 的视觉均不变（实测逐像素差异为 0）。`gradient=false` 时不渲染渐变 `<defs>`，标记仍为纯色 `fill`。去重只在单个图表实例内进行，同页多张图之间仍使用各自的实例前缀。
+- **迁移**　正常通过 `gradient`、`colors`、`barColor` 或数据项 `color` 控制外观的调用方**无需修改**。仅当自定义 CSS、测试快照或 DOM 脚本直接按「旧的下标渐变 ID」选择内部渐变，或依赖「`<defs>` 的渐变子节点数量等于标记数量 / 第 n 个子节点对应第 n 根柱」时，这些选择器将不再匹配对应标记。请改为读取标记自身的 `fill` 属性（`[data-bar-index]` / `[data-point-index]`）解析 `url(#id)` 定位定义，或直接用公开 props 覆盖外观：
+
+```diff
+ /* 旧：按标记下标 3 选择对应的内部渐变（多柱同色或重排后不再与下标一一对应） */
+-#tiger-bar-grad-v-0-3 stop {
+-  stop-opacity: 0.4;
+-}
+ /* 新：直接通过公开 prop / CSS 变量控制配色与填充，不依赖内部 defs ID */
++/* 或使用 .chart-bar svg [data-bar-index="3"] { fill: var(--my-fill); } 覆盖单柱填充 */
++
+ /* 旧：依赖 defs 第 4 个子节点就是第 4 根柱的渐变 */
+-svg > defs > linearGradient:nth-child(4) > stop:first-child {
+-  stop-opacity: 0.4;
+-}
+```
+
+```diff
+ // 旧：用数据下标拼内部渐变 ID 查询定义
+-const gradId = 'tiger-bar-grad-v-0-3'
+-const grad = document.getElementById(gradId)
++// 新：从目标柱的 fill="url(#id)" 读取实际共享渐变 ID，并在同一 SVG 内查找
++const bar = svg.querySelector('[data-bar-index="3"]')
++const match = /^url\(#([^)]+)\)$/.exec(bar?.getAttribute('fill') ?? '')
++const grad = match ? svg.querySelector('#' + CSS.escape(match[1])) : null
+```
+
 ### Table 稳定数据缓存边界与纯函数约定（O193，非破坏性缓存优化与使用约定说明）
 
 - **变化**　Table 内部把稳定数据准备（筛选、排序、分组重排、显示列与行键）与投影（页切片、分页信息、组块、选择状态、固定列偏移）分开缓存（Core 新增包内内部模块 `internal/table-pipeline.ts`，不进公开导出；公开 `resolveTableView` 签名不变）。React 对 `mergeTablePagination(pagination)` 按 `pagination` 对象引用缓存。在源数据、筛选与排序引用不变时，选择行、翻页、测量列宽/容器宽度变化或父组件无关重渲染不再重跑稳定段的 `sortFn` 与筛选函数；替换数据引用、改变筛选、改变排序、改变 `groupBy` 或切换 `remote` / `localProcessing` 仍会完整重算。

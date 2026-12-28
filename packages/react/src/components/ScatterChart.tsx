@@ -83,6 +83,11 @@ export interface ScatterChartProps
   labels?: Partial<TigerLocaleChart>
 }
 
+interface ScatterGradientDef {
+  id: string
+  color: string
+}
+
 export const ScatterChart: React.FC<ScatterChartProps> = ({
   width = 320,
   height = 200,
@@ -253,6 +258,34 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
     ]
   )
 
+  const pointGradients = useMemo(() => {
+    if (!gradient) return { defs: [], fills: new Map<number, string>() }
+    const byKey = new Map<string, ScatterGradientDef>()
+    const fills = new Map<number, string>()
+    for (const point of points) {
+      const key = JSON.stringify([
+        'radial',
+        '35%',
+        '35%',
+        '65%',
+        'objectBoundingBox',
+        'pad',
+        [
+          ['0%', CHART_SURFACE_FILL, 0.5],
+          ['50%', point.color, 0.95],
+          ['100%', point.color, 1]
+        ]
+      ])
+      let def = byKey.get(key)
+      if (!def) {
+        def = { id: `${gradientPrefix}-g${byKey.size}`, color: point.color }
+        byKey.set(key, def)
+      }
+      fills.set(point.index, `url(#${def.id})`)
+    }
+    return { defs: Array.from(byKey.values()), fills }
+  }, [points, gradient, gradientPrefix])
+
   const legendItems = useMemo<ChartLegendItem[]>(
     () =>
       buildChartLegendItems({
@@ -311,16 +344,11 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
       onResolvedSizeChange={onResolvedSizeChange}>
       {gradient && (
         <defs>
-          {points.map((point) => (
-            <radialGradient
-              key={`grad-${point.index}`}
-              id={`${gradientPrefix}-${point.index}`}
-              cx="35%"
-              cy="35%"
-              r="65%">
+          {pointGradients.defs.map((def) => (
+            <radialGradient key={def.id} id={def.id} cx="35%" cy="35%" r="65%">
               <stop offset="0%" stopColor={CHART_SURFACE_FILL} stopOpacity={0.5} />
-              <stop offset="50%" stopColor={point.color} stopOpacity={0.95} />
-              <stop offset="100%" stopColor={point.color} stopOpacity={1} />
+              <stop offset="50%" stopColor={def.color} stopOpacity={0.95} />
+              <stop offset="100%" stopColor={def.color} stopOpacity={1} />
             </radialGradient>
           ))}
         </defs>
@@ -379,7 +407,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
               ? `${Math.min(visualIndex * SCATTER_ENTRANCE_STAGGER_MS, SCATTER_ENTRANCE_STAGGER_MAX_MS)}ms`
               : undefined
           const sharedProps = {
-            fill: point.fill,
+            fill: gradient ? pointGradients.fills.get(point.index) : point.fill,
             opacity: hidden ? 0 : opacity,
             pointerEvents: hidden ? ('none' as const) : undefined,
             stroke: pointBorderColor,

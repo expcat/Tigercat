@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/vue'
+import { fireEvent, render, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { ScatterChart } from '@expcat/tigercat-vue/ScatterChart'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -201,6 +201,38 @@ describe('ScatterChart', () => {
     await fireEvent.mouseEnter(view.container.querySelector('circle[data-point-index]')!)
     expect(document.body.querySelector('[data-chart-tooltip]')?.textContent).toContain('第 1 个点')
   })
+  it('shares radial gradients by point color and restores solid fill without gradient', async () => {
+    const data = [
+      { x: 1, y: 2, color: '#6366f1' },
+      { x: 3, y: 4, color: 'var(--tiger-chart-2)' },
+      { x: 5, y: 6, color: '#6366f1' }
+    ]
+    const { container, rerender } = render(ScatterChart, {
+      props: { data, gradient: true, pointStyle: 'square', ...defaultSize }
+    })
+    const svg = container.querySelector('svg')!
+    expect(svg.querySelectorAll('defs > radialGradient')).toHaveLength(2)
+    const fills = Array.from(container.querySelectorAll('[data-point-index]')).map((n) =>
+      n.getAttribute('fill')
+    )
+    expect(fills[0]).toBe(fills[2])
+    expect(fills[0]).not.toBe(fills[1])
+    for (const fill of fills) {
+      const grad = svg.querySelector('#' + fill!.slice(5, -1))
+      expect(grad).not.toBeNull()
+      expect(grad!.querySelectorAll('stop')[1].getAttribute('stop-color')).toBe(
+        grad!.querySelectorAll('stop')[2].getAttribute('stop-color')
+      )
+    }
+    await rerender({ data, gradient: false, pointStyle: 'square', ...defaultSize })
+    expect(container.querySelectorAll('radialGradient')).toHaveLength(0)
+    expect(
+      Array.from(container.querySelectorAll('[data-point-index]')).map((n) =>
+        n.getAttribute('fill')
+      )
+    ).toEqual(['#6366f1', 'var(--tiger-chart-2)', '#6366f1'])
+  })
+
   it('removes legend-hidden points from accessible buttons and restores them on toggle', async () => {
     const user = userEvent.setup()
     const { container } = renderWithProps(ScatterChart, {

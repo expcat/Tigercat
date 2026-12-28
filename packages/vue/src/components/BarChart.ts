@@ -61,6 +61,11 @@ export interface VueBarChartProps extends CoreBarChartProps {
 
 export type BarChartProps = VueBarChartProps
 
+interface BarGradientDef {
+  id: string
+  color: string
+}
+
 export const BarChart = defineComponent({
   name: 'TigerBarChart',
   inheritAttrs: false,
@@ -359,6 +364,34 @@ export const BarChart = defineComponent({
       })
     )
 
+    const barGradients = computed(() => {
+      if (!props.gradient) return { defs: [], fills: new Map<number, string>() }
+      const byKey = new Map<string, BarGradientDef>()
+      const fills = new Map<number, string>()
+      for (const bar of bars.value) {
+        const key = JSON.stringify([
+          'linear',
+          '0',
+          '0',
+          '0',
+          '1',
+          'objectBoundingBox',
+          'pad',
+          [
+            ['0%', bar.color, 0.65],
+            ['100%', bar.color, 1]
+          ]
+        ])
+        let def = byKey.get(key)
+        if (!def) {
+          def = { id: `${gradientPrefix}-g${byKey.size}`, color: bar.color }
+          byKey.set(key, def)
+        }
+        fills.set(bar.index, `url(#${def.id})`)
+      }
+      return { defs: Array.from(byKey.values()), fills }
+    })
+
     const legendItems = computed<ChartLegendItem[]>(() =>
       buildChartLegendItems({
         data: props.data,
@@ -408,11 +441,12 @@ export const BarChart = defineComponent({
         ? h(
             'defs',
             null,
-            bars.value.map((bar) =>
+            barGradients.value.defs.map((def) =>
               h(
                 'linearGradient',
                 {
-                  id: `${gradientPrefix}-${bar.index}`,
+                  id: def.id,
+                  key: def.id,
                   x1: '0',
                   y1: '0',
                   x2: '0',
@@ -421,12 +455,12 @@ export const BarChart = defineComponent({
                 [
                   h('stop', {
                     offset: '0%',
-                    'stop-color': bar.color,
+                    'stop-color': def.color,
                     'stop-opacity': '0.65'
                   }),
                   h('stop', {
                     offset: '100%',
-                    'stop-color': bar.color,
+                    'stop-color': def.color,
                     'stop-opacity': '1'
                   })
                 ]
@@ -538,7 +572,7 @@ export const BarChart = defineComponent({
                         height: bar.height,
                         rx: corner.value.rx,
                         ry: corner.value.ry,
-                        fill: props.gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color,
+                        fill: props.gradient ? barGradients.value.fills.get(bar.index) : bar.color,
                         opacity: isLegendIndexHidden(bar.index)
                           ? 0
                           : getChartElementOpacity(bar.index, activeIndex.value, {

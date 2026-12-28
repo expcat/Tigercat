@@ -81,6 +81,37 @@ describe('BarChart', () => {
     expect(bars[0]).not.toHaveAttribute('role')
   })
 
+  it('shares gradient definitions by bar color across distinct colors and CSS variables', async () => {
+    const data = [
+      { x: 'A', y: 10, color: 'var(--tiger-primary)' },
+      { x: 'B', y: 20, color: '#10b981' },
+      { x: 'C', y: 30, color: 'var(--tiger-primary)' }
+    ]
+    const { container, rerender } = render(BarChart, {
+      props: { data, gradient: true, ...defaultSize }
+    })
+    const svg = container.querySelector('svg')!
+    expect(svg.querySelectorAll('defs > linearGradient')).toHaveLength(2)
+    const fills = Array.from(container.querySelectorAll('rect[data-bar-index]')).map((b) =>
+      b.getAttribute('fill')
+    )
+    expect(fills[0]).toBe(fills[2])
+    expect(fills[0]).not.toBe(fills[1])
+    for (const fill of fills) {
+      const grad = svg.querySelector('#' + fill!.slice(5, -1))!
+      expect(grad.querySelectorAll('stop')[1].getAttribute('stop-color')).toBe(
+        fills.indexOf(fill) === 1 ? '#10b981' : 'var(--tiger-primary)'
+      )
+    }
+    await rerender({ data, gradient: true, ...defaultSize })
+    expect(container.querySelectorAll('defs > linearGradient')).toHaveLength(2)
+    expect(
+      Array.from(container.querySelectorAll('rect[data-bar-index]')).map((b) =>
+        b.getAttribute('fill')
+      )
+    ).toEqual(fills)
+  })
+
   it('uses a single tab stop when selectable', () => {
     const { container } = renderWithProps(BarChart, {
       data: [

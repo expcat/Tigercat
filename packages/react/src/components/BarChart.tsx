@@ -61,6 +61,11 @@ export interface BarChartProps
   }
 }
 
+interface BarGradientDef {
+  id: string
+  color: string
+}
+
 export const BarChart: React.FC<BarChartProps> = ({
   width = 320,
   height = 200,
@@ -244,6 +249,34 @@ export const BarChart: React.FC<BarChartProps> = ({
     ]
   )
 
+  const barGradients = useMemo(() => {
+    if (!gradient) return { defs: [], fills: new Map<number, string>() }
+    const byKey = new Map<string, BarGradientDef>()
+    const fills = new Map<number, string>()
+    for (const bar of bars) {
+      const key = JSON.stringify([
+        'linear',
+        '0',
+        '0',
+        '0',
+        '1',
+        'objectBoundingBox',
+        'pad',
+        [
+          ['0%', bar.color, 0.65],
+          ['100%', bar.color, 1]
+        ]
+      ])
+      let def = byKey.get(key)
+      if (!def) {
+        def = { id: `${gradientPrefix}-g${byKey.size}`, color: bar.color }
+        byKey.set(key, def)
+      }
+      fills.set(bar.index, `url(#${def.id})`)
+    }
+    return { defs: Array.from(byKey.values()), fills }
+  }, [bars, gradient, gradientPrefix])
+
   const legendItems = useMemo<ChartLegendItem[]>(
     () =>
       buildChartLegendItems({
@@ -304,16 +337,10 @@ export const BarChart: React.FC<BarChartProps> = ({
       onResolvedSizeChange={onResolvedSizeChange}>
       {gradient && (
         <defs>
-          {bars.map((bar) => (
-            <linearGradient
-              key={`grad-${bar.index}`}
-              id={`${gradientPrefix}-${bar.index}`}
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1">
-              <stop offset="0%" stopColor={bar.color} stopOpacity={0.65} />
-              <stop offset="100%" stopColor={bar.color} stopOpacity={1} />
+          {barGradients.defs.map((def) => (
+            <linearGradient key={def.id} id={def.id} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={def.color} stopOpacity={0.65} />
+              <stop offset="100%" stopColor={def.color} stopOpacity={1} />
             </linearGradient>
           ))}
         </defs>
@@ -364,7 +391,7 @@ export const BarChart: React.FC<BarChartProps> = ({
               height={bar.height}
               rx={corner.rx}
               ry={corner.ry}
-              fill={gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color}
+              fill={gradient ? barGradients.fills.get(bar.index) : bar.color}
               opacity={
                 isLegendIndexHidden(bar.index)
                   ? 0

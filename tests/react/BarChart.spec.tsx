@@ -247,6 +247,41 @@ describe('BarChart', () => {
       expect(fill).toMatch(/^url\(#tiger-bar-grad-/)
     })
 
+    it('shares gradient definitions across bars with the same resolved parameters', () => {
+      const data = [
+        { x: 'A', y: 10, color: '#f00' },
+        { x: 'B', y: 20, color: 'var(--tiger-primary)' },
+        { x: 'C', y: 30, color: '#f00' },
+        { x: 'D', y: 40, color: 'var(--tiger-primary)' }
+      ]
+      const { container, rerender } = renderWithProps(BarChart, {
+        data,
+        gradient: true,
+        ...defaultSize
+      })
+      const svg = container.querySelector('svg')!
+      const defs = svg.querySelectorAll('defs > linearGradient')
+      expect(defs).toHaveLength(2)
+      const fills = Array.from(container.querySelectorAll('rect[data-bar-index]')).map((b) =>
+        b.getAttribute('fill')
+      )
+      expect(fills[0]).toBe(fills[2])
+      expect(fills[1]).toBe(fills[3])
+      expect(fills[0]).not.toBe(fills[1])
+      for (const fill of fills) {
+        expect(svg.querySelector('#' + fill!.slice(5, -1))).not.toBeNull()
+      }
+      const redId = fills[0]!.slice(5, -1)
+      expect(svg.querySelector('#' + redId + ' stop')?.getAttribute('stop-color')).toBe('#f00')
+      rerender(<BarChart data={data} gradient={true} {...defaultSize} />)
+      expect(container.querySelectorAll('defs > linearGradient')).toHaveLength(2)
+      expect(
+        Array.from(container.querySelectorAll('rect[data-bar-index]')).map((b) =>
+          b.getAttribute('fill')
+        )
+      ).toEqual(fills)
+    })
+
     it('clears hover on mouse leave', () => {
       const onHoveredIndexChange = vi.fn()
       const { container } = renderWithProps(BarChart, {
