@@ -346,50 +346,53 @@ export const BarChart: React.FC<BarChartProps> = ({
         />
       )}
       <ChartSeries data={data} type="bar">
-        {bars.map((bar) => (
-          <rect
-            key={`bar-${bar.index}`}
-            x={bar.x}
-            y={bar.y}
-            width={bar.width}
-            height={bar.height}
-            rx={corner.rx}
-            ry={corner.ry}
-            fill={gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color}
-            opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
-            pointerEvents={isLegendIndexHidden(bar.index) ? 'none' : undefined}
-            className={classNames(
-              animated && BAR_ANIMATED_CLASS,
-              interactive && barInteractiveClasses
-            )}
-            style={
-              corner.style
-                ? ({
-                    rx: 'var(--tiger-chart-bar-radius)',
-                    ry: 'var(--tiger-chart-bar-radius)'
-                  } as React.CSSProperties)
-                : undefined
-            }
-            tabIndex={
-              interactive && visibleIndexes.has(bar.index)
-                ? chartMarkTabIndex(bar.index, rovingIndex, visibleIndexes)
-                : undefined
-            }
-            role={interactive ? 'button' : undefined}
-            aria-hidden={interactive ? undefined : true}
-            aria-label={
-              interactive
-                ? (bar.datum.label ?? defaultXYTooltipFormatter(bar.datum, bar.index))
-                : undefined
-            }
-            data-bar-index={bar.index}
-            onMouseEnter={(e) => handleMouseEnter(bar.index, e)}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
-            onClick={() => handleClick(bar.index)}
-            onKeyDown={(e) => handleBarKeyDown(e, bar.index)}
-          />
-        ))}
+        {bars.map((bar) => {
+          const barInteractive = interactive && visibleIndexes.has(bar.index)
+          return (
+            <rect
+              key={`bar-${bar.index}`}
+              x={bar.x}
+              y={bar.y}
+              width={bar.width}
+              height={bar.height}
+              rx={corner.rx}
+              ry={corner.ry}
+              fill={gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color}
+              opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
+              pointerEvents={isLegendIndexHidden(bar.index) ? 'none' : undefined}
+              className={classNames(
+                animated && BAR_ANIMATED_CLASS,
+                interactive && barInteractiveClasses
+              )}
+              style={
+                corner.style
+                  ? ({
+                      rx: 'var(--tiger-chart-bar-radius)',
+                      ry: 'var(--tiger-chart-bar-radius)'
+                    } as React.CSSProperties)
+                  : undefined
+              }
+              tabIndex={
+                interactive && visibleIndexes.has(bar.index)
+                  ? chartMarkTabIndex(bar.index, rovingIndex, visibleIndexes)
+                  : undefined
+              }
+              role={barInteractive ? 'button' : undefined}
+              aria-hidden={barInteractive ? undefined : true}
+              aria-label={
+                barInteractive
+                  ? (bar.datum.label ?? defaultXYTooltipFormatter(bar.datum, bar.index))
+                  : undefined
+              }
+              data-bar-index={bar.index}
+              onMouseEnter={(e) => handleMouseEnter(bar.index, e)}
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+              onClick={() => handleClick(bar.index)}
+              onKeyDown={(e) => handleBarKeyDown(e, bar.index)}
+            />
+          )
+        })}
       </ChartSeries>
       {showValueLabels &&
         bars.map((bar) => {
@@ -409,6 +412,7 @@ export const BarChart: React.FC<BarChartProps> = ({
               dominantBaseline={isInside ? 'central' : bar.negative ? 'hanging' : 'auto'}
               className={isInside ? barValueLabelInsideClasses : barValueLabelClasses}
               opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
+              aria-hidden={isLegendIndexHidden(bar.index) ? true : undefined}
               data-value-label="">
               {labelText}
             </text>

@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createSSRApp, h, nextTick } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { fireEvent, render, waitFor } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { LineChart } from '@expcat/tigercat-vue/LineChart'
 import { AreaChart } from '@expcat/tigercat-vue/AreaChart'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -414,5 +415,40 @@ describe('LineChart', () => {
       })
     )
     expect(html).toContain('aria-label="折线图"')
+  })
+
+  it('removes legend-hidden points from accessible buttons and restores them on toggle', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProps(LineChart, {
+      series: [
+        { name: 'Hidden', data: basicData.map((d, i) => ({ ...d, label: `H${i}` })) },
+        { name: 'Visible', data: basicData.map((d, i) => ({ ...d, label: `V${i}` })) }
+      ],
+      showLegend: true,
+      hoverable: true,
+      selectable: true,
+      ...defaultSize
+    })
+    const legend = container.querySelectorAll('button[data-legend-item]')[0]
+    legend.focus()
+    await user.keyboard('{Enter}')
+
+    const groups = container.querySelectorAll('g[data-series-type="line"]')
+    const hiddenPoints = groups[0].querySelectorAll('circle[data-point-index]')
+    expect(hiddenPoints.length).toBeGreaterThan(0)
+    for (const point of hiddenPoints) {
+      expect(point).not.toHaveAttribute('role')
+      expect(point).not.toHaveAttribute('aria-label')
+      expect(point).not.toHaveAttribute('tabindex')
+      expect(point).toHaveAttribute('aria-hidden', 'true')
+    }
+    expect(groups[1].querySelector('circle[tabindex="0"]')).toBeTruthy()
+
+    await user.keyboard('{Enter}')
+    expect(hiddenPoints[0]).toHaveAttribute('role', 'button')
+    expect(hiddenPoints[0]).toHaveAttribute('aria-label', 'H0')
+    expect(hiddenPoints[0]).not.toHaveAttribute('aria-hidden')
+    await fireEvent.focus(hiddenPoints[0])
+    expect(hiddenPoints[0]).toHaveAttribute('tabindex', '0')
   })
 })

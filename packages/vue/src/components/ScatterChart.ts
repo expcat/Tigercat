@@ -386,6 +386,7 @@ export const ScatterChart = defineComponent({
                         props.hoverable ||
                         props.selectable ||
                         typeof props.onPointClick === 'function'
+                      const pointInteractive = !hidden && interactive
                       const filterStyle = point.isHovered ? getScatterHoverShadow() : undefined
                       const animDelay =
                         props.animated && mounted.value && !hidden
@@ -413,9 +414,9 @@ export const ScatterChart = defineComponent({
                           interactive && !hidden
                             ? chartMarkTabIndex(point.index, rovingIndex, visibleIndexes)
                             : undefined,
-                        role: interactive ? 'button' : undefined,
-                        'aria-hidden': interactive ? undefined : true,
-                        'aria-label': interactive
+                        role: pointInteractive ? 'button' : undefined,
+                        'aria-hidden': pointInteractive ? undefined : true,
+                        'aria-label': pointInteractive
                           ? (point.datum.label ??
                             formatChartTemplate(labels.value.pointAriaLabel, {
                               index: point.index + 1,

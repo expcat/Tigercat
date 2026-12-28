@@ -449,6 +449,7 @@ export const BarChart = defineComponent({
                   'dominant-baseline': isInside ? 'central' : bar.negative ? 'hanging' : 'auto',
                   class: isInside ? barValueLabelInsideClasses : barValueLabelClasses,
                   opacity: isLegendIndexHidden(bar.index) ? 0 : bar.opacity,
+                  'aria-hidden': isLegendIndexHidden(bar.index) ? true : undefined,
                   'data-value-label': ''
                 },
                 labelText
@@ -516,8 +517,9 @@ export const BarChart = defineComponent({
                 },
                 {
                   default: () =>
-                    bars.value.map((bar) =>
-                      h('rect', {
+                    bars.value.map((bar) => {
+                      const barInteractive = interactive.value && visibleIndexes.has(bar.index)
+                      return h('rect', {
                         key: `bar-${bar.index}`,
                         x: bar.x,
                         y: bar.y,
@@ -537,9 +539,9 @@ export const BarChart = defineComponent({
                           interactive.value && visibleIndexes.has(bar.index)
                             ? chartMarkTabIndex(bar.index, rovingIndex, visibleIndexes)
                             : undefined,
-                        role: interactive.value ? 'button' : undefined,
-                        'aria-hidden': interactive.value ? undefined : true,
-                        'aria-label': interactive.value
+                        role: barInteractive ? 'button' : undefined,
+                        'aria-hidden': barInteractive ? undefined : true,
+                        'aria-label': barInteractive
                           ? (bar.datum.label ?? defaultXYTooltipFormatter(bar.datum, bar.index))
                           : undefined,
                         'data-bar-index': bar.index,
@@ -549,7 +551,7 @@ export const BarChart = defineComponent({
                         onClick: () => handleClick(bar.index),
                         onKeydown: (e: KeyboardEvent) => handleBarKeyDown(e, bar.index)
                       })
-                    )
+                    })
                 }
               ),
               ...valueLabels

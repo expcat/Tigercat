@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { ScatterChart } from '@expcat/tigercat-vue/ScatterChart'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
@@ -200,6 +201,37 @@ describe('ScatterChart', () => {
     await fireEvent.mouseEnter(view.container.querySelector('circle[data-point-index]')!)
     expect(document.body.querySelector('[data-chart-tooltip]')?.textContent).toContain('第 1 个点')
   })
+  it('removes legend-hidden points from accessible buttons and restores them on toggle', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProps(ScatterChart, {
+      data: [
+        { x: 10, y: 20, label: 'P1' },
+        { x: 30, y: 40, label: 'P2' }
+      ],
+      pointStyle: 'diamond',
+      showLegend: true,
+      hoverable: true,
+      selectable: true,
+      ...defaultSize
+    })
+    const legend = container.querySelectorAll('button[data-legend-item]')[0]
+    legend.focus()
+    await user.keyboard('{Enter}')
+
+    const firstMark = container.querySelector('[data-point-index="0"]')!
+    expect(firstMark).toHaveAttribute('aria-hidden', 'true')
+    expect(firstMark).not.toHaveAttribute('role')
+    expect(firstMark).not.toHaveAttribute('aria-label')
+    expect(firstMark).not.toHaveAttribute('tabindex')
+
+    await user.keyboard('{Enter}')
+    expect(firstMark).not.toHaveAttribute('aria-hidden')
+    expect(firstMark).toHaveAttribute('role', 'button')
+    expect(firstMark).toHaveAttribute('aria-label', 'P1')
+    await fireEvent.focus(firstMark)
+    expect(firstMark).toHaveAttribute('tabindex', '0')
+  })
+
   it('ignores hover and click on legend-hidden marks', async () => {
     const onHover = vi.fn()
     const onClick = vi.fn()

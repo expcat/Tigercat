@@ -714,7 +714,8 @@ export const LineChart = defineComponent({
                                 const datum =
                                   resolvedSeries.value[sd.seriesIndex]?.data?.[point.pointIndex]
                                 const pointInteractive =
-                                  props.hoverable || props.selectable || pointClickable
+                                  !isLegendIndexHidden(sd.seriesIndex) &&
+                                  (props.hoverable || props.selectable || pointClickable)
                                 return h('circle', {
                                   key: `point-${sd.seriesKey}-${point.pointIndex}`,
                                   cx: point.x,
@@ -744,15 +745,14 @@ export const LineChart = defineComponent({
                                         y: String(datum?.y ?? '')
                                       }))
                                     : undefined,
-                                  tabindex:
-                                    !isLegendIndexHidden(sd.seriesIndex) && pointInteractive
-                                      ? chartPointTabIndex(
-                                          sd.seriesIndex,
-                                          point.pointIndex,
-                                          hoveredPointInfo.value,
-                                          flatPoints.value
-                                        )
-                                      : undefined,
+                                  tabindex: pointInteractive
+                                    ? chartPointTabIndex(
+                                        sd.seriesIndex,
+                                        point.pointIndex,
+                                        hoveredPointInfo.value,
+                                        flatPoints.value
+                                      )
+                                    : undefined,
                                   'data-point-index': point.pointIndex,
                                   'data-series-key': sd.seriesKey,
                                   'aria-describedby':
@@ -774,31 +774,33 @@ export const LineChart = defineComponent({
                                     e.stopPropagation()
                                     handlePointClick(sd.seriesIndex, point.pointIndex)
                                   },
-                                  onFocus: trackPointHover
-                                    ? (e: FocusEvent) => {
-                                        if (e.currentTarget instanceof SVGElement) {
-                                          keyboardPoint.value = e.currentTarget.matches(
-                                            ':focus-visible'
-                                          )
-                                            ? {
-                                                seriesIndex: sd.seriesIndex,
-                                                pointIndex: point.pointIndex
-                                              }
-                                            : null
-                                          showPointTooltipFromElement(
-                                            e.currentTarget,
-                                            sd.seriesIndex,
-                                            point.pointIndex
-                                          )
+                                  onFocus:
+                                    trackPointHover && !isLegendIndexHidden(sd.seriesIndex)
+                                      ? (e: FocusEvent) => {
+                                          if (e.currentTarget instanceof SVGElement) {
+                                            keyboardPoint.value = e.currentTarget.matches(
+                                              ':focus-visible'
+                                            )
+                                              ? {
+                                                  seriesIndex: sd.seriesIndex,
+                                                  pointIndex: point.pointIndex
+                                                }
+                                              : null
+                                            showPointTooltipFromElement(
+                                              e.currentTarget,
+                                              sd.seriesIndex,
+                                              point.pointIndex
+                                            )
+                                          }
                                         }
-                                      }
-                                    : undefined,
-                                  onBlur: trackPointHover
-                                    ? (e: MouseEvent) => {
-                                        keyboardPoint.value = null
-                                        handlePointMouseLeave(e)
-                                      }
-                                    : undefined,
+                                      : undefined,
+                                  onBlur:
+                                    trackPointHover && !isLegendIndexHidden(sd.seriesIndex)
+                                      ? (e: MouseEvent) => {
+                                          keyboardPoint.value = null
+                                          handlePointMouseLeave(e)
+                                        }
+                                      : undefined,
                                   onKeydown: pointInteractive
                                     ? (e: KeyboardEvent) =>
                                         handlePointKeydown(e, sd.seriesIndex, point.pointIndex)

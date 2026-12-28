@@ -362,6 +362,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
       <ChartSeries data={data} type="scatter">
         {points.map((point, visualIndex) => {
           const hidden = !visibleIndexes.has(point.index)
+          const pointInteractive = !hidden && interactive
           const filterStyle = point.isHovered ? getScatterHoverShadow() : undefined
           const animDelay =
             animated && mounted && !hidden
@@ -387,9 +388,9 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
               interactive && !hidden
                 ? chartMarkTabIndex(point.index, rovingIndex, visibleIndexes)
                 : undefined,
-            role: interactive ? ('button' as const) : undefined,
-            'aria-hidden': interactive ? undefined : true,
-            'aria-label': interactive
+            role: pointInteractive ? ('button' as const) : undefined,
+            'aria-hidden': pointInteractive ? undefined : true,
+            'aria-label': pointInteractive
               ? (point.datum.label ??
                 formatChartTemplate(labels.pointAriaLabel, {
                   index: point.index + 1,

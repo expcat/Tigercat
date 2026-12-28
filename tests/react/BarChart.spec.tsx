@@ -4,6 +4,7 @@ import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils/render-helpers-react'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MockResizeObserver } from '../utils/mock-observers'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
@@ -372,6 +373,41 @@ describe('BarChart', () => {
       expect(tallest).toBeLessThan(200)
     })
   })
+  it('hides legend-toggled bars and value labels from accessibility and restores them', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProps(BarChart, {
+      data: [
+        { x: 'Mon', y: 10, label: 'Mon10' },
+        { x: 'Tue', y: 20, label: 'Tue20' }
+      ],
+      showLegend: true,
+      showValueLabels: true,
+      hoverable: true,
+      selectable: true,
+      ...defaultSize
+    })
+    const legend = container.querySelectorAll('button[data-legend-item]')[0]
+    legend.focus()
+    await user.keyboard('{Enter}')
+
+    const bars = container.querySelectorAll('rect[data-bar-index]')
+    expect(bars[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(bars[0]).not.toHaveAttribute('role')
+    expect(bars[0]).not.toHaveAttribute('aria-label')
+    expect(bars[0]).not.toHaveAttribute('tabindex')
+    const labels = container.querySelectorAll('[data-value-label]')
+    expect(labels[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(labels[1]).not.toHaveAttribute('aria-hidden')
+    expect(bars[1]).toHaveAttribute('role', 'button')
+    expect(bars[1]).toHaveAttribute('tabindex', '0')
+
+    await user.keyboard('{Enter}')
+    expect(bars[0]).not.toHaveAttribute('aria-hidden')
+    expect(bars[0]).toHaveAttribute('role', 'button')
+    expect(bars[0]).toHaveAttribute('aria-label', 'Mon10')
+    expect(labels[0]).not.toHaveAttribute('aria-hidden')
+  })
+
   it('toggles each bar independently and ignores a hidden bar', async () => {
     const onHover = vi.fn()
     const onBarClick = vi.fn()

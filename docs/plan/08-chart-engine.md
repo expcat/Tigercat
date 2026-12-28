@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                               |
 | ---- | ---- | ---- | ------------------------------------------------------- | ------- | -------------------------------------------------------- |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言  | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。        |
-| O202 | W3   | 双端 | 图例隐藏的柱、散点和 Vue 折线点仍暴露为可访问按钮       | C26-F02 | 隐藏系列不再提供可聚焦的按钮，恢复后可导航。             |
 | O203 | W3   | 双端 | Line 与 Scatter 没有把显式无障碍名称传到 SVG            | C26-F03 | 显式可访问名称传到 Line/Scatter 的 SVG。                 |
 | O204 | W3   | 双端 | 分类 Line、Area 与 Bar 在布局时为每点扫描轴域           | C26-F05 | 分类轴以索引查找替代逐点扫域，重复/混合输入仍对齐。      |
 | O205 | W3   | 双端 | 悬停切换会重跑四种图表的全量几何                        | C26-F06 | 切换悬停仅改提示，四图不重算稳定几何。                   |
@@ -58,14 +57,6 @@
 | React 初始值与 enter        | 将 `:52–56` 的初始坐标断言并入 `:44–50`。把 `:77–89` 的坐标断言加到 `:60–75` 的同一次 enter，沿用该事件坐标，同时检查索引和回调。                          |
 | React 首次点击与重复点击    | 把 `:240–251` 的首次选中和点击回调断言加到 `:253–267` 已有的首次点击，再维持二次点击清空。                                                                 |
 | React 图例悬停与离开        | 将 `:352–362` 的 `onHoveredIndexChange(1)` 断言移入 `:364–378` 的 hover 阶段，照跑原 leave 与状态断言。                                                    |
-
-### O202 图例隐藏的柱、散点和 Vue 折线点仍暴露为可访问按钮
-
-- **现状**　Vue Line 在 `packages/vue/src/components/LineChart.ts:703–704,722–740` 由 `pointInteractive` 写 role/名字，仅 tabindex 检查隐藏。React Line `packages/react/src/components/LineChart.tsx:518–520,541–561`、React Area `packages/react/src/components/AreaChart.tsx:534–536,557–575`、Vue Area `packages/vue/src/components/AreaChart.ts:716–718,736–751` 先合并可见与可交互条件。Chromium 用 Enter 切换首个图例项，Vue Line 仍在 SVG 的无障碍树列出 2 个隐藏点，四个 Bar/Scatter 样本均还能按隐藏标记名取到 1 个 button。
-- **实施**　五处使用现有 visible/hidden 条件计算每标记的可交互性，并在隐藏时赋予 `aria-hidden=true`。Bar 的隐藏柱值标签也应与该柱遵循同一可见性。复用 Line/Area 已有条件形式，约五处局部绑定。继续保留输入序号、绘制范围、动画、退出指针事件和图例本身。
-- **收益（实测依据）**　影响 Vue Line 与两端 Bar、Scatter 五条路径，读屏能跳过已经隐藏的数据。
-- **消费方与回归**　逐点点击、键盘 roving focus、受控选中、动画类、Bar 的值标签与 Scatter 的圆/菱形快路径。已有隐藏用例聚焦 pointer、点击、焦点及 tooltip，须保留这些独立断言。打开图例后恢复原有标记名与可读值。Demo 为交互图例。
-- **本地验证**　`pnpm test:group:charts`。
 
 ### O203 Line 与 Scatter 没有把显式无障碍名称传到 SVG
 
