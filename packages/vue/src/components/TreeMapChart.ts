@@ -251,13 +251,15 @@ export const TreeMapChart = defineComponent({
                     )
                   )
                 : []),
-              ...current.map((node) =>
-                h(
-                  'clipPath',
-                  { key: `clip-${node.index}`, id: `${gradientPrefix}-clip-${node.index}` },
-                  [h('rect', { x: node.x, y: node.y, width: node.w, height: node.h })]
+              ...current
+                .filter((node) => props.showLabels && node.showLabel)
+                .map((node) =>
+                  h(
+                    'clipPath',
+                    { key: `clip-${node.index}`, id: `${gradientPrefix}-clip-${node.index}` },
+                    [h('rect', { x: node.x, y: node.y, width: node.w, height: node.h })]
+                  )
                 )
-              )
             ]),
             h(
               'g',

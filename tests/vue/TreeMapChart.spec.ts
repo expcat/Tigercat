@@ -40,6 +40,48 @@ describe('TreeMapChart (Vue)', () => {
     expect(container.querySelectorAll('[data-treemap-node]')).toHaveLength(4)
   })
 
+  it('only creates clip paths referenced by rendered labels across label and legend updates', async () => {
+    const data = Array.from({ length: 144 }, (_, i) => ({ label: `Leaf ${i}`, value: 1 }))
+    const { container, rerender } = renderWithProps(TreeMapChart, {
+      data,
+      width: 640,
+      height: 360,
+      responsive: false,
+      gradient: false,
+      showLegend: true,
+      selectable: true,
+      showLabels: false
+    })
+    const assertClipsMatchLabels = () => {
+      const clips = Array.from(container.querySelectorAll('clipPath'))
+      const ids = new Set(clips.map((clip) => clip.id))
+      const texts = Array.from(container.querySelectorAll('text'))
+      const refs = texts.map((text) => (text.getAttribute('clip-path') ?? '').slice(5, -1))
+      expect(clips.length).toBe(refs.length)
+      expect(new Set(refs)).toEqual(ids)
+      for (const id of refs) expect(container.querySelector(`#${CSS.escape(id)}`)).not.toBeNull()
+      return clips
+    }
+
+    expect(assertClipsMatchLabels()).toHaveLength(0)
+    expect(container.querySelectorAll('[data-treemap-node]')).toHaveLength(144)
+
+    await rerender({ showLabels: true })
+    expect(assertClipsMatchLabels()).toHaveLength(9)
+    expect(container.querySelectorAll('text')).toHaveLength(9)
+
+    await fireEvent.click(container.querySelector('[data-legend-item]')!)
+    const hiddenRefs = Array.from(container.querySelectorAll('text')).map((text) =>
+      (text.getAttribute('clip-path') ?? '').slice(5, -1)
+    )
+    for (const id of hiddenRefs)
+      expect(container.querySelector(`#${CSS.escape(id)}`)).not.toBeNull()
+
+    await rerender({ minLabelSize: 100, showLegend: false })
+    expect(assertClipsMatchLabels()).toHaveLength(0)
+    expect(container.querySelectorAll('text')).toHaveLength(0)
+  })
+
   it('renders empty state with no data', () => {
     const { container } = renderWithProps(TreeMapChart, { data: [], ...defaultSize })
     expect(container.querySelectorAll('[data-treemap-node]')).toHaveLength(0)

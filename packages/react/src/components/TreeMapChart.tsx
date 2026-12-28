@@ -238,11 +238,13 @@ export const TreeMapChart: React.FC<TreeMapChartProps> = ({
               <stop offset="100%" stopColor={node.color} stopOpacity={0.7} />
             </linearGradient>
           ))}
-        {nodes.map((node) => (
-          <clipPath key={`clip-${node.index}`} id={`${gradientPrefix}-clip-${node.index}`}>
-            <rect x={node.x} y={node.y} width={node.w} height={node.h} />
-          </clipPath>
-        ))}
+        {nodes
+          .filter((node) => showLabels && node.showLabel)
+          .map((node) => (
+            <clipPath key={`clip-${node.index}`} id={`${gradientPrefix}-clip-${node.index}`}>
+              <rect x={node.x} y={node.y} width={node.w} height={node.h} />
+            </clipPath>
+          ))}
       </defs>
       <g data-series-type="treemap">
         {nodes.map((node) => {
