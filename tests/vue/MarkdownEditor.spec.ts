@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent } from '@testing-library/vue'
 import { h, nextTick } from 'vue'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -252,6 +252,60 @@ describe('MarkdownEditor', () => {
         expect(container.querySelector('[aria-label="Markdown preview"]')).toBeTruthy()
         expect(container.querySelector('textarea')).toBeNull()
       })
+    })
+
+    it('skips rendering while preview is hidden and shows latest sanitized html on reopen', async () => {
+      vi.useFakeTimers()
+      try {
+        await withNarrowViewport(async () => {
+          const render = vi.fn((md: string) => `<p>${md}</p><script>evil()</script>`)
+          const { container, rerender, getByRole } = renderEditor({
+            mode: 'edit',
+            showModeSwitch: false,
+            renderer: { render }
+          })
+          await nextTick()
+          expect(render).not.toHaveBeenCalled()
+          expect(container.querySelector('[aria-label="Markdown preview"]')).toBeNull()
+
+          await rerender({ modelValue: '# Draft <img src=x onerror=alert(1)>', mode: 'edit' })
+          await vi.advanceTimersByTimeAsync(500)
+          expect(render).not.toHaveBeenCalled()
+
+          await rerender({ mode: 'split' })
+          await nextTick()
+          await vi.advanceTimersByTimeAsync(500)
+          expect(render).not.toHaveBeenCalled()
+
+          await fireEvent.click(getByRole('button', { name: 'Preview' }))
+          await vi.advanceTimersByTimeAsync(200)
+          const preview = container.querySelector('[aria-label="Markdown preview"]') as HTMLElement
+          expect(render).toHaveBeenCalledTimes(1)
+          expect(render).toHaveBeenLastCalledWith('# Draft <img src=x onerror=alert(1)>')
+          expect(preview.innerHTML).toContain('<p># Draft ')
+          expect(preview.querySelector('script')).toBeNull()
+          expect(preview.innerHTML).not.toContain('onerror')
+
+          await rerender({ mode: 'preview', modelValue: '# First' })
+          await nextTick()
+          render.mockClear()
+          const secondRender = rerender({ modelValue: '# Second' })
+          await vi.advanceTimersByTimeAsync(199)
+          await secondRender
+          expect(render).not.toHaveBeenCalled()
+          await vi.advanceTimersByTimeAsync(1)
+          await nextTick()
+          expect(render).toHaveBeenCalledTimes(1)
+          expect(preview.innerHTML).toContain('# Second')
+
+          await rerender({ modelValue: '# Pending' })
+          await rerender({ mode: 'edit' })
+          await vi.advanceTimersByTimeAsync(500)
+          expect(render).toHaveBeenCalledTimes(1)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('focuses its own textarea from the outline button', async () => {

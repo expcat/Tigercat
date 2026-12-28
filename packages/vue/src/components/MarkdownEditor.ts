@@ -179,12 +179,23 @@ export const MarkdownEditor = defineComponent({
     )
     const showEditor = computed(() => panes.value.edit)
     const showPreview = computed(() => panes.value.preview)
-    previewHtml.value = renderMarkdownToHtml(currentValue.value, props.renderer)
+    if (showPreview.value) {
+      previewHtml.value = renderMarkdownToHtml(currentValue.value, props.renderer)
+    }
     let previewTimer = 0
-    watch([currentValue, () => props.renderer], () => {
-      if (previewTimer) window.clearTimeout(previewTimer)
+    watch([currentValue, () => props.renderer, showPreview], (_, prev) => {
+      if (previewTimer) {
+        window.clearTimeout(previewTimer)
+        previewTimer = 0
+      }
+      if (!showPreview.value) return
+      if (!prev[2]) {
+        previewHtml.value = renderMarkdownToHtml(currentValue.value, props.renderer)
+        return
+      }
       previewTimer = window.setTimeout(() => {
         previewTimer = 0
+        if (!showPreview.value) return
         previewHtml.value = renderMarkdownToHtml(currentValue.value, props.renderer)
       }, 200)
     })

@@ -3,8 +3,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
-import React from 'react'
+import { act, render, fireEvent } from '@testing-library/react'
+import React, { Suspense, startTransition, useState } from 'react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { MarkdownEditor } from '@expcat/tigercat-react/MarkdownEditor'
 import { zhCN } from '../../packages/core/src/utils/i18n/locales/zh-CN'
@@ -249,6 +249,185 @@ describe('MarkdownEditor', () => {
         expect(container.querySelector('[aria-label="Markdown preview"]')).toBeTruthy()
         expect(container.querySelector('textarea')).toBeNull()
       })
+    })
+
+    it('skips rendering while preview is hidden and shows latest sanitized html on reopen', async () => {
+      vi.useFakeTimers()
+      try {
+        await withNarrowViewport(async () => {
+          const renderMarkdown = vi.fn((md: string) => `<p>${md}</p><script>evil()</script>`)
+          const { container, rerender, getByRole } = render(
+            <MarkdownEditor
+              value="# Initial"
+              mode="edit"
+              showModeSwitch={false}
+              renderer={{ render: renderMarkdown }}
+            />
+          )
+          expect(renderMarkdown).not.toHaveBeenCalled()
+          expect(container.querySelector('[aria-label="Markdown preview"]')).toBeNull()
+
+          rerender(
+            <MarkdownEditor
+              value="# Draft <img src=x onerror=alert(1)>"
+              mode="edit"
+              showModeSwitch={false}
+              renderer={{ render: renderMarkdown }}
+            />
+          )
+          act(() => {
+            vi.advanceTimersByTime(500)
+          })
+          expect(renderMarkdown).not.toHaveBeenCalled()
+
+          rerender(
+            <MarkdownEditor
+              value="# Draft <img src=x onerror=alert(1)>"
+              mode="split"
+              showModeSwitch={false}
+              renderer={{ render: renderMarkdown }}
+            />
+          )
+          act(() => {
+            vi.advanceTimersByTime(500)
+          })
+          expect(renderMarkdown).not.toHaveBeenCalled()
+
+          fireEvent.click(getByRole('button', { name: 'Preview' }))
+          const preview = container.querySelector('[aria-label="Markdown preview"]') as HTMLElement
+          expect(renderMarkdown).toHaveBeenCalledTimes(1)
+          expect(renderMarkdown).toHaveBeenLastCalledWith('# Draft <img src=x onerror=alert(1)>')
+          expect(preview.innerHTML).toContain('<p># Draft ')
+          expect(preview.querySelector('script')).toBeNull()
+          expect(preview.innerHTML).not.toContain('onerror')
+
+          rerender(
+            <MarkdownEditor value="# First" mode="preview" renderer={{ render: renderMarkdown }} />
+          )
+          renderMarkdown.mockClear()
+          rerender(
+            <MarkdownEditor value="# Second" mode="preview" renderer={{ render: renderMarkdown }} />
+          )
+          act(() => {
+            vi.advanceTimersByTime(199)
+          })
+          expect(renderMarkdown).not.toHaveBeenCalled()
+          act(() => {
+            vi.advanceTimersByTime(1)
+          })
+          expect(renderMarkdown).toHaveBeenCalledTimes(1)
+          expect(preview.innerHTML).toContain('# Second')
+
+          rerender(
+            <MarkdownEditor
+              value="# Pending"
+              mode="preview"
+              renderer={{ render: renderMarkdown }}
+            />
+          )
+          rerender(
+            <MarkdownEditor value="# Pending" mode="edit" renderer={{ render: renderMarkdown }} />
+          )
+          act(() => {
+            vi.advanceTimersByTime(500)
+          })
+          expect(renderMarkdown).toHaveBeenCalledTimes(1)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('renders latest sanitized html immediately when a transition restoring preview is interrupted', async () => {
+      const never = new Promise<never>(() => {})
+      const getPreview = (root: HTMLElement) =>
+        root.querySelector('[aria-label="Markdown preview"]') as HTMLElement | null
+
+      for (const initialMode of ['edit', 'preview'] as const) {
+        let setSuspend!: (value: boolean) => void
+        let setMode!: (next: 'edit' | 'preview') => void
+        let setValue!: (next: string) => void
+        const renderMarkdown = vi.fn(
+          (md: string) =>
+            '<p>' + md + '</p><script>window.__xss=1</script><img src="x" onerror="window.__xss=1">'
+        )
+
+        function Sibling() {
+          const [suspend, setLocalSuspend] = useState(false)
+          setSuspend = setLocalSuspend
+          if (suspend) throw never
+          return null
+        }
+
+        function App() {
+          const [mode, setLocalMode] = useState<'edit' | 'preview'>(initialMode)
+          const [value, setLocalValue] = useState('V1')
+          setMode = setLocalMode
+          setValue = setLocalValue
+          return (
+            <>
+              <MarkdownEditor
+                value={value}
+                mode={mode}
+                showModeSwitch={false}
+                renderer={{ render: renderMarkdown }}
+              />
+              <Suspense fallback={<div>fallback</div>}>
+                <Sibling />
+              </Suspense>
+            </>
+          )
+        }
+
+        const { container, unmount } = render(<App />)
+        if (initialMode === 'preview') {
+          expect(getPreview(container)?.innerHTML).toContain('<p>V1</p>')
+          await act(async () => {
+            setMode('edit')
+          })
+        }
+        renderMarkdown.mockClear()
+
+        await act(async () => {
+          setValue('V2 hidden edit')
+        })
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300))
+        })
+        expect(getPreview(container)).toBeNull()
+        expect(renderMarkdown).not.toHaveBeenCalled()
+
+        renderMarkdown.mockClear()
+        await act(async () => {
+          startTransition(() => {
+            setSuspend(true)
+            setMode('preview')
+          })
+          await new Promise((resolve) => setTimeout(resolve, 20))
+        })
+        expect(getPreview(container)).toBeNull()
+        expect(renderMarkdown.mock.calls.every(([md]) => md === 'V2 hidden edit')).toBe(true)
+
+        await act(async () => {
+          setSuspend(false)
+        })
+        const immediate = getPreview(container)
+        expect(immediate).not.toBeNull()
+        expect(immediate!.innerHTML).toContain('<p>V2 hidden edit</p>')
+        expect(immediate!.querySelector('script')).toBeNull()
+        expect(immediate!.innerHTML).not.toContain('onerror')
+        expect(immediate!.innerHTML).not.toContain('window.__xss=1')
+        const callsAtRetry = renderMarkdown.mock.calls.length
+
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 300))
+        })
+        const after300 = getPreview(container)
+        expect(after300?.innerHTML).toBe(immediate!.innerHTML)
+        expect(renderMarkdown).toHaveBeenCalledTimes(callsAtRetry)
+
+        unmount()
+      }
     })
 
     it('focuses its own textarea from the outline button', () => {
