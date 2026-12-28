@@ -3,6 +3,7 @@ import {
   commitValidatedCellEdit,
   funnelLayerRatios,
   htmlToMarkdown,
+  layoutGroupedOrStackedBars,
   layoutSankey,
   layoutWaterfall,
   narrowWidgetParams,
@@ -154,5 +155,80 @@ describe('w9 data helpers', () => {
     expect(markdown).toContain('**bold**')
     expect(markdown).toContain('*item*')
     expect(markdown).not.toBe('bolditem**s**')
+  })
+
+  it('indexes each visible series once while preserving category order and bar values', () => {
+    const large = Array.from({ length: 1000 }, (_, i) => ({ x: `C${i}`, y: i + 1 }))
+    const series = [
+      { key: 's0', data: large.map((point) => ({ ...point })) },
+      { key: 's1', data: large.map((point) => ({ ...point, y: point.y * 2 })) }
+    ]
+    const originalString = globalThis.String
+    let stringCalls = 0
+    globalThis.String = function (...args: unknown[]) {
+      stringCalls += 1
+      return (originalString as (...values: unknown[]) => string)(...args)
+    }
+    let stacked: ReturnType<typeof layoutGroupedOrStackedBars>
+    try {
+      stacked = layoutGroupedOrStackedBars(series, 'stacked')
+    } finally {
+      globalThis.String = originalString
+    }
+    expect(stacked).toHaveLength(2000)
+    expect(stacked[0]).toEqual({
+      seriesKey: 's0',
+      x: 'C0',
+      y: 1,
+      slot: 0,
+      slots: 1,
+      stacked: true,
+      y0: 0,
+      y1: 1
+    })
+    expect(stacked[1]).toMatchObject({ seriesKey: 's1', x: 'C0', y0: 1, y1: 3 })
+    expect(stringCalls).toBeLessThan(10000)
+
+    const edge = [
+      {
+        key: 'a',
+        data: [
+          { x: 'skip', y: Number.NaN },
+          { x: 'skip', y: 50 },
+          { x: 1, y: 3 },
+          { x: '1', y: 99 },
+          { x: 'neg', y: -4 }
+        ]
+      },
+      {
+        key: 'hidden',
+        data: [
+          { x: 'hidden-only', y: 7 },
+          { x: 'neg', y: 100 }
+        ]
+      },
+      {
+        key: 'b',
+        data: [
+          { x: 'neg', y: -2 },
+          { x: '1', y: 5 },
+          { x: 'skip', y: 9 }
+        ]
+      }
+    ]
+    expect(layoutGroupedOrStackedBars(edge, 'stacked', ['hidden'])).toEqual([
+      expect.objectContaining({ seriesKey: 'b', x: 'skip', y: 9, y0: 0, y1: 9 }),
+      expect.objectContaining({ seriesKey: 'a', x: 1, y0: 0, y1: 3 }),
+      expect.objectContaining({ seriesKey: 'b', x: 1, y0: 3, y1: 8 }),
+      expect.objectContaining({ seriesKey: 'a', x: 'neg', y0: 0, y1: -4 }),
+      expect.objectContaining({ seriesKey: 'b', x: 'neg', y0: -4, y1: -6 })
+    ])
+    const grouped = layoutGroupedOrStackedBars(edge, 'grouped', ['hidden'])
+    expect(grouped.filter((bar) => bar.x === 'skip').map((bar) => bar.y)).toEqual([9])
+    expect(grouped.find((bar) => bar.seriesKey === 'b' && bar.x === 1)).toMatchObject({
+      slot: 1,
+      slots: 2,
+      y1: 5
+    })
   })
 })

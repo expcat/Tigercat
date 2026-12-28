@@ -2,8 +2,8 @@
  * @vitest-environment happy-dom
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { fireEvent, render, waitFor } from '@testing-library/vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { Table } from '../../packages/vue/src/components/Table'
 import { TableW9Panel } from '../../packages/vue/src/components/Table/w9-panel'
 import { nextMultiSort } from '../../packages/core/src/utils/w9-data'
@@ -28,6 +28,20 @@ import { ImageAnnotation } from '../../packages/vue/src/components/ImageAnnotati
 import { Drag } from '../../packages/vue/src/components/Drag'
 import { PrintLayout } from '../../packages/vue/src/components/PrintLayout'
 import { ActivityFeed } from '../../packages/vue/src/components/ActivityFeed'
+import { MockResizeObserver } from '../utils/mock-observers'
+import { installFrameScheduler } from '../utils/frame-scheduler'
+
+const bindLayoutCalls = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    layoutGroupedOrStackedBars: (...args: Parameters<typeof actual.layoutGroupedOrStackedBars>) => {
+      bindLayoutCalls.count += 1
+      return actual.layoutGroupedOrStackedBars(...args)
+    }
+  }
+})
 import { CommentThread } from '../../packages/vue/src/components/CommentThread'
 
 const columns = [
@@ -690,5 +704,87 @@ describe('W9 view bindings', () => {
     expect(comments.emitted().edit?.[0]?.[0]).toMatchObject({ id: 'c1' })
     await fireEvent.click(comments.container.querySelector('[data-comment-delete="c1"]')!)
     expect(comments.emitted().delete?.[0]?.[0]).toBe('c1')
+  })
+
+  it('reuses Bar bind layout on main data, hover and resize rerenders until series or mode changes', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    try {
+      const series = [
+        {
+          key: 's',
+          data: [
+            { x: 'a', y: 2 },
+            { x: 'b', y: 4 }
+          ]
+        },
+        {
+          key: 't',
+          data: [
+            { x: 'a', y: 3 },
+            { x: 'b', y: 5 }
+          ]
+        }
+      ]
+      const baseProps = {
+        width: 200,
+        height: 120,
+        responsive: true,
+        hoverable: true,
+        data: [
+          { x: 'a', y: 1 },
+          { x: 'b', y: 2 }
+        ],
+        bind: { mode: 'stacked' as const, series, line: [{ y: 7 }] }
+      }
+      const layoutSpanCount = (container: HTMLElement) =>
+        container.querySelectorAll('[data-tiger-bar-layout] > span[data-bar-series]').length
+      bindLayoutCalls.count = 0
+      const { container, rerender } = render(BarChart, { props: baseProps })
+      await waitFor(() => expect(MockResizeObserver.instances.length).toBeGreaterThan(0))
+      expect(layoutSpanCount(container)).toBe(4)
+      expect(container.querySelector('[data-combo-line]')?.getAttribute('data-combo-line')).toBe(
+        '7'
+      )
+
+      bindLayoutCalls.count = 0
+      await rerender({
+        ...baseProps,
+        data: [
+          { x: 'a', y: 9 },
+          { x: 'b', y: 10 }
+        ],
+        title: 'After'
+      })
+      await fireEvent.mouseEnter(container.querySelectorAll('rect[data-bar-index]')[0])
+      MockResizeObserver.instances[0].trigger(320, 180)
+      frames.flush()
+      await nextTick()
+      await nextTick()
+      expect(container.querySelector('svg')).toHaveAttribute('width', '320')
+      expect(layoutSpanCount(container)).toBe(4)
+      expect(bindLayoutCalls.count).toBe(0)
+
+      await rerender({
+        ...baseProps,
+        bind: {
+          mode: 'grouped',
+          series: [
+            { key: 's', data: [{ x: 'a', y: 8 }] },
+            { key: 't', data: [{ x: 'a', y: 6 }] }
+          ],
+          line: [{ y: 7 }]
+        }
+      })
+      expect(bindLayoutCalls.count).toBeGreaterThan(0)
+      expect(
+        Array.from(container.querySelectorAll('[data-bar-series]')).map((el) =>
+          el.getAttribute('data-bar-y1')
+        )
+      ).toEqual(['8', '6'])
+    } finally {
+      MockResizeObserver.reset()
+      vi.unstubAllGlobals()
+    }
   })
 })

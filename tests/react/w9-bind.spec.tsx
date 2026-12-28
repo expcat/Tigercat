@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { Table } from '../../packages/react/src/components/Table'
 import { TableW9Panel } from '../../packages/react/src/components/Table/w9-panel'
@@ -28,6 +28,20 @@ import { ImageAnnotation } from '../../packages/react/src/components/ImageAnnota
 import { Drag } from '../../packages/react/src/components/Drag'
 import { PrintLayout } from '../../packages/react/src/components/PrintLayout'
 import { ActivityFeed } from '../../packages/react/src/components/ActivityFeed'
+import { MockResizeObserver } from '../utils/mock-observers'
+import { installFrameScheduler } from '../utils/frame-scheduler'
+
+const bindLayoutCalls = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    layoutGroupedOrStackedBars: (...args: Parameters<typeof actual.layoutGroupedOrStackedBars>) => {
+      bindLayoutCalls.count += 1
+      return actual.layoutGroupedOrStackedBars(...args)
+    }
+  }
+})
 import { CommentThread } from '../../packages/react/src/components/CommentThread'
 
 const columns = [
@@ -661,5 +675,93 @@ describe('W9 view bindings', () => {
     expect(onEdit.mock.calls[0]?.[0]).toMatchObject({ id: 'c1' })
     fireEvent.click(comments.container.querySelector('[data-comment-delete="c1"]')!)
     expect(onDelete).toHaveBeenCalledWith('c1')
+  })
+
+  it('reuses Bar bind layout on main data, hover and resize rerenders until series or mode changes', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    try {
+      const series = [
+        {
+          key: 's',
+          data: [
+            { x: 'a', y: 2 },
+            { x: 'b', y: 4 }
+          ]
+        },
+        {
+          key: 't',
+          data: [
+            { x: 'a', y: 3 },
+            { x: 'b', y: 5 }
+          ]
+        }
+      ]
+      const baseProps = {
+        width: 200,
+        height: 120,
+        responsive: true,
+        hoverable: true,
+        data: [
+          { x: 'a', y: 1 },
+          { x: 'b', y: 2 }
+        ],
+        bind: { mode: 'stacked' as const, series, line: [{ y: 7 }] }
+      }
+      const layoutSpanCount = (container: HTMLElement) =>
+        container.querySelectorAll('[data-tiger-bar-layout] > span[data-bar-series]').length
+      bindLayoutCalls.count = 0
+      const { container, rerender } = render(<BarChart {...baseProps} />)
+      await waitFor(() => expect(MockResizeObserver.instances.length).toBeGreaterThan(0))
+      const spans = container.querySelectorAll('[data-bar-series]')
+      expect(layoutSpanCount(container)).toBe(4)
+      expect(container.querySelector('[data-combo-line]')?.getAttribute('data-combo-line')).toBe(
+        '7'
+      )
+
+      bindLayoutCalls.count = 0
+      rerender(
+        <BarChart
+          {...baseProps}
+          data={[
+            { x: 'a', y: 9 },
+            { x: 'b', y: 10 }
+          ]}
+          title="After"
+        />
+      )
+      fireEvent.mouseEnter(container.querySelectorAll('rect[data-bar-index]')[0])
+      act(() => {
+        MockResizeObserver.instances[0].trigger(320, 180)
+        frames.flush()
+      })
+      expect(container.querySelector('svg')).toHaveAttribute('width', '320')
+      expect(layoutSpanCount(container)).toBe(4)
+      expect(bindLayoutCalls.count).toBe(0)
+
+      rerender(
+        <BarChart
+          {...baseProps}
+          bind={{
+            mode: 'grouped',
+            series: [
+              { key: 's', data: [{ x: 'a', y: 8 }] },
+              { key: 't', data: [{ x: 'a', y: 6 }] }
+            ],
+            line: [{ y: 7 }]
+          }}
+        />
+      )
+      expect(bindLayoutCalls.count).toBeGreaterThan(0)
+      expect(
+        Array.from(container.querySelectorAll('[data-bar-series]')).map((el) =>
+          el.getAttribute('data-bar-y1')
+        )
+      ).toEqual(['8', '6'])
+      expect(spans.length).toBe(4)
+    } finally {
+      MockResizeObserver.reset()
+      vi.unstubAllGlobals()
+    }
   })
 })

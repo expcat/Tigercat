@@ -341,6 +341,11 @@ export const BarChart = defineComponent({
     const shouldShowXAxis = computed(() => props.showAxis && props.showXAxis)
     const shouldShowYAxis = computed(() => props.showAxis && props.showYAxis)
     const palette = computed(() => resolveChartPalette(props.colors, props.barColor))
+    const bindBars = computed(() =>
+      props.bind?.series
+        ? layoutGroupedOrStackedBars(props.bind.series, props.bind.mode ?? 'grouped')
+        : undefined
+    )
 
     const bars = computed(() =>
       layoutBarRects(props.data, resolvedXScale.value, resolvedYScale.value, {
@@ -605,12 +610,7 @@ export const BarChart = defineComponent({
                 onItemLeave: handleLegendLeave
               })
             : null,
-          props.bind?.series
-            ? renderBarBind(
-                layoutGroupedOrStackedBars(props.bind.series, props.bind.mode ?? 'grouped'),
-                props.bind.line
-              )
-            : null,
+          bindBars.value ? renderBarBind(bindBars.value, props.bind?.line) : null,
           tooltip
         ]
       )

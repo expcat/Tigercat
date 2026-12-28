@@ -213,6 +213,13 @@ export const BarChart: React.FC<BarChartProps> = ({
 
   const palette = useMemo(() => resolveChartPalette(colors, barColor), [colors, barColor])
 
+  const bindSeries = bind?.series
+  const bindMode = bind?.mode
+  const bindBars = useMemo(
+    () => (bindSeries ? layoutGroupedOrStackedBars(bindSeries, bindMode ?? 'grouped') : undefined),
+    [bindSeries, bindMode]
+  )
+
   const bars = useMemo(
     () =>
       layoutBarRects(data, resolvedXScale, resolvedYScale, {
@@ -467,12 +474,7 @@ export const BarChart: React.FC<BarChartProps> = ({
           onItemLeave={handleLegendLeave}
         />
       ) : null}
-      {bind?.series ? (
-        <BarBind
-          bars={layoutGroupedOrStackedBars(bind.series, bind.mode ?? 'grouped')}
-          line={bind.line}
-        />
-      ) : null}
+      {bindBars ? <BarBind bars={bindBars} line={bind?.line} /> : null}
       {tooltip}
     </div>
   )

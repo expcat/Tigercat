@@ -439,11 +439,20 @@ export function layoutGroupedOrStackedBars(
     }
   }
   const slots = mode === 'grouped' ? Math.max(1, visible.length) : 1
+  const indexes = visible.map((item) => {
+    const byX = new Map<string, (typeof item.data)[number]>()
+    for (const point of item.data) {
+      const id = String(point.x)
+      if (!byX.has(id)) byX.set(id, point)
+    }
+    return byX
+  })
   const bars: LaidOutGroupedBar[] = []
   categories.forEach((x) => {
+    const id = String(x)
     let stack = 0
     visible.forEach((item, slot) => {
-      const point = item.data.find((entry) => String(entry.x) === String(x))
+      const point = indexes[slot].get(id)
       if (!point || !Number.isFinite(point.y)) return
       if (mode === 'stacked') {
         const y0 = stack

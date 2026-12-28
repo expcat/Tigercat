@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                              | 来源    | 可观察验收                                                                                                                                                                 |
 | ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
-| O206 | W3   | 双端 | Bar bind 为每个类别重复扫描稳定系列                               | C26-F07 | 每个类别复用稳定系列索引，输出次序和值一致。                                                                                                                               |
 | O207 | W3   | 双端 | Bar 与 Scatter 为同色标记重复发出渐变 defs                        | C26-F08 | 同色标记共享渐变定义；视觉与导出 SVG 引用正确。                                                                                                                            |
 | O208 | W3   | 双端 | 超大 Waterfall 与尺寸编码 Scatter 在展开求极值时抛错              | C26-F09 | 超大 Waterfall 与尺寸编码 Scatter 能计算有限极值。                                                                                                                         |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
@@ -55,14 +54,6 @@
 | React 初始值与 enter        | 将 `:52–56` 的初始坐标断言并入 `:44–50`。把 `:77–89` 的坐标断言加到 `:60–75` 的同一次 enter，沿用该事件坐标，同时检查索引和回调。                          |
 | React 首次点击与重复点击    | 把 `:240–251` 的首次选中和点击回调断言加到 `:253–267` 已有的首次点击，再维持二次点击清空。                                                                 |
 | React 图例悬停与离开        | 将 `:352–362` 的 `onHoveredIndexChange(1)` 断言移入 `:364–378` 的 hover 阶段，照跑原 leave 与状态断言。                                                    |
-
-### O206 Bar bind 为每个类别重复扫描稳定系列
-
-- **现状**　双端内联 `layoutGroupedOrStackedBars`，React `packages/react/src/components/BarChart.tsx:451–455`，Vue `packages/vue/src/components/BarChart.ts:594–598`。Core `packages/core/src/utils/w9-data.ts:457–508` 从全部系列求类别，再逐类别对可见系列作 `find`。固定 2×1,000 类别的 stacked bind 与 1,000 柱图，首次挂载双端各调 2 次 helper，更新主数据、resize 和 hover 各调 1 次，虽未更换 bind。
-- **实施**　Core 在同一次调用中一次索引每个可见系列的第一个 `String(x)` 项。分类顺序继续由全部系列决定。对于正常不可变传参，组件用现有 memo/computed 按 bind.series 和 mode 缓存当前绑定输出。试作只替换索引，减少 2.65–3.50 ms 更新 commit。缓存收益有调用次数上限，以实现后重新采样为准。
-- **收益（实测依据）**　适用于使用 grouped/stacked `bind.series` 且类别较多的消费者。
-- **消费方与回归**　公开 Core 函数、两端 Bar bind 标签/组合 line、既有 Demo 和 W9 契约 spec。保持 grouped slot、stacked 负数 running total、重复 x 的首项、首项非有限时跳过、数值/字符串相等、隐藏系列参与类别域和声明中的线值传递。React memo 须按现有 data 引用约定复核原地更新。
-- **本地验证**　`pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/{BarChart,w9-data-components,w9-bind}.spec.tsx tests/vue/{BarChart,w9-data-components,w9-bind}.spec.ts`。
 
 ### O207 Bar 与 Scatter 为同色标记重复发出渐变 defs
 
