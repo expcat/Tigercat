@@ -901,12 +901,6 @@ export const CommentThread = defineComponent({
         : null
 
       flatCount.value = flat.length
-      let seenRoot = false
-      const articles = flat.map(({ node, depth }) => {
-        const hasPreviousRoot = depth === 1 && seenRoot
-        if (depth === 1) seenRoot = true
-        return renderNode(node, depth, hasPreviousRoot, pos)
-      })
       const pageSentinel = props.hasMore
         ? h('div', {
             ref: sentinelRef,
@@ -1009,7 +1003,7 @@ export const CommentThread = defineComponent({
           errors,
           composer,
           empty,
-          articles.length > 0
+          flat.length > 0
             ? compositeListUsesWindow(flat.length)
               ? h(
                   VirtualList,
@@ -1024,12 +1018,23 @@ export const CommentThread = defineComponent({
                     ariaLabel: labels.value.listAriaLabel
                   },
                   {
-                    default: ({ index }: { index: number }) => articles[index],
+                    default: ({ index }: { index: number }) => {
+                      const entry = flat[index]
+                      return entry
+                        ? renderNode(entry.node, entry.depth, entry.depth === 1 && index > 0, pos)
+                        : null
+                    },
                     footer: () => pageSentinel
                   }
                 )
               : h('div', null, [
-                  h('div', { role: 'feed', 'aria-label': ariaLabel }, articles),
+                  h(
+                    'div',
+                    { role: 'feed', 'aria-label': ariaLabel },
+                    flat.map(({ node, depth }, index) =>
+                      renderNode(node, depth, depth === 1 && index > 0, pos)
+                    )
+                  ),
                   pageSentinel
                 ])
             : null

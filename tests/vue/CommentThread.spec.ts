@@ -33,6 +33,55 @@ describe('CommentThread (Vue)', () => {
     expect(within(scroller).getByRole('button', { name: 'Act 45' }).tabIndex).toBe(0)
   })
 
+  it('creates windowed nodes only for large lists while keeping visible replies', async () => {
+    const authorsRead = new Set<string>()
+    const nodes: CommentNode[] = Array.from({ length: 200 }, (_, index) => {
+      const id = index + 1
+      const user = { name: `Author ${id}` }
+      Object.defineProperty(user, 'name', {
+        enumerable: true,
+        get() {
+          authorsRead.add(String(id))
+          return `Author ${id}`
+        }
+      })
+      return {
+        id,
+        content: `Window comment ${id}`,
+        user,
+        children: [
+          { id: `c-${id}-1`, content: `Reply ${id}-1`, user: { name: `Child ${id}-1` } },
+          { id: `c-${id}-2`, content: `Reply ${id}-2`, user: { name: `Child ${id}-2` } }
+        ]
+      }
+    })
+    const Wrapper = defineComponent({
+      setup: () => () => h(CommentThread, { nodes, defaultExpandedKeys: [1] })
+    })
+
+    const { container } = render(Wrapper)
+
+    const mountedArticles = container.querySelectorAll('article').length
+    expect(mountedArticles).toBeGreaterThan(0)
+    expect(mountedArticles).toBeLessThan(30)
+    expect(screen.getByText('Window comment 1')).toBeInTheDocument()
+    expect(screen.getByText('Reply 1-1')).toBeInTheDocument()
+    expect(screen.getByText('Reply 1-2')).toBeInTheDocument()
+    expect(authorsRead.size).toBeLessThan(30)
+    expect(authorsRead.has('150')).toBe(false)
+
+    const feed = screen.getByRole('feed', { name: 'Comment thread' })
+    feed.focus()
+    await fireEvent.keyDown(feed, { key: 'End' })
+
+    expect(screen.getByText('Window comment 200')).toBeInTheDocument()
+    expect(screen.getByText('Window comment 200').closest('article')).toHaveAttribute(
+      'aria-posinset',
+      '598'
+    )
+    expect(authorsRead.has('150')).toBe(false)
+  })
+
   it('renders nested replies when expanded', () => {
     const nodes: CommentNode[] = [
       {
