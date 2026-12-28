@@ -16,7 +16,7 @@ import { getChartElementOpacity } from '../chart-interaction'
 import { isSVGElementOfAnyRealm } from '../node-realm'
 import { closeAreaPath } from './area-close'
 import { clampBarWidth, createLinePath, ensureBarMinHeight, getScatterPointPath } from './path'
-import { createLinearScale, createPointScale, getNumberExtent, scaleContainsValue } from './scale'
+import { createLinearScale, createPointScale, getNumberExtent } from './scale'
 
 export const CHART_SURFACE_FILL = 'var(--tiger-surface)'
 export const SCATTER_MAX_PIXEL_RADIUS = 40
@@ -276,10 +276,16 @@ function sortIndexedLineData(
   })
 }
 
+function createDomainLookup(xScale: ChartScale): Set<string> | null {
+  if (xScale.type === 'linear') return null
+  return new Set(xScale.domain.map(String))
+}
+
 function filterLineData(
   data: LineChartDatum[],
   xScale: ChartScale,
-  warnKey: string
+  warnKey: string,
+  domainLookup: Set<string> | null
 ): Array<{ datum: LineChartDatum; sourceIndex: number }> {
   const seen = new Set<string>()
   const result: Array<{ datum: LineChartDatum; sourceIndex: number }> = []
@@ -299,7 +305,7 @@ function filterLineData(
         devWarn(`${warnKey}.duplicateX`, `${warnKey} skipped a datum with a duplicate x`)
         continue
       }
-      if (!scaleContainsValue(xScale, datum.x)) {
+      if (domainLookup && !domainLookup.has(key)) {
         devWarn(
           `${warnKey}.unknownX`,
           `${warnKey} skipped a datum whose x is not in the scale domain`
@@ -357,6 +363,7 @@ export function layoutBarRects(
   }
   const groupSlot = new Map<string, number>()
   const bars: LaidOutBar[] = []
+  const domainLookup = createDomainLookup(xScale)
 
   data.forEach((item, index) => {
     if (!isFiniteNumber(item.y)) {
@@ -367,7 +374,7 @@ export function layoutBarRects(
       devWarn('BarChart.nonFiniteX', 'BarChart skipped a datum with a non-finite x')
       return
     }
-    if (xScale.type !== 'linear' && !scaleContainsValue(xScale, item.x)) {
+    if (domainLookup && !domainLookup.has(String(item.x))) {
       devWarn('BarChart.unknownX', 'BarChart skipped a datum whose x is not in the scale domain')
       return
     }
@@ -470,9 +477,10 @@ export function layoutLineSeries(
   options: LayoutLineSeriesOptions
 ): LaidOutLineSeries[] {
   if (chartScaleAreaEmpty(xScale, yScale)) return []
+  const domainLookup = createDomainLookup(xScale)
   return series.map((s, seriesIndex) => {
     const color = s.color ?? options.palette[seriesIndex % options.palette.length]
-    const data = filterLineData(s.data, xScale, 'LineChart')
+    const data = filterLineData(s.data, xScale, 'LineChart', domainLookup)
     const points = data.map(({ datum, sourceIndex }) => ({
       x: scaleX(xScale, datum.x),
       y: yScale.map(datum.y),
@@ -608,6 +616,7 @@ export function layoutAreaSeries(
 ): LaidOutAreaSeries[] {
   if (chartScaleAreaEmpty(xScale, yScale)) return []
   const baseline = yScale.map(0)
+  const domainLookup = createDomainLookup(xScale)
   return series.map((s, seriesIndex) => {
     const color = s.color ?? options.palette[seriesIndex % options.palette.length]
     const fillColor = s.fillColor ?? color
@@ -642,7 +651,7 @@ export function layoutAreaSeries(
       linePath = createLinePath(topPoints, options.curve)
       areaPath = closeStackedAreaPath(linePath, createLinePath(bottomPoints, options.curve))
     } else {
-      const data = filterLineData(s.data, xScale, 'AreaChart')
+      const data = filterLineData(s.data, xScale, 'AreaChart', domainLookup)
       points = data.map(({ datum, sourceIndex }) => ({
         x: scaleX(xScale, datum.x),
         y: yScale.map(datum.y),

@@ -638,3 +638,103 @@ describe('layoutRadar', () => {
     warn.mockRestore()
   })
 })
+
+describe('categorical domain lookup per layout', () => {
+  it('indexes a non-linear domain once per layout while keeping mixed, duplicate and unknown keys aligned', () => {
+    const domain = Array.from({ length: 1000 }, (_, i) => String(i))
+    const xScale = createPointScale(domain, [0, 1000], { padding: 0 })
+    const yScale = createLinearScale([0, 100], [100, 0])
+    const someSpy = vi.spyOn(xScale.domain, 'some')
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    const series = [
+      {
+        data: [
+          ...domain.map((x, i) => ({ x, y: i % 100 })),
+          { x: domain[10], y: 99 },
+          { x: 'missing', y: 50 }
+        ]
+      },
+      {
+        data: [
+          ...domain.slice(0, 500).map((x, i) => ({ x: i % 2 === 0 ? i : x, y: i % 50 })),
+          { x: 'missing', y: 10 }
+        ]
+      }
+    ]
+    const lineOpts = {
+      curve: 'linear' as const,
+      palette: ['#111', '#222'],
+      activeIndex: null,
+      showArea: false,
+      areaOpacity: 0.2,
+      strokeWidth: 2,
+      showPoints: true,
+      pointSize: 4,
+      pointHollow: false
+    }
+    const line = layoutLineSeries(series, xScale, yScale, lineOpts)
+    const area = layoutAreaSeries(series, xScale, yScale, { ...lineOpts, fillOpacity: 0.2 })
+
+    expect(line[0].points).toHaveLength(1000)
+    expect(line[0].points[10].pointIndex).toBe(10)
+    expect(line[1].points).toHaveLength(500)
+    expect(line[1].points.map((point) => point.datum.y)).toEqual(
+      series[1].data.slice(0, 500).map((d) => d.y)
+    )
+    expect(area[0].points).toHaveLength(1000)
+    expect(area[1].points.map((point) => point.pointIndex)).toEqual(
+      line[1].points.map((point) => point.pointIndex)
+    )
+
+    const iterations = someSpy.mock.calls.length * xScale.domain.length
+    someSpy.mockRestore()
+
+    const barScale = createBandScale(domain, [0, 1000], { paddingInner: 0.1, paddingOuter: 0.1 })
+    const bars = layoutBarRects(
+      [
+        { x: 10, y: 5 },
+        { x: '10', y: 6 },
+        { x: 'unknown', y: 7 }
+      ],
+      barScale,
+      yScale,
+      { palette: ['#111'], innerWidth: 1000 }
+    )
+    expect(bars).toHaveLength(2)
+    expect(bars[0].index).toBe(0)
+    expect(bars[1].index).toBe(1)
+    expect(bars[1].x - bars[0].x).toBeCloseTo(bars[0].width, 6)
+
+    // Caller mutates scale.domain in place: the next layout must build a fresh index.
+    domain.push('LATE')
+    const customScale = {
+      type: 'point' as const,
+      domain,
+      range: [0, 1000] as [number, number],
+      map: (value: string | number) => (String(value) === 'LATE' ? 777 : 12)
+    }
+    const afterMutate = layoutLineSeries(
+      [
+        {
+          data: [
+            { x: 'LATE', y: 8 },
+            { x: 'still-unknown', y: 9 }
+          ]
+        }
+      ],
+      customScale,
+      yScale,
+      lineOpts
+    )
+    expect(afterMutate[0].points).toHaveLength(1)
+    expect(afterMutate[0].points[0].datum.x).toBe('LATE')
+    expect(afterMutate[0].points[0].x).toBe(777)
+    expect(
+      warnSpy.mock.calls.some((args) => String(args[0]).includes('not in the scale domain'))
+    ).toBe(true)
+    warnSpy.mockRestore()
+
+    expect(iterations).toBeLessThan(20000)
+  })
+})
