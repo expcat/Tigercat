@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                              | 来源    | 可观察验收                                                                                                                                                                 |
 | ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
-| O203 | W3   | 双端 | Line 与 Scatter 没有把显式无障碍名称传到 SVG                      | C26-F03 | 显式可访问名称传到 Line/Scatter 的 SVG。                                                                                                                                   |
 | O204 | W3   | 双端 | 分类 Line、Area 与 Bar 在布局时为每点扫描轴域                     | C26-F05 | 分类轴以索引查找替代逐点扫域，重复/混合输入仍对齐。                                                                                                                        |
 | O205 | W3   | 双端 | 悬停切换会重跑四种图表的全量几何                                  | C26-F06 | 切换悬停仅改提示，四图不重算稳定几何。                                                                                                                                     |
 | O206 | W3   | 双端 | Bar bind 为每个类别重复扫描稳定系列                               | C26-F07 | 每个类别复用稳定系列索引，输出次序和值一致。                                                                                                                               |
@@ -58,14 +57,6 @@
 | React 初始值与 enter        | 将 `:52–56` 的初始坐标断言并入 `:44–50`。把 `:77–89` 的坐标断言加到 `:60–75` 的同一次 enter，沿用该事件坐标，同时检查索引和回调。                          |
 | React 首次点击与重复点击    | 把 `:240–251` 的首次选中和点击回调断言加到 `:253–267` 已有的首次点击，再维持二次点击清空。                                                                 |
 | React 图例悬停与离开        | 将 `:352–362` 的 `onHoveredIndexChange(1)` 断言移入 `:364–378` 的 hover 阶段，照跑原 leave 与状态断言。                                                    |
-
-### O203 Line 与 Scatter 没有把显式无障碍名称传到 SVG
-
-- **现状**　Line 的 React `packages/react/src/components/LineChart.tsx:356–365`、Vue `packages/vue/src/components/LineChart.ts:478–490` 与 Scatter 的 React `packages/react/src/components/ScatterChart.tsx:301–310`、Vue `packages/vue/src/components/ScatterChart.ts:327–337` 都从 title 或本地化默认值选择。Area 和 Bar 的双端接线已经先用传入名。
-- **实施**　四处跟随已有 Area/Bar 传参。显式非空值交给 `ChartCanvas`，缺省按 title 与 locale 处理。保持 SVG `title`、`desc` 和消费者传入属性在 root 的现有接线。共享责任继续由 Canvas 生成标题和描述 ID。
-- **收益（实测依据）**　两图组件双端共四处能一致采用调用方明确提供的画布名称。
-- **消费方与回归**　使用 root `aria-label`、描述节点、`title` 或 zh-CN 名字的 Demo 与 SSR。消费者若直接查 SVG group 名，显式传入名称将成为可见结果。空格字符串的 trim 策略属于 Canvas 契约核对。
-- **本地验证**　`pnpm exec vitest run tests/react/{LineChart,ScatterChart}.spec.tsx tests/vue/{LineChart,ScatterChart}.spec.ts`。
 
 ### O204 分类 Line、Area 与 Bar 在布局时为每点扫描轴域
 

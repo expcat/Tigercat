@@ -8,6 +8,7 @@ import { renderToString } from '@vue/server-renderer'
 import { fireEvent, render, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { LineChart } from '@expcat/tigercat-vue/LineChart'
+import { ScatterChart } from '@expcat/tigercat-vue/ScatterChart'
 import { AreaChart } from '@expcat/tigercat-vue/AreaChart'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -402,6 +403,51 @@ describe('LineChart', () => {
     expect(hidden).toHaveAttribute('pointer-events', 'none')
     expect(hidden).not.toHaveAttribute('tabindex')
   })
+
+  it.each([
+    ['LineChart', LineChart],
+    ['ScatterChart', ScatterChart]
+  ] as const)(
+    'passes an explicit aria-label to the svg on %s while keeping fallback labels',
+    async (_name, Chart) => {
+      const data = [{ x: 10, y: 20 }]
+      const explicit = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales',
+        desc: 'Revenue by month',
+        'aria-label': 'Sales trend'
+      })
+      const svg = explicit.container.querySelector('svg')
+      expect(svg).toHaveAttribute('aria-label', 'Sales trend')
+      expect(svg).not.toHaveAttribute('aria-labelledby')
+      expect(svg).toHaveAttribute('aria-describedby', svg!.querySelector('desc')!.id)
+      expect(explicit.container.firstElementChild).toHaveAttribute('aria-label', 'Sales trend')
+      explicit.unmount()
+
+      const titled = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales'
+      })
+      expect(titled.container.querySelector('svg')).toHaveAttribute('aria-label', 'Monthly sales')
+      titled.unmount()
+
+      const zh = renderWithProps(Chart, { data, ...defaultSize, locale: zhCN })
+      expect(zh.container.querySelector('svg')).toHaveAttribute(
+        'aria-label',
+        _name === 'LineChart' ? '折线图' : '散点图'
+      )
+      zh.unmount()
+
+      const html = await renderToString(
+        createSSRApp({
+          render: () => h(Chart, { data, ...defaultSize, 'aria-label': 'Sales trend' })
+        })
+      )
+      expect(html).toContain('aria-label="Sales trend"')
+    }
+  )
 
   it('names an untitled line chart from the zh-CN locale, including SSR', async () => {
     const props = { data: basicData, ...defaultSize, responsive: false }

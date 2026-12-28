@@ -488,6 +488,7 @@ export const LineChart = defineComponent({
         props.showTooltip &&
         hoveredPointInfo.value !== null &&
         chartTooltipLines(tooltipContent.value).length > 0
+      const ariaLabel = attrs['aria-label']
       const chart = h(
         ChartCanvas,
         {
@@ -497,7 +498,9 @@ export const LineChart = defineComponent({
           responsive: props.responsive,
           title: props.title,
           desc: props.desc,
-          'aria-label': props.title ? undefined : labels.value.lineChartAriaLabel,
+          'aria-label':
+            (typeof ariaLabel === 'string' && ariaLabel) ||
+            (props.title ? undefined : labels.value.lineChartAriaLabel),
           onResolvedSizeChange
         },
         {

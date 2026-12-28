@@ -325,6 +325,7 @@ export const ScatterChart = defineComponent({
           )
         : null
 
+      const ariaLabel = attrs['aria-label']
       const chart = h(
         ChartCanvas,
         {
@@ -334,7 +335,9 @@ export const ScatterChart = defineComponent({
           responsive: props.responsive,
           title: props.title,
           desc: props.desc,
-          'aria-label': props.title ? undefined : labels.value.scatterChartAriaLabel,
+          'aria-label':
+            (typeof ariaLabel === 'string' && ariaLabel) ||
+            (props.title ? undefined : labels.value.scatterChartAriaLabel),
           onResolvedSizeChange
         },
         {

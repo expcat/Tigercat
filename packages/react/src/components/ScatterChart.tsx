@@ -307,7 +307,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
       responsive={responsive}
       title={title}
       desc={desc}
-      aria-label={title ? undefined : labels.scatterChartAriaLabel}
+      aria-label={rest['aria-label'] || (title ? undefined : labels.scatterChartAriaLabel)}
       onResolvedSizeChange={onResolvedSizeChange}>
       {gradient && (
         <defs>

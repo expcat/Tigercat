@@ -7,6 +7,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { LineChart } from '@expcat/tigercat-react/LineChart'
+import { ScatterChart } from '@expcat/tigercat-react/ScatterChart'
 import { AreaChart } from '@expcat/tigercat-react/AreaChart'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -407,6 +408,47 @@ describe('LineChart', () => {
     expect(hidden).toHaveAttribute('pointer-events', 'none')
     expect(hidden).not.toHaveAttribute('tabindex')
   })
+
+  it.each([
+    ['LineChart', LineChart],
+    ['ScatterChart', ScatterChart]
+  ] as const)(
+    'passes an explicit aria-label to the svg on %s while keeping fallback labels',
+    (_name, Chart) => {
+      const data = [{ x: 10, y: 20 }]
+      const explicit = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales',
+        desc: 'Revenue by month',
+        'aria-label': 'Sales trend'
+      })
+      const svg = explicit.container.querySelector('svg')
+      expect(svg).toHaveAttribute('aria-label', 'Sales trend')
+      expect(svg).not.toHaveAttribute('aria-labelledby')
+      expect(svg).toHaveAttribute('aria-describedby', svg!.querySelector('desc')!.id)
+      expect(explicit.container.firstElementChild).toHaveAttribute('aria-label', 'Sales trend')
+      explicit.unmount()
+
+      const titled = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales'
+      })
+      expect(titled.container.querySelector('svg')).toHaveAttribute('aria-label', 'Monthly sales')
+      titled.unmount()
+
+      const zh = renderWithProps(Chart, { data, ...defaultSize, locale: zhCN })
+      expect(zh.container.querySelector('svg')).toHaveAttribute(
+        'aria-label',
+        _name === 'LineChart' ? '折线图' : '散点图'
+      )
+      zh.unmount()
+
+      const html = renderToString(<Chart data={data} {...defaultSize} aria-label="Sales trend" />)
+      expect(html).toContain('aria-label="Sales trend"')
+    }
+  )
 
   it('names an untitled line chart from the zh-CN locale, including SSR', () => {
     const props = { data: basicData, ...defaultSize, responsive: false }
