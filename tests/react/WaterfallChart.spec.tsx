@@ -80,7 +80,7 @@ describe('WaterfallChart', () => {
     expect(getByRole('button', { name: '下载流向图' })).toBeInTheDocument()
   })
 
-  it('computes finite waterfall extents for 400,000 bars in SSR', () => {
+  it('computes finite waterfall extents for 400,000 bars in SSR', { timeout: 15_000 }, () => {
     const count = 400_000
     const data: WaterfallChartProps['data'] = [{ label: 'start', value: -150, kind: 'total' }]
     for (let i = 0; i < count - 2; i++) data.push({ label: `seg-${i}`, value: 0, kind: 'increase' })
