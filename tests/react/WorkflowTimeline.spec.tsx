@@ -372,19 +372,32 @@ describe('WorkflowTimeline (React)', () => {
     it('passes typed comment on confirm', async () => {
       const user = userEvent.setup()
       const onAction = vi.fn()
-      render(
-        <WorkflowActionBar viewerRole="approver" items={actions} confirm onAction={onAction} />
-      )
+      const recipeActions: WorkflowActionBarItem[] = [
+        { key: 'approve', label: 'Approve', action: 'approve' },
+        { key: 'reject', label: 'Reject', action: 'reject', variant: 'danger' },
+        { key: 'comment', label: 'Comment', action: 'comment' }
+      ]
+      render(<WorkflowActionBar items={recipeActions} confirm onAction={onAction} />)
+
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Comment' }))
+      expect(onAction).toHaveBeenCalledTimes(1)
+      expect(onAction.mock.calls[0]).toEqual([expect.objectContaining({ action: 'comment' })])
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Reject' }))
-      const textarea = await screen.findByPlaceholderText('Comment required')
+      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
+      expect(screen.getByText('The requester will be notified.')).toBeVisible()
+      const textarea = screen.getByPlaceholderText('Comment required')
+      expect(onAction).toHaveBeenCalledTimes(1)
+
       await user.type(textarea, 'need receipts')
       await user.click(screen.getByRole('button', { name: 'OK' }))
-      await waitFor(() =>
-        expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'reject' }), {
-          comment: 'need receipts'
-        })
-      )
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(2))
+      expect(onAction.mock.calls[1]).toEqual([
+        expect.objectContaining({ action: 'reject' }),
+        { comment: 'need receipts' }
+      ])
     })
 
     it('collects required Comment on the bar and in More, allowing a host opt-out', async () => {

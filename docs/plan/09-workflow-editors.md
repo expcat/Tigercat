@@ -12,27 +12,26 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                         |
-| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
-| O054 | W5   | 测试 | 现有用例未覆盖审批按表单值进入条件分支                         | K09-F01 | 同一审批操作按输入的表单值进入正确条件分支。                       |
-| O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生                | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。                   |
-| O226 | W3   | 双端 | CodeEditor 命中高亮缓存仍拆分全文，单字符编辑触发全文重新分词  | C29-F02 | 稳定内容不拆全文，局部编辑只重分必要行，高亮与行号等价。           |
-| O227 | W3   | 双端 | Vue CodeEditor 的 bind Replace All 会清空仍显示原文的 FormItem | C29-F03 | FormItem 内 Replace All 保留聚合输入，双端值和事件正确。           |
-| O228 | W3   | 双端 | 内置高亮器与 CodeEditor 默认分支重复映射同一 token             | C29-F04 | 默认 token 映射复用一处，高亮主题与自定义 highlighter 一致。       |
-| O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配                | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。             |
-| O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                  | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。            |
-| O239 | W3   | 双端 | Vue ChatWindow 禁用自动滚动时停止播报虚拟对话                  | C31-F03 | 关闭自动滚动后追加消息仍播报，视口位置不变。                       |
-| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减              | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。             |
-| O241 | W3   | 双端 | Viewer 放置顺序节点时逐次回扫已生成的连线                      | C32-F01 | 顺序节点复用首条出边，不逐个回扫，几何与边相同。                   |
-| O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸                        | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。                    |
-| O243 | W3   | 双端 | Viewer 每张卡片标注出边时反复扫描整组连线                      | C32-F03 | 渲染节点复用出边索引，首条标注与回路线仍正确。                     |
-| O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表                        | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                           |
-| O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局                        | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。               |
-| O246 | W5   | 测试 | 两端 Viewer spec 重挂 ActionBar 覆盖确认配方                   | C32-F06 | 四条 Viewer 配方移入两端 Timeline；Comment 无弹窗，Reject 待确认。 |
-| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次                    | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。             |
-| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次                      | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。              |
-| O249 | W3   | 双端 | Vue DetailShell 丢弃没有子节点的原生插槽内容                   | C33-F03 | Vue 无子节点的原生 slot 内容仍能呈现。                             |
-| O250 | W5   | 测试 | Reject 中文确认文案与空提交断言可共用一次挂载                  | C33-F04 | 中文确认文案在空提交用例中验证，必填为空时不关闭。                 |
+| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                   |
+| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ------------------------------------------------------------ |
+| O054 | W5   | 测试 | 现有用例未覆盖审批按表单值进入条件分支                         | K09-F01 | 同一审批操作按输入的表单值进入正确条件分支。                 |
+| O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生                | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。             |
+| O226 | W3   | 双端 | CodeEditor 命中高亮缓存仍拆分全文，单字符编辑触发全文重新分词  | C29-F02 | 稳定内容不拆全文，局部编辑只重分必要行，高亮与行号等价。     |
+| O227 | W3   | 双端 | Vue CodeEditor 的 bind Replace All 会清空仍显示原文的 FormItem | C29-F03 | FormItem 内 Replace All 保留聚合输入，双端值和事件正确。     |
+| O228 | W3   | 双端 | 内置高亮器与 CodeEditor 默认分支重复映射同一 token             | C29-F04 | 默认 token 映射复用一处，高亮主题与自定义 highlighter 一致。 |
+| O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配                | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。       |
+| O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                  | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。      |
+| O239 | W3   | 双端 | Vue ChatWindow 禁用自动滚动时停止播报虚拟对话                  | C31-F03 | 关闭自动滚动后追加消息仍播报，视口位置不变。                 |
+| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减              | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。       |
+| O241 | W3   | 双端 | Viewer 放置顺序节点时逐次回扫已生成的连线                      | C32-F01 | 顺序节点复用首条出边，不逐个回扫，几何与边相同。             |
+| O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸                        | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。              |
+| O243 | W3   | 双端 | Viewer 每张卡片标注出边时反复扫描整组连线                      | C32-F03 | 渲染节点复用出边索引，首条标注与回路线仍正确。               |
+| O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表                        | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                     |
+| O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局                        | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。         |
+| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次                    | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。       |
+| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次                      | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。        |
+| O249 | W3   | 双端 | Vue DetailShell 丢弃没有子节点的原生插槽内容                   | C33-F03 | Vue 无子节点的原生 slot 内容仍能呈现。                       |
+| O250 | W5   | 测试 | Reject 中文确认文案与空提交断言可共用一次挂载                  | C33-F04 | 中文确认文案在空提交用例中验证，必填为空时不关闭。           |
 
 ## 实施与验证
 
@@ -174,14 +173,6 @@
 - **消费方与回归**　两端的 root attrs、locale/labels、highlightPath、rollback 标签和样式与布局参数各自失效。Vue 原位改 reactive 子节点/loop 也要刷新。保留 `tasks` 驱动的 returnTarget 及 SSR 第一次布局。 `packages/vue/src/components/WorkflowViewer.ts:463` · `packages/react/src/components/WorkflowViewer.tsx:419`
 - **本地验证**　`pnpm exec vitest run tests/vue/WorkflowViewer.spec.ts tests/core/workflow-viewer-layout.spec.ts`。
 
-### O246 两端 Viewer spec 重挂 ActionBar 覆盖确认配方
-
-- **现状**　两端 Viewer 的 Reject 用例直接挂 `WorkflowActionBar`。现有 Timeline 的 `passes typed comment on confirm` 同样点击 Reject、填写 `need receipts`、点击 OK 检查 payload。B00 默认测试的四条 Viewer 用例 duration 合计 361.454 ms，C32 开 axe 的四条合计 329.595 ms，两者均是用例时长加总。 定位于 `tests/react/WorkflowViewer.spec.tsx:239`、`tests/vue/WorkflowViewer.spec.ts:238`、`tests/react/WorkflowTimeline.spec.tsx:372`。
-- **实施**　各端在保留的 Timeline 用例局部复用原 Viewer 的直接 Approve/Reject/Comment 列表与默认角色。先验 Comment 一次提交、无 payload 和 dialog，再验 Reject 的英文描述、必填占位、确认前无新增事件和最终 payload。移除 Viewer 中这四个独立挂载。四条现时 361.454 ms 只作可归因的基线成本，保留断言和更多交互后的净用例时间待重测。
-- **收益（估算依据）**　每端两个独立挂载可折入现有 Timeline 的 ActionBar 用例。预计本组 93 → 89 例，连同两端 Timeline 147 → 143 例。
-- **消费方与回归**　保留 Timeline 的显式 approver、中文描述、空评论、危险按钮和 More 焦点用例。Viewer/Designer 的四个 axe 与真实 Viewer Demo 的溢出确认定位继续验收。生产 API、示例、类型和生成物沿用现状。 `e2e/interaction.spec.ts:85` · `BASELINE.md:6482`
-- **本地验证**　`pnpm test:a11y`、`pnpm test:coverage:report`。
-
 ### O247 Timeline 每次重建条目时复制同一棵步骤树四次
 
 - **现状**　`workflowStepsToTimelineItems` 先规范化，`getWorkflowCurrentPathKeys` 再规范化，并在内部调用第三次规范化的 `getWorkflowRollbackStep`。`getWorkflowReturnTargetStep` 是第四次。Core 计时每组预热 5 批，采样 25 批，每批做 30 次除以 30。 定位于 `packages/core/src/utils/workflow-timeline-utils.ts:246`、`packages/core/src/utils/workflow-timeline-utils.ts:592`、`packages/core/src/utils/workflow-timeline-utils.ts:1477`。
@@ -241,7 +232,7 @@ Viewer 使用 buildWorkflowViewerTree/layoutWorkflowViewer，不依赖 OrgChart 
 - **V-C32-01 · O245**　**任务变化下的几何复用。** 两端收到新 task 数组时，`buildWorkflowViewerTree` 和布局各执行一次。树节点承载 returnTarget，layout placements 持有树节点。若需继续降低单任务更新成本，在相同 steps 上轮流切换普通 task 状态和活动 task 的 return origin，对比 geometry 与返回标记，同时覆盖 Vue 同引用下变更 `loopTo` 或 children。只有图形坐标与卡片状态都正确时，才评估将几何单独失效的收益。 `packages/core/src/utils/workflow-timeline-utils.ts:1524` · `packages/core/src/utils/workflow-viewer-layout.ts:190` **复核（2026-12-11）**　原文事实已核对。归档的两端单任务数组替换均触发构树和布局各一次。O245 只要求 Vue 容器 class 更新不重算布局；若另行探索任务变化时的几何复用，应先以相同步骤轮换普通状态和 return origin、比较坐标与卡片标记，并验证 Vue 原位修改 loopTo／children，该探索不构成 O245 的前置门槛。
 - **V-C32-02 · O241**　**回路线端点定位。** Core `appendLoops` 已有一次首 placement 索引。渲染每条 loop 时，`workflowViewerLoopGridStyle` 仍用两次 find 找端点。以 1,000 节点和 0/10/100 条合法 loopTo 在同一 Chromium probe 采端点比较、脚本与布局时长，核对重复 key 时仍取首卡、不同列宽时锚到宽卡。须先确认实际图的回路线占比及对公开 layout 变更的可见性。 `packages/core/src/utils/workflow-viewer-layout.ts:383` · `packages/react/src/components/WorkflowViewer.tsx:315` · `packages/vue/src/components/WorkflowViewer.ts:313` **复核（2026-12-11）**　仓内事实已核对。两端 1,000 节点下 0／10／100 条回线的端点查找比较为 0／10,010／100,100 次，组件为标题额外比较 0／55／5,050 次；Node 夹具证实重复键取首卡、宽卡锚为第 2 列跨 4 列。实际宿主回线占比须由用户提供；若据此考虑独立优化，再确认公开 layout 消费并验证几何，此探索不构成 O241 顺序出边优化的门槛。
 - **V-C32-03 · O245**　**Designer 校验与可见列表重算。** 浏览器单次标题输入两端均实测两次校验，一次给 change 的详情、一次供新树的 UI。选择同节点只打开 Inspector，实测校验、patch 和节点投影均为 0。要确认能否复用校验，分别用受控和非受控夹具，检查回调期间替换或修改 next 后的输入和 issues、publish 禁用、Vue 原位响应，再对照每次操作的校验数与提交时间。 `packages/react/src/components/WorkflowDesigner.tsx:1119` · `packages/vue/src/components/WorkflowDesigner.ts:246` **复核（2026-12-11）**　原文事实已核对。既有双端非受控夹具的标题输入触发两次校验，选择节点时校验、patch 和节点投影为零；受控回写、回调中替换／原位修改 next 及 publish 禁用未做同口径对照。若另行优化 Designer 校验，应在该扩展开工前分别覆盖上述输入、issues 与 Vue 原位响应，并对照校验数及提交时间；此探索不构成 O245 的 Viewer 布局门槛。
-- **V-C32-04 · O246**　**页面帧与覆盖率。** 现有样本记录 Chromium 更新加一次同步读布局。若需归因绘制、帧耗时或真实用户负载，在现有双端 Demo 路由套同规模夹具，分别 trace 至少 20 次同类更新，统计 Scripting、Rendering 和长帧中位数及分位数。基线保留原测试，折入 ActionBar 用例后的分支覆盖率和净用例窗口在实现后按 O246 命令测。 `e2e/interaction.spec.ts:85` **复核（2026-12-11）**　原文事实已核对。现有浏览器样本只记录更新和一次同步读布局，不能据此归因绘制或长帧；若另行认定帧收益，实施前须在双端 Demo 各 trace 至少 20 次同类更新。O246 折并后再按其命令测净用例、时长与全仓覆盖，四项覆盖率至少为 83%／84%／76%／85%；可选页面 trace 不构成折并测试的前置门槛。
+- **V-C32-04 · O246**　**页面帧与覆盖率。** 现有样本记录 Chromium 更新加一次同步读布局。若需归因绘制、帧耗时或真实用户负载，在现有双端 Demo 路由套同规模夹具，分别 trace 至少 20 次同类更新，统计 Scripting、Rendering 和长帧中位数及分位数。基线保留原测试，折入 ActionBar 用例后的分支覆盖率和净用例窗口在实现后按 O246 命令测。 `e2e/interaction.spec.ts:85` **复核（2026-12-11）**　原文事实已核对。现有浏览器样本只记录更新和一次同步读布局，不能据此归因绘制或长帧；若另行认定帧收益，实施前须在双端 Demo 各 trace 至少 20 次同类更新。O246 折并后再按其命令测净用例、时长与全仓覆盖，四项覆盖率至少为 83%／84%／76%／85%；可选页面 trace 不构成折并测试的前置门槛。 **复核（2026-12-29，O246）**　已验证。基点 worktree `7afe57950` 与主仓改后以 `vitest run --reporter=json` 对照：两端 Viewer + Timeline 4 文件 82 → 78 例（Viewer 各 13 → 11、Timeline 各 28 不变），`composite` 分组 976 → 972，`TIGER_A11Y=1` 两端 Viewer + Timeline + Designer 6 文件 119 → 115 且 6 个 axe 用例全部通过；基点被移除的四条 Viewer 用例单次合计 195.242 ms，保留的 `passes typed comment on confirm` React 65.875 → 91.090 ms、Vue 46.993 → 57.424 ms（单次读数，后台有并行负载，不作墙钟结论）。主仓 `pnpm test:a11y` 45 例、`pnpm test:coverage:report` 583 文件 11,143 例，四项覆盖率 statements 86.99% / functions 90.68% / branches 79.27% / lines 90.19%（阈值 83 / 84 / 76 / 85）。本任务只改测试，未主张页面帧收益，未做 20 次 trace。
 - **V-C33-01 · O056、O057**　**O056/O057 在宿主实际负载中的收益。** 独立页面已采样，见同输入。大节点夹具上，先在同页做审批并再测退回时产生约 5 ms 的假差值，隔离页面后差值落入典型组内波动。若实际页面经常退回到很早的节点或提交更大、更宽的 schema，固定这些输入并重新采集独立页面的 commit/paint 与 reducer。当前可以结算访问量和结构对象，页面节省缺少可归因证据。 **复核（2026-12-11）**　仓内事实已核对。此项实际约束 O056 和 O057；D063 是 Comment 必填事件决策，与这两项收益无关。独立页面 1,000 步／200 字段下，两端审批与退回试作和基线分布重叠；真实宿主是否常退回早期节点或提交更宽 schema 仍需用户提供负载，再按该输入独立采集 commit、布局与 reducer。现阶段仅记录访问量和结构对象，不认定页面收益。
 - **V-C33-02 · O247**　**动作区隐藏时的返回候选派生。** React 未显式提供 `returnTargets` 时，steps 更新仍会派生 `derivedReturnTargets`，Vue 的 computed 由实际内建条读取。1000 步且存在 active、无可见条或宿主自定义 actions 时，最低成本是先计候选行数和成本，再判断推迟派生是否抵得上接线。已测 O247/O244 的 pending 夹具不经过活跃节点候选构造。 `packages/react/src/components/WorkflowTimeline.tsx:771` · `packages/vue/src/components/WorkflowTimeline.ts:949` · `packages/core/src/utils/workflow-runtime.ts:866` **复核（2026-12-11）**　已验证。1,000 步且末节点 active 的 Core 候选列表返回 999 项，Node 25.5.0 上 p10／p50／p90 为 0.05067／0.05221／0.08921 ms。未显式提供 returnTargets 时，React 即使动作区隐藏仍在 steps 更新时派生，Vue 在内建条实际读取时求值；候选生成探索不构成 O247 步骤树规范化的前置门槛，以上不等同页面提交耗时。
 - **V-C33-03 · O250、D063**　**发布前和折并后的门禁。** 现有定向测试是未改源码与测试的结果。实际实现后复测用例时长和分支率，并在正式构建、安装包消费中复查 Vue 纯标记和声明。当前成品 diff 的 gzip 优势来自内存对照。 **复核（2026-12-11）**　原文事实已核对。现有 10 个定向测试文件共 276 例通过，属于未折并基线；Vue ActionBar 子路径纯标记内存对照 gzip 20,168→14,855 B，并非正式包结果。O250 实现后测净用例、时长与四项覆盖门槛；D063 仍由用户决定后再验行为和迁移。该 Vue 纯标记属于独立探索，不构成 O250 或 D063 的前置门槛；若将来实施，正式构建后再验安装包与声明。 **复核（2026-12-19）**　已验证。D063 在 Vue 和 React 的直接按钮及「更多」均先拦截空白，确认后只发一次含原文的事件。Chromium 重放内建收集与宿主表单两条迁移路径，写入的意见一致。4 个定向文件 160 例通过（5.26 s），全仓分支覆盖率 77.42%，正式构建与本地安装包消费通过。O250 折并仍须单独复测。

@@ -2,14 +2,12 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { render, screen, within } from '@testing-library/react'
 import React from 'react'
 import { WorkflowViewer } from '@expcat/tigercat-react/WorkflowViewer'
-import { WorkflowActionBar } from '@expcat/tigercat-react/WorkflowTimeline'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import type { WorkflowActionBarItem, WorkflowTimelineStep } from '@expcat/tigercat-core'
+import type { WorkflowTimelineStep } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils/react'
 
 const treeSteps: WorkflowTimelineStep[] = [
@@ -64,12 +62,6 @@ const treeSteps: WorkflowTimelineStep[] = [
     title: 'Finance',
     status: 'pending'
   }
-]
-
-const actions: WorkflowActionBarItem[] = [
-  { key: 'approve', label: 'Approve', action: 'approve' },
-  { key: 'reject', label: 'Reject', action: 'reject', variant: 'danger' },
-  { key: 'comment', label: 'Comment', action: 'comment' }
 ]
 
 describe('WorkflowViewer (React)', () => {
@@ -234,37 +226,6 @@ describe('WorkflowViewer (React)', () => {
     expect(low).toBeTruthy()
     expect(within(low as HTMLElement).getByText('Current path')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Path legend' })).toHaveTextContent('Returned here')
-  })
-
-  describe('WorkflowActionBar confirm recipe', () => {
-    it('opens a confirm dialog before emitting reject', async () => {
-      const user = userEvent.setup()
-      const onAction = vi.fn()
-      render(<WorkflowActionBar items={actions} confirm onAction={onAction} />)
-
-      await user.click(screen.getByRole('button', { name: 'Reject' }))
-      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
-      expect(screen.getByText('The requester will be notified.')).toBeVisible()
-      expect(screen.getByPlaceholderText('Comment required')).toBeInTheDocument()
-      expect(onAction).not.toHaveBeenCalled()
-
-      const textarea = screen.getByPlaceholderText('Comment required')
-      await user.type(textarea, 'need receipts')
-      await user.click(screen.getByRole('button', { name: 'OK' }))
-      await waitFor(() =>
-        expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'reject' }), {
-          comment: 'need receipts'
-        })
-      )
-    })
-
-    it('emits comment immediately because comment is not in the recipe', () => {
-      const onAction = vi.fn()
-      render(<WorkflowActionBar items={actions} confirm onAction={onAction} />)
-      fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
-      expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'comment' }))
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
   })
 
   it('places condition branches on one row and draws a return loop', () => {

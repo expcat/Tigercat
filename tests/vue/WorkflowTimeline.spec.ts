@@ -373,16 +373,34 @@ describe('WorkflowTimeline (Vue)', () => {
 
     it('passes typed comment on confirm', async () => {
       const user = userEvent.setup()
+      const recipeActions: WorkflowActionBarItem[] = [
+        { key: 'approve', label: 'Approve', action: 'approve' },
+        { key: 'reject', label: 'Reject', action: 'reject', variant: 'danger' },
+        { key: 'comment', label: 'Comment', action: 'comment' }
+      ]
       const { emitted } = render(WorkflowActionBar, {
-        props: { viewerRole: 'approver', items: actions, confirm: true }
+        props: { items: recipeActions, confirm: true }
       })
 
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Comment' }))
+      expect(emitted().action).toHaveLength(1)
+      expect(emitted().action?.[0]).toEqual([expect.objectContaining({ action: 'comment' })])
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
       await user.click(screen.getByRole('button', { name: 'Reject' }))
-      const textarea = await screen.findByPlaceholderText('Comment required')
+      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
+      expect(screen.getByText('The requester will be notified.')).toBeVisible()
+      const textarea = screen.getByPlaceholderText('Comment required')
+      expect(emitted().action).toHaveLength(1)
+
       await user.type(textarea, 'need receipts')
       await user.click(screen.getByRole('button', { name: 'OK' }))
-      await waitFor(() => expect(emitted().action?.[0]?.[0]).toMatchObject({ action: 'reject' }))
-      expect(emitted().action?.[0]?.[1]).toEqual({ comment: 'need receipts' })
+      await waitFor(() => expect(emitted().action).toHaveLength(2))
+      expect(emitted().action?.[1]).toEqual([
+        expect.objectContaining({ action: 'reject' }),
+        { comment: 'need receipts' }
+      ])
     })
 
     it('collects required Comment on the bar and in More, allowing a host opt-out', async () => {
