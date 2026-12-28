@@ -1,8 +1,10 @@
-import { defineComponent, computed, h, PropType, useId } from 'vue'
+import { defineComponent, computed, h, PropType, ref, useId } from 'vue'
 import {
   classNames,
+  chartTooltipLines,
   coerceClassValue,
   getStableChartGradientPrefix,
+  resolveTopOverlayDocument,
   linePointTransitionClasses,
   stackSeriesData,
   layoutAreaSeries,
@@ -292,6 +294,9 @@ export const AreaChart = defineComponent({
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getChartLabels(mergedLocale.value, props.labels))
     const gradientPrefix = getStableChartGradientPrefix('area', useId())
+    const tooltipId = `${gradientPrefix}-tooltip`
+    const rootRef = ref<HTMLElement | null>(null)
+    const keyboardPoint = ref<{ seriesIndex: number; pointIndex: number } | null>(null)
 
     const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
       () => props.width,
@@ -465,10 +470,18 @@ export const AreaChart = defineComponent({
           )
       )
     )
+    const tooltipSameDocument = computed(() => {
+      const ownerDocument = rootRef.value?.ownerDocument ?? null
+      return ownerDocument !== null && resolveTopOverlayDocument(ownerDocument) === ownerDocument
+    })
 
     return () => {
       const pointClickable = typeof props.onPointClick === 'function'
       const trackPointHover = props.showTooltip || props.hoverable
+      const tooltipOpen =
+        props.showTooltip &&
+        hoveredPointInfo.value !== null &&
+        chartTooltipLines(tooltipContent.value).length > 0
       const reversedSeriesData = [...seriesData.value].reverse()
       const ariaLabel = attrs['aria-label']
 
@@ -753,6 +766,15 @@ export const AreaChart = defineComponent({
                               : undefined,
                             'data-point-index': point.pointIndex,
                             'data-series-key': sd.seriesKey,
+                            'aria-describedby':
+                              tooltipOpen &&
+                              tooltipSameDocument.value &&
+                              keyboardPoint.value?.seriesIndex === sd.seriesIndex &&
+                              keyboardPoint.value.pointIndex === point.pointIndex &&
+                              hoveredPointInfo.value?.seriesIndex === sd.seriesIndex &&
+                              hoveredPointInfo.value.pointIndex === point.pointIndex
+                                ? tooltipId
+                                : undefined,
                             onMouseenter: trackPointHover
                               ? (e: MouseEvent) =>
                                   handlePointMouseEnter(sd.seriesIndex, point.pointIndex, e)
@@ -766,6 +788,12 @@ export const AreaChart = defineComponent({
                             onFocus: trackPointHover
                               ? (e: FocusEvent) => {
                                   if (e.currentTarget instanceof SVGElement) {
+                                    keyboardPoint.value = e.currentTarget.matches(':focus-visible')
+                                      ? {
+                                          seriesIndex: sd.seriesIndex,
+                                          pointIndex: point.pointIndex
+                                        }
+                                      : null
                                     showPointTooltipFromElement(
                                       e.currentTarget,
                                       sd.seriesIndex,
@@ -774,7 +802,12 @@ export const AreaChart = defineComponent({
                                   }
                                 }
                               : undefined,
-                            onBlur: trackPointHover ? handlePointMouseLeave : undefined,
+                            onBlur: trackPointHover
+                              ? (e: MouseEvent) => {
+                                  keyboardPoint.value = null
+                                  handlePointMouseLeave(e)
+                                }
+                              : undefined,
                             onKeydown: pointInteractive
                               ? (e: KeyboardEvent) =>
                                   handlePointKeydown(e, sd.seriesIndex, point.pointIndex)
@@ -791,8 +824,9 @@ export const AreaChart = defineComponent({
 
       const tooltip = props.showTooltip
         ? h(ChartTooltip, {
+            id: tooltipId,
             content: tooltipContent.value,
-            open: hoveredPointInfo.value !== null && tooltipContent.value !== '',
+            open: tooltipOpen,
             x: tooltipPosition.value.x,
             y: tooltipPosition.value.y
           })
@@ -801,6 +835,7 @@ export const AreaChart = defineComponent({
       return h(
         'div',
         {
+          ref: rootRef,
           ...attrs,
           class: getCartesianChartShellClasses({
             showLegend: props.showLegend,

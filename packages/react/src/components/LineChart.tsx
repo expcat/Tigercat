@@ -1,7 +1,9 @@
-import React, { useId, useMemo, useCallback } from 'react'
+import React, { useId, useMemo, useCallback, useRef, useState } from 'react'
 import {
   classNames,
+  chartTooltipLines,
   getStableChartGradientPrefix,
+  resolveTopOverlayDocument,
   linePointTransitionClasses,
   resolveChartPalette,
   buildChartLegendItems,
@@ -155,6 +157,12 @@ export const LineChart: React.FC<LineChartProps> = ({
     () => getStableChartGradientPrefix('line', gradientId),
     [gradientId]
   )
+  const tooltipId = `${gradientPrefix}-tooltip`
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [keyboardPoint, setKeyboardPoint] = useState<{
+    seriesIndex: number
+    pointIndex: number
+  } | null>(null)
 
   const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
     width,
@@ -351,6 +359,11 @@ export const LineChart: React.FC<LineChartProps> = ({
       ),
     [hoveredPointInfo, resolvedSeries, tooltipFormatter, labels.seriesName]
   )
+  const tooltipOpen =
+    showTooltip && hoveredPointInfo !== null && chartTooltipLines(tooltipContent).length > 0
+  const ownerDocument = rootRef.current?.ownerDocument ?? null
+  const tooltipSameDocument =
+    ownerDocument !== null && resolveTopOverlayDocument(ownerDocument) === ownerDocument
 
   const chart = (
     <ChartCanvas
@@ -561,6 +574,16 @@ export const LineChart: React.FC<LineChartProps> = ({
                       }
                       data-point-index={point.pointIndex}
                       data-series-key={sd.seriesKey}
+                      aria-describedby={
+                        tooltipOpen &&
+                        tooltipSameDocument &&
+                        keyboardPoint?.seriesIndex === sd.seriesIndex &&
+                        keyboardPoint.pointIndex === point.pointIndex &&
+                        hoveredPointInfo.seriesIndex === sd.seriesIndex &&
+                        hoveredPointInfo.pointIndex === point.pointIndex
+                          ? tooltipId
+                          : undefined
+                      }
                       onMouseEnter={
                         trackPointHover
                           ? (e) => handlePointMouseEnter(sd.seriesIndex, point.pointIndex, e)
@@ -574,15 +597,31 @@ export const LineChart: React.FC<LineChartProps> = ({
                       }}
                       onFocus={
                         trackPointHover
-                          ? (e) =>
+                          ? (e) => {
+                              if (e.currentTarget.matches(':focus-visible')) {
+                                setKeyboardPoint({
+                                  seriesIndex: sd.seriesIndex,
+                                  pointIndex: point.pointIndex
+                                })
+                              } else {
+                                setKeyboardPoint(null)
+                              }
                               showPointTooltipFromElement(
                                 e.currentTarget,
                                 sd.seriesIndex,
                                 point.pointIndex
                               )
+                            }
                           : undefined
                       }
-                      onBlur={trackPointHover ? handlePointMouseLeave : undefined}
+                      onBlur={
+                        trackPointHover
+                          ? (e) => {
+                              setKeyboardPoint(null)
+                              handlePointMouseLeave(e)
+                            }
+                          : undefined
+                      }
                       onKeyDown={
                         pointInteractive
                           ? (e) => handlePointKeydown(e, sd.seriesIndex, point.pointIndex)
@@ -600,8 +639,9 @@ export const LineChart: React.FC<LineChartProps> = ({
 
   const tooltip = showTooltip && (
     <ChartTooltip
+      id={tooltipId}
       content={tooltipContent}
-      open={hoveredPointInfo !== null && tooltipContent !== ''}
+      open={tooltipOpen}
       x={tooltipPosition.x}
       y={tooltipPosition.y}
     />
@@ -609,6 +649,7 @@ export const LineChart: React.FC<LineChartProps> = ({
 
   return (
     <div
+      ref={rootRef}
       {...rest}
       className={getCartesianChartShellClasses({
         showLegend,

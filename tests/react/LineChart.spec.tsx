@@ -7,6 +7,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { LineChart } from '@expcat/tigercat-react/LineChart'
+import { AreaChart } from '@expcat/tigercat-react/AreaChart'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils/render-helpers-react'
@@ -233,6 +234,64 @@ describe('LineChart', () => {
     expect(tooltip?.className).not.toContain('opacity-0')
     expect(tooltip?.textContent).toContain('Jan: 30')
   })
+
+  it.each([
+    ['LineChart', LineChart],
+    ['AreaChart', AreaChart]
+  ] as const)(
+    'describes the keyboard-focused point with the open tooltip on %s',
+    (_name, Chart) => {
+      const { container, unmount } = renderWithProps(Chart, {
+        series: [
+          { name: 'Alpha', data: basicData.slice(0, 2) },
+          { name: 'Beta', data: basicData.slice(0, 2).map((d) => ({ ...d, y: d.y + 10 })) }
+        ],
+        hoverable: true,
+        showPoints: true,
+        ...defaultSize
+      })
+      const points = container.querySelectorAll<SVGElement>('circle[data-point-index]')
+      act(() => points[0].focus())
+      const firstDesc = points[0].getAttribute('aria-describedby')
+      expect(firstDesc).toBeTruthy()
+      const tooltip = document.getElementById(firstDesc!)
+      expect(tooltip).toHaveAttribute('role', 'tooltip')
+      expect(tooltip).toHaveTextContent('Alpha · Jan: 30')
+      expect(tooltip).toHaveTextContent('Beta · Jan: 40')
+      expect(points[1]).not.toHaveAttribute('aria-describedby')
+
+      fireEvent.keyDown(points[0], { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(points[1])
+      expect(points[0]).not.toHaveAttribute('aria-describedby')
+      expect(points[1]).toHaveAttribute('aria-describedby', firstDesc!)
+
+      fireEvent.keyDown(points[1], { key: 'Escape' })
+      expect(points[1]).not.toHaveAttribute('aria-describedby')
+      expect(document.getElementById(firstDesc!)).toBeNull()
+
+      act(() => points[0].focus())
+      fireEvent.mouseEnter(points[2])
+      expect(points[0]).not.toHaveAttribute('aria-describedby')
+      fireEvent.blur(points[0])
+      expect(Array.from(points).every((point) => !point.hasAttribute('aria-describedby'))).toBe(
+        true
+      )
+
+      unmount()
+      const blank = renderWithProps(Chart, {
+        series: [{ name: 'Alpha', data: basicData.slice(0, 2) }],
+        hoverable: true,
+        showPoints: true,
+        tooltipFormatter: () => '\n',
+        ...defaultSize
+      })
+      const blankPoint = blank.container.querySelector<SVGElement>('circle[data-point-index]')!
+      act(() => blankPoint.focus())
+      expect(blankPoint).not.toHaveAttribute('aria-describedby')
+      expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0)
+      blank.unmount()
+    }
+  )
 
   describe('responsive plot scale', () => {
     afterEach(() => {
