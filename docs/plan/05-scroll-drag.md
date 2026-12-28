@@ -12,15 +12,16 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                             | 来源    | 可观察验收                                                  |
-| ---- | ---- | ---- | -------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------- |
-| O052 | W5   | 测试 | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                |
-| O081 | W5   | 测试 | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。           |
-| O082 | W5   | 测试 | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。       |
-| O160 | W5   | 测试 | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。              |
-| O164 | W5   | 测试 | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。         |
-| O190 | W5   | 测试 | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。 |
-| O236 | W5   | 测试 | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。        |
+| 编号 | 波次 | 端    | 任务                                                                             | 来源    | 可观察验收                                                                                                                                                                                                                  |
+| ---- | ---- | ----- | -------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O052 | W5   | 测试  | 拖动状态与回调测试可合并六次重复准备                                             | K08-F04 | 少六次重复准备，异常、取消和正常结束受保护。                                                                                                                                                                                |
+| O081 | W5   | 测试  | Masonry 默认渲染的两组断言重复挂载相同输入                                       | C05-F05 | 默认 Masonry 共用挂载，保留容器、条目与布局断言。                                                                                                                                                                           |
+| O082 | W5   | 测试  | Vue List 网格测试用无效字符串配置边框                                            | C05-F07 | 用有效布尔属性切换 Vue List 边框，两种 class 均断言。                                                                                                                                                                       |
+| O160 | W5   | 测试  | Anchor Core 测试可合并重复滚动夹具并区分两种激活规则                             | C20-F05 | 一次夹具仍能区分两种激活规则，并验证真实滚动。                                                                                                                                                                              |
+| O164 | W5   | 测试  | 两端轮播箭头与字幕禁用悬停可各少一次独立挂载                                     | C21-F01 | 两端减少轮播箭头/禁用悬停的重复挂载并保留实际交互。                                                                                                                                                                         |
+| O190 | W5   | 测试  | VirtualList 的 overscan/动态测量与 InfiniteScroll 的门禁用例可合并为真实状态序列 | C23-F12 | 同一状态序列能识别 overscan、动态测量和 disabled/重试回归。                                                                                                                                                                 |
+| O236 | W5   | 测试  | TaskBoard 的四条键盘标题只点按钮，另有一条空挂载                                 | C30-F08 | 减少五个重复或薄用例，真实键盘、校验和移动仍可区分。                                                                                                                                                                        |
+| O360 | W2   | React | React VirtualList 显式 key 下数组缩容换 ID 时渲染期仍用旧键集定位窗口            | I01-F89 | React VirtualList 传入 getItemKey 且 items 从 3 缩容到 1（键改为全新 ID）或 3→2、5→2 等换 ID 序列时，当次渲染不越界读取消息/数据项、不抛 TypeError，可见窗口行数与当前 itemCount 一致；未传 getItemKey 与普通缩容行为不变。 |
 
 ## 实施与验证
 
@@ -81,6 +82,14 @@
 - **收益（估算依据）**　拟减 React 3 例、Vue 2 例，合计由 113→108。本次有 axe 的定向运行中，这五条现有 case 时长和约 14.0 ms。仅描述现有个案时间。合并后运行时间和覆盖率待复测。B00 的两个 TaskBoard 文件窗口分别 343.002 / 126.869 ms，11 份均未进最慢 20。 `BASELINE.md:4686` · `BASELINE.md:4853` · `BASELINE.md:4307`
 - **消费方与回归**　保留两个框架的受控/非受控、点击接线、真实键盘拖放、公告及角色。React `:464,483` 与 Vue `:464,485` 继续执行 axe 及键盘放下。保留 Drag 两端各 7 条和 DragEnhancements 两端各 15 条。后者覆盖 List、Tree、Modal 的正常接线。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/TaskBoard.spec.tsx tests/vue/TaskBoard.spec.ts`、`pnpm test:coverage:report`、`pnpm test:special`。
+
+### O360 React VirtualList 显式 key 下数组缩容换 ID 时渲染期仍用旧键集定位窗口
+
+- **现状**　React packages/react/src/components/VirtualList.tsx:170 在 render 期直接调用 strategy.getRange(scrollTop, viewport, itemCount, overscan)，而 strategy.setItemKeys(...) 直到 :253 的 useLayoutEffect 才调用。Core packages/core/src/utils/virtual-list-utils.ts:442 的 dynamicSizeStrategy.setItemKeys 会把 explicitKeys 置为 true，此后 ensureCount 忽略传入的 itemCount、以 keys.length 为准。因此当调用方传稳定 getItemKey 且数组缩容同时更换键（例如 ChatWindow 切换会话 messages 从 3 条变为 1 条且 key 全新）时，render 阶段 getRange 仍按旧 keys.length（如 3）返回 endIndex=2，ChatWindow 渲染循环读取 messages[index].direction 越界抛 TypeError 并卸载整棵 React 树。O239 实现报告在 Chromium 正式 dist 下 8/8 复现；Vue 同类问题已由 O331 修复，React 源码核对在 HEAD 672070383 仍存在。
+- **实施**　参照 O331 在 Vue VirtualList 的修法，让 React VirtualList 在调用 strategy.getRange 计算 range 之前，strategy 内部键集合已与当前 itemCount 和 getItemKey 同步：在 render 计算 range 前（对内置 dynamicSizeStrategy 且 getItemKey 存在或 positionKeysRef 长度不一致时，以及自定义实现 setItemKeys 的策略）同步调用 strategy.setItemKeys(当前 itemCount 对应的键数组)，并用轻量 ref 缓存上次同步的 { strategy, itemCount, keys 或键序列摘要 } 避免每次 render 无意义重设键（注意 getItemKey 返回键顺序改变或换 ID 时也要同步）。检查 useLayoutEffect 内已有的 setItemKeys 逻辑去重，保留 noteAnchor、测量提交、consumeAnchorScrollTop 校正顺序与 canMeasure 分支。若 Core dynamicSizeStrategy 需要增加纯读取或幂等保护可内部调整，但不得改公开 VirtualList props 与导出签名。
+- **收益（以实测为准）**　消除 React VirtualList / ChatWindow 在显式 key 缩容换 ID 时的渲染期越界 TypeError 与整树卸载；itemCount 1→3→1、3→2、5→2 序列当次 commit 即渲染正确行数。
+- **消费方与回归**　React VirtualList 固定高/动态测量/自定义 sizeStrategy 三种策略、传与不传 getItemKey、getItemKey 引用每次 render 变化（内联箭头函数）时不引发额外重渲染循环、itemCount 增大与缩容回增、行键重排但 itemCount 不变、scrollToIndex 与键盘导航、ChatWindow 切换会话/清空后重新追加消息；Vue VirtualList 与 Core virtual-list-utils 不受影响。
+- **本地验证**　pnpm exec vitest run tests/react/VirtualList.spec.tsx tests/react/ChatWindow.spec.tsx tests/vue/VirtualList.spec.ts tests/core/virtual-list-utils.spec.ts；新增 React 用例：getItemKey={(m)=>m.id} 下把 items 从 3 个 id 整体替换为 1 个全新 id（3→1、3→2、5→2），断言当次渲染无 error boundary 捕获、可见行数等于新 itemCount（基点该断言失败）；Chromium 正式 dist 复测 ChatWindow 切换会话序列。
 
 ## 测试空档与折并
 

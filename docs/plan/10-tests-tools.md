@@ -29,6 +29,8 @@
 | O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过                        | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。                                                                                                                                                                                                                                                                     |
 | O323 | W5   | 测试        | Vue Transfer 三万条策略复用用例在 coverage 高负载下偶发超默认超时                 | I01-F52 | Vue Transfer 策略复用大列表用例设显式超时，全量 coverage 不再因该用例 5s 默认超时偶发失败。                                                                                                                                                                                                                                           |
 | O341 | W5   | Core        | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。 |
+| O364 | W4   | 文档·生成器 | 根 types:check 未覆盖 packages/cli 与 packages/mcp 的 tsconfig                    | I01-F93 | 根 pnpm types:check 包含 tsc --noEmit -p packages/cli/tsconfig.json 与 tsc --noEmit -p packages/mcp/tsconfig.json 并以退出码 0 通过；若加入后暴露现存包级类型错误则一并最小修正使两条 tsc 通过。                                                                                                                                      |
+| O365 | W4   | 文档·生成器 | CLI add Grid/Row/Col 因示例目录名不匹配而无可复制示例                             | I01-F94 | tigercat add Grid、add Row、add Col 在双端均能复制对应可用示例（grid/01 中的 Row/Col 示例或独立示例），生成代码通过类型与编译检查；add --list 与既有 5 个家族修正（O258）行为不回退。                                                                                                                                                 |
 
 ## 实施与验证
 
@@ -154,6 +156,22 @@
 - **收益（以实测为准）**　消除 image paste lifecycle 用例在高 CPU 负载下因 20ms 睡眠不足导致的间歇失败；在高负载背景下连续运行该 spec 5 次全部通过，正向用例正常路径下条件满足即返回。
 - **消费方与回归**　tests/core/rich-text-engine.spec.ts 全部用例与覆盖率（不得降低断言强度、不得删测试用例、用例总数净增 0）；pnpm test、pnpm test:coverage、advanced 分组测试。
 - **本地验证**　pnpm exec vitest run tests/core/rich-text-engine.spec.ts（连续跑 3 次全部通过）、带 coverage 单独跑该文件、pnpm test:group:advanced。只改测试文件不影响 size:check，但需通过 prettier --check 与 lint。
+
+### O364 根 types:check 未覆盖 packages/cli 与 packages/mcp 的 tsconfig
+
+- **现状**　根 package.json 的 types:check 为 node ./scripts/check-public-types.mjs && node ./scripts/check-vue-props-parity.mjs && tsc --project tests/types/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/vue/tsconfig.json && tsc --noEmit -p packages/react/tsconfig.json，缺少 packages/cli/tsconfig.json 与 packages/mcp/tsconfig.json。O346 已把 core 包级源码 tsc 纳入该门禁，但 CLI 与 MCP 包源码仍只能靠 tsup 构建发现类型错误。主代理在 HEAD 672070383 只读核对两个 tsconfig 文件均存在。
+- **实施**　先只读运行 node_modules/.bin/tsc --noEmit -p packages/cli/tsconfig.json 与 -p packages/mcp/tsconfig.json（不写文件）确认当前是否退出 0：若均通过，直接在根 package.json 的 types:check 末尾按 core/vue/react 之后顺序追加 && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p packages/mcp/tsconfig.json；若报错，最小修正对应类型声明或导入类型（不改运行时行为、不放宽 tsconfig strict），使两条 tsc 退出 0。检查 scripts/README.md 或 AGENTS.md / tests/README.md 是否逐字列出 types:check 组成，若列出则同步一行说明。注意与 O259、O263 的 mcp/cli 源码改动不冲突（本项只改 package.json 脚本及必要的纯类型标注）。
+- **收益（以实测为准）**　types:check 覆盖包数由 core/vue/react 3 个扩展到包含 cli、mcp 共 5 个包级源码 tsconfig；当前错误基数以实施时实测记录。
+- **消费方与回归**　pnpm types:check、pnpm quality:static 与本地/发布静态门禁的执行时长增加约数秒；check-public-types 与 props-parity 顺序不变（继续避免与 pnpm lint 并行）。
+- **本地验证**　pnpm types:check（退出 0）、pnpm lint（随后串行跑，0 error / 不超过基点 warning 数）、若改了 packages/cli 或 packages/mcp 类型标注则跑 pnpm exec vitest run tests/core/cli.spec.ts tests/mcp/mcp-routing.spec.ts。
+
+### O365 CLI add Grid/Row/Col 因示例目录名不匹配而无可复制示例
+
+- **现状**　packages/cli/src/constants.ts:96 的 resolveAddableComponents('grid') 返回 ['Row', 'Col']，但随包示例目录按 kebab-case 组件名存放（如 grid/01，Row 与 Col 的演示在 grid/01 内或别名下），CLI add 按 Row→row/Col→col 推导示例目录时找不到对应示例文件。O258 实现报告确认 add Grid / Row / Col 因此提示无独立示例可复制，而 grid/01 包含 Row/Col 实际用法。实施前先读 packages/cli/src/commands/add.ts 与 packages/cli/src/utils/example-key.ts（O258 新增文件，若已落仓；未落仓则看 O258 报告）确认示例目录/键解析规则及 examples/example/*/src/examples/grid/ 下的真实目录与 App 结构。
+- **实施**　在不改变 O258 五个家族（BackTop、DatePicker、QRCode、TimePicker、TreeMapChart）映射契约的前提下，为 Grid/Row/Col 建立明确的示例映射（例如 Row 与 Col 映射到 grid/01 示例，或从 PUBLIC_COMPONENT_RECORDS / 示例事实源读取真实目录；若 grid/01 同时演示 Row+Col，确认复制到目标项目后 import 语句与组件使用可独立编译运行，必要时在包内示例映射层做源码 import 归一化而非改动现有示例站的路由结构）。不得破坏 examples 示例路由编号与示例站 example:sources:check / example:compile:check；若映射在 packages/cli 内部表维护，确保 CLI 构建产物（packages/cli tsup config）正确携带。同时只读核对 Notification 等 resolveAddableComponents 返回 [] 的项是否有同类隐性问题，属其他机制的只在报告说明不扩大范围。
+- **收益（以实测为准）**　tigercat add Grid / Row / Col 由无可复制示例变为可复制出通过编译的示例；其余组件 add 行为逐字节不变。
+- **消费方与回归**　CLI add 命令（默认交互/指定组件/多组件组合/--dry-run/--framework vue3,react）、O258 的 example-key 映射、generate 命令、随包文件白名单与 npm pack 产物大小；不改公开组件 API。注意本项若改 tests/core/cli.spec.ts 中 add 测试段，应排在 O262、O258、O259、O263 落仓后（写进派工说明），避免并发冲突。
+- **本地验证**　pnpm exec vitest run tests/core/cli.spec.ts、pnpm build（含 CLI 构建）、用隔离临时目录 npm pack 安装 CLI 后实测 add Grid / add Row / add Col（--framework vue3 与 react）生成文件并运行项目类型/编译检查；pnpm example:sources:check（若动了 examples）。
 
 ## 测试空档与折并
 

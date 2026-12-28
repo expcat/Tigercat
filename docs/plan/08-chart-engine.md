@@ -12,14 +12,16 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                               |
-| ---- | ---- | ---- | ------------------------------------------------------- | ------- | -------------------------------------------------------- |
-| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言  | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。        |
-| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                  | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。     |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染 | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。         |
-| O222 | W3   | 双端 | 甘特图去掉重复 id 后仍以过滤前的行号定位                | C28-F06 | 去掉重复 id 后任务条按真实可见行号绘制和裁剪。           |
-| O223 | W3   | 双端 | 大批甘特任务的时间范围推断会触发调用参数上限            | C28-F07 | 大样本时间范围不抛参数上限异常，小样本几何相同。         |
-| O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言          | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。 |
+| 编号 | 波次 | 端   | 任务                                                                   | 来源    | 可观察验收                                                                                                                                                                                                                                                     |
+| ---- | ---- | ---- | ---------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言                 | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                              |
+| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                                 | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                           |
+| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染                | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                               |
+| O222 | W3   | 双端 | 甘特图去掉重复 id 后仍以过滤前的行号定位                               | C28-F06 | 去掉重复 id 后任务条按真实可见行号绘制和裁剪。                                                                                                                                                                                                                 |
+| O223 | W3   | 双端 | 大批甘特任务的时间范围推断会触发调用参数上限                           | C28-F07 | 大样本时间范围不抛参数上限异常，小样本几何相同。                                                                                                                                                                                                               |
+| O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言                         | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。                                                                                                                                                                                                       |
+| O361 | W3   | Core | Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条 | I01-F90 | 当 width - taskLabelWidth <= 0（含 width=120/170、taskLabelWidth=140 默认值的窄容器）时，Core computeGanttLayout 输出的任务条 width 与 progressWidth 恒 >= 0、x 与轴线不反向错位，浏览器不再产生 SVG negative width 错误；正常宽度下布局输出与基点逐字段一致。 |
+| O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大        | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。                                                         |
 
 ## 实施与验证
 
@@ -80,6 +82,22 @@
 - **收益（估算依据）**　预计省两个 OrgChart 测试和两次挂载，另原位修正两个 Gantt 用例，增加真实可见性的保护。未测修改后全量耗时和覆盖率。
 - **消费方与回归**　倾向保留 Core 日期和组图算法，两个框架分别保留运行时 SVG 绑定、受控事件、禁用、焦点、可访问名称、SSR/头像、独立 axe，以及 W9 的另外绑定用例。四个主组件 spec 各有一个 `expectNoA11yViolationsIsolated` 接线。按下面的保护矩阵和覆盖记录复核，避免用 Core 几何代替两端可见性。
 - **本地验证**　`pnpm test:a11y`、`pnpm test:coverage:report`。
+
+### O361 Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条
+
+- **现状**　packages/core/src/utils/gantt-utils.ts:345-356 中 timelineEnd = timelineX + timelineWidth，clippedX = Math.max(timelineX, Math.min(timelineEnd, rawX))。当 width < taskLabelWidth（例如响应式容器宽 120 或 170，默认 taskLabelWidth=140 时 timelineWidth = width - 140 = -20 或 30，width=120 时 timelineWidth=0）时 timelineEnd < timelineX，clippedX 被夹到 timelineX=140 而 width - clippedX = 120 - 140 = -20，最终 width: Math.min(barWidth, width - clippedX) 与 progressWidth 计算出负值，SVG rect 收到负 width 触发浏览器错误。O221 独立验证报告在 Chromium 正式 dist 实测 width=120/170 与响应式窄容器均复现，基点固定宽度同样存在。
+- **实施**　在 Core computeGanttLayout（及同文件相关布局函数如 computeGanttTimelineTicks/网格线裁剪若也消费 timelineWidth/timelineX，先读代码核对）保证：1) width 字段恒非负（最终夹取 Math.max(0, Math.min(barWidth, availableTimelineWidth))，其中可用绘图区右边界不小于 timelineX，例如 barRightLimit = Math.max(timelineX, width) 或先算可用绘图区宽 Math.max(0, width - taskLabelWidth)）；2) progressWidth 同步非负且不超过 width；3) timelineWidth 已 Math.max(0, ...) 但 timelineX = taskLabelWidth（LTR）导致任务条起点超出容器右边界时，明确绘图区起点与右边界夹取关系（例如 taskLabelWidth 超过可用宽度时按容器内可用空间夹取或保持 label 宽但条宽为 0 且 x 不越界，先核对现有轴/标签 x 计算与视觉一致性，选最小且几何自洽的方案）。不改 taskLabelWidth 默认值、公开 options 与返回类型字段。
+- **收益（以实测为准）**　极窄容器（width < taskLabelWidth）下 Gantt 任务条 width/progressWidth 由负值（如 -20）变为 >= 0，SVG 负宽报错降为 0。
+- **消费方与回归**　Core computeGanttLayout 与 layoutGantt 导出、双端 Gantt 响应式与固定宽度、RTL 方向（rtl 下 labelX/timelineX 分支也要核对不出现负 width）、minBarWidth、progress 0–100、拖拽预览、网格线与刻度轴 x 对齐、正常宽度（>= taskLabelWidth）所有几何字段逐字节不变。注意若 O222/O223 已先修改 gantt-utils.ts 对应行，基于最新代码合并实现。
+- **本地验证**　pnpm exec vitest run tests/core/gantt-utils.spec.ts tests/react/Gantt.spec.tsx tests/vue/Gantt.spec.ts；补充 Core 单测：width 分别为 60、120、140、141、170（LTR 与 RTL，含 minBarWidth=8 默认值）时所有任务条 width >= 0、progressWidth >= 0 且 progressWidth <= width，正常宽度 760 快照与基点一致；Chromium 正式 dist 确认窄容器无 negative width console error。
+
+### O362 Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大
+
+- **现状**　packages/core/src/utils/w9-data.ts 的 layoutSankey（约 :738 起，节点几何循环约 :835 行）在 columns.forEach 内对每个列内 id 执行 const node = nodes.find((item) => item.id === id)。当输入 nodes 为 Vue 深响应式 reactive 数组时，每次 find 回调访问 item.id 都触发 Proxy get 拦截，总查找次数为 O(n²)。O211 报告实测 1,500 节点、约 3,000 连线时 Vue reactive 输入下 layoutSankey 约 102 ms，而普通数组仅约 5 ms。另外需核对同函数或相邻 helper 中是否还有 links/nodes 的重复线性 find（用 grep 只读核对 :738–920 段，若 links 循环已用 nodeBox Map 则只需修 nodes.find 处）。
+- **实施**　在 layoutSankey 进入列循环前建立一次 const nodeById = new Map<string, (typeof nodes)[number]>()（先读 nodes id 类型定义确认 key 类型，按 gantt/chart 其他 util 的 String(id) 或原类型 id 键规则保持与 nodes.find(item => item.id === id) 严格相等语义一致：注意严格相等下 1 与 '1' 不同，Map 用原始 item.id 作 key 即与 === 一致；同时只遍历一次 nodes 建立 Map，避免在 Proxy 上反复迭代），列循环内改为 const node = nodeById.get(id)。检查函数内其余 nodes.find / links.find 热点若同属 O(n²) 且可用已有 Map（nodeBox、incoming/outgoing）替代则一并替换，保持重复 id 时 find 返回首个匹配的行为（建 Map 时仅在 !map.has(id) 时写入，保持首个匹配语义）。不改函数签名、返回结构与公开导出。
+- **收益（以实测为准）**　节点几何查找复杂度由 O(n²) 降为 O(n)；参考同输入下 Vue reactive 1,500 节点耗时由约 102 ms 降到接近普通数组的毫秒级（以正式 dist 实测前后数字为准）。
+- **消费方与回归**　双端 SankeyChart（及所有调用 layoutSankey 的组件/工具）、数字与字符串 id、重复 id 输入、空节点/孤立节点、未知 id 连线、RTL direction、节点 label 缺省回退为 id、列宽与间距计算；输出 JSON 在基点与改后须逐字节一致。
+- **本地验证**　pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts（先核对实际存在的 Sankey spec 文件名后调整）；补充 Core 用例断言重复 id 取首个节点 label 且布局结果与基点一致；用 Node/Chromium 正式 dist 对 500 / 1,500 / 3,000 节点普通数组与 Vue reactive 输入各测 7 次中位耗时并记录前后对比。
 
 ## 测试空档与折并
 
