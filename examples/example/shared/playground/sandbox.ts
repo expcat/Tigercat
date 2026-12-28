@@ -239,12 +239,103 @@ async function readSandboxResource(url: string): Promise<string> {
   return response.text()
 }
 
+interface ModuleImportRecord {
+  s: number
+  e: number
+  d: number
+  n: string | undefined
+}
+
+interface ParsedModuleSource {
+  source: string
+  records: ModuleImportRecord[]
+}
+
+// Content-hashed production assets are immutable per URL. Only share source and
+// lexer records across documents; per-document ids and module rewriting stay local.
+const MAX_CACHED_MODULES = 512
+const MAX_CACHED_STYLESHEETS = 64
+const moduleSourceCache = new Map<string, Promise<ParsedModuleSource>>()
+const stylesheetCache = new Map<string, Promise<string>>()
+
+function contentHashedAssetKey(url: string): string | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url, typeof location === 'undefined' ? undefined : location.href)
+  } catch {
+    return null
+  }
+  if (parsed.search || parsed.hash) return null
+  if (!/(?:^|\/)assets\/(?:[^/]+\/)*[^/]+-[A-Za-z0-9_-]{8,}\.(?:js|css)$/.test(parsed.pathname)) {
+    return null
+  }
+  return parsed.href
+}
+
+function trimCache<V>(cache: Map<string, V>, limit: number): void {
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+
+async function readParsedModule(url: string): Promise<ParsedModuleSource> {
+  await init
+  const source = await readSandboxResource(url)
+  const [imports] = parse(source)
+  return {
+    source,
+    records: imports.map((record) => ({
+      s: record.s,
+      e: record.e,
+      d: record.d,
+      n: record.n
+    }))
+  }
+}
+
+function readRuntimeModule(url: string): Promise<ParsedModuleSource> {
+  const key = contentHashedAssetKey(url)
+  if (!key) return readParsedModule(url)
+  const cached = moduleSourceCache.get(key)
+  if (cached) {
+    moduleSourceCache.delete(key)
+    moduleSourceCache.set(key, cached)
+    return cached
+  }
+  const pending = readParsedModule(url).catch((error: unknown) => {
+    if (moduleSourceCache.get(key) === pending) moduleSourceCache.delete(key)
+    throw error
+  })
+  moduleSourceCache.set(key, pending)
+  trimCache(moduleSourceCache, MAX_CACHED_MODULES)
+  return pending
+}
+
+function readStylesheet(url: string): Promise<string> {
+  const key = contentHashedAssetKey(url)
+  if (!key) return readSandboxResource(url)
+  const cached = stylesheetCache.get(key)
+  if (cached) {
+    stylesheetCache.delete(key)
+    stylesheetCache.set(key, cached)
+    return cached
+  }
+  const pending = readSandboxResource(url).catch((error: unknown) => {
+    if (stylesheetCache.get(key) === pending) stylesheetCache.delete(key)
+    throw error
+  })
+  stylesheetCache.set(key, pending)
+  trimCache(stylesheetCache, MAX_CACHED_STYLESHEETS)
+  return pending
+}
+
 /** Fetch in the host, then let the opaque-origin frame create its own module blobs. */
 async function inlineRuntimeModules(imports: Record<string, string>): Promise<{
   imports: Record<string, string>
   modules: Record<string, string>
 }> {
-  await init
   const ids = new Map<string, string>()
   const modules: Record<string, string> = {}
   let pending: string[] = []
@@ -264,8 +355,8 @@ async function inlineRuntimeModules(imports: Record<string, string>): Promise<{
     pending = []
     await Promise.all(
       batch.map(async (url) => {
-        let source = await readSandboxResource(url)
-        const [records] = parse(source)
+        const { source: originalSource, records } = await readRuntimeModule(url)
+        let source = originalSource
         for (const record of [...records].reverse()) {
           if (!record.n || !/^(?:[./]|https?:)/.test(record.n)) continue
           const id = enqueue(new URL(record.n, url).href)
@@ -295,7 +386,7 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
   if (options.enableTailwindJit) importMap['@demo-runtime/tailwind'] = options.runtimeUrls.tailwind
   const [runtime, stylesheet] = await Promise.all([
     inlineRuntimeModules(importMap),
-    readSandboxResource(options.stylesheetUrl)
+    readStylesheet(options.stylesheetUrl)
   ])
   const reactRefreshPreamble = reactRefreshUrl
     ? `

@@ -2,6 +2,7 @@
  * @vitest-environment happy-dom
  */
 
+import { parse } from 'es-module-lexer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCompilerClient } from '../../examples/example/shared/playground/compiler-client'
 import {
@@ -23,6 +24,11 @@ import type {
 
 const WASM_OOM =
   'WebAssembly.instantiate(): Out of memory: Cannot allocate Wasm memory for new instance'
+
+vi.mock('es-module-lexer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('es-module-lexer')>()
+  return { ...actual, parse: vi.fn(actual.parse) }
+})
 
 const bundle: DemoSourceBundle = {
   entry: '/App.vue',
@@ -57,6 +63,7 @@ function sandboxOptions(enableTailwindJit?: boolean) {
 
 describe('example playground sandbox', () => {
   beforeEach(() => {
+    vi.mocked(parse).mockClear()
     const sources: Record<string, string> = {
       '/parent.css': 'body { color: red }',
       '/vue.js': 'export const framework = true',
@@ -648,5 +655,218 @@ describe('example playground sandbox', () => {
     expect(result.js).toBe('ok')
     expect(created).toBe(2)
     expect(attempts).toBe(2)
+  })
+
+  it('reads and parses shared hashed runtime assets once across concurrent documents with distinct imports', async () => {
+    const prefix = 'https://cdn.example.test/Tigercat/react/assets'
+    const hash = 'Ab12Cd34'
+    const fileUrl = (name: string) => prefix + '/' + name + '-' + hash + '.js'
+    const runtimeUrls = {
+      framework: fileUrl('playground-framework'),
+      renderer: fileUrl('playground-renderer'),
+      jsxRuntime: fileUrl('playground-jsx'),
+      context: fileUrl('playground-context'),
+      tigercat: fileUrl('tigercat-root'),
+      tigercatShell: fileUrl('tigercat-shell'),
+      'tigercat-Button': fileUrl('tigercat-Button'),
+      'tigercat-Modal': fileUrl('tigercat-Modal'),
+      'tigercat-DatePicker': fileUrl('tigercat-DatePicker'),
+      core: fileUrl('playground-core'),
+      iconsRegistry: fileUrl('playground-icons'),
+      shared: fileUrl('playground-shared'),
+      tailwind: fileUrl('playground-tailwind')
+    }
+    const stylesheetUrl = prefix + '/sandbox-' + hash + '.css'
+    const sharedChunkUrl = fileUrl('shared-chunk')
+    const alphaUrl = fileUrl('alpha')
+    const modalOnlyUrl = fileUrl('modal-only')
+    const datepickerOnlyUrl = fileUrl('datepicker-only')
+    const hashSuffix = '-' + hash + '.js'
+    const bodies: Record<string, string> = {
+      [runtimeUrls.framework]:
+        'import { alpha } from "./alpha' + hashSuffix + '"\nexport const framework = alpha',
+      [runtimeUrls.renderer]: 'export const renderer = "renderer"',
+      [runtimeUrls.jsxRuntime]: 'export const jsx = "jsx"',
+      [runtimeUrls.context]: 'export const ctx = "ctx"',
+      [runtimeUrls.tigercat]: 'export const root = "root"',
+      [runtimeUrls.tigercatShell]: 'export const shell = "shell"',
+      [runtimeUrls['tigercat-Button']]:
+        'export { value as Button } from "./shared-chunk' + hashSuffix + '"',
+      [runtimeUrls['tigercat-Modal']]:
+        'export const Modal = "modal-entry"; export { modalOnly } from "./modal-only' +
+        hashSuffix +
+        '"',
+      [runtimeUrls['tigercat-DatePicker']]:
+        'export { datepickerOnly as DatePicker } from "./datepicker-only' + hashSuffix + '"',
+      [runtimeUrls.core]: 'export const core = "core"',
+      [runtimeUrls.iconsRegistry]: 'export const icons = "icons"',
+      [runtimeUrls.shared]: 'export const shared = "shared"',
+      [runtimeUrls.tailwind]: 'export const tailwind = true',
+      [sharedChunkUrl]: 'export const value = "shared-chunk-value"',
+      [alphaUrl]: 'export const alpha = "alpha-from-framework"',
+      [modalOnlyUrl]: 'export const modalOnly = "modal-only-value"',
+      [datepickerOnlyUrl]: 'export const datepickerOnly = "datepicker-only-value"'
+    }
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      const body = href === stylesheetUrl ? 'body { color: red }' : bodies[href]
+      await Promise.resolve()
+      return new Response(body ?? 'Not found', { status: body === undefined ? 404 : 200 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const base = sandboxOptions()
+    const makeOptions = (channelId: string, imports: string[]) => ({
+      ...base,
+      framework: 'react' as const,
+      runtimeUrls,
+      stylesheetUrl,
+      channelId,
+      imports
+    })
+    const [docA, docB, docC] = await Promise.all([
+      createSandboxDocument(
+        makeOptions('ch-a', ['@expcat/tigercat-react/Button', '@expcat/tigercat-react/Modal'])
+      ),
+      createSandboxDocument(makeOptions('ch-b', ['@expcat/tigercat-react/DatePicker'])),
+      createSandboxDocument(
+        makeOptions('ch-c', ['@expcat/tigercat-react/Button', '@expcat/tigercat-react/Modal'])
+      )
+    ])
+
+    const fetchCounts = new Map<string, number>()
+    for (const call of fetchSpy.mock.calls) {
+      const href = String(call[0])
+      fetchCounts.set(href, (fetchCounts.get(href) ?? 0) + 1)
+    }
+    expect(fetchCounts.size).toBeGreaterThan(10)
+    expect(fetchCounts.has(sharedChunkUrl)).toBe(true)
+    for (const [href, count] of fetchCounts) {
+      expect({ href, count }).toEqual({ href, count: 1 })
+    }
+
+    const parsedTexts = vi.mocked(parse).mock.calls.map(([source]) => source)
+    expect(parsedTexts).toHaveLength(fetchCounts.size - 1)
+    for (const [href] of fetchCounts) {
+      if (href === stylesheetUrl) continue
+      expect(parsedTexts.filter((item) => item === bodies[href])).toHaveLength(1)
+    }
+
+    const readDoc = (html: string) => {
+      const imports = JSON.parse(/var imports = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+        string,
+        string
+      >
+      const modules = JSON.parse(/var modules = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+        string,
+        string
+      >
+      return { imports, modules }
+    }
+    const follow = (doc: ReturnType<typeof readDoc>, specifier: string): string => {
+      const entryId = doc.imports[specifier]
+      expect(entryId).toBeTruthy()
+      const entryCode = doc.modules[entryId ?? ''] ?? ''
+      const reExport = /from "(@demo-runtime\/module-\d+)"/.exec(entryCode)?.[1]
+      return reExport ? (doc.modules[reExport] ?? '') : entryCode
+    }
+    const followRelative = (doc: ReturnType<typeof readDoc>, code: string): string => {
+      const id = /from "(@demo-runtime\/module-\d+)"/.exec(code)?.[1]
+      expect(id).toBeTruthy()
+      return id ? (doc.modules[id] ?? '') : ''
+    }
+    const a = readDoc(docA)
+    const b = readDoc(docB)
+    const c = readDoc(docC)
+
+    expect(follow(a, '@expcat/tigercat-react/Button')).toContain('shared-chunk-value')
+    expect(follow(a, '@expcat/tigercat-react/Modal')).toContain('modal-only-value')
+    expect(followRelative(a, a.modules[a.imports['@expcat/tigercat-react/Modal']])).toContain(
+      'modal-only-value'
+    )
+    expect(followRelative(b, b.modules[b.imports['@expcat/tigercat-react/DatePicker']])).toContain(
+      'datepicker-only-value'
+    )
+    expect(followRelative(a, a.modules[a.imports['react']])).toContain('alpha-from-framework')
+    expect(followRelative(b, b.modules[b.imports['react']])).toContain('alpha-from-framework')
+    expect(b.imports['react']).not.toBe(a.imports['react'])
+    expect(Object.values(a.modules).some((code) => code.includes('datepicker-only-value'))).toBe(
+      false
+    )
+    expect(Object.values(b.modules).some((code) => code.includes('modal-only-value'))).toBe(false)
+    expect(c).toEqual(a)
+    expect(docA).toContain('body { color: red }')
+    expect(docB).toContain('body { color: red }')
+  })
+
+  it('evicts failed hashed resource promises so retry fetches and parses fresh content', async () => {
+    const prefix = 'https://cdn.example.test/Tigercat/react/assets'
+    const hash = 'Zy98Xw76'
+    const retryUrl = prefix + '/retry-chunk-' + hash + '.js'
+    const sheetUrl = prefix + '/retry-sheet-' + hash + '.css'
+    const options = {
+      ...sandboxOptions(),
+      runtimeUrls: {
+        ...sandboxOptions().runtimeUrls,
+        tigercatShell: retryUrl
+      },
+      stylesheetUrl: sheetUrl
+    }
+    let failRequests = true
+    let version = 1
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href === retryUrl && failRequests) throw new TypeError('simulated network failure')
+      if (href === sheetUrl && failRequests) return new Response('boom', { status: 500 })
+      if (href === retryUrl) return new Response('export const v = ' + version, { status: 200 })
+      if (href === sheetUrl) return new Response('body { --v: ' + version + ' }', { status: 200 })
+      if (href.endsWith('parent.css')) return new Response('body { color: red }')
+      return new Response('export const ok = true')
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await expect(createSandboxDocument(options)).rejects.toThrow()
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === retryUrl)).toHaveLength(1)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === sheetUrl)).toHaveLength(1)
+
+    failRequests = false
+    version = 2
+    const recovered = await createSandboxDocument(options)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === retryUrl)).toHaveLength(2)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === sheetUrl)).toHaveLength(2)
+    expect(recovered).toContain('export const v = 2')
+    expect(recovered).toContain('body { --v: 2 }')
+    expect(vi.mocked(parse).mock.calls.filter(([s]) => s === 'export const v = 2')).toHaveLength(1)
+  })
+
+  it('keeps non-hashed dev resource URLs live across document rebuilds', async () => {
+    const devJs = 'http://localhost:5174/src/playground/runtime-shared.ts'
+    const devCss = 'http://localhost:5174/src/style.css'
+    let live = 1
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href === devJs) return new Response('export const live = "' + live + '"')
+      if (href === devCss) return new Response('body { --live: ' + live + ' }')
+      if (href.endsWith('parent.css')) return new Response('body { color: red }')
+      return new Response('export const dep = true')
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const options = {
+      ...sandboxOptions(),
+      runtimeUrls: { ...sandboxOptions().runtimeUrls, shared: devJs },
+      stylesheetUrl: devCss
+    }
+    const first = await createSandboxDocument(options)
+    live = 2
+    const second = await createSandboxDocument(options)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === devJs)).toHaveLength(2)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === devCss)).toHaveLength(2)
+    const moduleBodies = (html: string) =>
+      Object.values(
+        JSON.parse(/var modules = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<string, string>
+      ).join('\n')
+    expect(moduleBodies(first)).toContain('export const live = "1"')
+    expect(moduleBodies(second)).toContain('export const live = "2"')
+    expect(second).toContain('body { --live: 2 }')
   })
 })
