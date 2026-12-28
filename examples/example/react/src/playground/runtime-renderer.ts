@@ -1,3 +1,4 @@
+import { createPortal, flushSync } from 'react-dom'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 
-export { createRoot, hydrateRoot }
+export { createPortal, createRoot, flushSync, hydrateRoot }

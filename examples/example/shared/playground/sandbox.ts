@@ -184,6 +184,15 @@ function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/-->/g, '--\\u003e')
 }
 
+function resolveTigercatRuntimeUrl(specifier: string, urls: DemoRuntimeUrls): string {
+  const match = /^@expcat\/tigercat-(?:react|vue)\/([^/]+)$/.exec(specifier)
+  if (match) {
+    const subpathUrl = urls[`tigercat-${match[1]}`]
+    if (subpathUrl) return subpathUrl
+  }
+  return urls.tigercat
+}
+
 function createImportMap(
   framework: DemoFramework,
   imports: string[],
@@ -195,6 +204,7 @@ function createImportMap(
   if (framework === 'react') {
     allImports.add('react')
     allImports.add('react/jsx-runtime')
+    allImports.add('react-dom')
     allImports.add('react-dom/client')
     allImports.add('@demo-runtime/context')
   } else {
@@ -205,12 +215,15 @@ function createImportMap(
   for (const specifier of allImports) {
     if (specifier === 'react') map[specifier] = urls.framework
     else if (specifier === 'react/jsx-runtime') map[specifier] = urls.jsxRuntime ?? ''
+    else if (specifier === 'react-dom') map[specifier] = urls.renderer ?? ''
     else if (specifier === 'react-dom/client') map[specifier] = urls.renderer ?? ''
     else if (specifier === 'vue') map[specifier] = urls.framework
     else if (specifier === '@demo-runtime/context') map[specifier] = urls.context ?? ''
     else if (specifier.startsWith('@demo-shared/')) map[specifier] = urls.shared
-    else if (specifier.startsWith('@expcat/tigercat-react')) map[specifier] = urls.tigercat
-    else if (specifier.startsWith('@expcat/tigercat-vue')) map[specifier] = urls.tigercat
+    else if (specifier.startsWith('@expcat/tigercat-react'))
+      map[specifier] = resolveTigercatRuntimeUrl(specifier, urls)
+    else if (specifier.startsWith('@expcat/tigercat-vue'))
+      map[specifier] = resolveTigercatRuntimeUrl(specifier, urls)
     else if (specifier.startsWith('@expcat/tigercat-core/locales/')) map[specifier] = urls.shared
     else if (specifier === '@expcat/tigercat-core/icons/registry')
       map[specifier] = urls.iconsRegistry
@@ -275,7 +288,8 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
     options.framework === 'react' && options.runtimeUrls.framework.includes('/src/')
       ? new URL('/@react-refresh', options.runtimeUrls.framework).href
       : null
-  importMap['@demo-runtime/tigercat'] = options.runtimeUrls.tigercat
+  importMap['@demo-runtime/tigercat-shell'] =
+    options.runtimeUrls.tigercatShell ?? options.runtimeUrls.tigercat
   importMap['@demo-runtime/shared'] = options.runtimeUrls.shared
   if (reactRefreshUrl) importMap['@demo-runtime/refresh'] = reactRefreshUrl
   if (options.enableTailwindJit) importMap['@demo-runtime/tailwind'] = options.runtimeUrls.tailwind
@@ -298,7 +312,7 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
         const ReactModule = await import('react')
         const React = ReactModule.default ?? ReactModule
         const { createRoot } = await import('react-dom/client')
-        const Tiger = await import('@demo-runtime/tigercat')
+        const Tiger = await import('@demo-runtime/tigercat-shell')
         const Shared = await import('@demo-runtime/shared')
         const Context = await import('@demo-runtime/context')
         const root = createRoot(document.getElementById('root'), { identifierPrefix: channelId + '-' })
@@ -316,7 +330,7 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
       `
       : `
         const Vue = await import('vue')
-        const Tiger = await import('@demo-runtime/tigercat')
+        const Tiger = await import('@demo-runtime/tigercat-shell')
         const Shared = await import('@demo-runtime/shared')
         const Root = Vue.defineComponent({
           setup() {

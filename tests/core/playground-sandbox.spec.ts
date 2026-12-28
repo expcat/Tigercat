@@ -483,6 +483,121 @@ describe('example playground sandbox', () => {
     expect(doc).toContain('export const core = true')
   })
 
+  it('maps framework subpaths to narrow entries and keeps root and core specifiers on their entries', async () => {
+    const runtimeUrls = {
+      ...sandboxOptions().runtimeUrls,
+      tigercatShell: 'https://example.test/tigercat-shell.js',
+      'tigercat-Button': 'https://example.test/subpath-button.js',
+      'tigercat-AnchorLink': 'https://example.test/subpath-anchor.js',
+      'tigercat-Menu': 'https://example.test/subpath-menu.js'
+    }
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/parent.css')) return new Response('body { color: red }')
+      if (url === runtimeUrls.framework) return new Response('export const framework = true')
+      const bodies: Record<string, string> = {
+        [runtimeUrls.tigercat]: 'export const entry = "root-barrel"',
+        [runtimeUrls.tigercatShell]: 'export const entry = "shell-provider"',
+        [runtimeUrls['tigercat-Button']]: 'export const entry = "button-only"',
+        [runtimeUrls['tigercat-AnchorLink']]: 'export const entry = "anchor-group"',
+        [runtimeUrls['tigercat-Menu']]: 'export const entry = "menu-group"',
+        [runtimeUrls.shared]: 'export const locale = true',
+        [runtimeUrls.core]: 'export const core = true'
+      }
+      const body = bodies[url]
+      return new Response(body ?? 'Not found', { status: body ? 200 : 404 })
+    })
+
+    const doc = await createSandboxDocument({
+      ...sandboxOptions(),
+      runtimeUrls,
+      imports: [
+        '@expcat/tigercat-react/Button',
+        '@expcat/tigercat-react/AnchorLink',
+        '@expcat/tigercat-react/Menu',
+        '@expcat/tigercat-react',
+        '@expcat/tigercat-react/useFormController',
+        '@expcat/tigercat-core',
+        '@expcat/tigercat-core/locales/zh-CN'
+      ]
+    })
+    const importsJson = /var imports = (\{.*?\})\n/.exec(doc)?.[1]
+    const modulesJson = /var modules = (\{.*?\})\n/.exec(doc)?.[1]
+    expect(importsJson && modulesJson).toBeTruthy()
+    const imports = JSON.parse(importsJson!) as Record<string, string>
+    const modules = JSON.parse(modulesJson!) as Record<string, string>
+    const codeFor = (specifier: string) => modules[imports[specifier]] ?? ''
+
+    expect(codeFor('@expcat/tigercat-react/Button')).toContain('"button-only"')
+    expect(codeFor('@expcat/tigercat-react/AnchorLink')).toContain('"anchor-group"')
+    expect(codeFor('@expcat/tigercat-react/Menu')).toContain('"menu-group"')
+    expect(codeFor('@expcat/tigercat-react')).toContain('"root-barrel"')
+    expect(codeFor('@expcat/tigercat-react/useFormController')).toContain('"root-barrel"')
+    expect(codeFor('@expcat/tigercat-core')).toContain('export const core = true')
+    expect(codeFor('@expcat/tigercat-core/locales/zh-CN')).toContain('export const locale = true')
+  })
+
+  it('mounts the shell from its narrow entry and resolves newly edited imports without the root entry', async () => {
+    const runtimeUrls = {
+      ...sandboxOptions().runtimeUrls,
+      tigercatShell: 'https://example.test/tigercat-shell.js',
+      'tigercat-Button': 'https://example.test/subpath-button.js',
+      'tigercat-DatePicker': 'https://example.test/subpath-datepicker.js'
+    }
+    const fetched: string[] = []
+    const bodies: Record<string, string> = {
+      [runtimeUrls.tigercat]: 'export const entry = "root-barrel"',
+      [runtimeUrls.tigercatShell]: 'export const entry = "shell-provider"',
+      [runtimeUrls['tigercat-Button']]: 'export const entry = "button-only"',
+      [runtimeUrls['tigercat-DatePicker']]: 'export const entry = "datepicker-only"',
+      [runtimeUrls.shared]: 'export const shared = true'
+    }
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input)
+      fetched.push(url)
+      if (url.endsWith('/parent.css')) return new Response('body { color: red }')
+      if (url === runtimeUrls.framework) return new Response('export const framework = true')
+      const body = bodies[url]
+      return new Response(body ?? 'export {}', { status: body || url.endsWith('.css') ? 200 : 404 })
+    })
+
+    const stockDoc = await createSandboxDocument({
+      ...sandboxOptions(),
+      runtimeUrls,
+      imports: ['@expcat/tigercat-react/Button']
+    })
+    expect(fetched).not.toContain(runtimeUrls.tigercat)
+    const readMapping = (html: string) => {
+      const imports = JSON.parse(/var imports = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+        string,
+        string
+      >
+      const modules = JSON.parse(/var modules = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+        string,
+        string
+      >
+      return (specifier: string) => modules[imports[specifier]] ?? ''
+    }
+    const stockCode = readMapping(stockDoc)
+    expect(stockCode('@demo-runtime/tigercat-shell')).toContain('shell-provider')
+    expect(stockCode('@expcat/tigercat-react/Button')).toContain('button-only')
+    expect(stockDoc).not.toContain('root-barrel')
+
+    const editedDoc = await createSandboxDocument({
+      ...sandboxOptions(),
+      runtimeUrls,
+      imports: [
+        '@expcat/tigercat-react/Button',
+        '@expcat/tigercat-react/DatePicker',
+        '@expcat/tigercat-react'
+      ]
+    })
+    const editedCode = readMapping(editedDoc)
+    expect(editedCode('@demo-runtime/tigercat-shell')).toContain('shell-provider')
+    expect(editedCode('@expcat/tigercat-react/DatePicker')).toContain('datepicker-only')
+    expect(editedCode('@expcat/tigercat-react')).toContain('root-barrel')
+  })
+
   it('inlines runtime dependencies and styles, loading Tailwind only for edited demos', async () => {
     const stock = await createSandboxDocument(sandboxOptions())
     expect(stock).toContain('body { color: red }')

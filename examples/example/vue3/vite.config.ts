@@ -54,7 +54,13 @@ const runtimeEntries = {
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/' : '/Tigercat/vue/',
-  plugins: [playgroundRuntimePlugin(runtimeEntries), vue(), tailwindcss()],
+  plugins: [
+    playgroundRuntimePlugin(runtimeEntries, {
+      packageName: '@expcat/tigercat-vue'
+    }),
+    vue(),
+    tailwindcss()
+  ],
   build: {
     chunkSizeWarningLimit: 650
   },

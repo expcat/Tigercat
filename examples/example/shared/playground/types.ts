@@ -69,6 +69,10 @@ export interface DemoRuntimeUrls {
   renderer?: string
   jsxRuntime?: string
   tigercat: string
+  /** Narrow ConfigProvider entry used by the sandbox shell mount. */
+  tigercatShell?: string
+  /** Per-subpath playground runtime entries keyed as `tigercat-<Subpath>`. */
+  [key: `tigercat-${string}`]: string | undefined
   core: string
   /** `@expcat/tigercat-core/icons/registry` — extended `*Icon` constants are not on `core`. */
   iconsRegistry: string
