@@ -92,9 +92,21 @@ async function rewriteRelativeImports(
     const resolved = resolveBundleFile(files, normalizePath(filename, specifier))
     if (!resolved) throw new Error(`找不到示例文件：${specifier}`)
     const mapped = demoFileSpecifier(resolved)
-    next = `${next.slice(0, record.s)}${mapped}${next.slice(record.e)}`
+    // Static records exclude quotes from s..e, whereas dynamic import records
+    // include their quotes; mirror sandbox.ts inlineRuntimeModules quoting rule.
+    const replacement = record.d === -1 ? mapped : JSON.stringify(mapped)
+    next = `${next.slice(0, record.s)}${replacement}${next.slice(record.e)}`
   }
   return { code: next, imports: [...imports] }
+}
+
+function assertPlainJavaScript(code: string): void {
+  try {
+    transform(code, { transforms: [] })
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`编译输出不是有效的 JavaScript：${detail}`, { cause: error })
+  }
 }
 
 export interface CompileDemoBundleResult {
@@ -131,6 +143,7 @@ export async function compileDemoBundle(options: {
   const bareImports = new Set<string>()
   for (const [filename, code] of Object.entries(compiled)) {
     const rewritten = await rewriteRelativeImports(filename, code, bundle.files)
+    assertPlainJavaScript(rewritten.code)
     modules[demoFileSpecifier(filename)] = rewritten.code
     for (const specifier of rewritten.imports) bareImports.add(specifier)
   }

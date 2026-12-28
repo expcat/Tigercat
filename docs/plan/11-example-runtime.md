@@ -17,7 +17,6 @@
 | O267 | W4   | Demo | React 首次编辑草稿就清空已运行预览的状态               | T04-F03 | 未点击运行时编辑草稿不替换 iframe，不丢失已运行状态。                                                                             |
 | O268 | W4   | Demo | 同一页面的多个预览重复读取和解析相同构建资源           | T04-F04 | 同页多个预览对相同资源仅取读/解析一次。                                                                                           |
 | O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页                     | T04-F05 | 删去 SSR 根页日期输入会使检查失败。                                                                                               |
-| O270 | W4   | Demo | 离线编译检查与 Worker 接受的模块输出不同               | T04-F06 | 离线与 Worker 对同一份编译输出接受或拒绝一致。                                                                                    |
 | O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。                                                                         |
 | O278 | W4   | Demo | 组合原语 Demo 的预览视口持续增高                       | I01-F07 | 没有任何交互时，两端 use-chart-interaction/02 的预览 iframe 高度在内容稳定后保持不变，悬停打开的 tooltip 在指针移开之前保持打开。 |
 | O303 | W4   | Demo | 示例沙箱里点「导出 Excel」解析不到 data-export 资源    | I01-F32 | 两端生产预览点「导出 Excel」下载 report.xlsx，内容与直接消费构建产物的下载一致。                                                  |
@@ -49,14 +48,6 @@
 - **收益（实测依据）**　替换一条失真的格式检查，真实 DatePicker 预渲染缺失时两端的构建验收才能失败。
 - **消费方与回归**　`scripts/check-ssr-examples.mjs:49–55` 和 `scripts/publish-check.mjs:212–228` 同用产物 helper，后者用已打包的库。跟随真正的产物根页、输入属性与格式，避免把 Next 的序列化 payload 或任何说明文字当作输入。
 - **本地验证**　`pnpm example:ssr:check`、`pnpm publish:check --skip-build`、`pnpm test:coverage:report`。
-
-### O270 离线编译检查与 Worker 接受的模块输出不同
-
-- **现状**　Vue worker 在 `examples/example/vue3/src/playground/compiler.worker.ts:20–34` 对 SFC 输出执行 `transformModule`，离线 `scripts/validate-example-compile.mjs:50–64` 的 Vue 分支于 :54 直接返回 `compileVueFile`。后者源码 `examples/example/vue3/src/playground/vue-sfc.ts:12–15,23–29` 说明仍有 TS。当前两端 841 个已登记模块能通过离线检查，扫描 App 入口未找到这类相对字面动态导入。
-- **实施**　Worker 和离线脚本调用同一 SFC/TS 擦除路径。已有 runtime 模块重写器 `sandbox.ts:254–260` 按 lexer 的 `d` 区分静态与动态引号范围，bundle 重写使用同一规则。扩充既有 sibling-file 用例覆盖字面动态导入和 JavaScript 语法，门禁检查最终模块语法。消除一个 SFC 分支的契约重复，并可在进入 iframe 前发现这个输出差错。
-- **收益（实测依据）**　用一份实际的每文件编译路径对齐门禁和浏览器，同时在已有测试保护最终模块能够执行。
-- **消费方与回归**　Vue scoped CSS、模板与 script setup、React JSX、含 TS 类型的源码、两端的多文件示例和编译诊断。保持 CSS/JSON 收集、找不到 sibling 的报错和非字面动态表达式的现有行为。
-- **本地验证**　`pnpm exec vitest run tests/core/example-shell-compiler.spec.ts`、`pnpm example:compile:check`、`pnpm exec playwright test e2e/playground.spec.ts --project=chromium`。
 
 ### O271 registry 为已经同步导入的 demo.json 再发一份 raw chunk
 
