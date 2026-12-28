@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
-| O210 | W3   | 双端 | Vue Gauge 关掉进行中的动画后仍更新指针                            | C27-F01 | 运行中关闭 animated 后指针立即到目标且无待执行帧。                                                                                                                         |
 | O211 | W3   | 双端 | 更新桑基图标题会重新计算同一份流量布局                            | C27-F02 | 只改 Sankey 标题不重算布局，数据/尺寸/方向变化会重算。                                                                                                                     |
 | O212 | W3   | 双端 | 热图在同一格更新提示坐标时重建辅助表                              | C27-F03 | 同格只更新提示坐标时不重建辅助表、重复格式化各格。                                                                                                                         |
 | O213 | W3   | 双端 | 热图 canvas 每次鼠标命中都重新扫描行列                            | C27-F04 | canvas 指针命中不逐次扫网格，间距与边界结果相同。                                                                                                                          |
@@ -60,14 +59,6 @@
 - **收益（估算依据）**　可删双端各一次组件挂载，实际删后覆盖率与墙钟时间需重测。
 - **消费方与回归**　保留双端胶水、点和图例交互、焦点、ARIA、SSR/resize、梯度、独立 axe、已有组件 axe。Core 的纯算法保留各自边界。既有两点不同自定义 label 或 formatter 的独立测试保留。B00 全局 branches 76.59%，下限 76%。
 - **本地验证**　`pnpm exec vitest run tests/react/ScatterChart.spec.tsx tests/vue/ScatterChart.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O210 Vue Gauge 关掉进行中的动画后仍更新指针
-
-- **现状**　`packages/vue/src/components/GaugeChart.ts:104–127` 的 watch 只订阅目标角度，回调内才读 `props.animated`。React `packages/react/src/components/GaugeChart.tsx:108–125` 的 effect 订阅目标角度和 `animated`，重跑时取消帧并跳到目标。浏览器用固定尺寸、允许动效、`value` 20→80，触发 t=1000 和 t=1100 的两帧后只更新 `animated=false`。
-- **实施**　Vue watch 同时订阅目标角度和 `props.animated`，沿用 `controller.stop()` 和即时赋值分支。该场景少一次未取消的排队帧，之后的剩余插值帧也随之消失。Core 600 ms 调度、钳制、缩减动效、变值和卸载行为继续由现有实现处理。
-- **收益（实测依据）**　修复两端 `animated` 在运行中切换的行为差异，影响动态关闭动画的仪表。
-- **消费方与回归**　两端 Gauge 根和子路径、`gauge-chart` Demo、`GaugeChartProps.animated`、Core `createGaugeAnimation` 消费者。核对静态 SSR、`true→false→true` 且数值不变、实际变值和已有 `prefersReducedMotion` 分支。 `packages/core/src/utils/gauge-chart-utils.ts:43`
-- **本地验证**　`pnpm exec vitest run tests/core/gauge-chart-utils.spec.ts tests/react/GaugeChart.spec.tsx tests/vue/GaugeChart.spec.ts`。
 
 ### O211 更新桑基图标题会重新计算同一份流量布局
 
