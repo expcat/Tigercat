@@ -34,6 +34,7 @@ import {
 import { ChartCanvas } from './ChartCanvas'
 import { useTigerConfig } from './tiger-config'
 import { GanttBind } from './w9-chart-bind'
+import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { isElementOfAnyRealm, isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 const GANTT_BAR_CLICK_PX = 4
@@ -179,11 +180,19 @@ export function Gantt({
   )
   const canDrag = draggable
   const resolvedPadding = normalizeChartPadding(padding)
-  const minPlotWidth = width
+  const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
+    width,
+    height,
+    padding,
+    responsive
+  )
+  const layoutInputWidth = responsive
+    ? innerRect.width
+    : Math.max(0, width - resolvedPadding.left - resolvedPadding.right)
   const layout = useMemo(
     () =>
       computeGanttLayout(data, {
-        width: Math.max(0, minPlotWidth - resolvedPadding.left - resolvedPadding.right),
+        width: layoutInputWidth,
         rowHeight,
         barHeight,
         taskLabelWidth,
@@ -202,12 +211,10 @@ export function Gantt({
       colors,
       data,
       dateFormatter,
+      layoutInputWidth,
       maxDate,
       minBarWidth,
       minDate,
-      minPlotWidth,
-      resolvedPadding.left,
-      resolvedPadding.right,
       rowHeight,
       scale,
       now,
@@ -453,7 +460,8 @@ export function Gantt({
         responsive={responsive}
         title={title}
         desc={desc}
-        aria-label={ariaLabel ?? (title ? undefined : labels.ganttAriaLabel)}>
+        aria-label={ariaLabel ?? (title ? undefined : labels.ganttAriaLabel)}
+        onResolvedSizeChange={onResolvedSizeChange}>
         <g data-series-type="gantt">
           <defs>
             <clipPath id={labelClipId}>

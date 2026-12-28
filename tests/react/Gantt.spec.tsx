@@ -1,8 +1,10 @@
 import React from 'react'
-import { act, fireEvent, render } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Gantt } from '@expcat/tigercat-react/Gantt'
 import type { GanttTask } from '@expcat/tigercat-core'
+import { MockResizeObserver } from '../utils/mock-observers'
+import { installFrameScheduler } from '../utils/frame-scheduler'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 import GanttScaleDemo from '../../examples/example/react/src/examples/gantt/02/App'
 
@@ -405,6 +407,61 @@ describe('Gantt', () => {
       fireEvent.pointerUp(document, { pointerId: 1, clientX: 240 })
       expect(onDataChange).not.toHaveBeenCalled()
       expect(onTaskChange).not.toHaveBeenCalled()
+    })
+  })
+  describe('responsive plot width', () => {
+    afterEach(() => {
+      MockResizeObserver.reset()
+      vi.unstubAllGlobals()
+    })
+
+    it('recomputes axis and task geometry from observed inner width when responsive', async () => {
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const frames = installFrameScheduler()
+      const { container } = render(
+        <Gantt
+          data={data}
+          width={760}
+          height={360}
+          responsive
+          scale="week"
+          minDate="2026-01-01"
+          maxDate="2026-01-28"
+        />
+      )
+      await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+      const svg = container.querySelector('svg')
+      const axisLine = container.querySelector('[data-gantt-axis] line')
+      const firstBar = container.querySelector('[data-gantt-task-id="build"] > rect')
+      const initialAxisEnd = Number(axisLine?.getAttribute('x2'))
+      const initialBarWidth = Number(firstBar?.getAttribute('width'))
+
+      act(() => {
+        MockResizeObserver.instances[0].trigger(360, 360)
+      })
+      act(() => {
+        frames.flush()
+      })
+
+      await waitFor(() => expect(svg).toHaveAttribute('width', '360'))
+      await waitFor(() => {
+        expect(Number(axisLine?.getAttribute('x2'))).toBe(312)
+      })
+      expect(Number(axisLine?.getAttribute('x2'))).not.toBe(initialAxisEnd)
+      expect(Number(firstBar?.getAttribute('width'))).toBeLessThan(initialBarWidth)
+      const lastRowRect = container.querySelectorAll('[data-gantt-rows] rect')[1]
+      expect(lastRowRect).toHaveAttribute('width', '312')
+      expect(svg).toHaveAttribute('height', '360')
+
+      act(() => {
+        MockResizeObserver.instances[0].trigger(560, 360)
+      })
+      act(() => {
+        frames.flush()
+      })
+      await waitFor(() => {
+        expect(Number(axisLine?.getAttribute('x2'))).toBe(512)
+      })
     })
   })
 })

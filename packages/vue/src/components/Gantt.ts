@@ -48,6 +48,7 @@ import {
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
 import { ChartCanvas } from './ChartCanvas'
+import { useResponsiveChartSize } from '../composables/useResponsiveChartSize'
 import { renderGanttBind } from './w9-chart-bind'
 import { useTigerConfig } from './tiger-config'
 
@@ -160,9 +161,20 @@ export const Gantt = defineComponent({
     )
     const canDrag = computed(() => props.draggable)
     const resolvedPadding = computed(() => normalizeChartPadding(props.padding))
+    const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
+      () => props.width,
+      () => props.height,
+      () => props.padding,
+      () => props.responsive
+    )
+    const layoutInputWidth = computed(() =>
+      props.responsive
+        ? innerRect.value.width
+        : Math.max(0, props.width - resolvedPadding.value.left - resolvedPadding.value.right)
+    )
     const layout = computed(() =>
       computeGanttLayout(props.data, {
-        width: Math.max(0, props.width - resolvedPadding.value.left - resolvedPadding.value.right),
+        width: layoutInputWidth.value,
         rowHeight: props.rowHeight,
         barHeight: props.barHeight,
         taskLabelWidth: props.taskLabelWidth,
@@ -454,7 +466,8 @@ export const Gantt = defineComponent({
               title: props.title,
               desc: props.desc,
               'aria-label':
-                props.ariaLabel ?? (props.title ? undefined : labels.value.ganttAriaLabel)
+                props.ariaLabel ?? (props.title ? undefined : labels.value.ganttAriaLabel),
+              onResolvedSizeChange
             },
             {
               default: () =>
