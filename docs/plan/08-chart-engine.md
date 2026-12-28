@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
-| O213 | W3   | 双端 | 热图 canvas 每次鼠标命中都重新扫描行列                            | C27-F04 | canvas 指针命中不逐次扫网格，间距与边界结果相同。                                                                                                                          |
 | O214 | W3   | 双端 | 稀疏热图为每个空格反复读取同一 CSS token                          | C27-F05 | 一次稀疏绘制复用空格 token，下轮主题变化正常。                                                                                                                             |
 | O215 | W3   | 双端 | TreeMap 仍为没有标签的节点生成裁剪定义                            | C27-F06 | 无可见标签的 TreeMap 节点不生成未引用裁剪定义。                                                                                                                            |
 | O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染           | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                           |
@@ -57,14 +56,6 @@
 - **收益（估算依据）**　可删双端各一次组件挂载，实际删后覆盖率与墙钟时间需重测。
 - **消费方与回归**　保留双端胶水、点和图例交互、焦点、ARIA、SSR/resize、梯度、独立 axe、已有组件 axe。Core 的纯算法保留各自边界。既有两点不同自定义 label 或 formatter 的独立测试保留。B00 全局 branches 76.59%，下限 76%。
 - **本地验证**　`pnpm exec vitest run tests/react/ScatterChart.spec.tsx tests/vue/ScatterChart.spec.ts`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O213 热图 canvas 每次鼠标命中都重新扫描行列
-
-- **现状**　`packages/core/src/utils/heatmap-chart-utils.ts:233–260` 每次从 cells 扫最大行列，再查相邻格求步长。布局已经产生 `cols/rows/cellW/cellH` 与行主序格子 `:313–342,431–474`。浏览器 50×50 的 4 次移动（含同格）和 1 次点击分别各命中调用 1 次。
-- **实施**　组件消费已布局的网格，从布局中的第一行、第一列相邻格取实际两轴步长，在两端使用一次准备后的算术路径。沿用公开 `getHeatmapCellIndexAtPoint(cells,x,y)` 的任意输入契约。网格快速路径省整格扫描及两次查找。数值量级以 Node 微秒为界，页面仍需 `getBoundingClientRect()`，且格式化及 VNode 更新另算。
-- **收益（实测依据）**　常规热图每事件节省很小，大网格可减少随格子数增长的扫描。
-- **消费方与回归**　两端 Heatmap canvas、稀疏占位格、RTL、空布局及 1 行/列。两轴间距在尺寸压缩时可不同，不能用布局的一个 `cellGap` 代替两个有效步长。保持格边包含、间隙不命中、DPR/CSS 坐标换算、`onCellClick`（Vue `cell-click`）payload 和焦点规则。
-- **本地验证**　`pnpm exec vitest run tests/core/heatmap-chart-utils.spec.ts tests/react/HeatmapChart.spec.tsx tests/vue/HeatmapChart.spec.ts`。
 
 ### O214 稀疏热图为每个空格反复读取同一 CSS token
 

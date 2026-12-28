@@ -6,7 +6,6 @@ import {
   heatBandLabel,
   heatColorBand,
   layoutHeatmap,
-  getHeatmapCellIndexAtPoint,
   getHeatmapDevicePixelRatio,
   paintHeatmapCanvas,
   resolveHeatmapRenderMode,
@@ -32,6 +31,7 @@ import {
   DEFAULT_HEATMAP_CELL_GAP,
   type ChartPadding,
   type HeatmapChartDatum,
+  type LaidOutHeatmap,
   type HeatmapChartProps as CoreHeatmapChartProps,
   type TigerLocale,
   type TigerLocaleChart
@@ -42,6 +42,44 @@ import { renderHeatBind } from './w9-chart-bind'
 import { useChartInteraction } from '../composables/useChartInteraction'
 import { useResponsiveChartSize } from '../composables/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
+
+interface HeatmapGridStride {
+  cols: number
+  rows: number
+  cellW: number
+  cellH: number
+  strideX: number
+  strideY: number
+}
+
+function prepareHeatmapGridStride(layout: LaidOutHeatmap): HeatmapGridStride | null {
+  const { cells, cols, rows, cellW, cellH } = layout
+  if (cells.length === 0) return null
+  const nextCol = cols > 1 ? cells[1] : undefined
+  const nextRow = rows > 1 ? cells[cols] : undefined
+  const gapX = cols > 1 ? (nextCol?.x ?? cellW) - cellW : 0
+  const gapY = rows > 1 ? (nextRow?.y ?? cellH) - cellH : 0
+  const strideX = cellW + gapX
+  const strideY = cellH + gapY
+  if (!(strideX > 0) || !(strideY > 0)) return null
+  return { cols, rows, cellW, cellH, strideX, strideY }
+}
+
+function getPreparedHeatmapCellIndex(
+  grid: HeatmapGridStride | null,
+  x: number,
+  y: number
+): number | null {
+  if (grid === null || !Number.isFinite(x) || !Number.isFinite(y)) return null
+  const { cols, rows, cellW, cellH, strideX, strideY } = grid
+  const col = Math.floor(x / strideX)
+  const row = Math.floor(y / strideY)
+  if (col < 0 || col >= cols || row < 0 || row >= rows) return null
+  const localX = x - col * strideX
+  const localY = y - row * strideY
+  if (localX > cellW || localY > cellH) return null
+  return row * cols + col
+}
 
 export interface VueHeatmapChartProps extends CoreHeatmapChartProps {
   padding?: ChartPadding
@@ -137,6 +175,7 @@ export const HeatmapChart = defineComponent({
       })
     )
     const cells = computed(() => layout.value.cells)
+    const gridStride = computed(() => prepareHeatmapGridStride(layout.value))
     const {
       tooltipPosition,
       resolvedHoveredIndex,
@@ -252,7 +291,7 @@ export const HeatmapChart = defineComponent({
 
     const handleCanvasMouseMove = (event: MouseEvent) => {
       const point = getCanvasPoint(event)
-      const index = getHeatmapCellIndexAtPoint(cells.value, point.x, point.y)
+      const index = getPreparedHeatmapCellIndex(gridStride.value, point.x, point.y)
       if (index === null) {
         handleMouseLeave()
         return
@@ -263,7 +302,7 @@ export const HeatmapChart = defineComponent({
 
     const handleCanvasClick = (event: MouseEvent) => {
       const point = getCanvasPoint(event)
-      const index = getHeatmapCellIndexAtPoint(cells.value, point.x, point.y)
+      const index = getPreparedHeatmapCellIndex(gridStride.value, point.x, point.y)
       if (index !== null) handleClick(index)
     }
 

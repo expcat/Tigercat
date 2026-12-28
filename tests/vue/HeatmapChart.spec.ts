@@ -7,6 +7,7 @@ import { createSSRApp, h, nextTick, ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { HeatmapChart } from '@expcat/tigercat-vue/HeatmapChart'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
+import { layoutHeatmap, getHeatmapCellIndexAtPoint } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
 import { fireEvent, render } from '@testing-library/vue'
@@ -355,5 +356,133 @@ describe('HeatmapChart', () => {
 
     await rerender({ ...canvasProps, xLabels: ['B', 'A'] })
     expect(tableCells()).toEqual(['2!', '1!', '4!', '3!'])
+  })
+
+  it('hits canvas cells from the prepared grid without rescanning cells per pointer event', async () => {
+    const cols = 50
+    const rows = 50
+    const width = 500
+    const height = 400
+    const cellGap = 3
+    const xLabels = Array.from({ length: cols }, (_, i) => `X${i}`)
+    const yLabels = Array.from({ length: rows }, (_, i) => `Y${i}`)
+    const data: Array<{ x: string; y: string; value: number }> = []
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if ((r * 5 + c) % 7 === 0) continue
+        data.push({ x: xLabels[c], y: yLabels[r], value: r * cols + c })
+      }
+    }
+    const layout = layoutHeatmap(data, { xLabels, yLabels, width, height, cellGap })
+    const onCellClick = vi.fn()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const { container } = render(HeatmapChart, {
+      props: {
+        width,
+        height,
+        padding: 0,
+        responsive: false,
+        data,
+        xLabels,
+        yLabels,
+        cellGap,
+        renderMode: 'canvas',
+        hoverable: true,
+        onCellClick
+      }
+    })
+    await nextTick()
+    const canvas = container.querySelector<HTMLCanvasElement>('[data-heatmap-canvas]')!
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width,
+      height,
+      right: width,
+      bottom: height,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+
+    const target = layout.cells[5 * cols + 10]
+    const moves = [
+      [target.x + 1, target.y + 1],
+      [target.x + 2, target.y + 2],
+      [target.x + 2, target.y + 2],
+      [target.x + target.w + 0.5, target.y + target.h / 2]
+    ]
+    const clicks = [
+      [target.x + target.w / 2, target.y + target.h / 2],
+      [target.x + target.w, target.y + target.h / 2],
+      [target.x + target.w + 1, target.y + target.h / 2],
+      [layout.cells[0].x + 1, layout.cells[0].y + 1],
+      [-2, -2]
+    ]
+    const expectedClicks = clicks.flatMap(([x, y]) => {
+      const index = getHeatmapCellIndexAtPoint(layout.cells, x, y)
+      return index === null ? [] : [[index, layout.cells[index]?.datum?.value ?? null]]
+    })
+    const hoverCell = layout.cells[8 * cols + 11]
+
+    const origFind = Array.prototype.find
+    const origIter = Array.prototype[Symbol.iterator]
+    let findCalls = 0
+    let iteratedCells = 0
+    const isGrid = (arr: unknown[]): boolean =>
+      arr.length === cols * rows && Boolean(arr[0]) && 'heat' in (arr[0] as object)
+    let runError: unknown = null
+    Array.prototype.find = function (this: unknown[], cb: unknown, ...rest: unknown[]) {
+      if (Array.isArray(this) && isGrid(this)) findCalls++
+      return origFind.apply(this, [cb, ...rest] as Parameters<typeof Array.prototype.find>)
+    } as typeof Array.prototype.find
+    Array.prototype[Symbol.iterator] = function (this: unknown[]) {
+      const it = origIter.call(this)
+      if (!Array.isArray(this) || !isGrid(this)) return it
+      return {
+        next: (...args: [] | [undefined]) => {
+          const res = it.next(...(args as []))
+          if (!res.done) iteratedCells++
+          return res
+        },
+        return: (value?: unknown) => {
+          it.return?.()
+          return { value, done: true }
+        },
+        [Symbol.iterator]() {
+          return this
+        }
+      } as IterableIterator<unknown>
+    }
+    try {
+      for (const [x, y] of moves) {
+        canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }))
+      }
+      for (const [x, y] of clicks) {
+        canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }))
+      }
+      canvas.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          clientX: hoverCell.x + hoverCell.w / 2,
+          clientY: hoverCell.y + hoverCell.h / 2
+        })
+      )
+    } catch (error) {
+      runError = error
+    } finally {
+      Array.prototype.find = origFind
+      Array.prototype[Symbol.iterator] = origIter
+    }
+    await nextTick()
+
+    expect(runError).toBeNull()
+    expect(onCellClick.mock.calls.map(([i, d]) => [i, d?.value ?? null])).toEqual(expectedClicks)
+    expect(hoverCell.empty).toBe(false)
+    expect(canvas.getAttribute('aria-label')).toBe(
+      `${hoverCell.xLabel} × ${hoverCell.yLabel}: ${hoverCell.value}`
+    )
+    expect(findCalls).toBe(0)
+    expect(iteratedCells).toBe(0)
   })
 })
