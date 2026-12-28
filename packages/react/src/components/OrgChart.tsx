@@ -87,7 +87,7 @@ export function OrgChart({
     () => resolveChartWritingDirection(config.direction, readPageWritingDirection()),
     [config.direction]
   )
-  const markerClipPrefix = getOrgChartNodeClipId(useId())
+  const markerClipId = getOrgChartNodeClipId(useId())
   const [orgZoom, setOrgZoom] = useState(1)
   const mergedLocale = useMemo(
     () => mergeTigerLocale(config.locale, locale),
@@ -113,6 +113,10 @@ export function OrgChart({
         direction
       }),
     [colors, data, direction, orientation, levelGap, nodeHeight, nodeWidth, siblingGap]
+  )
+  const geometry = useMemo(
+    () => getOrgChartNodeMarkerGeometry(nodeWidth, nodeHeight),
+    [nodeWidth, nodeHeight]
   )
   const resolvedPadding = normalizeChartPadding(padding)
   const plotWidth = Math.max(width, layout.width + resolvedPadding.left + resolvedPadding.right)
@@ -194,6 +198,19 @@ export function OrgChart({
         desc={desc}
         aria-label={ariaLabel ?? (title ? undefined : labels.orgChartAriaLabel)}>
         <g transform={`translate(${offsetX}, ${offsetY})`} data-series-type="org-chart">
+          {layout.nodes.length > 0 ? (
+            <defs>
+              <clipPath id={markerClipId} clipPathUnits="userSpaceOnUse">
+                <rect
+                  x={geometry.clip.x}
+                  y={geometry.clip.y}
+                  width={geometry.clip.width}
+                  height={geometry.clip.height}
+                  rx={geometry.clip.rx}
+                />
+              </clipPath>
+            </defs>
+          ) : null}
           <g data-org-chart-links="true">
             {layout.links.map((link) => (
               <path
@@ -209,8 +226,6 @@ export function OrgChart({
               const interactive = canClick && !node.node.disabled
               const avatarHref = showAvatars ? resolveLinkHref(node.node.avatar) : undefined
               const textStart = avatarHref ? 58 : 16
-              const geometry = getOrgChartNodeMarkerGeometry(node.width, node.height)
-              const clipId = `${markerClipPrefix}-${node.index}`
               const labelY = getOrgChartNodeTextY('label', node.height)
               const titleY = node.node.title
                 ? getOrgChartNodeTextY('title', node.height)
@@ -235,17 +250,6 @@ export function OrgChart({
                   }}
                   onClick={() => selectNode(node)}
                   onKeyDown={(event) => handleNodeKeyDown(event, node)}>
-                  <defs>
-                    <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
-                      <rect
-                        x={geometry.clip.x}
-                        y={geometry.clip.y}
-                        width={geometry.clip.width}
-                        height={geometry.clip.height}
-                        rx={geometry.clip.rx}
-                      />
-                    </clipPath>
-                  </defs>
                   <rect
                     data-org-node-part="card"
                     width={node.width}
@@ -261,7 +265,7 @@ export function OrgChart({
                     height={geometry.marker.height}
                     fill={node.color}
                     stroke="none"
-                    clipPath={`url(#${clipId})`}
+                    clipPath={`url(#${markerClipId})`}
                     aria-hidden
                   />
                   <rect

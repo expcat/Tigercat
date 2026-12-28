@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+### OrgChart 卡片裁剪定义改为每图共享一份（O219，非破坏性内部 DOM 结构变更说明）
+
+- **变化**　双端 `OrgChart` 对非空数据只生成一组 `<defs><clipPath>`，放在 `<g data-series-type="org-chart">` 顶部，所有卡片左侧 accent 条（`[data-org-node-part="marker"]`）的 `clip-path` 都引用这同一个 id；内部裁剪 ID 由按节点下标编号的 `tiger-org-node-<instanceId>-<index>` 改为每图一个的 `tiger-org-node-<instanceId>`（实例前缀来自 React `useId()` / Vue `useId`，本身不变）。marker 几何（`getOrgChartNodeMarkerGeometry(nodeWidth, nodeHeight)`）改为每个实例只算一次，`nodeWidth` / `nodeHeight` 变化时整图裁剪矩形同步更新。空数据（`data={[]}`）仍不渲染任何 `<defs>` / `<clipPath>`。
+- **不变的场景**　公开 props、事件、类型、包导出签名与 Core 布局输出均未改变。`clipPathUnits="userSpaceOnUse"` 取引用元素所在节点局部坐标系，所有节点宽高相同，因此每个 marker 仍按 `0..nodeWidth × 0..nodeHeight` 内缩 2px 的同一矩形裁剪；基点与改后 Chromium 截图逐像素差异为 0。同页多实例仍各自使用独立的实例前缀，SSR 输出与客户端 hydrate 后的 id 一致。
+- **迁移**　正常使用 `nodeWidth` / `nodeHeight` / 数据项 `color` 的调用方**无需修改**。仅当自定义 CSS、测试查询或 DOM 脚本依赖「每张卡片各有一个 `<clipPath>`」「`<defs>` 的数量等于卡片数」或旧的 `-<index>` 下标后缀 ID 时，请改为从目标 marker 的 `clip-path="url(#id)"` 读取 id，并在同一 `<svg>` 内查找定义：
+
+```diff
+ // 旧：按下标拼内部裁剪 ID，或假定 defs 位于卡片节点内部
+-const clip = svg.querySelector('#tiger-org-node-v-0-3 rect')
+-const defs = nodeGroup.querySelector('defs')
+ // 新：从目标卡片的 marker 读取实际共享裁剪 ID，并在同一 SVG 内查找
+const marker = svg.querySelector('[data-org-node-part="marker"]')
+const match = /^url\\(#([^)]+)\\)$/.exec(marker?.getAttribute('clip-path') ?? '')
+const clip = match ? svg.querySelector('#' + CSS.escape(match[1]) + ' rect') : null
+```
+
 ### Bar / Scatter 渐变 defs 去重后的内部 ID 变更（O207，行为与 DOM 结构变更说明）
 
 - **变化**　开启 `gradient`（默认开启）时，双端 `BarChart` 与 `ScatterChart` 在各自图表实例内部按完整解析后的渐变参数（渐变类型、坐标、`objectBoundingBox`、`pad` 及全部 stops 颜色与透明度）对 `<defs>` 去重：同色柱（`bar.color`）共享 1 个 `<linearGradient>`，同色点（`point.color`）共享 1 个 `<radialGradient>`。内部渐变 ID 后缀由按标记下标编号的 `${gradientPrefix}-${bar.index}` / `${gradientPrefix}-${point.index}`（如 `tiger-bar-grad-v-0-0`、`tiger-bar-grad-v-0-3`）改为按完整渐变参数首次出现顺序编号的 `${gradientPrefix}-g0`、`${gradientPrefix}-g1`…（实例前缀 `tiger-bar-grad-<id>` / `tiger-scatter-grad-<id>` 本身不变）。1,000 个同色标记时渐变定义数由 1,000 降为 1，`<defs>` 子树节点数分别减少 2,997（Bar）与 3,996（Scatter）；配色全不相同时定义数仍为标记数。各标记自身的 `fill="url(#…)"` 会自动指向对应的共享渐变 ID。

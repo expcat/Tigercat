@@ -17,7 +17,6 @@
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
 | O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染           | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                           |
-| O219 | W3   | 双端 | 组织图为每张等尺寸卡片生成相同的 SVG 裁剪定义                     | C28-F03 | 同实例等尺寸卡片共享裁剪定义，同应用多实例保持 ID 隔离。                                                                                                                   |
 | O220 | W3   | 双端 | 甘特图在任务条内的同一个 pointermove 被处理两次                   | C28-F04 | 一个条内 pointermove 只更新一次，最终松开坐标准确。                                                                                                                        |
 | O221 | W3   | 双端 | 甘特图响应式 SVG 变窄后仍按旧宽度绘制时间轴                       | C28-F05 | 响应式 Gantt 变窄后，轴与任务按实际绘图区对齐。                                                                                                                            |
 | O222 | W3   | 双端 | 甘特图去掉重复 id 后仍以过滤前的行号定位                          | C28-F06 | 去掉重复 id 后任务条按真实可见行号绘制和裁剪。                                                                                                                             |
@@ -60,14 +59,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O219 组织图为每张等尺寸卡片生成相同的 SVG 裁剪定义
-
-- **现状**　Core `org-chart-utils.ts:239–248` 为所有布局节点使用同一组 `nodeWidth/nodeHeight`，`:99–125` 的裁剪只由这两个值决定。React `OrgChart.tsx:205–263`、Vue `OrgChart.ts:255–325` 对每卡重复计算并创建 `defs > clipPath > rect`。 定位于 `packages/core/src/utils/org-chart-utils.ts:99`、`packages/react/src/components/OrgChart.tsx:205`、`packages/vue/src/components/OrgChart.ts:255`。
-- **实施**　两端绘制层各算一次 marker 几何，每个非空图表用现成的 `getOrgChartNodeClipId(useId())` 建一组裁剪。各 marker 继续在节点局部用户坐标中引用它。1,000 卡少 2,997 个 SVG 元素和 999 次几何计算，空树保持零个裁剪定义。节点 DOM 减量可直接计数，首次绘制、重绘与内存节省待测。
-- **收益（实测依据）**　节点数与裁剪 DOM 个数已实测，单实例共用定义的相同画面已作浏览器对照。
-- **消费方与回归**　Core 几何和 ID helper 仍是活根导出。受影响的是 Vue/React 组织图和子路径、SSR/hydration 中的 ID、同应用多实例、marker 颜色/选中描边和尺寸换值。两端现有 `keeps every left accent inside` 每卡找本地定义，改为在该图的 SVG 按 marker 已引用的 id 解析，然后沿用裁剪几何和描边断言。保留禁用与焦点、头像和短卡片测试。 `tests/react/OrgChart.spec.tsx:169` · `tests/vue/OrgChart.spec.ts:145`
-- **本地验证**　`pnpm exec vitest run tests/core/org-chart-utils.spec.ts tests/react/OrgChart.spec.tsx tests/vue/OrgChart.spec.ts`。
 
 ### O220 甘特图在任务条内的同一个 pointermove 被处理两次
 

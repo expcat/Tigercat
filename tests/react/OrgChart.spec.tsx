@@ -198,7 +198,8 @@ describe('OrgChart', () => {
         expect(marker).toHaveAttribute('stroke', 'none')
         const clipRef = marker?.getAttribute('clip-path') ?? ''
         expect(clipRef).toMatch(/^url\(#tiger-org-node-.+\)$/)
-        const clip = node.querySelector(`#${clipRef.slice(5, -1)} rect`)
+        const svg = node.closest('svg')
+        const clip = svg?.querySelector(`[id="${clipRef.slice(5, -1)}"] rect`)
         expect(clip).toHaveAttribute('rx', String(geometry.clip.rx))
         expect(clip).toHaveAttribute('x', String(geometry.clip.x))
         expect(clip).toHaveAttribute('width', String(geometry.clip.width))
