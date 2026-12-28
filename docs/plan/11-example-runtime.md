@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                                                                                                        |
 | ---- | ---- | ---- | ------------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| O265 | W4   | Demo | 静止的预览持续触发自身的 iframe 高度测量               | T04-F01 | 静止预览的高度测量会停止，真实内容改高仍会同步。                                                                                  |
 | O266 | W4   | Demo | Button 子路径在预览中解析为整个框架包入口              | T04-F02 | Button 子路径预览只加载所需闭包，编辑后可使用全部允许导入。                                                                       |
 | O267 | W4   | Demo | React 首次编辑草稿就清空已运行预览的状态               | T04-F03 | 未点击运行时编辑草稿不替换 iframe，不丢失已运行状态。                                                                             |
 | O268 | W4   | Demo | 同一页面的多个预览重复读取和解析相同构建资源           | T04-F04 | 同页多个预览对相同资源仅取读/解析一次。                                                                                           |
@@ -27,14 +26,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O265 静止的预览持续触发自身的 iframe 高度测量
-
-- **现状**　`examples/example/shared/playground/sandbox.ts:100–141` 每次测量写入并恢复 html、body 的 minHeight，`:49–82` 临时调整并恢复面板内节点，`:405–426` 用观察所有属性的 MutationObserver 调用同一帧调度器。相同高度只跳过发送消息，已写入的 style 仍会触发下一次测量。用基线 `browser-probe.mjs` 加载真实 `#/modal` 的 `modal-01`，等待 800 ms 后在对应 iframe 内计数，关闭态两端每 1 s 各 100 次 rAF、400 条 style 变更。
-- **实施**　测量结束时消费这次同步测量自行产生的属性记录，保留应用自身的属性、子树和尺寸观察。用浏览器临时替换同一个 srcdoc 模板，在 `measureHeight()` 后对本实例的 MutationObserver 调用 `takeRecords()`，其余代码相同。打开后的三个 1 s 窗口，两端观察到的 rAF、style 变更和 getComputedStyle 都降为 0，实测 iframe 高度仍为 72 → 197 → 72 px，包含打开和 Escape 关闭。该对照只覆盖此输入。
-- **收益（实测依据）**　单个静止的内嵌窗口在两端持续占用帧回调并读写布局，打开 Modal 后同一回调的工作量增加。
-- **消费方与回归**　两端 DemoBlock、Modal、Drawer、Message、Notification 和普通预览均走此文档。短窗口的面板限高、固定视口、Toast 空间以及应用在展示期间的尺寸变化需要验证。保留两端 iframe 焦点、ARIA、父文档隔离和 resize 接线。
-- **本地验证**　`pnpm exec vitest run tests/core/playground-sandbox.spec.ts tests/core/overlay-demo-viewport.spec.ts`、`pnpm exec playwright test e2e/components.spec.ts e2e/playground.spec.ts --project=chromium`。
 
 ### O266 Button 子路径在预览中解析为整个框架包入口
 

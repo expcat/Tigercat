@@ -376,6 +376,97 @@ describe('example playground sandbox', () => {
     expect(stock).toContain(`overlayStageHeight = ${DEMO_OVERLAY_STAGE_HEIGHT}`)
   })
 
+  it('stops self-triggered measurement frames while keeping app mutations observed', async () => {
+    const srcdoc = await createSandboxDocument(sandboxOptions())
+    const start = srcdoc.indexOf('const channelId =')
+    const end = srcdoc.lastIndexOf('\n      try {')
+    expect(start).toBeGreaterThan(-1)
+    expect(end).toBeGreaterThan(start)
+
+    document.body.innerHTML = '<div id="root" style="height:72px">demo</div>'
+    const root = document.getElementById('root')!
+    let contentHeight = 72
+    Object.defineProperty(document.body, 'scrollHeight', {
+      configurable: true,
+      get: () => (document.body.style.minHeight === '0' ? contentHeight : 999)
+    })
+
+    const frames: FrameRequestCallback[] = []
+    const posted: Array<Record<string, unknown>> = []
+    const fakeWindow = {
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        frames.push(callback)
+        return frames.length
+      },
+      addEventListener: () => {}
+    }
+    const fakeConsole = { log() {}, info() {}, warn() {}, error() {} }
+    class FakeResizeObserver {
+      constructor(_callback: () => void) {}
+      observe() {}
+    }
+    const bootstrap = new Function(
+      'window',
+      'parent',
+      'console',
+      'ResizeObserver',
+      srcdoc.slice(start, end)
+    ) as (
+      w: typeof fakeWindow,
+      p: { postMessage: (event: Record<string, unknown>) => void },
+      c: typeof fakeConsole,
+      r: typeof FakeResizeObserver
+    ) => void
+    bootstrap(
+      fakeWindow,
+      { postMessage: (event) => posted.push(event) },
+      fakeConsole,
+      FakeResizeObserver
+    )
+
+    const flushFrame = () => {
+      for (const callback of frames.splice(0)) callback(0)
+    }
+    const settleMicrotasks = async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+
+    root.setAttribute('data-ready', '1')
+    await settleMicrotasks()
+    expect(frames).toHaveLength(1)
+    flushFrame()
+    await settleMicrotasks()
+
+    let selfTriggeredFrames = 0
+    for (let i = 0; i < 5; i++) {
+      selfTriggeredFrames += frames.length
+      flushFrame()
+      await settleMicrotasks()
+    }
+    expect(selfTriggeredFrames).toBe(0)
+    expect(document.documentElement.style.minHeight).toBe('')
+    expect(document.body.style.minHeight).toBe('')
+    expect(posted).toEqual([{ channelId: 'channel-1', type: 'resize', height: 72 }])
+
+    contentHeight = 200
+    root.setAttribute('data-size', 'tall')
+    await settleMicrotasks()
+    expect(frames).toHaveLength(1)
+    flushFrame()
+    await settleMicrotasks()
+    expect(frames).toHaveLength(0)
+
+    contentHeight = 72
+    root.appendChild(document.createElement('div'))
+    await settleMicrotasks()
+    expect(frames).toHaveLength(1)
+    flushFrame()
+    await settleMicrotasks()
+    expect(frames).toHaveLength(0)
+    expect(posted.map((event) => event.height)).toEqual([72, 200, 72])
+  })
+
   it('maps the icons registry subpath to the module that exports rocketIcon', async () => {
     const { rocketIcon } =
       await import('../../examples/example/shared/playground/runtime-icons-registry')

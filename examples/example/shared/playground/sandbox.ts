@@ -402,10 +402,6 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
       ${measureUnconstrainedPanelBottom.toString()}
       const measureSandboxContentHeight = ${measureSandboxContentHeight.toString()}
       const reserveSandboxToastClearance = ${reserveSandboxToastClearance.toString()}
-      const measureHeight = () => {
-        reserveSandboxToastClearance(document)
-        return measureSandboxContentHeight(document)
-      }
       let lastSentHeight = 0
       let resizeFrame = 0
       const sendResize = () => {
@@ -418,8 +414,15 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
           send({ type: 'resize', height })
         })
       }
+      const mutationObserver = new MutationObserver(sendResize)
+      const measureHeight = () => {
+        reserveSandboxToastClearance(document)
+        const height = measureSandboxContentHeight(document)
+        mutationObserver.takeRecords()
+        return height
+      }
       new ResizeObserver(sendResize).observe(document.body)
-      new MutationObserver(sendResize).observe(document.documentElement, {
+      mutationObserver.observe(document.documentElement, {
         childList: true,
         subtree: true,
         attributes: true
