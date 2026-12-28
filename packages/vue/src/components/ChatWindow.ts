@@ -254,7 +254,7 @@ export const ChatWindow = defineComponent({
 
     let seenIds = new Set<string>()
 
-    const applyScrollPlan = (announce = true) => {
+    const applyScrollPlan = () => {
       if (props.autoScrollToBottom === false) return
       const nextMessages = messages.value
       const ids = nextMessages.map((message) => message.id)
@@ -277,9 +277,6 @@ export const ChatWindow = defineComponent({
         }
       }
       seenIds = new Set(ids.filter((id) => id != null).map((id) => String(id)))
-      if (!announce) return
-      const last = nextMessages[nextMessages.length - 1]
-      if (last && virtualOn.value) liveText.value = String(last.content ?? '')
     }
 
     const scrollToBottom = () => {
@@ -333,8 +330,19 @@ export const ChatWindow = defineComponent({
     }
 
     onMounted(() => {
-      requestAnimationFrame(() => applyScrollPlan(false))
+      requestAnimationFrame(() => applyScrollPlan())
     })
+    watch(
+      [
+        () => messages.value[messages.value.length - 1]?.id ?? null,
+        () => messages.value[messages.value.length - 1]?.content
+      ],
+      () => {
+        if (!virtualOn.value) return
+        const last = messages.value[messages.value.length - 1]
+        liveText.value = last ? String(last.content ?? '') : ''
+      }
+    )
     watch(
       () =>
         [

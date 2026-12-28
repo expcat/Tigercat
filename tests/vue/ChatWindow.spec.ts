@@ -238,6 +238,50 @@ describe('ChatWindow (Vue)', () => {
     expect(screen.getByRole('log')).toHaveTextContent('hello world')
   })
 
+  it('announces appended virtual messages when autoScrollToBottom is false without moving the viewport', async () => {
+    const messages = createMessages(4)
+    const { container, rerender } = render(ChatWindow, {
+      props: {
+        messages,
+        virtual: true,
+        virtualHeight: 200,
+        virtualItemHeight: 40,
+        autoScrollToBottom: false
+      }
+    })
+    const scroller = getChatScroller(container)
+    mockScrollerMetrics(scroller, { scrollHeight: 1000, clientHeight: 200 })
+    await flushScrollFrames()
+    scroller.scrollTop = 120
+    await fireEvent.scroll(scroller)
+
+    const politeLog = screen.getByRole('log')
+    expect(politeLog).toHaveAttribute('aria-live', 'polite')
+    expect(politeLog.textContent).toBe('')
+
+    await rerender({
+      messages: [...messages, { id: '5', content: 'Appended row' }],
+      virtual: true,
+      virtualHeight: 200,
+      virtualItemHeight: 40,
+      autoScrollToBottom: false
+    })
+    await flushScrollFrames()
+
+    expect(politeLog.textContent).toBe('Appended row')
+    expect(scroller.scrollTop).toBe(120)
+
+    await rerender({
+      messages: [],
+      virtual: true,
+      virtualHeight: 200,
+      virtualItemHeight: 40,
+      autoScrollToBottom: false
+    })
+    await flushScrollFrames()
+    expect(politeLog.textContent).toBe('')
+  })
+
   describe('locale', () => {
     it('uses ConfigProvider zh-CN for empty, send, placeholder, and failed status', () => {
       const Wrapper = defineComponent({

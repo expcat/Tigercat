@@ -21,7 +21,6 @@
 | O228 | W3   | 双端 | 内置高亮器与 CodeEditor 默认分支重复映射同一 token             | C29-F04 | 默认 token 映射复用一处，高亮主题与自定义 highlighter 一致。 |
 | O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配                | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。       |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                  | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。      |
-| O239 | W3   | 双端 | Vue ChatWindow 禁用自动滚动时停止播报虚拟对话                  | C31-F03 | 关闭自动滚动后追加消息仍播报，视口位置不变。                 |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减              | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。       |
 | O241 | W3   | 双端 | Viewer 放置顺序节点时逐次回扫已生成的连线                      | C32-F01 | 顺序节点复用首条出边，不逐个回扫，几何与边相同。             |
 | O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸                        | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。              |
@@ -115,14 +114,6 @@
 | Vue `Code.spec.ts:89` 单独挂载，只查初始 Copy                                 | `:177` 用同样 `copyFailedLabel`，按初始 Copy 点击，检查已拒绝 clipboard 后出现 Nope 且无 copy 事件。`:83` 保留默认英语断言 |
 | Vue `Code.spec.ts:73`、React `Code.spec.tsx:75` 分别只查禁用复制时按钮缺席    | 保留两端各自 `:192`，同时查按钮缺席与 clipboard spy 为空                                                                   |
 | Vue `RichTextEditor.spec.ts:218,228` 分别改 contenteditable HTML 并触发 input | 保留 `:218` 的一次输入，同时断言 `update:modelValue` 与 `change` 均带该 HTML。另保留 `:237` 自定义工具栏经引擎更新回归     |
-
-### O239 Vue ChatWindow 禁用自动滚动时停止播报虚拟对话
-
-- **现状**　Vue `packages/vue/src/components/ChatWindow.ts:256–281,334–346` 在 `applyScrollPlan` 入口按 `autoScrollToBottom=false` 返回，尾部 `liveText` 更新随之跳过。React `packages/react/src/components/ChatWindow.tsx:296–310` 单独跟踪尾消息 ID 和内容，双端隐藏 `role=log aria-live=polite` 接线都在虚拟分支。B00 成品以 `virtual=true`、视口 200 px 起始一条消息，换数组追加第二条并等待两帧和 80 ms。
-- **实施**　Vue 用独立 watcher 接尾消息 ID 和内容。挂载保留空公告，有变更才在虚拟 log 写入最新消息，并按 React 的现有语义在清空时清掉旧文本。原滚动 watcher 继续按需要决定 anchor 与贴底。补回关闭滚动场景的 1 次公告，Vue 自动滚动链与普通 log 的发送、状态、焦点各走原入口。
-- **收益（实测依据）**　虚拟模式下追加一条不同内容的消息，Vue 关闭滚动时 polite log 维持空串。React 同输入播报 `Appended row`。开启滚动后两端的 polite log 均写入追加内容。
-- **消费方与回归**　双端 ChatWindow、显式虚拟和 ≥40 自动虚拟、尾项原 ID 内容编辑、历史记录切换、普通 log、带受控草稿的 Example 和 O019 保留的 ChatWindow 主题渲染断言。消息文本完全相同的连续 ID 是否需要重新宣读，现有观察只证明不同内容场景。 复核补充（2026-12-11）：Vue ChatWindow 关闭自动滚动时追加一条消息，polite log 维持空串，虚拟列表也只显示原有一条；开启自动滚动后两者都更新。列表不显示来自 VirtualList 的可见范围在 `itemCount` 变化后慢一步，与本任务的播报 watcher 无关，实现后按消息行验收时要分开看。
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/ChatWindow.spec.tsx tests/vue/ChatWindow.spec.ts tests/core/chat-window-utils.spec.ts`。
 
 ### O240 Vue ChatWindow 的源码断言与两端通知空态挂载可缩减
 
