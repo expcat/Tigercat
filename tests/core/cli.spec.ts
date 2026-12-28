@@ -1277,6 +1277,47 @@ describe('CLI Add - portable examples', () => {
       expect.stringContaining('no standalone ConfigProvider example')
     )
   })
+
+  it('copies the five mapped family examples byte-for-byte for both frameworks', async () => {
+    const families = [
+      { component: 'BackTop', key: 'backtop' },
+      { component: 'DatePicker', key: 'datepicker' },
+      { component: 'QRCode', key: 'qrcode' },
+      { component: 'TimePicker', key: 'timepicker' },
+      { component: 'TreeMapChart', key: 'treemap-chart' }
+    ]
+
+    for (const framework of ['vue3', 'react'] as const) {
+      const pkgName = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+      writeFileSafe(
+        join(testDir, 'package.json'),
+        JSON.stringify({ dependencies: { [pkgName]: '^3.0.0' } })
+      )
+      ensureDir(join(testDir, 'src/components'))
+
+      await runAdd(
+        families.map((item) => item.component),
+        { framework }
+      )
+
+      const ext = framework === 'vue3' ? 'vue' : 'tsx'
+      for (const { component, key } of families) {
+        const demoPath = join(testDir, 'src/components', `${component}Demo.${ext}`)
+        const sourcePath = join(
+          originalCwd,
+          'examples/example',
+          framework,
+          'src/examples',
+          key,
+          '01',
+          `App.${ext}`
+        )
+        expect(existsSync(demoPath)).toBe(true)
+        expect(readFileSync(demoPath, 'utf-8')).toBe(readFileSync(sourcePath, 'utf-8'))
+        rmSync(demoPath)
+      }
+    }
+  })
 })
 
 describe('CLI Doctor - catalogs and skill catalog', () => {

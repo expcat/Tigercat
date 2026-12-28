@@ -19,6 +19,7 @@ import {
 import { runArgv } from '../utils/exec'
 import { isFramework, type Framework } from '../utils/validate'
 import { isPortableExample } from '../utils/portable-example'
+import { componentExampleKey } from '../utils/example-key'
 
 interface AddOptions {
   dryRun?: boolean
@@ -285,26 +286,11 @@ function componentExamplePath(component: string, framework: Framework): string |
   const moduleDir = dirname(fileURLToPath(import.meta.url))
   const pkgRoot = resolveCliPackageRoot(moduleDir)
   if (!pkgRoot) return null
-  const kebab = component
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
-    .toLowerCase()
+  const key = componentExampleKey(component)
   const side = framework === 'vue3' ? 'vue3' : 'react'
   const entry = framework === 'vue3' ? 'App.vue' : 'App.tsx'
   if (moduleDir.startsWith(join(pkgRoot, 'dist'))) {
-    return join(pkgRoot, 'dist', 'examples', side, kebab, entry)
+    return join(pkgRoot, 'dist', 'examples', side, key, entry)
   }
-  return join(
-    pkgRoot,
-    '..',
-    '..',
-    'examples',
-    'example',
-    side,
-    'src',
-    'examples',
-    kebab,
-    '01',
-    entry
-  )
+  return join(pkgRoot, '..', '..', 'examples', 'example', side, 'src', 'examples', key, '01', entry)
 }
