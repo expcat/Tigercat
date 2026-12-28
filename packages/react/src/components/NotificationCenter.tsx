@@ -50,6 +50,7 @@ import {
   notificationCenterFilterActiveClasses,
   notificationCenterFilterIdleClasses
 } from '../../../core/src/internal/notification-center-styles'
+import { reconcileNotificationReadOverrides } from '../../../core/src/utils/notification-center-utils'
 import { Card } from './Card'
 import { Tabs, TabPane } from './Tabs'
 import { List } from './List'
@@ -169,13 +170,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     if (!manageReadState) return
     setReadStateOverrides((prev) => {
       if (prev.size === 0) return prev
-      const source = (groups ?? []).flatMap((group) => group.items ?? []).concat(items)
-      const next = new Map(prev)
-      for (const [id, read] of prev) {
-        const item = source.find((entry) => notificationItemKey(entry.id) === id)
-        if (!item || Boolean(item.read) === read) next.delete(id)
-      }
-      return next
+      return reconcileNotificationReadOverrides(prev, items, groups)
     })
   }, [groups, items, manageReadState])
 

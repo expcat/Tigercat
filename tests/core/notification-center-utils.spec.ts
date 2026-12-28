@@ -124,4 +124,55 @@ describe('notification-center-utils', () => {
       ['read', 1]
     ])
   })
+
+  it('reconciles overrides against group-first first-match entries in one source pass', async () => {
+    const { reconcileNotificationReadOverrides } =
+      await import('../../packages/core/src/utils/notification-center-utils')
+    const overrides = new Map<string, boolean>([
+      ['1', true],
+      ['2', true],
+      ['3', true],
+      ['4', false],
+      ['99', true]
+    ])
+    const next = reconcileNotificationReadOverrides(
+      overrides,
+      [
+        { id: '1', title: 'flat-1', read: false },
+        { id: 3, title: 'flat-3', read: false },
+        { id: 4, title: 'flat-4', read: false }
+      ],
+      [
+        {
+          key: 'g1',
+          title: 'Group 1',
+          items: [
+            { id: 1, title: 'group-1', read: true },
+            { id: 2, title: 'group-2', read: false }
+          ]
+        }
+      ]
+    )
+
+    expect([...next.entries()]).toEqual([
+      ['2', true],
+      ['3', true]
+    ])
+    expect(overrides.size).toBe(5)
+
+    let idReads = 0
+    const source = Array.from({ length: 1000 }, (_, index) => ({
+      get id() {
+        idReads += 1
+        return index
+      },
+      title: `Item ${index}`,
+      read: true
+    }))
+    const bulkOverrides = new Map(source.map((item, index) => [String(index), item.read]))
+    idReads = 0
+    const reconciled = reconcileNotificationReadOverrides(bulkOverrides, source, undefined)
+    expect(reconciled.size).toBe(0)
+    expect(idReads).toBeLessThan(5000)
+  })
 })

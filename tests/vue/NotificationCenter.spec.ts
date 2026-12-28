@@ -340,4 +340,45 @@ describe('NotificationCenter (Vue)', () => {
     expect(onMarkAllRead).not.toHaveBeenCalled()
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('')
   })
+
+  it('reconciles bulk read overrides without rescanning items per override', async () => {
+    let idReads = 0
+    const tracked = (id: number, read: boolean): NotificationItem => ({
+      get id() {
+        idReads += 1
+        return id
+      },
+      title: `Notice ${id}`,
+      read
+    })
+    const initial = Array.from({ length: 500 }, (_, id) => tracked(id, false))
+    const refreshed = Array.from({ length: 500 }, (_, id) => tracked(id, true))
+    const onMarkAllRead = vi.fn()
+    const onItemReadChange = vi.fn()
+    const { container, rerender } = render(NotificationCenter, {
+      props: {
+        items: initial,
+        manageReadState: true,
+        onMarkAllRead,
+        onItemReadChange
+      }
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Mark all as read' }))
+    expect(onMarkAllRead).toHaveBeenCalledTimes(1)
+    expect(onMarkAllRead.mock.calls[0]?.[1]).toHaveLength(500)
+    expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled()
+
+    idReads = 0
+    await rerender({ items: refreshed })
+
+    expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeDisabled()
+    expect(idReads).toBeLessThan(10000)
+
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Mark as unread' })[0]!)
+    expect(onItemReadChange).toHaveBeenCalledTimes(1)
+    expect(screen.getAllByRole('button', { name: 'Mark as read' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeEnabled()
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Marked 1 as unread')
+  })
 })
