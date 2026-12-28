@@ -246,6 +246,75 @@ describe('Gantt', () => {
       ).not.toBe(startX)
     })
 
+    it('processes a bubbling bar pointermove once and commits the final pointerup position', () => {
+      const onTaskChange = vi.fn()
+      const onDataChange = vi.fn()
+      const tasks: GanttTask[] = [{ ...dragData[0] }]
+      const { container } = render(
+        <Gantt
+          data={tasks}
+          draggable
+          minDate="2026-01-01"
+          maxDate="2026-01-31"
+          onTaskChange={onTaskChange}
+          onDataChange={onDataChange}
+        />
+      )
+      const bar = container.querySelector('[data-gantt-task-id="design"]') as SVGElement
+
+      fireEvent.pointerDown(bar, { pointerId: 1, clientX: 200, button: 0 })
+      const findSpy = vi.spyOn(tasks, 'find')
+      try {
+        act(() => {
+          bar.dispatchEvent(
+            new PointerEvent('pointermove', {
+              pointerId: 1,
+              clientX: 240,
+              bubbles: true,
+              cancelable: true
+            })
+          )
+          // Count source lookups performed synchronously for this native move.
+          expect(findSpy).toHaveBeenCalledTimes(1)
+        })
+        expect(bar.getAttribute('transform')).toContain('translate(')
+
+        // A distinct event at the same clientX must still be processed.
+        findSpy.mockClear()
+        act(() => {
+          bar.dispatchEvent(
+            new PointerEvent('pointermove', {
+              pointerId: 1,
+              clientX: 240,
+              bubbles: true,
+              cancelable: true
+            })
+          )
+          expect(findSpy).toHaveBeenCalledTimes(1)
+        })
+      } finally {
+        findSpy.mockRestore()
+      }
+
+      fireEvent(
+        bar,
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          clientX: 280,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+      expect(onTaskChange).toHaveBeenCalledTimes(1)
+      expect(onTaskChange.mock.calls[0][0]).toMatchObject({
+        id: 'design',
+        start: '2026-01-05',
+        end: '2026-01-09'
+      })
+      expect(onDataChange).toHaveBeenCalledTimes(1)
+      expect(onDataChange.mock.calls[0][0][0].start).toBe('2026-01-05')
+    })
+
     it('treats a tiny pointer gesture as a click, not a date change', () => {
       const onTaskChange = vi.fn()
       const onDataChange = vi.fn()

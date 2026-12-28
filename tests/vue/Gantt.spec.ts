@@ -3,7 +3,7 @@
  */
 
 import { fireEvent, render } from '@testing-library/vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { Gantt } from '@expcat/tigercat-vue/Gantt'
 import { computeGanttLayout, normalizeChartPadding, type GanttTask } from '@expcat/tigercat-core'
@@ -237,6 +237,60 @@ describe('Gantt', () => {
       expect(
         Number(container.querySelector('[data-gantt-task-id="design"] rect')?.getAttribute('x'))
       ).not.toBe(startX)
+    })
+
+    it('processes a bubbling bar pointermove once and commits the final pointerup position', async () => {
+      const tasks: GanttTask[] = [{ ...dragData[0] }]
+      const { container, emitted } = render(Gantt, { props: { ...dragProps, data: tasks } })
+      const bar = container.querySelector('[data-gantt-task-id="design"]') as SVGElement
+
+      await fireEvent.pointerDown(bar, { pointerId: 1, clientX: 200, button: 0 })
+      const findSpy = vi.spyOn(tasks, 'find')
+      try {
+        await fireEvent(
+          bar,
+          new PointerEvent('pointermove', {
+            pointerId: 1,
+            clientX: 240,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+        expect(findSpy).toHaveBeenCalledTimes(1)
+        expect(bar.getAttribute('transform')).toContain('translate(')
+
+        // A distinct event at the same clientX must still be processed.
+        findSpy.mockClear()
+        await fireEvent(
+          bar,
+          new PointerEvent('pointermove', {
+            pointerId: 1,
+            clientX: 240,
+            bubbles: true,
+            cancelable: true
+          })
+        )
+        expect(findSpy).toHaveBeenCalledTimes(1)
+      } finally {
+        findSpy.mockRestore()
+      }
+
+      await fireEvent(
+        bar,
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          clientX: 280,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+      expect(emitted()['task-change']).toHaveLength(1)
+      expect(emitted()['task-change']?.[0]?.[0]).toMatchObject({
+        id: 'design',
+        start: '2026-01-05',
+        end: '2026-01-09'
+      })
+      expect(emitted()['update:data']).toHaveLength(1)
     })
 
     it('treats a tiny pointer gesture as a click, not a date change', async () => {

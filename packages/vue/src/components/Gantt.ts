@@ -70,6 +70,7 @@ interface GanttBarDragSession {
   timelineWidth: number
   deltaX: number
   captureTarget: Element | null
+  moveEvents: WeakSet<PointerEvent>
 }
 
 export interface VueGanttProps extends CoreGanttProps {
@@ -278,6 +279,10 @@ export const Gantt = defineComponent({
     const moveBarDrag = (event: PointerEvent) => {
       const session = dragSession.value
       if (!session || event.pointerId !== session.pointerId) return
+      if (event.type === 'pointermove') {
+        if (session.moveEvents.has(event)) return
+        session.moveEvents.add(event)
+      }
       // Mutations without reactive notification (e.g. an in-place Date
       // rewrite) surface here at the latest instead of committing later.
       if (isBarDragStale(session)) {
@@ -387,7 +392,8 @@ export const Gantt = defineComponent({
         maxMs: current.maxMs,
         timelineWidth: current.timelineWidth,
         deltaX: 0,
-        captureTarget
+        captureTarget,
+        moveEvents: new WeakSet()
       }
       dragPreview.value = { id: task.id, deltaX: 0 }
       captureBarPointer(event.currentTarget, event.pointerId)

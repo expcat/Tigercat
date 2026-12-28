@@ -55,6 +55,7 @@ interface GanttBarDragSession {
   timelineWidth: number
   deltaX: number
   captureTarget: Element | null
+  moveEvents: WeakSet<PointerEvent>
 }
 
 export interface GanttProps
@@ -308,6 +309,10 @@ export function Gantt({
   const moveBarDrag = (event: PointerEvent) => {
     const session = dragSessionRef.current
     if (!session || event.pointerId !== session.pointerId) return
+    if (event.type === 'pointermove') {
+      if (session.moveEvents.has(event)) return
+      session.moveEvents.add(event)
+    }
     // Mutations without notification (e.g. an in-place Date rewrite that did
     // not re-render) surface here at the latest instead of committing later.
     if (isBarDragStale(session)) {
@@ -419,7 +424,8 @@ export function Gantt({
       maxMs: layout.maxMs,
       timelineWidth: layout.timelineWidth,
       deltaX: 0,
-      captureTarget
+      captureTarget,
+      moveEvents: new WeakSet()
     }
     setDragPreview({ id: task.id, deltaX: 0 })
     captureBarPointer(event.currentTarget, event.pointerId)
