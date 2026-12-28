@@ -9,6 +9,8 @@ import {
   scatterPointTransitionClasses,
   SCATTER_ENTRANCE_CLASS,
   layoutScatterPoints,
+  getChartElementOpacity,
+  getScatterPointPath,
   scatterPointDisplayLabel,
   getCartesianChartShellClasses,
   chartMarkTabIndex,
@@ -240,8 +242,8 @@ export const ScatterChart = defineComponent({
         pointSize: props.pointSize,
         pointStyle: props.pointStyle,
         palette: palette.value,
-        activeIndex: activeIndex.value,
-        hoveredIndex: resolvedHoveredIndex.value,
+        activeIndex: null,
+        hoveredIndex: null,
         gradient: props.gradient,
         gradientPrefix,
         sizeScale: props.sizeScale,
@@ -390,7 +392,19 @@ export const ScatterChart = defineComponent({
                         props.selectable ||
                         typeof props.onPointClick === 'function'
                       const pointInteractive = !hidden && interactive
-                      const filterStyle = point.isHovered ? getScatterHoverShadow() : undefined
+                      const isHovered = point.index === resolvedHoveredIndex.value
+                      const r = isHovered ? point.r + 2 : point.r
+                      const d =
+                        isHovered && props.pointStyle !== 'circle'
+                          ? getScatterPointPath(props.pointStyle, r)
+                          : point.d
+                      const opacity =
+                        props.pointOpacity ??
+                        getChartElementOpacity(point.index, activeIndex.value, {
+                          activeOpacity: props.activeOpacity,
+                          inactiveOpacity: props.inactiveOpacity
+                        })
+                      const filterStyle = isHovered ? getScatterHoverShadow() : undefined
                       const animDelay =
                         props.animated && mounted.value && !hidden
                           ? `${Math.min(visualIndex * SCATTER_ENTRANCE_STAGGER_MS, SCATTER_ENTRANCE_STAGGER_MAX_MS)}ms`
@@ -403,7 +417,7 @@ export const ScatterChart = defineComponent({
 
                       const shared = {
                         fill: point.fill,
-                        opacity: hidden ? 0 : point.opacity,
+                        opacity: hidden ? 0 : opacity,
                         'pointer-events': hidden ? 'none' : undefined,
                         stroke: props.pointBorderColor,
                         'stroke-width': props.pointBorderWidth,
@@ -455,7 +469,7 @@ export const ScatterChart = defineComponent({
                           key: `point-${point.index}`,
                           cx: point.cx,
                           cy: point.cy,
-                          r: point.r,
+                          r,
                           ...shared
                         })
                       }
@@ -467,7 +481,7 @@ export const ScatterChart = defineComponent({
                           transform: `translate(${point.cx},${point.cy})`
                         },
                         h('path', {
-                          d: point.d,
+                          d,
                           ...shared
                         })
                       )

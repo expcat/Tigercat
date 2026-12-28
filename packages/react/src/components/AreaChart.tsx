@@ -16,6 +16,7 @@ import {
   defaultSeriesXYTooltipFormatter,
   defaultChartSeriesName,
   layoutAreaSeries,
+  getChartElementOpacity,
   getCartesianChartShellClasses,
   flattenChartPoints,
   chartPointTabIndex,
@@ -255,7 +256,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     const laidOut = layoutAreaSeries(resolvedSeries, resolvedXScale, resolvedYScale, {
       curve: curve as ChartCurveType,
       palette,
-      activeIndex,
+      activeIndex: null,
       showArea: true,
       areaOpacity: fillOpacity,
       strokeWidth,
@@ -282,7 +283,6 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     curve,
     stacked,
     stackedData,
-    activeIndex,
     activeOpacity,
     inactiveOpacity,
     fillOpacity,
@@ -487,7 +487,14 @@ export const AreaChart: React.FC<AreaChartProps> = ({
               data={sd.series.data}
               name={sd.series.name}
               type="area"
-              opacity={isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity}
+              opacity={
+                isLegendIndexHidden(sd.seriesIndex)
+                  ? 0
+                  : getChartElementOpacity(sd.seriesIndex, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
               pointerEvents={isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined}
               data-series-key={sd.seriesKey}
               className={classNames(
@@ -534,7 +541,14 @@ export const AreaChart: React.FC<AreaChartProps> = ({
             sd.showPoints && (
               <g
                 key={`points-${sd.seriesKey}`}
-                opacity={isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity}
+                opacity={
+                  isLegendIndexHidden(sd.seriesIndex)
+                    ? 0
+                    : getChartElementOpacity(sd.seriesIndex, activeIndex, {
+                        activeOpacity,
+                        inactiveOpacity
+                      })
+                }
                 pointerEvents={isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined}
                 data-series-key={sd.seriesKey}>
                 {sd.points.map((point) => {

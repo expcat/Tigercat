@@ -15,6 +15,7 @@ import {
   defaultSeriesXYTooltipFormatter,
   defaultChartSeriesName,
   layoutLineSeries,
+  getChartElementOpacity,
   brushDomain,
   chartReferenceInDomain,
   downloadChartSvg,
@@ -253,7 +254,7 @@ export const LineChart: React.FC<LineChartProps> = ({
     const laidOut = layoutLineSeries(resolvedSeries, resolvedXScale, resolvedYScale, {
       curve: curve as ChartCurveType,
       palette,
-      activeIndex,
+      activeIndex: null,
       showArea,
       areaOpacity,
       strokeWidth,
@@ -275,7 +276,6 @@ export const LineChart: React.FC<LineChartProps> = ({
     resolvedXScale,
     resolvedYScale,
     curve,
-    activeIndex,
     activeOpacity,
     inactiveOpacity,
     strokeWidth,
@@ -479,7 +479,14 @@ export const LineChart: React.FC<LineChartProps> = ({
               data={sd.series.data}
               name={sd.series.name}
               type="line"
-              opacity={isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity}
+              opacity={
+                isLegendIndexHidden(sd.seriesIndex)
+                  ? 0
+                  : getChartElementOpacity(sd.seriesIndex, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
               pointerEvents={isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined}
               data-series-key={sd.seriesKey}
               className={classNames(

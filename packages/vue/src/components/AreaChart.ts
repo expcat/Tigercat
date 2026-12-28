@@ -8,6 +8,7 @@ import {
   linePointTransitionClasses,
   stackSeriesData,
   layoutAreaSeries,
+  getChartElementOpacity,
   resolveChartPalette,
   buildChartLegendItems,
   chartLegendOrientationFromPosition,
@@ -385,7 +386,7 @@ export const AreaChart = defineComponent({
         {
           curve: props.curve,
           palette: palette.value,
-          activeIndex: activeIndex.value,
+          activeIndex: null,
           showArea: true,
           areaOpacity: props.fillOpacity,
           strokeWidth: props.strokeWidth,
@@ -655,7 +656,12 @@ export const AreaChart = defineComponent({
                         data: sd.series.data,
                         name: sd.series.name,
                         type: 'area',
-                        opacity: isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity,
+                        opacity: isLegendIndexHidden(sd.seriesIndex)
+                          ? 0
+                          : getChartElementOpacity(sd.seriesIndex, activeIndex.value, {
+                              activeOpacity: props.activeOpacity,
+                              inactiveOpacity: props.inactiveOpacity
+                            }),
                         'pointer-events': isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined,
                         'data-series-key': sd.seriesKey,
                         class: classNames(
@@ -714,7 +720,12 @@ export const AreaChart = defineComponent({
                         'g',
                         {
                           key: `points-${sd.seriesKey}`,
-                          opacity: isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity,
+                          opacity: isLegendIndexHidden(sd.seriesIndex)
+                            ? 0
+                            : getChartElementOpacity(sd.seriesIndex, activeIndex.value, {
+                                activeOpacity: props.activeOpacity,
+                                inactiveOpacity: props.inactiveOpacity
+                              }),
                           'pointer-events': isLegendIndexHidden(sd.seriesIndex)
                             ? 'none'
                             : undefined,

@@ -17,6 +17,7 @@ import {
   barInteractiveClasses,
   BAR_ANIMATED_CLASS,
   layoutBarRects,
+  getChartElementOpacity,
   layoutGroupedOrStackedBars,
   resolveBarCornerRadius,
   getCartesianChartShellClasses,
@@ -218,7 +219,7 @@ export const BarChart: React.FC<BarChartProps> = ({
         barMaxWidth,
         barMinHeight,
         palette,
-        activeIndex,
+        activeIndex: null,
         activeOpacity,
         inactiveOpacity,
         innerWidth: innerRect.width
@@ -229,7 +230,6 @@ export const BarChart: React.FC<BarChartProps> = ({
       data,
       innerRect.width,
       palette,
-      activeIndex,
       activeOpacity,
       inactiveOpacity,
       barMinHeight,
@@ -358,7 +358,14 @@ export const BarChart: React.FC<BarChartProps> = ({
               rx={corner.rx}
               ry={corner.ry}
               fill={gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color}
-              opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
+              opacity={
+                isLegendIndexHidden(bar.index)
+                  ? 0
+                  : getChartElementOpacity(bar.index, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
               pointerEvents={isLegendIndexHidden(bar.index) ? 'none' : undefined}
               className={classNames(
                 animated && BAR_ANIMATED_CLASS,
@@ -411,7 +418,14 @@ export const BarChart: React.FC<BarChartProps> = ({
               textAnchor="middle"
               dominantBaseline={isInside ? 'central' : bar.negative ? 'hanging' : 'auto'}
               className={isInside ? barValueLabelInsideClasses : barValueLabelClasses}
-              opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
+              opacity={
+                isLegendIndexHidden(bar.index)
+                  ? 0
+                  : getChartElementOpacity(bar.index, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
               aria-hidden={isLegendIndexHidden(bar.index) ? true : undefined}
               data-value-label="">
               {labelText}

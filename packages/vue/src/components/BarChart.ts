@@ -18,6 +18,7 @@ import {
   barInteractiveClasses,
   BAR_ANIMATED_CLASS,
   layoutBarRects,
+  getChartElementOpacity,
   layoutGroupedOrStackedBars,
   resolveBarCornerRadius,
   getCartesianChartShellClasses,
@@ -346,7 +347,7 @@ export const BarChart = defineComponent({
         barMaxWidth: props.barMaxWidth,
         barMinHeight: props.barMinHeight,
         palette: palette.value,
-        activeIndex: activeIndex.value,
+        activeIndex: null,
         activeOpacity: props.activeOpacity,
         inactiveOpacity: props.inactiveOpacity,
         innerWidth: innerRect.value.width
@@ -448,7 +449,12 @@ export const BarChart = defineComponent({
                   'text-anchor': 'middle',
                   'dominant-baseline': isInside ? 'central' : bar.negative ? 'hanging' : 'auto',
                   class: isInside ? barValueLabelInsideClasses : barValueLabelClasses,
-                  opacity: isLegendIndexHidden(bar.index) ? 0 : bar.opacity,
+                  opacity: isLegendIndexHidden(bar.index)
+                    ? 0
+                    : getChartElementOpacity(bar.index, activeIndex.value, {
+                        activeOpacity: props.activeOpacity,
+                        inactiveOpacity: props.inactiveOpacity
+                      }),
                   'aria-hidden': isLegendIndexHidden(bar.index) ? true : undefined,
                   'data-value-label': ''
                 },
@@ -528,7 +534,12 @@ export const BarChart = defineComponent({
                         rx: corner.value.rx,
                         ry: corner.value.ry,
                         fill: props.gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color,
-                        opacity: isLegendIndexHidden(bar.index) ? 0 : bar.opacity,
+                        opacity: isLegendIndexHidden(bar.index)
+                          ? 0
+                          : getChartElementOpacity(bar.index, activeIndex.value, {
+                              activeOpacity: props.activeOpacity,
+                              inactiveOpacity: props.inactiveOpacity
+                            }),
                         'pointer-events': isLegendIndexHidden(bar.index) ? 'none' : undefined,
                         class: classNames(
                           props.animated && BAR_ANIMATED_CLASS,

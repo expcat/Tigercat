@@ -16,6 +16,7 @@ import {
   defaultSeriesXYTooltipFormatter,
   defaultChartSeriesName,
   layoutLineSeries,
+  getChartElementOpacity,
   brushDomain,
   chartReferenceInDomain,
   getCartesianChartShellClasses,
@@ -394,7 +395,7 @@ export const LineChart = defineComponent({
         {
           curve: props.curve,
           palette: palette.value,
-          activeIndex: activeIndex.value,
+          activeIndex: null,
           showArea: props.showArea,
           areaOpacity: props.areaOpacity,
           strokeWidth: props.strokeWidth,
@@ -659,7 +660,12 @@ export const LineChart = defineComponent({
                         data: sd.series.data,
                         name: sd.series.name,
                         type: 'line',
-                        opacity: isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity,
+                        opacity: isLegendIndexHidden(sd.seriesIndex)
+                          ? 0
+                          : getChartElementOpacity(sd.seriesIndex, activeIndex.value, {
+                              activeOpacity: props.activeOpacity,
+                              inactiveOpacity: props.inactiveOpacity
+                            }),
                         'pointer-events': isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined,
                         'data-series-key': sd.seriesKey,
                         class: classNames(

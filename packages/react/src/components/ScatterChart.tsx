@@ -9,6 +9,8 @@ import {
   scatterPointTransitionClasses,
   SCATTER_ENTRANCE_CLASS,
   layoutScatterPoints,
+  getChartElementOpacity,
+  getScatterPointPath,
   getCartesianChartShellClasses,
   chartMarkTabIndex,
   nextChartRovingIndex,
@@ -226,8 +228,8 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
         pointSize,
         pointStyle,
         palette,
-        activeIndex,
-        hoveredIndex: resolvedHoveredIndex,
+        activeIndex: null,
+        hoveredIndex: null,
         gradient,
         gradientPrefix,
         sizeScale,
@@ -238,10 +240,8 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
     [
       data,
       palette,
-      activeIndex,
       activeOpacity,
       inactiveOpacity,
-      resolvedHoveredIndex,
       resolvedXScale,
       resolvedYScale,
       pointSize,
@@ -363,14 +363,24 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
         {points.map((point, visualIndex) => {
           const hidden = !visibleIndexes.has(point.index)
           const pointInteractive = !hidden && interactive
-          const filterStyle = point.isHovered ? getScatterHoverShadow() : undefined
+          const isHovered = point.index === resolvedHoveredIndex
+          const r = isHovered ? point.r + 2 : point.r
+          const d =
+            isHovered && pointStyle !== 'circle' ? getScatterPointPath(pointStyle, r) : point.d
+          const opacity =
+            pointOpacity ??
+            getChartElementOpacity(point.index, activeIndex, {
+              activeOpacity,
+              inactiveOpacity
+            })
+          const filterStyle = isHovered ? getScatterHoverShadow() : undefined
           const animDelay =
             animated && mounted && !hidden
               ? `${Math.min(visualIndex * SCATTER_ENTRANCE_STAGGER_MS, SCATTER_ENTRANCE_STAGGER_MAX_MS)}ms`
               : undefined
           const sharedProps = {
             fill: point.fill,
-            opacity: hidden ? 0 : point.opacity,
+            opacity: hidden ? 0 : opacity,
             pointerEvents: hidden ? ('none' as const) : undefined,
             stroke: pointBorderColor,
             strokeWidth: pointBorderWidth,
@@ -427,7 +437,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
                 key={`point-${point.index}`}
                 cx={point.cx}
                 cy={point.cy}
-                r={point.r}
+                r={r}
                 {...sharedProps}
               />
             )
@@ -435,7 +445,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
 
           return (
             <g key={`point-${point.index}`} transform={`translate(${point.cx},${point.cy})`}>
-              <path d={point.d} {...sharedProps} />
+              <path d={d} {...sharedProps} />
             </g>
           )
         })}

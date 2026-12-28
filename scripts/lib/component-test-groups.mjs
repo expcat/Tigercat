@@ -55,7 +55,12 @@ const FRAMEWORK_EXTRAS = {
   layout: ['Grid', 'LayoutSections'],
   navigation: ['Spotlight.ssr'],
   data: ['TableState', 'w9-data-components', 'w9-t02'],
-  charts: ['ChartSubComponents', 'useChartInteraction', 'useResponsiveChartSize'],
+  charts: [
+    'ChartSubComponents',
+    'useChartInteraction',
+    'useResponsiveChartSize',
+    'chart-hover-geometry'
+  ],
   advanced: ['DragEnhancements', 'useDrag'],
   composite: ['useControlledState', 'w9-render-wire', 'w9-t07', 'emit-with-return']
 }
