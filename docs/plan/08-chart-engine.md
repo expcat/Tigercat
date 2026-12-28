@@ -17,7 +17,6 @@
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
 | O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染           | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                           |
-| O217 | W3   | 双端 | 横向 RTL 组织图为每条连线重复线性搜索节点                         | C28-F01 | 横向 RTL 每条连线由索引找端点，SVG 与原图相同。                                                                                                                            |
 | O218 | W3   | 双端 | Vue OrgChart 在不可用节点开头的列表中重复寻找 Tab 入口            | C28-F02 | 禁用节点开头时每次渲染只求一次 Tab 入口。                                                                                                                                  |
 | O219 | W3   | 双端 | 组织图为每张等尺寸卡片生成相同的 SVG 裁剪定义                     | C28-F03 | 同实例等尺寸卡片共享裁剪定义，同应用多实例保持 ID 隔离。                                                                                                                   |
 | O220 | W3   | 双端 | 甘特图在任务条内的同一个 pointermove 被处理两次                   | C28-F04 | 一个条内 pointermove 只更新一次，最终松开坐标准确。                                                                                                                        |
@@ -62,14 +61,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O217 横向 RTL 组织图为每条连线重复线性搜索节点
-
-- **现状**　`org-chart-utils.ts:236–277` 先生成节点和连线。`:279–291` 镜像节点后为每个边端点分别 `nodes.find`。星形输入 3,000 节点、2,999 条连线，原比较次数按端点顺序推得 4,504,498 次。 定位于 `packages/core/src/utils/org-chart-utils.ts:279`。
-- **实施**　在原有镜像循环中建一次按原始 id 索引的 `Map`，连线循环用两次 `get`。星形 3,000 节点的端点查找由约 450 万次逐项比较变为 5,998 次按 id 取值，另有 3,000 次插入。保留既有坐标运算与 `path` 序列，试作该规模每次约省 6.07 ms，内存增加一个 O(节点数) 的临时索引。树遍历已按 `String(id)` 拒绝重复和环，索引跳过数值 `NaN`，以保留原严格比较对该值的行为。 `packages/core/src/utils/org-chart-utils.ts:378`
-- **收益（实测依据）**　3,000 节点星形树的完整 Core 布局调用中位数由 6.821 ms 降到 0.753 ms。对照只在内存中替换 RTL 分支，结果范围是算法调用。
-- **消费方与回归**　Core 根 `computeOrgChartLayout` 和 `layoutOrgChart`，Vue/React 公开 `./OrgChart`、横竖布局和 RTL 键盘、SSR 首帧、两端组织图 Demo 与 Props 文档。路径端点、节点顺序、重号父子、分数尺寸和多根都需保留。现有两端 LTR/RTL spec 检查节点位置，Core 水平测试核对 LTR 路径。 `tests/core/org-chart-utils.spec.ts:109` · `tests/react/OrgChart.spec.tsx:143` · `tests/vue/OrgChart.spec.ts:120`
-- **本地验证**　`pnpm exec vitest run tests/core/org-chart-utils.spec.ts tests/react/OrgChart.spec.tsx tests/vue/OrgChart.spec.ts`。
 
 ### O218 Vue OrgChart 在不可用节点开头的列表中重复寻找 Tab 入口
 

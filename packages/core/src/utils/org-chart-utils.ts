@@ -278,10 +278,14 @@ export function computeOrgChartLayout(
 
   if (orientation === 'horizontal' && direction === 'rtl' && nodes.length > 0) {
     const maxX = nodes.reduce((max, node) => Math.max(max, node.x + node.width), 0)
-    for (const node of nodes) node.x = maxX - node.x - node.width
+    const nodeById = new Map<string | number, OrgChartLayoutNode>()
+    for (const node of nodes) {
+      node.x = maxX - node.x - node.width
+      if (typeof node.id !== 'number' || !Number.isNaN(node.id)) nodeById.set(node.id, node)
+    }
     for (const link of links) {
-      const source = nodes.find((node) => node.id === link.sourceId)
-      const target = nodes.find((node) => node.id === link.targetId)
+      const source = nodeById.get(link.sourceId)
+      const target = nodeById.get(link.targetId)
       if (!source || !target) continue
       link.sourceX = source.x
       link.sourceY = source.y + nodeHeight / 2
