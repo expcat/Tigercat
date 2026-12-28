@@ -208,8 +208,9 @@ export const OrgChart = defineComponent({
       if (nextEl instanceof HTMLElement || nextEl instanceof SVGElement) nextEl.focus()
     }
 
-    return () =>
-      h(
+    return () => {
+      const activeRovingIndex = rovingIndex()
+      return h(
         'div',
         {
           ...attrs,
@@ -283,7 +284,7 @@ export const OrgChart = defineComponent({
                             opacity: getNodeOpacity(node),
                             role: interactive ? 'button' : 'group',
                             tabindex: interactive
-                              ? node.index === rovingIndex()
+                              ? node.index === activeRovingIndex
                                 ? 0
                                 : -1
                               : undefined,
@@ -404,6 +405,7 @@ export const OrgChart = defineComponent({
             : null
         ]
       )
+    }
   }
 })
 

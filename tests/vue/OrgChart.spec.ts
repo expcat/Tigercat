@@ -117,6 +117,61 @@ describe('OrgChart', () => {
     expect(availableChild).toHaveAttribute('tabindex', '0')
   })
 
+  it('resolves the tab stop once per render when leading nodes are disabled', async () => {
+    const totalNodes = 1000
+    let disabledReads = 0
+    const makeNode = (
+      id: string,
+      label: string,
+      isDisabled: boolean,
+      children?: OrgChartNode[]
+    ): OrgChartNode => {
+      const node: OrgChartNode = { id, label, children }
+      Object.defineProperty(node, 'disabled', {
+        enumerable: true,
+        get: () => {
+          disabledReads++
+          return isDisabled
+        }
+      })
+      return node
+    }
+    const buildData = (firstAvailableOffset: number) =>
+      makeNode(
+        'root',
+        'Root',
+        firstAvailableOffset > 0,
+        Array.from({ length: totalNodes - 1 }, (_, index) =>
+          makeNode('m' + index, 'Member ' + index, index < firstAvailableOffset - 1)
+        )
+      )
+
+    const initialData = buildData(500)
+    disabledReads = 0
+    const ssr = await renderToString(h(OrgChart, { data: initialData, selectable: true }))
+    expect(ssr.match(/tabindex="0"/g)).toHaveLength(1)
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+
+    const { container, getByRole, rerender } = render(OrgChart, {
+      props: { data: initialData, selectable: true }
+    })
+    const tabStops = () => container.querySelectorAll('[tabindex="0"]')
+    expect(tabStops()).toHaveLength(1)
+    expect(tabStops()[0]).toHaveAttribute('aria-label', 'Member 499')
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+
+    disabledReads = 0
+    await fireEvent.focus(getByRole('button', { name: 'Member 499' }))
+    expect(tabStops()[0]).toHaveAttribute('aria-label', 'Member 499')
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+
+    disabledReads = 0
+    await rerender({ data: buildData(600), selectable: true })
+    expect(tabStops()).toHaveLength(1)
+    expect(tabStops()[0]).toHaveAttribute('aria-label', 'Member 599')
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+  })
+
   it('lays horizontal nodes from right to left when ConfigProvider is rtl', () => {
     const nodeX = (container: HTMLElement, name: string) => {
       const node = [...container.querySelectorAll('[data-org-chart-nodes="true"] > g')].find(
