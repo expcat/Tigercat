@@ -352,23 +352,6 @@ describe('WorkflowTimeline (React)', () => {
       )
     })
 
-    it('shows reject confirm description, OK, and required comment copy', async () => {
-      const user = userEvent.setup()
-      const onAction = vi.fn()
-      render(
-        <ConfigProvider locale={zhCN}>
-          <WorkflowActionBar viewerRole="approver" items={actions} confirm onAction={onAction} />
-        </ConfigProvider>
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Reject' }))
-      await waitFor(() => expect(screen.getByText('确认拒绝该申请？')).toBeVisible())
-      expect(screen.getByText('意见将通知发起人。')).toBeVisible()
-      expect(screen.queryByText(/该步骤/)).not.toBeInTheDocument()
-      expect(screen.getByPlaceholderText('请输入审批意见')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '确定' })).toBeEnabled()
-    })
-
     it('passes typed comment on confirm', async () => {
       const user = userEvent.setup()
       const onAction = vi.fn()
@@ -452,29 +435,33 @@ describe('WorkflowTimeline (React)', () => {
       const user = userEvent.setup()
       const onAction = vi.fn()
       render(
-        <WorkflowActionBar
-          viewerRole="approver"
-          items={actions}
-          confirm
-          commentRequired
-          onAction={onAction}
-        />
+        <ConfigProvider locale={zhCN}>
+          <WorkflowActionBar
+            viewerRole="approver"
+            items={actions}
+            confirm
+            commentRequired
+            onAction={onAction}
+          />
+        </ConfigProvider>
       )
 
       await user.click(screen.getByRole('button', { name: 'Reject' }))
-      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
-      const dialog = screen
-        .getByText('Reject this request?')
-        .closest('[role="dialog"]') as HTMLElement
-      const textarea = within(dialog).getByPlaceholderText('Comment required')
+      await waitFor(() => expect(screen.getByText('确认拒绝该申请？')).toBeVisible())
+      expect(screen.getByText('意见将通知发起人。')).toBeVisible()
+      expect(screen.queryByText(/该步骤/)).not.toBeInTheDocument()
+      const dialog = screen.getByText('确认拒绝该申请？').closest('[role="dialog"]') as HTMLElement
+      const textarea = within(dialog).getByPlaceholderText('请输入审批意见')
       expect(textarea).toHaveAttribute('aria-required', 'true')
       expect(textarea).not.toHaveAttribute('required')
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }))
+      const ok = within(dialog).getByRole('button', { name: '确定' })
+      expect(ok).toBeEnabled()
+      await user.click(ok)
       await waitFor(() =>
-        expect(within(dialog).getByRole('alert')).toHaveTextContent('A comment is required')
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('请填写审批意见')
       )
       expect(onAction).not.toHaveBeenCalled()
-      expect(screen.getByText('Reject this request?')).toBeVisible()
+      expect(screen.getByText('确认拒绝该申请？')).toBeVisible()
     })
 
     it('allows empty reject when the item opts out of commentRequired', async () => {

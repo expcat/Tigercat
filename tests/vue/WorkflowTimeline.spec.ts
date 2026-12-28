@@ -338,9 +338,9 @@ describe('WorkflowTimeline (Vue)', () => {
       )
     })
 
-    it('shows reject confirm description and danger OK', async () => {
+    it('blocks empty reject comment by default', async () => {
       const user = userEvent.setup()
-      render({
+      const { emitted } = render({
         render: () =>
           h(ConfigProvider, { locale: zhCN }, () =>
             h(WorkflowActionBar, { viewerRole: 'approver', items: actions, confirm: true })
@@ -351,24 +351,18 @@ describe('WorkflowTimeline (Vue)', () => {
       await waitFor(() => expect(screen.getByText('确认拒绝该申请？')).toBeVisible())
       expect(screen.getByText('意见将通知发起人。')).toBeVisible()
       expect(screen.queryByText(/该步骤/)).not.toBeInTheDocument()
-      expect(screen.getByPlaceholderText('请输入审批意见')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '确定' })).toBeEnabled()
-    })
-
-    it('blocks empty reject comment by default', async () => {
-      const user = userEvent.setup()
-      const { emitted } = render(WorkflowActionBar, {
-        props: { viewerRole: 'approver', items: actions, confirm: true }
-      })
-
-      await user.click(screen.getByRole('button', { name: 'Reject' }))
-      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
-      expect(screen.getByText('The requester will be notified.')).toBeVisible()
-      await user.click(screen.getByRole('button', { name: 'OK' }))
+      const dialog = screen.getByText('确认拒绝该申请？').closest('[role="dialog"]') as HTMLElement
+      const textarea = within(dialog).getByPlaceholderText('请输入审批意见')
+      expect(textarea).toHaveAttribute('aria-required', 'true')
+      expect(textarea).not.toHaveAttribute('required')
+      const ok = within(dialog).getByRole('button', { name: '确定' })
+      expect(ok).toBeEnabled()
+      await user.click(ok)
       await waitFor(() =>
-        expect(screen.getByRole('alert')).toHaveTextContent('A comment is required')
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('请填写审批意见')
       )
       expect(emitted().action).toBeFalsy()
+      expect(screen.getByText('确认拒绝该申请？')).toBeVisible()
     })
 
     it('passes typed comment on confirm', async () => {
