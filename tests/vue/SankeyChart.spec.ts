@@ -1,10 +1,22 @@
 import { render } from '@testing-library/vue'
-import { h } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SankeyChart } from '@expcat/tigercat-vue/SankeyChart'
 import type { SankeyChartProps } from '@expcat/tigercat-core'
 import { expectNoA11yViolationsIsolated } from '../utils'
+
+const sankeyLayoutCalls = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    layoutSankey: (...args: Parameters<typeof actual.layoutSankey>) => {
+      sankeyLayoutCalls.count += 1
+      return actual.layoutSankey(...args)
+    }
+  }
+})
 
 const props: SankeyChartProps = {
   nodes: [
@@ -57,5 +69,55 @@ describe('SankeyChart', () => {
     const root = container.firstElementChild as HTMLElement
     expect(root).toHaveClass('prop-class')
     expect(root).toHaveClass('attr-class')
+  })
+
+  it('keeps Sankey layout across title changes and recomputes on data, size, or direction', async () => {
+    document.documentElement.setAttribute('dir', 'ltr')
+    try {
+      const nodes = reactive(props.nodes.map((n) => ({ ...n })))
+      const links = reactive(props.links.map((l) => ({ ...l })))
+      const { container, rerender } = render(SankeyChart, { props })
+      sankeyLayoutCalls.count = 0
+      const pathBefore = container.querySelector('[data-sankey-link]')?.getAttribute('d')
+
+      await rerender({ ...props, title: 'After title' })
+      await rerender({ ...props, title: 'After title again' })
+
+      expect(sankeyLayoutCalls.count).toBe(0)
+      expect(container.querySelector('svg title')).toHaveTextContent('After title again')
+      expect(container.querySelector('[data-sankey-link]')?.getAttribute('d')).toBe(pathBefore)
+
+      sankeyLayoutCalls.count = 0
+      await rerender({
+        ...props,
+        nodes: props.nodes.map((n) => ({ ...n })),
+        title: 'After title again'
+      })
+      expect(sankeyLayoutCalls.count).toBe(1)
+
+      sankeyLayoutCalls.count = 0
+      await rerender({ ...props, width: 640, title: 'After title again' })
+      expect(sankeyLayoutCalls.count).toBe(1)
+
+      document.documentElement.setAttribute('dir', 'rtl')
+      sankeyLayoutCalls.count = 0
+      await rerender({ ...props, width: 640, title: 'RTL title' })
+      expect(sankeyLayoutCalls.count).toBe(1)
+      expect(container.querySelector('[data-sankey-link]')?.getAttribute('d')).not.toBe(pathBefore)
+
+      // In-place reactive field updates inside arrays still recompute for Vue
+      await rerender({ ...props, nodes, links })
+      sankeyLayoutCalls.count = 0
+      nodes[0].label = '来源已改'
+      links[0].value = 32
+      await vi.waitFor(() =>
+        expect(container.querySelector('[data-sankey-node="source"]')).toHaveAccessibleName(
+          '来源已改'
+        )
+      )
+      expect(sankeyLayoutCalls.count).toBe(1)
+    } finally {
+      document.documentElement.removeAttribute('dir')
+    }
   })
 })

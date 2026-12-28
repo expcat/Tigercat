@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, ref, type PropType } from 'vue'
+import { computed, defineComponent, h, reactive, ref, type PropType } from 'vue'
 import {
   classNames,
   coerceClassValue,
@@ -43,6 +43,33 @@ export const SankeyChart = defineComponent({
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getChartLabels(mergedLocale.value, props.labels))
     const hostRef = ref<HTMLElement | null>(null)
+    let lastInnerWidth: number | null = null
+    let lastInnerHeight: number | null = null
+    let lastDirection: 'ltr' | 'rtl' | null = null
+    const layoutInputs = reactive({
+      innerWidth: 0,
+      innerHeight: 0,
+      direction: 'ltr' as 'ltr' | 'rtl'
+    })
+    const geometry = computed(() => {
+      // Read reactive fields so in-place updates inside nodes/links invalidate the cache.
+      for (const node of props.nodes) {
+        void node.id
+        void node.label
+      }
+      for (const link of props.links) {
+        void link.source
+        void link.target
+        void link.value
+      }
+      return layoutSankey(
+        props.nodes,
+        props.links,
+        layoutInputs.innerWidth,
+        layoutInputs.innerHeight,
+        layoutInputs.direction
+      )
+    })
     const exportChart = () => {
       const svg = hostRef.value?.querySelector('svg')
       if (svg instanceof SVGSVGElement) downloadChartSvg(svg, 'sankey')
@@ -86,13 +113,19 @@ export const SankeyChart = defineComponent({
             },
             {
               default: (ctx: { innerRect: { width: number; height: number } }) => {
-                const laid = layoutSankey(
-                  props.nodes,
-                  props.links,
-                  ctx.innerRect.width,
-                  ctx.innerRect.height,
-                  direction
-                )
+                if (
+                  ctx.innerRect.width !== lastInnerWidth ||
+                  ctx.innerRect.height !== lastInnerHeight ||
+                  direction !== lastDirection
+                ) {
+                  lastInnerWidth = ctx.innerRect.width
+                  lastInnerHeight = ctx.innerRect.height
+                  lastDirection = direction
+                  layoutInputs.innerWidth = ctx.innerRect.width
+                  layoutInputs.innerHeight = ctx.innerRect.height
+                  layoutInputs.direction = direction
+                }
+                const laid = geometry.value
                 return [
                   ...laid.links.map((link, index) =>
                     h('path', {

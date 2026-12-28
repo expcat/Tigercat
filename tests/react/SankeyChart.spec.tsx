@@ -6,6 +6,18 @@ import { SankeyChart } from '@expcat/tigercat-react/SankeyChart'
 import type { SankeyChartProps } from '@expcat/tigercat-core'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 
+const sankeyLayoutCalls = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    layoutSankey: (...args: Parameters<typeof actual.layoutSankey>) => {
+      sankeyLayoutCalls.count += 1
+      return actual.layoutSankey(...args)
+    }
+  }
+})
+
 const props: SankeyChartProps = {
   nodes: [
     { id: 'source', label: '来源' },
@@ -65,5 +77,45 @@ describe('SankeyChart', () => {
     expect(root).toHaveStyle({ opacity: '0.8' })
     fireEvent.click(root)
     expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('keeps Sankey layout across title changes and recomputes on data, size, or direction', () => {
+    document.documentElement.setAttribute('dir', 'ltr')
+    try {
+      const { container, rerender } = render(<SankeyChart {...props} />)
+      sankeyLayoutCalls.count = 0
+      const pathBefore = container.querySelector('[data-sankey-link]')?.getAttribute('d')
+      const nodesBefore = container.querySelectorAll('[data-sankey-node]').length
+
+      rerender(<SankeyChart {...props} title="After title" />)
+      rerender(<SankeyChart {...props} title="After title again" />)
+
+      expect(sankeyLayoutCalls.count).toBe(0)
+      expect(container.querySelector('svg title')).toHaveTextContent('After title again')
+      expect(container.querySelector('[data-sankey-link]')?.getAttribute('d')).toBe(pathBefore)
+      expect(container.querySelectorAll('[data-sankey-node]')).toHaveLength(nodesBefore)
+
+      sankeyLayoutCalls.count = 0
+      rerender(
+        <SankeyChart
+          {...props}
+          title="After title again"
+          nodes={props.nodes.map((n) => ({ ...n }))}
+        />
+      )
+      expect(sankeyLayoutCalls.count).toBe(1)
+
+      sankeyLayoutCalls.count = 0
+      rerender(<SankeyChart {...props} title="After title again" width={640} />)
+      expect(sankeyLayoutCalls.count).toBe(1)
+
+      document.documentElement.setAttribute('dir', 'rtl')
+      sankeyLayoutCalls.count = 0
+      rerender(<SankeyChart {...props} title="After title again" width={640} />)
+      expect(sankeyLayoutCalls.count).toBe(1)
+      expect(container.querySelector('[data-sankey-link]')?.getAttribute('d')).not.toBe(pathBefore)
+    } finally {
+      document.documentElement.removeAttribute('dir')
+    }
   })
 })
