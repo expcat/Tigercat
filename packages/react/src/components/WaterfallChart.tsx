@@ -42,9 +42,12 @@ export function WaterfallChart({
   const labels = getChartLabels(mergedLocale, labelsOverride)
   const hostRef = useRef<HTMLDivElement>(null)
   const laid = layoutWaterfall(data)
-  const samples = laid.flatMap((bar) => [bar.y0, bar.y1])
-  const min = Math.min(0, ...samples, 0)
-  const max = Math.max(0, ...samples, 1)
+  let min = 0
+  let max = 1
+  for (const bar of laid) {
+    min = Math.min(min, bar.y0, bar.y1)
+    max = Math.max(max, bar.y0, bar.y1)
+  }
   const span = max - min || 1
   const exportChart = () => {
     const svg = hostRef.current?.querySelector('svg')

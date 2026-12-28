@@ -752,11 +752,19 @@ export function layoutScatterPoints(
   options: LayoutScatterPointsOptions
 ): LaidOutScatterPoint[] {
   if (chartScaleAreaEmpty(xScale, yScale)) return []
-  const sizes = data
-    .map((item) => item.size)
-    .filter((size): size is number => isFiniteNumber(size) && size > 0)
+  let sizeMin = Infinity
+  let sizeMax = -Infinity
+  if (options.sizeScale) {
+    for (const item of data) {
+      const size = item.size
+      if (isFiniteNumber(size) && size > 0) {
+        if (size < sizeMin) sizeMin = size
+        if (size > sizeMax) sizeMax = size
+      }
+    }
+  }
   const domain: [number, number] | null =
-    options.sizeScale && sizes.length > 0 ? [Math.min(...sizes), Math.max(...sizes)] : null
+    options.sizeScale && sizeMin <= sizeMax ? [sizeMin, sizeMax] : null
 
   const points: LaidOutScatterPoint[] = []
   data.forEach((item, index) => {

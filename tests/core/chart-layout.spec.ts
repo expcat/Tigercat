@@ -402,6 +402,30 @@ describe('layoutScatterPoints', () => {
     expect(points[0].color).toBe('#abc')
     expect(points[0].d).toBe(getScatterPointPath('diamond', 6))
   })
+
+  it('computes a finite size domain for 1,000,000 sized points', () => {
+    const count = 1_000_000
+    const data = Array.from({ length: count }, (_, i) => ({
+      x: i % 10,
+      y: (i * 3) % 10,
+      size: i === 0 ? 2 : i === count - 1 ? 80 : 10
+    }))
+
+    const points = layoutScatterPoints(data, xScale, yScale, {
+      pointSize: 6,
+      pointStyle: 'circle',
+      palette: ['#000'],
+      activeIndex: null,
+      hoveredIndex: null,
+      sizeScale: { minRadius: 3, maxRadius: 15 }
+    })
+
+    expect(points).toHaveLength(count)
+    expect(points[0].r).toBe(3)
+    expect(points[count - 1].r).toBe(15)
+    expect(points[Math.floor(count / 2)].r).toBeCloseTo(3 + (8 / 78) * 12, 10)
+    expect(points.every((point) => Number.isFinite(point.r))).toBe(true)
+  })
 })
 
 describe('formatChartTemplate', () => {

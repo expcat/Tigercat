@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                                              | 来源    | 可观察验收                                                                                                                                                                 |
 | ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
-| O208 | W3   | 双端 | 超大 Waterfall 与尺寸编码 Scatter 在展开求极值时抛错              | C26-F09 | 超大 Waterfall 与尺寸编码 Scatter 能计算有限极值。                                                                                                                         |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
 | O210 | W3   | 双端 | Vue Gauge 关掉进行中的动画后仍更新指针                            | C27-F01 | 运行中关闭 animated 后指针立即到目标且无待执行帧。                                                                                                                         |
 | O211 | W3   | 双端 | 更新桑基图标题会重新计算同一份流量布局                            | C27-F02 | 只改 Sankey 标题不重算布局，数据/尺寸/方向变化会重算。                                                                                                                     |
@@ -53,14 +52,6 @@
 | React 初始值与 enter        | 将 `:52–56` 的初始坐标断言并入 `:44–50`。把 `:77–89` 的坐标断言加到 `:60–75` 的同一次 enter，沿用该事件坐标，同时检查索引和回调。                          |
 | React 首次点击与重复点击    | 把 `:240–251` 的首次选中和点击回调断言加到 `:253–267` 已有的首次点击，再维持二次点击清空。                                                                 |
 | React 图例悬停与离开        | 将 `:352–362` 的 `onHoveredIndexChange(1)` 断言移入 `:364–378` 的 hover 阶段，照跑原 leave 与状态断言。                                                    |
-
-### O208 超大 Waterfall 与尺寸编码 Scatter 在展开求极值时抛错
-
-- **现状**　Waterfall 双端 `packages/react/src/components/WaterfallChart.tsx:43–47`、`packages/vue/src/components/WaterfallChart.ts:56–60` 扁平化两个端点再展开给 `Math.min/max`。Scatter 的 `packages/core/src/utils/chart/layout.ts:736–747` 汇总所有有限且大于零的尺寸再展开。
-- **实施**　Waterfall 从已算出的区间就地遍历并更新 min/max，沿用 0/1 界限。Scatter 遍历数据时只纳入有限且大于零的 size，沿用无尺寸的默认边界与最小/最大相等的映射。避免 Waterfall 2n、Scatter n 个扁平数值的临时数组和可变参数展开，时间复杂度仍为 O(n)。
-- **收益（实测依据）**　去掉线性数据在极值阶段触发的栈故障，适用范围是显著大于常用 Demo 的输入。
-- **消费方与回归**　Waterfall total/reset、全负段、非法 y 的历史输出、Scatter size 0/负数/同值/未指定的折算、Core 布局、SSR、导出图、Demo 默认。循环要保持边界和既有非有限值处理。验证首个故障消失后再估算超大 SVG 的可用性。
-- **本地验证**　`pnpm exec vitest run tests/core/{chart-layout,w9-data}.spec.ts tests/react/{ScatterChart,WaterfallChart}.spec.tsx tests/vue/{ScatterChart,WaterfallChart}.spec.ts`。
 
 ### O209 Scatter 图例存在性可并入现有本地化用例
 
