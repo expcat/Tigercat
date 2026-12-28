@@ -12,15 +12,14 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                              | 来源    | 可观察验收                                                                                                                                                                 |
-| ---- | ---- | ---- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言            | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                          |
-| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                            | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                       |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染           | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                           |
-| O222 | W3   | 双端 | 甘特图去掉重复 id 后仍以过滤前的行号定位                          | C28-F06 | 去掉重复 id 后任务条按真实可见行号绘制和裁剪。                                                                                                                             |
-| O223 | W3   | 双端 | 大批甘特任务的时间范围推断会触发调用参数上限                      | C28-F07 | 大样本时间范围不抛参数上限异常，小样本几何相同。                                                                                                                           |
-| O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言                    | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。                                                                                                                   |
-| O359 | W3   | Vue  | Vue Area 在 showPoints 开启时图例隐藏点仍挂 onFocus 可被 Tab 聚焦 | I01-F88 | Vue AreaChart 在 showPoints=true 且某系列被图例隐藏时，隐藏数据点不输出可交互角色与名称、不挂焦点监听，真实键盘 Tab 序列不进入隐藏点；恢复图例后可见与可交互行为完全还原。 |
+| 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                               |
+| ---- | ---- | ---- | ------------------------------------------------------- | ------- | -------------------------------------------------------- |
+| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言  | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。        |
+| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                  | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。     |
+| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染 | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。         |
+| O222 | W3   | 双端 | 甘特图去掉重复 id 后仍以过滤前的行号定位                | C28-F06 | 去掉重复 id 后任务条按真实可见行号绘制和裁剪。           |
+| O223 | W3   | 双端 | 大批甘特任务的时间范围推断会触发调用参数上限            | C28-F07 | 大样本时间范围不抛参数上限异常，小样本几何相同。         |
+| O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言          | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。 |
 
 ## 实施与验证
 
@@ -81,14 +80,6 @@
 - **收益（估算依据）**　预计省两个 OrgChart 测试和两次挂载，另原位修正两个 Gantt 用例，增加真实可见性的保护。未测修改后全量耗时和覆盖率。
 - **消费方与回归**　倾向保留 Core 日期和组图算法，两个框架分别保留运行时 SVG 绑定、受控事件、禁用、焦点、可访问名称、SSR/头像、独立 axe，以及 W9 的另外绑定用例。四个主组件 spec 各有一个 `expectNoA11yViolationsIsolated` 接线。按下面的保护矩阵和覆盖记录复核，避免用 Core 几何代替两端可见性。
 - **本地验证**　`pnpm test:a11y`、`pnpm test:coverage:report`。
-
-### O359 Vue Area 在 showPoints 开启时图例隐藏点仍挂 onFocus 可被 Tab 聚焦
-
-- **现状**　packages/vue/src/components/AreaChart.ts 在 showPoints=true 绘制点标记（trackPointHover 存在）时，虽然已按 pointInteractive 写入 role/aria-hidden/tabindex，但 onFocus/onBlur 无条件绑定 trackPointHover 相关回调（约 :788, :795 附近，行号以当前源码为准），未像 Vue LineChart（O202 已修）那样按 !isLegendIndexHidden(seriesIndex) 收敛。O202 实现对话 Chromium 实测：图例隐藏某系列后按 Tab，焦点仍会落到无名称、aria-hidden=true 的隐藏 circle 上（aria-hidden-focus 风险）。
-- **实施**　参照 O202 对 Vue LineChart 的处理，在 Vue AreaChart 的点标记 onFocus / onBlur 绑定条件中加入 !isLegendIndexHidden(sd.seriesIndex)（或 !isSeriesHidden 等价现有可见条件），隐藏时不挂焦点监听。保持 props.hoverable / selectable / pointClickable 下的 pointInteractive、键盘 keydown、tooltip、受控 hover 与恢复图例后的行为不变；不改 Core、不新增导出、不改 props。顺带核对 React Area / React Line 是否需要在 focus 回调里忽略隐藏点（React 两端默认 Tab 不进入隐藏点，只有 el.focus() 程序化聚焦差异，按最小改动原则仅处理 Vue Area 的 Tab 问题并在报告中说明）。
-- **收益（以实测为准）**　消除 Vue Area 图例隐藏系列数据点被键盘 Tab 聚焦到不可见无名称 SVG circle 的问题，读屏与键盘导航一致跳过隐藏数据。
-- **消费方与回归**　showPoints=true/false 两种模式、图例隐藏与恢复、逐点点击、键盘 roving focus、tooltip、SSR/hydration、axe。补 1 条 Vue AreaChart 测试（图例隐藏后点标记不挂 focus 监听/焦点不落到隐藏点，恢复后还原），在基点失败、改后通过。
-- **本地验证**　pnpm exec vitest run tests/vue/AreaChart.spec.ts tests/vue/LineChart.spec.ts tests/vue/ChartSubComponents.spec.ts 与 pnpm test:group:charts
 
 ## 测试空档与折并
 

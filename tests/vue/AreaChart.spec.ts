@@ -268,4 +268,75 @@ describe('AreaChart', () => {
     expect(onPointHover).toHaveBeenLastCalledWith(1, 0, expect.objectContaining({ y: 3 }))
     expect(document.body.querySelector('[data-chart-tooltip]')).toHaveTextContent('Visible')
   })
+
+  it('detaches point focus and blur handlers while a legend series is hidden', async () => {
+    const onPointHover = vi.fn()
+    const series = [
+      {
+        name: 'Alpha',
+        data: [
+          { x: 'Mon', y: 10, label: 'A1' },
+          { x: 'Tue', y: 20, label: 'A2' }
+        ],
+        showPoints: true
+      },
+      {
+        name: 'Beta',
+        data: [
+          { x: 'Mon', y: 15, label: 'B1' },
+          { x: 'Tue', y: 25, label: 'B2' }
+        ],
+        showPoints: true
+      }
+    ]
+    const { container } = renderWithProps(AreaChart, {
+      series,
+      showLegend: true,
+      showPoints: true,
+      hoverable: true,
+      selectable: true,
+      width: 300,
+      height: 200,
+      responsive: false,
+      onPointHover
+    })
+    const attrSnapshot = () =>
+      [...container.querySelectorAll('circle[data-point-index]')].map((el) => ({
+        role: el.getAttribute('role'),
+        ariaHidden: el.getAttribute('aria-hidden'),
+        ariaLabel: el.getAttribute('aria-label'),
+        tabindex: el.getAttribute('tabindex')
+      }))
+    const initialAttrs = attrSnapshot()
+
+    await fireEvent.click(container.querySelector('[data-legend-item]')!)
+    const points = container.querySelectorAll('circle[data-point-index]')
+    for (const point of [points[0], points[1]]) {
+      expect(point).not.toHaveAttribute('role')
+      expect(point).not.toHaveAttribute('aria-label')
+      expect(point).not.toHaveAttribute('tabindex')
+      expect(point).toHaveAttribute('aria-hidden', 'true')
+    }
+    await fireEvent.click(container.querySelector('[data-legend-item]')!)
+    expect(attrSnapshot()).toEqual(initialAttrs)
+
+    await fireEvent.click(container.querySelector('[data-legend-item]')!)
+    const hiddenPoint = points[0]
+    const visiblePoint = points[2]
+    await fireEvent.mouseEnter(visiblePoint, { clientX: 10, clientY: 20 })
+    expect(document.body.querySelector('[data-chart-tooltip]')).not.toBeNull()
+    onPointHover.mockClear()
+    await fireEvent.focus(hiddenPoint)
+    await fireEvent.blur(hiddenPoint)
+    expect(onPointHover).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[data-chart-tooltip]')).not.toBeNull()
+    await expectNoA11yViolations(container)
+
+    await fireEvent.click(container.querySelector('[data-legend-item]')!)
+    await fireEvent.mouseLeave(visiblePoint)
+    expect(attrSnapshot()).toEqual(initialAttrs)
+    await fireEvent.focus(points[0])
+    expect(points[0]).toHaveAttribute('tabindex', '0')
+    expect(document.body.querySelector('[data-chart-tooltip]')).not.toBeNull()
+  })
 })
