@@ -57,7 +57,7 @@ function hasSlotContent(nodes: unknown): boolean {
   if (typeof nodes === 'string' || typeof nodes === 'number') return String(nodes).trim().length > 0
   if (Array.isArray(nodes)) return nodes.some(hasSlotContent)
   if (!isVNode(nodes) || nodes.type === Comment) return false
-  if (nodes.type === Text || nodes.type === Fragment || typeof nodes.type === 'string') {
+  if (nodes.type === Text || nodes.type === Fragment) {
     return hasSlotContent(nodes.children)
   }
   return true

@@ -29,7 +29,6 @@
 | O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局                        | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。         |
 | O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次                    | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。       |
 | O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次                      | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。        |
-| O249 | W3   | 双端 | Vue DetailShell 丢弃没有子节点的原生插槽内容                   | C33-F03 | Vue 无子节点的原生 slot 内容仍能呈现。                       |
 
 ## 实施与验证
 
@@ -178,14 +177,6 @@
 - **收益（实测依据）**　双端动作列表失效并重算时，内建路径 2 → 1 次同序排序，自定义 actions 仍是 1 次。此项按调用次数计。
 - **消费方与回归**　Vue 动态 slots、React 条件 render prop、两端直接 ActionBar 与内嵌 Timeline。保留显式 items 与 buttonPolicy、starter／approver 门控、未知 action 的相对顺序、More 焦点与禁用行为。当前 scope 保留两层政策解析。独立 ActionBar 的 locale 与策略入口仍然由自身处理。 `packages/react/src/components/WorkflowTimeline.tsx:786` · `packages/vue/src/components/WorkflowTimeline.ts:974` · `packages/core/src/utils/workflow-timeline-utils.ts:1190`
 - **本地验证**　`pnpm exec vitest run tests/core/workflow-timeline-utils.spec.ts tests/react/WorkflowTimeline.spec.tsx tests/vue/WorkflowTimeline.spec.ts`。
-
-### O249 Vue DetailShell 丢弃没有子节点的原生插槽内容
-
-- **现状**　`hasSlotContent` 将所有字符串类型 VNode 交给 children 判空。独立 checkbox、带 `aria-label` 的空子节点按钮、带 alt 的 img 和 hr 的 children 都为空。 定位于 `packages/vue/src/components/WorkflowDetailShell.ts:54`、`packages/vue/src/components/WorkflowDetailShell.ts:137`、`packages/react/src/components/WorkflowDetailShell.tsx:61`。
-- **实施**　Vue 仅对 Text 和 Fragment 递归判空，有效原生元素本身计作内容。保留数组、Comment、纯空白文本和 `showActions=false` 的既有处理。实现是一处条件收窄。
-- **收益（实测依据）**　恢复 Vue 详情的可输入控件、可操作按钮和图片等合法内容。夹具中四类内容由全部缺失变为全部可渲染。
-- **消费方与回归**　Vue 五个 slots 和标题 fallback。以空原生元素充当占位的宿主会开始看到容器，可以让 slot 返回条件渲染的注释或空数组以保留空槽效果。CSS 的 sticky 和滚动基于现有 data-slot，继续验实际组件和示例的可访问名称及区域。 `tests/vue/WorkflowDetailShell.spec.ts:84` · `tests/vue/WorkflowDetailShell.spec.ts:67` · `tests/vue/WorkflowDetailShell.spec.ts:102`
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/vue/WorkflowDetailShell.spec.ts tests/react/WorkflowDetailShell.spec.tsx`。
 
 ## 测试空档与折并
 
