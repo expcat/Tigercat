@@ -23,7 +23,6 @@
 | O259 | W4   | 文档·生成器 | MCP 本地多组件路由会重复读取共享的框架引用                                        | T03-F04 | 同一请求内共享框架引用只读一次，顺序与错误传递相同。                                                                                                                                                                                                                                                                                  |
 | O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access                              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                                                                                                                                                                                                                                                                         |
 | O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                          |
-| O262 | W4   | 文档·生成器 | generate test 的两个框架模板只替换包名和测试库名                                  | T03-F07 | 生成的两端测试模板继续使用正确框架包名与测试库。                                                                                                                                                                                                                                                                                      |
 | O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                                       | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                                                                                                                                                                                                                                                                                   |
 | O264 | W4   | 文档·生成器 | MCP 任务关键字已限定为字母数字仍逐次转义                                          | T03-F09 | MCP 匹配与脚本正则转义均保留原含义。                                                                                                                                                                                                                                                                                                  |
 | O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过                        | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。                                                                                                                                                                                                                                                                     |
@@ -107,14 +106,6 @@
 - **收益（估算依据）**　可以省去一个 stdio 子进程与握手。B00 两条远程用例为 192.127 ms 和 570.493 ms，后一条含独立 `--doctor` 的 402 个引用读取，整个窗口不能归给重复的 stdio 连接。
 - **消费方与回归**　保留 stdout 的 doctor 格式、环境变量 fallback、`--base-url`、同会话重试、工具与资源错误表达、远程实际 HTTP 装载，以及本地 resource template、prompt 和引用读取。恢复会话 `finally` 复位 fixture 的失败状态，doctor 仍在正常镜像上独立执行。
 - **本地验证**　`pnpm exec vitest run tests/core/tigercat-mcp-remote.spec.ts tests/core/tigercat-mcp.spec.ts`、`pnpm test:coverage:report`。
-
-### O262 generate test 的两个框架模板只替换包名和测试库名
-
-- **现状**　`packages/cli/src/commands/generate.ts:121–138,140–157` 的两个模板共享 `void` 引用、required props 注释、Vitest `describe`/`it.todo`。`:55–76` 负责框架分流、路径守卫、存在检查、预览和写入。从已有 CLI 产物运行 `generate test Table --framework both --output <fixture>` 后比较两个各 14 行的输出，仅第 2 行组件包和第 9 行 `@testing-library/<framework>` 不同。
-- **实施**　以一个接收目标框架的现有模板函数替代两份字符串，由框架选择导入包和测试库后插值，继续由调用方选 `.spec.ts`、`.spec.tsx` 及目录。合并范围限于 `generate test` 骨架。
-- **收益（估算依据）**　只需维护一份测试骨架，预计净减约 15–18 条源码行，合并后的 JS 字节待构建核对。
-- **消费方与回归**　`generate test --framework vue3|react|both`、`componentImportSpecifier`、SSR/零 DOM 使用场景以及应用现有测试文件。Vue 和 React 按实际组件子路径生成并保留 required props 的提示。`tests/core/cli.spec.ts:811–836` 检验根目录边界及已存在目标跳过。
-- **本地验证**　`pnpm exec vitest run tests/core/cli.spec.ts`。
 
 ### O263 CLI 与 MCP 的 11 个内部值导出无需跨模块暴露
 

@@ -828,6 +828,22 @@ describe('CLI Generate - existing files', () => {
     expect(readFileSync(specPath, 'utf-8')).toBe('// existing spec, must not be overwritten')
   })
 
+  it('generates framework-specific test stubs for both targets', async () => {
+    await runGenerateTest('Table', 'both', 'generated-tests')
+
+    const vueSpec = readFileSync(join(testDir, 'generated-tests', 'vue', 'Table.spec.ts'), 'utf-8')
+    const reactSpec = readFileSync(
+      join(testDir, 'generated-tests', 'react', 'Table.spec.tsx'),
+      'utf-8'
+    )
+    expect(vueSpec).toContain("import { Table } from '@expcat/tigercat-vue/Table'")
+    expect(vueSpec).toContain('@testing-library/vue')
+    expect(vueSpec).toContain('required props such as `columns`')
+    expect(reactSpec).toContain("import { Table } from '@expcat/tigercat-react/Table'")
+    expect(reactSpec).toContain('@testing-library/react')
+    expect(reactSpec).toContain('required props such as `columns`')
+  })
+
   it('skips generate doc-template when target markdown already exists without crashing', async () => {
     const docPath = join(testDir, 'docs', 'button.md')
     writeFileSafe(docPath, '# existing doc, must not be overwritten')
