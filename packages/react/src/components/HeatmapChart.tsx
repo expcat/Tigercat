@@ -194,6 +194,36 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
     return formatHeatmapTooltip(labels.heatmapTooltip, cell, formatValue(cell.value))
   }, [resolvedHoveredIndex, cells, tooltipFormatter, labels.heatmapTooltip, formatValue])
 
+  const hiddenTable = useMemo(
+    () => (
+      <table className="sr-only" data-heatmap-table="">
+        <thead>
+          <tr>
+            <td />
+            {xLabels.map((label, col) => (
+              <th key={`hx-${col}`} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {yLabels.map((yLabel, row) => (
+            <tr key={`hy-${row}`}>
+              <th scope="row">{yLabel}</th>
+              {xLabels.map((_, col) => (
+                <td key={`hv-${row}-${col}`}>
+                  {formatValue(cells[row * layout.cols + col]?.value ?? null)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ),
+    [xLabels, yLabels, cells, layout.cols, formatValue]
+  )
+
   const pointerInteractive = interactive || showTooltip
   const resolvedRenderMode = resolveHeatmapRenderMode(cells.length, {
     renderMode,
@@ -452,30 +482,7 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
           {formatHeatmapSummary(labels.heatmapSummary, layout.rows, layout.cols)}
         </p>
       ) : null}
-      <table className="sr-only" data-heatmap-table="">
-        <thead>
-          <tr>
-            <td />
-            {xLabels.map((label) => (
-              <th key={`hx-${label}`} scope="col">
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {yLabels.map((yLabel, row) => (
-            <tr key={`hy-${yLabel}`}>
-              <th scope="row">{yLabel}</th>
-              {xLabels.map((xLabel, col) => (
-                <td key={`hv-${xLabel}-${yLabel}`}>
-                  {formatValue(cells[row * layout.cols + col]?.value ?? null)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {hiddenTable}
       {tooltip}
       {bind ? (
         <div data-tiger-calendar-axis={bind.calendar ? '' : undefined}>

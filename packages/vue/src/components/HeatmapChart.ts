@@ -169,6 +169,30 @@ export const HeatmapChart = defineComponent({
       return props.valueFormatter ? props.valueFormatter(value) : `${value}`
     }
 
+    const hiddenTable = computed(() => {
+      const currentLayout = layout.value
+      const currentCells = currentLayout.cells
+      return h('table', { class: 'sr-only', 'data-heatmap-table': '' }, [
+        h('thead', [
+          h('tr', [
+            h('td'),
+            ...props.xLabels.map((label, col) => h('th', { key: `hx-${col}`, scope: 'col' }, label))
+          ])
+        ]),
+        h('tbody', [
+          ...props.yLabels.map((yLabel, row) =>
+            h('tr', { key: `hy-${row}` }, [
+              h('th', { scope: 'row' }, yLabel),
+              ...props.xLabels.map((_, col) => {
+                const cell = currentCells[row * currentLayout.cols + col]
+                return h('td', { key: `hv-${row}-${col}` }, formatValue(cell?.value ?? null))
+              })
+            ])
+          )
+        ])
+      ])
+    })
+
     const tooltipContent = computed(() => {
       if (resolvedHoveredIndex.value === null) return ''
       const cell = cells.value[resolvedHoveredIndex.value]
@@ -269,26 +293,6 @@ export const HeatmapChart = defineComponent({
         (cell) =>
           cell.index === (focusedIndex.value ?? activeIndex.value ?? resolvedHoveredIndex.value)
       )
-
-      const hiddenTable = h('table', { class: 'sr-only', 'data-heatmap-table': '' }, [
-        h('thead', [
-          h('tr', [
-            h('td'),
-            ...props.xLabels.map((label) => h('th', { key: `hx-${label}`, scope: 'col' }, label))
-          ])
-        ]),
-        h('tbody', [
-          ...props.yLabels.map((yLabel, row) =>
-            h('tr', { key: `hy-${yLabel}` }, [
-              h('th', { scope: 'row' }, yLabel),
-              ...props.xLabels.map((xLabel, col) => {
-                const cell = currentCells[row * currentLayout.cols + col]
-                return h('td', { key: `hv-${xLabel}-${yLabel}` }, formatValue(cell?.value ?? null))
-              })
-            ])
-          )
-        ])
-      ])
 
       const chart = h(
         ChartCanvas,
@@ -480,7 +484,7 @@ export const HeatmapChart = defineComponent({
                 )
               )
             : null,
-          hiddenTable,
+          hiddenTable.value,
           tooltip,
           props.bind
             ? h('div', { 'data-tiger-calendar-axis': props.bind.calendar ? '' : undefined }, [

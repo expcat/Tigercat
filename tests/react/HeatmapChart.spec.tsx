@@ -287,4 +287,76 @@ describe('HeatmapChart', () => {
     )
     expect(container.querySelector('svg')).toHaveAttribute('aria-label', '热力图')
   })
+
+  it('reuses formatted table cells across same-cell tooltip moves and refreshes on inputs', async () => {
+    const valueFormatter = vi.fn((v: number) => `${v}%`)
+    const tooltipFormatter = (datum: { value: number } | null, index: number) =>
+      `${index}:${datum?.value}`
+    const canvasProps = {
+      ...defaultProps,
+      width: 400,
+      height: 300,
+      renderMode: 'canvas' as const,
+      showValues: false,
+      valueFormatter,
+      tooltipFormatter
+    }
+    const { container, rerender } = render(<HeatmapChart {...canvasProps} responsive={false} />)
+    const canvas = container.querySelector<HTMLCanvasElement>('[data-heatmap-canvas]')!
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 300,
+      right: 400,
+      bottom: 300,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    const tableCells = () =>
+      Array.from(
+        container.querySelectorAll('[data-heatmap-table] tbody td'),
+        (td) => td.textContent
+      )
+    expect(tableCells()).toEqual(['1%', '2%', '3%', '4%'])
+
+    fireEvent.mouseMove(canvas, { clientX: 60, clientY: 60 })
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      })
+    }
+    valueFormatter.mockClear()
+
+    for (const [clientX, clientY] of [
+      [80, 62],
+      [95, 78]
+    ]) {
+      fireEvent.mouseMove(canvas, { clientX, clientY })
+      for (let i = 0; i < 3; i++) {
+        await act(async () => {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        })
+      }
+      expect(tableCells()).toEqual(['1%', '2%', '3%', '4%'])
+      expect(valueFormatter.mock.calls.map((c) => c[0])).not.toContain(4)
+    }
+    expect(valueFormatter.mock.calls.length).toBeGreaterThan(0)
+    expect(valueFormatter.mock.calls.length).toBeLessThan(20)
+
+    rerender(
+      <HeatmapChart
+        {...canvasProps}
+        data={data.map((d) => ({ ...d, value: d.value + 10 }))}
+        xLabels={['B', 'A']}
+        responsive={false}
+      />
+    )
+    expect(tableCells()).toEqual(['12%', '11%', '14%', '13%'])
+
+    const nextFormatter = (v: number) => `#${v}`
+    rerender(<HeatmapChart {...canvasProps} valueFormatter={nextFormatter} responsive={false} />)
+    expect(tableCells()).toEqual(['#1', '#2', '#3', '#4'])
+  })
 })

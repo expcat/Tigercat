@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createSSRApp, h, nextTick } from 'vue'
+import { createSSRApp, h, nextTick, ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { HeatmapChart } from '@expcat/tigercat-vue/HeatmapChart'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -289,5 +289,71 @@ describe('HeatmapChart', () => {
         )
     })
     expect(container.querySelector('svg')).toHaveAttribute('aria-label', '热力图')
+  })
+
+  it('reuses formatted table cells across same-cell tooltip moves and tracks reactive formatter deps', async () => {
+    const suffix = ref('%')
+    const valueFormatter = vi.fn((v: number) => `${v}${suffix.value}`)
+    const tooltipFormatter = (datum: { value: number } | null, index: number) =>
+      `${index}:${datum?.value}`
+    const canvasProps = {
+      ...defaultProps,
+      width: 400,
+      height: 300,
+      renderMode: 'canvas' as const,
+      showValues: false,
+      valueFormatter,
+      tooltipFormatter
+    }
+    const { container, rerender } = render(HeatmapChart, { props: canvasProps })
+    const canvas = container.querySelector<HTMLCanvasElement>('[data-heatmap-canvas]')!
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 300,
+      right: 400,
+      bottom: 300,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    const tableCells = () =>
+      Array.from(
+        container.querySelectorAll('[data-heatmap-table] tbody td'),
+        (td) => td.textContent
+      )
+    expect(tableCells()).toEqual(['1%', '2%', '3%', '4%'])
+
+    fireEvent.mouseMove(canvas, { clientX: 60, clientY: 60 })
+    await nextTick()
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      await nextTick()
+    }
+    valueFormatter.mockClear()
+
+    for (const [clientX, clientY] of [
+      [80, 62],
+      [95, 78]
+    ]) {
+      fireEvent.mouseMove(canvas, { clientX, clientY })
+      await nextTick()
+      for (let i = 0; i < 3; i++) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        await nextTick()
+      }
+      expect(tableCells()).toEqual(['1%', '2%', '3%', '4%'])
+      expect(valueFormatter.mock.calls.map((c) => c[0])).not.toContain(4)
+    }
+    expect(valueFormatter.mock.calls.length).toBeGreaterThan(0)
+    expect(valueFormatter.mock.calls.length).toBeLessThan(20)
+
+    suffix.value = '!'
+    await nextTick()
+    expect(tableCells()).toEqual(['1!', '2!', '3!', '4!'])
+
+    await rerender({ ...canvasProps, xLabels: ['B', 'A'] })
+    expect(tableCells()).toEqual(['2!', '1!', '4!', '3!'])
   })
 })
