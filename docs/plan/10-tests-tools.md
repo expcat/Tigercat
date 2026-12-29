@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
 | ---- | ---- | ---- | --------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O253 | W5   | 测试 | 两端 Spotlight 的遮罩点击可以借用 Escape 的关闭记录通过                           | T01-F03 | Escape 与遮罩各发一次关闭；去掉遮罩点击时第二断言失败。                                                                                                                                                                                                                                                                                    |
 | O254 | W5   | 测试 | React W9 T07 单独收集一例只调用共享 Core 函数的测试                               | T01-F04 | 共享计算只在 Core 验一次，React W9 接线用例保留。                                                                                                                                                                                                                                                                                          |
 | O255 | W5   | 测试 | Vue NotificationBell 两例用同一未读项重复挂载与打开                               | T01-F05 | 单次打开覆盖同一未读项与事件，保留真实 Bell 交互。                                                                                                                                                                                                                                                                                         |
 | O256 | W5   | 测试 | 主题测试 helper 只有导入，帧调度器两个类型无人消费                                | T01-F06 | 四个未发包名字从 tests/utils 退出，无悬空导入。                                                                                                                                                                                                                                                                                            |
@@ -26,14 +25,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O253 两端 Spotlight 的遮罩点击可以借用 Escape 的关闭记录通过
-
-- **现状**　React `tests/react/Spotlight.spec.tsx:137–142` 两次都只要求 spy 曾收到 `false`。Vue `tests/vue/Spotlight.spec.ts:126–131` 先断言 Escape 事件为 `[[false]]`，遮罩后只要求历史列表包含 `[false]`。
-- **实施**　保留一次挂载内的两种操作。Escape 后断言恰收一次 `false`，点击 `[data-tiger-spotlight-root]` 内的遮罩之后断言恰有第二次 `false`。调整两处现有正例，保留 `maskClosable=false` 的现有独立负例。 `packages/react/src/components/Spotlight.tsx:336` · `packages/vue/src/components/Spotlight.ts:400`
-- **收益（估算依据）**　在现有两例内独立检验遮罩交互，预计 case 数和挂载数均不变。依据是比对源码和现状通过记录。
-- **消费方与回归**　React 的 `onOpenChange` 与 Vue 的 `update:open` 分别验收。保留键盘、焦点恢复、query 受控、axe 及 Demo 中真实焦点和关闭链路。 `e2e/interaction.spec.ts:130`
-- **本地验证**　`pnpm exec vitest run tests/react/Spotlight.spec.tsx tests/vue/Spotlight.spec.ts`、`pnpm test:coverage:report`。
 
 ### O254 React W9 T07 单独收集一例只调用共享 Core 函数的测试
 

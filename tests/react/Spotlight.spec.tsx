@@ -290,11 +290,13 @@ describe('Spotlight (React)', () => {
     const { rerender } = render(<Spotlight open items={items} onOpenChange={onOpenChange} />)
 
     await user.keyboard('{Escape}')
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).toHaveBeenNthCalledWith(1, false)
 
     rerender(<Spotlight open items={items} onOpenChange={onOpenChange} />)
-    await user.click(document.querySelector('[aria-hidden="true"]')!)
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    await user.click(document.querySelector('[data-tiger-spotlight-root] > [aria-hidden="true"]')!)
+    expect(onOpenChange).toHaveBeenCalledTimes(2)
+    expect(onOpenChange).toHaveBeenNthCalledWith(2, false)
   })
 
   it('shows empty text when no result matches', async () => {

@@ -353,8 +353,10 @@ describe('Spotlight (Vue)', () => {
     expect(emitted()['update:open']).toEqual([[false]])
 
     await rerender({ open: true, items })
-    await fireEvent.click(document.querySelector('[aria-hidden="true"]')!)
-    expect(emitted()['update:open']).toContainEqual([false])
+    await fireEvent.click(
+      document.querySelector('[data-tiger-spotlight-root] > [aria-hidden="true"]')!
+    )
+    expect(emitted()['update:open']).toEqual([[false], [false]])
   })
 
   it('shows empty text when no result matches', async () => {

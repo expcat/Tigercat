@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **收紧两端 Spotlight 遮罩点击关闭断言（测试，O253）（O253）**：React 同一挂载内 Escape 后断言 onOpenChange 恰收 1 次 false，点击 data-tiger-spotlight-root 直接子级遮罩后恰收第 2 次 false；Vue 把遮罩后的 toContainEqual([false]) 收紧为完整列表 [[false], [false]]。用例数与挂载数不变（React 25、Vue 28）。生产变异 root 标记改名后 closes on Escape and mask click 等 3 例失败，精确断言反转 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。
+
 - **精简 Vue ChatWindow 源码字符串断言与两端通知空态挂载（测试，O240）（O240）**：删除 Vue ChatWindow 读源码搜 onUpdated( 的用例（两条受控草稿回写 scrollTop 不变的行为用例保留），两端 NotificationCenter 各删 1 条只挂载 items=[] 查根标记的用例，把根标记在 DOM 与 toBeVisible() 并入 zh-CN 空文案用例，使其同时保护空数组、缺省 emptyText、根节点与可见空态。用例 React 23→22、Vue 25→24、ChatWindow 30→29（净减 3，少 2 次挂载与 1 次文件读）。生产变异 return true 改 false 后 8 例失败，并入断言反转各 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。
 
 - **折并两端 TaskBoard 假键盘激活用例并收紧加卡加列断言（测试，O236）（O236）**：删除两端标题为 keyboard activation 但内部只 fireEvent.click 的 4 条重复用例与 React 1 条仅挂载查根属性的 beforeCardMove 用例，保留用例把加卡断言收紧为完整列 ID 序列 todo、doing、done，加列收紧为恰 1 次，消掉 Vue 两处 toBeTruthy 弱断言；真实 keyDown 拖放、axe 与 beforeCardMove 拒绝路径未动。用例 React 81→78、Vue 74→72（净减 5）。生产变异 data-tiger-taskboard-card-key 3 例失败，ID 序列断言反转各 1 例失败；TIGER_A11Y=1 两端 150 passed；共享门禁 coverage 四项、special 29、a11y、types/lint/size 全过。
