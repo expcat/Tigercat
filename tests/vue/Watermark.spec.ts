@@ -191,26 +191,75 @@ describe('Watermark', () => {
   })
 
   it('keeps the same overlay node after painting', async () => {
-    const { container } = render(Watermark, {
+    const { frames, ctx } = mockPainting()
+    const { container, rerender, unmount } = render(Watermark, {
       props: { content: 'Secret' },
       slots: { default: 'Protected content' }
     })
     const overlay = container.querySelector('[data-watermark="true"]') as HTMLElement
     expect(overlay).toBeTruthy()
-    overlay.style.backgroundImage = 'url(data:image/png;base64,painted)'
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toBe('none')
+
+    frames.flush()
+    await flushPromises()
+    await nextTick()
+    await vi.waitFor(() => {
+      expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toContain(
+        'data:image/png;base64,tile'
+      )
+    })
+
+    expect(ctx.fillText).toHaveBeenCalledWith('Secret', 60, 32)
     expect(container.querySelector('[data-watermark="true"]')).toBe(overlay)
+
+    overlay.style.backgroundImage = 'url(data:image/png;base64,painted)'
+    await nextTick()
+    frames.flush()
+    await flushPromises()
+
+    expect(frames.pendingCount()).toBe(0)
+    expect(ctx.fillText).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[data-watermark="true"]')).toBe(overlay)
+
+    await rerender({ content: 'Updated' })
+    expect(frames.pendingCount()).toBe(1)
+    unmount()
+    await nextTick()
+    frames.flush()
+    await flushPromises()
+
+    expect(frames.pendingCount()).toBe(0)
+    expect(ctx.fillText).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[data-watermark="true"]')).toBeNull()
   })
 
   it('does not recreate an overlay after it is removed', async () => {
+    const { frames, ctx } = mockPainting()
     const { container } = render(Watermark, {
       props: { content: 'Secret' },
       slots: { default: 'Protected content' }
     })
     const overlay = container.querySelector('[data-watermark="true"]') as HTMLElement
     expect(overlay).toBeTruthy()
+
+    frames.flush()
+    await flushPromises()
+    await nextTick()
+    await vi.waitFor(() => {
+      expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toContain(
+        'data:image/png;base64,tile'
+      )
+    })
+
+    expect(ctx.fillText).toHaveBeenCalledWith('Secret', 60, 32)
+
     overlay.remove()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await nextTick()
+    frames.flush()
+    await flushPromises()
+
+    expect(frames.pendingCount()).toBe(0)
+    expect(ctx.fillText).toHaveBeenCalledTimes(1)
     expect(container.querySelector('[data-watermark="true"]')).toBeNull()
   })
   describe('Accessibility', () => {

@@ -170,19 +170,56 @@ describe('Watermark', () => {
   })
 
   it('keeps the same overlay node after painting', async () => {
-    const { container } = render(
+    const { frames, ctx } = mockPainting()
+    const { container, rerender, unmount } = render(
       <Watermark content="Secret">
         <span>Protected content</span>
       </Watermark>
     )
     const overlay = container.querySelector('[data-watermark="true"]') as HTMLElement
     expect(overlay).toBeTruthy()
-    overlay.style.backgroundImage = 'url(data:image/png;base64,painted)'
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toBe('none')
+
+    await act(async () => {
+      frames.flush()
+    })
+    await vi.waitFor(() => {
+      expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toContain(
+        'data:image/png;base64,tile'
+      )
+    })
+
+    expect(ctx.fillText).toHaveBeenCalledWith('Secret', 60, 32)
     expect(container.querySelector('[data-watermark="true"]')).toBe(overlay)
+
+    overlay.style.backgroundImage = 'url(data:image/png;base64,painted)'
+    await act(async () => {
+      await Promise.resolve()
+      frames.flush()
+    })
+
+    expect(frames.pendingCount()).toBe(0)
+    expect(ctx.fillText).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[data-watermark="true"]')).toBe(overlay)
+
+    rerender(
+      <Watermark content="Updated">
+        <span>Protected content</span>
+      </Watermark>
+    )
+    expect(frames.pendingCount()).toBe(1)
+    unmount()
+    await act(async () => {
+      frames.flush()
+    })
+
+    expect(frames.pendingCount()).toBe(0)
+    expect(ctx.fillText).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[data-watermark="true"]')).toBeNull()
   })
 
   it('does not replace the overlay when covering styles are stripped', async () => {
+    const { frames, ctx } = mockPainting()
     const { container } = render(
       <Watermark content="Secret">
         <span>Protected content</span>
@@ -190,8 +227,26 @@ describe('Watermark', () => {
     )
     const overlay = container.querySelector('[data-watermark="true"]') as HTMLElement
     expect(overlay).toBeTruthy()
+
+    await act(async () => {
+      frames.flush()
+    })
+    await vi.waitFor(() => {
+      expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toContain(
+        'data:image/png;base64,tile'
+      )
+    })
+
+    expect(ctx.fillText).toHaveBeenCalledWith('Secret', 60, 32)
+
     overlay.setAttribute('style', '')
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await act(async () => {
+      await Promise.resolve()
+      frames.flush()
+    })
+
+    expect(frames.pendingCount()).toBe(0)
+    expect(overlay.style.getPropertyValue('--tiger-watermark-image')).toBe('')
     expect(container.querySelector('[data-watermark="true"]')).toBe(overlay)
   })
   describe('Accessibility', () => {
