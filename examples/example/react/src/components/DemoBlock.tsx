@@ -33,6 +33,16 @@ interface ConsoleEntry {
   message: string
 }
 
+type SandboxCompileResult = DemoCompileSuccess & { enableTailwindJit: boolean }
+
+function hasModifiedFiles(
+  files: Record<string, string>,
+  baseFiles: Record<string, string> | undefined
+): boolean {
+  if (!baseFiles) return false
+  return Object.keys(files).some((file) => files[file] !== baseFiles[file])
+}
+
 let compiler: CompilerClient | null = null
 
 function getCompiler(): CompilerClient {
@@ -77,6 +87,7 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
   const sectionRef = useRef<HTMLElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const latestRunRef = useRef(0)
+  const originalBundleRef = useRef<DemoSourceBundle | null>(null)
   const [visible, setVisible] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const [originalBundle, setOriginalBundle] = useState<DemoSourceBundle | null>(null)
@@ -87,7 +98,7 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
   >('idle')
   const [diagnostics, setDiagnostics] = useState<DemoDiagnostic[]>([])
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([])
-  const [compiled, setCompiled] = useState<DemoCompileSuccess | null>(null)
+  const [compiled, setCompiled] = useState<SandboxCompileResult | null>(null)
   const [sandbox, setSandbox] = useState<{ channelId: string; document: string } | null>(null)
   const viewport = useMemo(
     () => resolveDemoViewport(module.route, module.meta.viewport),
@@ -119,11 +130,11 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
 
   const isDirty = useMemo(() => {
     if (!originalBundle) return false
-    return Object.keys(files).some((file) => files[file] !== originalBundle.files[file])
+    return hasModifiedFiles(files, originalBundle.files)
   }, [files, originalBundle])
 
   const rebuildSandbox = useCallback(
-    async (result: DemoCompileSuccess) => {
+    async (result: SandboxCompileResult) => {
       const channelId = crypto.randomUUID()
       return {
         channelId,
@@ -141,11 +152,11 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
           colorScheme: readTigerDocumentTheme().colorScheme,
           cssVars: collectTigerCssVars(document.documentElement),
           modules: result.modules,
-          enableTailwindJit: isDirty
+          enableTailwindJit: result.enableTailwindJit
         })
       }
     },
-    [isDirty, lang, module.meta]
+    [lang, module.meta]
   )
 
   const run = useCallback(async (bundle: DemoSourceBundle) => {
@@ -156,7 +167,10 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
     try {
       const result = await compileBundle(bundle)
       if (runId !== latestRunRef.current) return
-      setCompiled(result)
+      setCompiled({
+        ...result,
+        enableTailwindJit: hasModifiedFiles(bundle.files, originalBundleRef.current?.files)
+      })
     } catch (error) {
       if (runId !== latestRunRef.current) return
       setDiagnostics(normalizeDiagnostics(error))
@@ -172,6 +186,7 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
       .loadSource()
       .then((bundle) => {
         if (cancelled) return
+        originalBundleRef.current = bundle
         setOriginalBundle(bundle)
         setFiles(bundle.files)
         setSelectedFile(bundle.entry)
@@ -241,7 +256,7 @@ export default function DemoBlock({ module, className }: DemoBlockProps) {
 
   const handleRun = () => {
     if (!originalBundle) return
-    void run({ ...originalBundle, files })
+    void run({ ...originalBundle, files: { ...files } })
   }
 
   const handleReset = () => {

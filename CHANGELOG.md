@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **React/Vue 示例首次编辑草稿不再重建已运行预览（示例，O267）（O267）**：`DemoBlock.tsx` 与 `DemoBlock.vue` 新增 `SandboxCompileResult`，`enableTailwindJit` 改为由本次提交运行的文件快照相对出厂源码是否有差异决定并随成功编译结果保存；`rebuildSandbox` 读取 `result.enableTailwindJit`，React 依赖数组去掉 `isDirty`，草稿脏状态只驱动「已修改 · 尚未运行」提示与重置按钮。独立核对 React 重建 effect 依赖为 `[compiled, rebuildSandbox, themeVersion]`、Vue `watch([demoLang, themeVersion])` 读 `compiled`。管理方 Chromium 探针：改后编辑草稿 srcdoc 不变、iframe load 0、JIT 请求 0（基点 React 为变化/1/1）；把依赖改回含 `isDirty` 后探针 failed 1 且 sha 恢复。本方亲跑 `createSandboxDocument` 输出断言反证 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size、playground 与 example-runtime E2E、quality:examples 全过。
+
 - **Vue Modal 示例遮罩冒烟去重（测试，O252）（O252）**：把 Vue `modal-01` 的「基本对话框」名称与宿主 `body` 直属 dialog 数为 0 的断言并入 `e2e/components.spec.ts` 的 `sandbox overlay stays interactive`（Vue、React 双端各执行一次），删除 `e2e/playground.spec.ts` 中重复打开同一示例的独立 Vue 用例并清理闲置 `vueApp`。独立核对 Playwright 收集矩阵：三桌面各 72 → 71、跨项目 218 → 215（净减 3），mobile 仍 2 条、smoke 仍 6 条。管理方同 sha256 的两组 Chromium 断言反证均 exit 1 且 sha 恢复；本方亲跑沙箱 `allow-scripts` 生产变异与 `allow-same-origin` 断言反证均 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size 与 E2E 全过。
 
 - **layoutSankey 拓扑队列改用头指针游标出队（Core，O373）（O373）**：packages/core/src/utils/w9-data.ts 的 column 松弛循环由 pending.shift() 改为 let head = 0 配合 pending[head++]，循环条件 head < pending.length 与原 pending.length > 0 等价，FIFO 顺序不变，未改 column / remainingIncoming / bySource / remainderColumn 与任何导出；新增 1 条用例覆盖 12 路宽扇出→汇入→600 级长链→下游环的列号与余列共享。独立验证：10 组跨结构图输出 allEqual；ABBA 基准（Node v25.5.0，160 样本/侧）chain-10000 p50 19.318→17.882 ms、fanout-5000 6.883→5.972 ms、fanout-30000 168.912→59.212 ms；snapshot 长度变异使新增用例报 expected 2 to be 3 变红（2 失败 / 10 通过），回退 shift 为等价变异 12/12 存活。共享门禁 coverage、charts 分组 956 用例、a11y、types、lint、size 全过。
