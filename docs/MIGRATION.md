@@ -4,6 +4,19 @@
 
 ## Unreleased
 
+### Core `get*Labels` 对纯空白文案统一回退非空默认文案（O349，非破坏性默认行为修正说明）
+
+- **变化**　Core 各 `get*Labels`（`packages/core/src/utils/locale-utils.ts`）中，en-US 默认文案为非空白字符串的**全部**字段（73 个 section 共 718 个字符串字段中仅 `workflowTimeline.confirmApproveDescription` 默认为 `''` 不触发），现在传入纯空白字符串（如 `' '`、`'\t\n'`、`'\u00a0'`，`trim()` 后为空但长度大于 0）时，统一按 **`overrides`（第二参数覆盖）→ `locale` 对应 section 字段 → `en-US` 默认文案** 的顺序回退到非空白文案。非空白自定义文案（含首尾空格、换行等，例如 `' 撤回 '`）仍逐字原样保留。
+  - 68 个原本直接返回 `resolveLocaleSection` 的普通 section resolver 统一获得该回退；`getDrawerLabels` 新增 `resizeAriaLabel` 回退；`getSignatureLabels` 新增 `hasStrokesText`、`redoText`、`invalidValueText` 回退；`getNumberKeyboardLabels` 新增 `ariaLabel`、`decimalAriaLabel`、`idCardXAriaLabel`、`invalidValueText` 回退；`getTourLabels` 的 `prevText`/`nextText`/`finishText`/`dialogAriaLabel`/`loadErrorText` 及纯空白 `closeAriaLabel` 同样回退。
+- **不变的场景（契约边界）**
+  - `''`（空串）合并语义不变：`deepMergeLocale` 与 `resolveLocaleSection` 仍将 `undefined` 与 `''` 视为「未设置而跳过」，对 `' '` 仍原样合并；本次回退只发生在各 `get*Labels` resolver 返回前的字段级解析，不改变 `mergeTigerLocale` / ConfigProvider 层的 locale 合并结果。
+  - `en-US` 默认本身为空串 `''` 的字段不触发回退（目前仅 `workflowTimeline.confirmApproveDescription`），传 `''` 或 `' '` 保持原行为。
+  - `getTourLabels.closeAriaLabel` 传 `''` 仍返回 `''`（基点既有行为，会使关闭按钮无可访问名称，仅为兼容保留，不建议依赖）；仅当输入为非空纯空白时回退到 `overrides` → `locale.tour.closeAriaLabel` → `locale.common.closeText` → 英文默认。
+  - 已批准的例外与既有保护保持不变：Signature `clearText` 的 V-C13-06 / O108 回退链一字未动（不回退 `locale.common.clearText`；`clearText: ' '` 仍返回 `' '`，`''` 仍返回 `'Clear'`），Signature `ariaLabel`/`undoText` 保持 O344 行为；`getModalLabels` 四个字段与 `getDrawerLabels` 的 `closeAriaLabel`/`dialogAriaLabel` 继续使用原 `pickLocaleText` 候选链（含 `locale.common` 回退）；`getNumberKeyboardLabels` 的 `confirmText`/`deleteText` 原表达式未改。
+  - `getTimePickerLabels`（`timepicker-utils.ts`）、`getUploadLabels`（`upload-labels.ts`）、`getDatePickerLabels`（`datepicker-i18n.ts`）未改动，纯空白值仍原样透传。
+  - 公开导出、函数签名、返回类型 `Required<TigerLocaleXxx>` 均未改变。
+- **迁移**　无需修改常规调用；仅当测试或业务代码此前依赖「给上述字段显式传纯空白 `' '`/`'\t\n'`/`'\u00a0'` 来渲染空白按钮、空 `aria-label` 或空播报节点」时，行为会变为回退到对应 locale 或英文默认文案。`getTourLabels.closeAriaLabel` 传 `''` 仍返回 `''`（基点既有行为，会使关闭按钮无可访问名称，仅为兼容保留，不建议依赖）；`timePicker`/`upload`/`datePicker` 三个未改动的 resolver 行为完全不变。
+
 ### OrgChart 卡片裁剪定义改为每图共享一份（O219，非破坏性内部 DOM 结构变更说明）
 
 - **变化**　双端 `OrgChart` 对非空数据只生成一组 `<defs><clipPath>`，放在 `<g data-series-type="org-chart">` 顶部，所有卡片左侧 accent 条（`[data-org-node-part="marker"]`）的 `clip-path` 都引用这同一个 id；内部裁剪 ID 由按节点下标编号的 `tiger-org-node-<instanceId>-<index>` 改为每图一个的 `tiger-org-node-<instanceId>`（实例前缀来自 React `useId()` / Vue `useId`，本身不变）。marker 几何（`getOrgChartNodeMarkerGeometry(nodeWidth, nodeHeight)`）改为每个实例只算一次，`nodeWidth` / `nodeHeight` 变化时整图裁剪矩形同步更新。空数据（`data={[]}`）仍不渲染任何 `<defs>` / `<clipPath>`。
