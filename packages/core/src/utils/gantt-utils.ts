@@ -335,6 +335,7 @@ export function computeGanttLayout(
 
   const seenIds = new Set<string>()
   const tasks: GanttLayoutTask[] = []
+  const barRightLimit = Math.max(timelineX, width)
   for (const { task, startMs, endMs } of taskRanges) {
     const key = ganttTaskKey(task.id)
     if (seenIds.has(key)) {
@@ -350,16 +351,16 @@ export function computeGanttLayout(
     const clippedEndX = Math.max(timelineX, Math.min(timelineEnd, dateEndX))
     const rawWidth = Math.max(0, clippedEndX - clippedX)
     const barWidth = Math.max(minBarWidth, rawWidth)
+    const barRenderWidth = Math.max(0, Math.min(barWidth, barRightLimit - clippedX))
     tasks.push({
       id: task.id,
       task,
       index,
       x: clippedX,
       y: timelineHeight + index * rowHeight + (rowHeight - barHeight) / 2,
-      width: Math.min(barWidth, width - clippedX),
+      width: barRenderWidth,
       height: barHeight,
-      progressWidth:
-        Math.min(barWidth, width - clippedX) * (clampProgress(task.progress ?? 0) / 100),
+      progressWidth: barRenderWidth * (clampProgress(task.progress ?? 0) / 100),
       startMs,
       endMs,
       color: task.color ?? colors[index % colors.length],

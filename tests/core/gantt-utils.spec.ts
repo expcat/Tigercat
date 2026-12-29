@@ -360,4 +360,191 @@ describe('gantt-utils', () => {
     expect(ganttDateValuesEqual(start, '2026-01-08')).toBe(false)
     expect(ganttDateValuesEqual(end, '2026-01-12')).toBe(false)
   })
+
+  it('keeps narrow-width task geometry non-negative and aligned in LTR and RTL', () => {
+    const narrowTasks: GanttTask[] = [
+      { id: 'p0', label: 'P0', start: '2026-01-01', end: '2026-01-05', progress: 0 },
+      {
+        id: 'p50',
+        label: 'P50',
+        start: '2026-01-04',
+        end: '2026-01-12',
+        progress: 50,
+        dependencies: ['p0']
+      },
+      {
+        id: 'p100',
+        label: 'P100',
+        start: '2025-12-25',
+        end: '2026-01-20',
+        progress: 100,
+        dependencies: ['p50']
+      },
+      { id: 'short', label: 'Short', start: '2026-01-08', end: '2026-01-08', progress: 50 }
+    ]
+
+    for (const width of [60, 120, 140, 141, 170]) {
+      for (const direction of ['ltr', 'rtl'] as const) {
+        for (const minBarWidth of [undefined, 8]) {
+          for (const taskLabelWidth of [140, 200]) {
+            const layout = computeGanttLayout(narrowTasks, {
+              width,
+              direction,
+              minBarWidth,
+              taskLabelWidth,
+              today: '2026-01-09'
+            })
+            const rightLimit = Math.max(layout.timelineX, width)
+            const axisEnd = layout.timelineX + layout.timelineWidth
+            const numbers = [
+              layout.width,
+              layout.height,
+              layout.timelineWidth,
+              layout.timelineX,
+              layout.labelX,
+              layout.labelWidth,
+              layout.minMs,
+              layout.maxMs,
+              layout.todayX
+            ]
+
+            expect(layout.timelineWidth).toBe(Math.max(0, width - taskLabelWidth))
+            expect(numbers.every((value) => value === null || Number.isFinite(value))).toBe(true)
+            if (layout.timelineWidth === 0) {
+              expect(layout.todayX === null || layout.todayX === layout.timelineX).toBe(true)
+            }
+            expect(layout.tasks.length).toBe(narrowTasks.length)
+            expect(
+              layout.ticks.every((tick) => Number.isFinite(tick.x) && tick.x >= layout.timelineX)
+            ).toBe(true)
+
+            for (const bar of layout.tasks) {
+              expect(Number.isFinite(bar.x) && Number.isFinite(bar.dateEndX)).toBe(true)
+              expect(bar.width).toBeGreaterThanOrEqual(0)
+              expect(bar.progressWidth).toBeGreaterThanOrEqual(0)
+              expect(bar.progressWidth).toBeLessThanOrEqual(bar.width)
+              expect(bar.x).toBeGreaterThanOrEqual(layout.timelineX)
+              expect(bar.x).toBeLessThanOrEqual(axisEnd)
+              expect(bar.dateEndX).toBeGreaterThanOrEqual(bar.x)
+              expect(bar.dateEndX).toBeLessThanOrEqual(axisEnd)
+              expect(bar.x + bar.width).toBeLessThanOrEqual(rightLimit)
+              expect(bar.dateEndX).toBeLessThanOrEqual(rightLimit)
+
+              if (direction === 'ltr' && width <= layout.timelineX) {
+                expect(bar.x).toBe(layout.timelineX)
+                expect(bar.width).toBe(0)
+                expect(bar.progressWidth).toBe(0)
+                expect(bar.dateEndX).toBe(layout.timelineX)
+              }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  it('keeps normal-width 760 layout geometry identical to the base snapshot', () => {
+    const normalTasks: GanttTask[] = [
+      { id: 'a', label: 'Alpha', start: '2026-01-01', end: '2026-01-06', progress: 0 },
+      {
+        id: 'b',
+        label: 'Beta',
+        start: '2026-01-04',
+        end: '2026-01-11',
+        progress: 50,
+        dependencies: ['a']
+      },
+      {
+        id: 'c',
+        label: 'Gamma',
+        start: '2026-01-10',
+        end: '2026-01-15',
+        progress: 100,
+        dependencies: ['b']
+      }
+    ]
+    const snapshot = (layout: ReturnType<typeof computeGanttLayout>) => ({
+      width: layout.width,
+      height: layout.height,
+      timelineWidth: layout.timelineWidth,
+      timelineX: layout.timelineX,
+      labelX: layout.labelX,
+      labelWidth: layout.labelWidth,
+      todayX: layout.todayX,
+      bars: layout.tasks.map((task) => [
+        task.x,
+        task.y,
+        task.width,
+        task.progressWidth,
+        task.dateEndX
+      ]),
+      deps: layout.dependencies.map((dep) => [dep.sourceX, dep.sourceY, dep.targetX, dep.targetY]),
+      ticks: layout.ticks.map((tick) => [tick.x, tick.label])
+    })
+
+    expect(
+      snapshot(
+        computeGanttLayout(normalTasks, {
+          width: 760,
+          minDate: '2026-01-01',
+          maxDate: '2026-01-15',
+          today: '2026-01-08'
+        })
+      )
+    ).toEqual({
+      width: 760,
+      height: 156,
+      timelineWidth: 620,
+      timelineX: 140,
+      labelX: 0,
+      labelWidth: 140,
+      todayX: 429.3333333333333,
+      bars: [
+        [140, 47, 248, 0, 388],
+        [264, 87, 330.66666666666663, 165.33333333333331, 594.6666666666666],
+        [512, 127, 248, 248, 760]
+      ],
+      deps: [
+        [388, 56, 264, 96],
+        [594.6666666666666, 96, 512, 136]
+      ],
+      ticks: [
+        [264, '2026-01-04'],
+        [553.3333333333333, '2026-01-11']
+      ]
+    })
+
+    expect(
+      snapshot(
+        computeGanttLayout(normalTasks, {
+          width: 760,
+          direction: 'rtl',
+          minDate: '2026-01-01',
+          maxDate: '2026-01-15',
+          today: '2026-01-08'
+        })
+      )
+    ).toEqual({
+      width: 760,
+      height: 156,
+      timelineWidth: 620,
+      timelineX: 0,
+      labelX: 620,
+      labelWidth: 140,
+      todayX: 289.3333333333333,
+      bars: [
+        [0, 47, 248, 0, 248],
+        [124, 87, 330.66666666666663, 165.33333333333331, 454.66666666666663],
+        [372, 127, 248, 248, 620]
+      ],
+      deps: [
+        [248, 56, 124, 96],
+        [454.66666666666663, 96, 372, 136]
+      ],
+      ticks: [
+        [124, '2026-01-04'],
+        [413.3333333333333, '2026-01-11']
+      ]
+    })
+  })
 })

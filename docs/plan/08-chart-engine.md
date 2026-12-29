@@ -12,14 +12,13 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                   | 来源    | 可观察验收                                                                                                                                                                                                                                                          |
-| ---- | ---- | ---- | ---------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言                 | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                                   |
-| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                                 | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                                |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染                | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                                    |
-| O361 | W3   | Core | Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条 | I01-F90 | 当 width - taskLabelWidth <= 0（含 width=120/170、taskLabelWidth=140 默认值的窄容器）时，Core computeGanttLayout 输出的任务条 width 与 progressWidth 恒 >= 0、x 与轴线不反向错位，浏览器不再产生 SVG negative width 错误；正常宽度下布局输出与基点逐字段一致。      |
-| O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大        | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。                                                              |
-| O368 | W3   | 双端 | Gantt 轴线未对齐 timelineX/timelineWidth 导致 RTL 错位与窄容器反向     | I01-F97 | 两端 Gantt 底部轴线（data-gantt-axis 下第一个 line）的 x1/x2 与 layout.timelineX 到 layout.timelineX + layout.timelineWidth 一致：LTR 为 taskLabelWidth 到 width（width 小于 taskLabelWidth 时两端重合不为负），RTL 为 0 到 timelineWidth；刻度与任务条对齐不回归。 |
+| 编号 | 波次 | 端   | 任务                                                               | 来源    | 可观察验收                                                                                                                                                                                                                                                          |
+| ---- | ---- | ---- | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言             | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                                   |
+| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                             | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                                |
+| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染            | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                                    |
+| O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大    | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。                                                              |
+| O368 | W3   | 双端 | Gantt 轴线未对齐 timelineX/timelineWidth 导致 RTL 错位与窄容器反向 | I01-F97 | 两端 Gantt 底部轴线（data-gantt-axis 下第一个 line）的 x1/x2 与 layout.timelineX 到 layout.timelineX + layout.timelineWidth 一致：LTR 为 taskLabelWidth 到 width（width 小于 taskLabelWidth 时两端重合不为负），RTL 为 0 到 timelineWidth；刻度与任务条对齐不回归。 |
 
 ## 实施与验证
 
@@ -56,14 +55,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O361 Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条
-
-- **现状**　packages/core/src/utils/gantt-utils.ts:345-356 中 timelineEnd = timelineX + timelineWidth，clippedX = Math.max(timelineX, Math.min(timelineEnd, rawX))。当 width < taskLabelWidth（例如响应式容器宽 120 或 170，默认 taskLabelWidth=140 时 timelineWidth = width - 140 = -20 或 30，width=120 时 timelineWidth=0）时 timelineEnd < timelineX，clippedX 被夹到 timelineX=140 而 width - clippedX = 120 - 140 = -20，最终 width: Math.min(barWidth, width - clippedX) 与 progressWidth 计算出负值，SVG rect 收到负 width 触发浏览器错误。O221 独立验证报告在 Chromium 正式 dist 实测 width=120/170 与响应式窄容器均复现，基点固定宽度同样存在。
-- **实施**　在 Core computeGanttLayout（及同文件相关布局函数如 computeGanttTimelineTicks/网格线裁剪若也消费 timelineWidth/timelineX，先读代码核对）保证：1) width 字段恒非负（最终夹取 Math.max(0, Math.min(barWidth, availableTimelineWidth))，其中可用绘图区右边界不小于 timelineX，例如 barRightLimit = Math.max(timelineX, width) 或先算可用绘图区宽 Math.max(0, width - taskLabelWidth)）；2) progressWidth 同步非负且不超过 width；3) timelineWidth 已 Math.max(0, ...) 但 timelineX = taskLabelWidth（LTR）导致任务条起点超出容器右边界时，明确绘图区起点与右边界夹取关系（例如 taskLabelWidth 超过可用宽度时按容器内可用空间夹取或保持 label 宽但条宽为 0 且 x 不越界，先核对现有轴/标签 x 计算与视觉一致性，选最小且几何自洽的方案）。不改 taskLabelWidth 默认值、公开 options 与返回类型字段。
-- **收益（以实测为准）**　极窄容器（width < taskLabelWidth）下 Gantt 任务条 width/progressWidth 由负值（如 -20）变为 >= 0，SVG 负宽报错降为 0。
-- **消费方与回归**　Core computeGanttLayout 与 layoutGantt 导出、双端 Gantt 响应式与固定宽度、RTL 方向（rtl 下 labelX/timelineX 分支也要核对不出现负 width）、minBarWidth、progress 0–100、拖拽预览、网格线与刻度轴 x 对齐、正常宽度（>= taskLabelWidth）所有几何字段逐字节不变。注意若 O222/O223 已先修改 gantt-utils.ts 对应行，基于最新代码合并实现。
-- **本地验证**　pnpm exec vitest run tests/core/gantt-utils.spec.ts tests/react/Gantt.spec.tsx tests/vue/Gantt.spec.ts；补充 Core 单测：width 分别为 60、120、140、141、170（LTR 与 RTL，含 minBarWidth=8 默认值）时所有任务条 width >= 0、progressWidth >= 0 且 progressWidth <= width，正常宽度 760 快照与基点一致；Chromium 正式 dist 确认窄容器无 negative width console error。
 
 ### O362 Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大
 
