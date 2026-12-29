@@ -29,6 +29,7 @@ describe('Dropdown', () => {
     expect(screen.getByText('Trigger')).toBeInTheDocument()
     expect(screen.queryByText('Item 1')).not.toBeInTheDocument()
     expect(screen.queryByText('Item 2')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
   it('keeps a disabled child button disabled', () => {
@@ -77,19 +78,6 @@ describe('Dropdown', () => {
     expect(screen.getByText('open:false')).toBeInTheDocument()
     await fireEvent.click(container.querySelector('[data-state]') as HTMLElement)
     expect(screen.getByText('open:true')).toBeInTheDocument()
-  })
-
-  it('is hidden by default (hover trigger)', () => {
-    render(Dropdown, {
-      slots: {
-        default: () => [
-          h('button', null, 'Trigger'),
-          h(DropdownMenu, null, () => [h(DropdownItem, null, () => 'Item 1')])
-        ]
-      }
-    })
-
-    expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
   it('supports offset prop', () => {

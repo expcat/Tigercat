@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Dropdown 两端默认隐藏/disabled 重复用例删除（测试，O131）（O131）**：React 删除"is hidden by default (hover trigger)"与"does not open when disabled"两条重复挂载，其断言由同文件默认渲染 null 断言与"respects disabled prop (prevents opening)"覆盖；Vue 删除同名默认隐藏用例并把 `[data-tiger-dropdown-menu]` 为 null 的断言并入首条渲染用例。收集数 React 41→39、Vue 48→47，生产源码 0 改动。独立生产变异（默认打开）使 React 22 例变红，Vue 并入断言反证 1 例变红；disabled 防线存在多层冗余守卫，4 处同删仍绿属等价变异。V-C17-01 仅约束本任务，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **Popover 两端 content/title prop 冒烟用例删除（测试，O128）（O128）**：删除 React 与 Vue 各 2 条"should accept content prop / title prop"（点击后仅断言 content 或 title 单项可见），其断言已由同文件"should render with title"（title 与 content 同时可见）及 custom title 用例完整覆盖，生产源码 0 改动。收集数 React 32→30、Vue 33→31；独立生产变异（React 忽略 `title` prop）使"should render with title"变红，Vue 初始不显示 content 的断言反证 1 例变红。V-C16-02 约束的 O124/O127 已归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **FileManager 两端文件列表/隐藏文件/面包屑/listbox 用例折并（测试，O121）（O121）**：React 与 Vue 各把 5 条单断言挂载（文件列表、默认隐藏 .env、showHidden 显示 .env、面包屑 Root、listbox role）收为 2 条——`showHidden` 下列表与 .env 可见；默认列表 .env 为空、Root 与 listbox 可见。收集数 React 47→44、Vue 48→45（各净减 3），断言逐条保留，生产源码 0 改动。独立生产变异（React `showHidden` 默认值翻为 true）使合并后的默认列表用例等 2 例变红。V-C15-04 维持待用户输入。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。

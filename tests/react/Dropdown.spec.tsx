@@ -110,21 +110,6 @@ describe('Dropdown', () => {
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
-  it('is hidden by default (hover trigger)', () => {
-    render(
-      <Dropdown>
-        <button>Trigger</button>
-        <DropdownMenu>
-          <DropdownItem>Item 1</DropdownItem>
-        </DropdownMenu>
-      </Dropdown>
-    )
-
-    // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
-    expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
-  })
-
   it('opens a hover menu on focus and stays closed after Escape restores focus', async () => {
     render(
       <Dropdown trigger="hover" portal={false} items={[{ key: 'a', label: 'Action' }]}>
@@ -392,23 +377,6 @@ describe('Dropdown', () => {
         fireEvent.keyDown(trigger, { key: 'ArrowDown' })
       })
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    })
-  })
-
-  describe('disabled', () => {
-    it('does not open when disabled', async () => {
-      render(
-        <Dropdown trigger="click" disabled>
-          <button>Trigger</button>
-          <DropdownMenu>
-            <DropdownItem>Item 1</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      await fireEvent.click(screen.getByText('Trigger'))
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
-      expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
     })
   })
 
