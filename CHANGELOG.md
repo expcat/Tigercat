@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **折并两端 TaskBoard 假键盘激活用例并收紧加卡加列断言（测试，O236）（O236）**：删除两端标题为 keyboard activation 但内部只 fireEvent.click 的 4 条重复用例与 React 1 条仅挂载查根属性的 beforeCardMove 用例，保留用例把加卡断言收紧为完整列 ID 序列 todo、doing、done，加列收紧为恰 1 次，消掉 Vue 两处 toBeTruthy 弱断言；真实 keyDown 拖放、axe 与 beforeCardMove 拒绝路径未动。用例 React 81→78、Vue 74→72（净减 5）。生产变异 data-tiger-taskboard-card-key 3 例失败，ID 序列断言反转各 1 例失败；TIGER_A11Y=1 两端 150 passed；共享门禁 coverage 四项、special 29、a11y、types/lint/size 全过。
+
 - **折并两端 Code 与 Vue RichTextEditor 重复用例（测试，O230）（O230）**：两端 Code 各删 1 条被 does not copy when copyable is false 严格包含的按钮缺席用例；Vue Code 把 renders custom copyFailedLabel 的点击前 Copy 断言并入 lets custom copyFailedLabel win on failure；Vue RichTextEditor 把两条 input 发事件用例合并为一条，弱断言 toBeTruthy() 收紧为 update:modelValue 与 change 各精确 1 次且 payload 为 <p>New content</p>，并断言前者先发。用例 React Code 33→32、Vue Code 33→31、Vue RichTextEditor 35→34（净减 4，少 4 次挂载）。自选生产变异交换 emit 顺序使合并用例失败；共享门禁 coverage 四项、a11y（TIGER_A11Y=1 883 passed）、types/lint/size 全过。
 
 - **合并两端 SankeyChart 节点命名与画布参数用例（测试，O216）（O216）**：把 names nodes from layout labels in the DOM and SSR 的节点可访问名称断言（DOM 与 SSR）与 isolated axe 并入 passes padding and desc to the canvas in the DOM and SSR，复用同一次 DOM 挂载与 SSR 渲染，translate(40, 40) 与 desc 断言原样保留。两端用例各 5→4（净减 2）。生产变异 aria-label 后合并用例本身失败（两端各 1 例）；共享门禁 coverage 四项、a11y、types/lint/size 全过。

@@ -278,17 +278,10 @@ describe('TaskBoard (Vue)', () => {
       const { emitted } = render(TaskBoard, { props: { columns, onCardAdd } })
       const addBtns = screen.getAllByText('Add task')
       await fireEvent.click(addBtns[0])
-      expect(emitted()['card-add']).toBeTruthy()
-    })
-
-    it('fires card-add emit from keyboard activation', async () => {
-      const { emitted } = render(TaskBoard, { props: { columns, allowAddCard: true } })
-      const addBtns = screen.getAllByRole('button', { name: /\+ Add task/ })
-
       await fireEvent.click(addBtns[1])
       await fireEvent.click(addBtns[2])
 
-      expect(emitted()['card-add']).toEqual([['doing'], ['done']])
+      expect(emitted()['card-add']).toEqual([['todo'], ['doing'], ['done']])
     })
 
     it('inserts a default card when allowAddCard is on and no handler is provided', async () => {
@@ -1033,15 +1026,6 @@ describe('TaskBoard (Vue)', () => {
         props: { columns, allowAddColumn: true }
       })
       await fireEvent.click(screen.getByRole('button', { name: '+ Add column' }))
-      expect(emitted()['column-add']).toBeTruthy()
-    })
-
-    it('emits column-add from keyboard activation', async () => {
-      const { emitted } = render(TaskBoard, {
-        props: { columns, allowAddColumn: true }
-      })
-      const addColBtn = screen.getByRole('button', { name: '+ Add column' })
-      await fireEvent.click(addColBtn)
       expect(emitted()['column-add']).toHaveLength(1)
     })
 

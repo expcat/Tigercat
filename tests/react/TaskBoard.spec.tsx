@@ -270,19 +270,10 @@ describe('TaskBoard (React)', () => {
       render(<TaskBoard columns={columns} onCardAdd={onCardAdd} />)
       const addBtns = screen.getAllByText('Add task')
       await fireEvent.click(addBtns[0])
-      expect(onCardAdd).toHaveBeenCalledWith('todo')
-    })
-
-    it('calls onCardAdd from keyboard activation', async () => {
-      const onCardAdd = vi.fn()
-      render(<TaskBoard columns={columns} allowAddCard onCardAdd={onCardAdd} />)
-      const addBtns = screen.getAllByRole('button', { name: /\+ Add task/ })
-
       await fireEvent.click(addBtns[1])
       await fireEvent.click(addBtns[2])
 
-      expect(onCardAdd).toHaveBeenCalledWith('doing')
-      expect(onCardAdd).toHaveBeenCalledWith('done')
+      expect(onCardAdd.mock.calls.map((call) => call[0])).toEqual(['todo', 'doing', 'done'])
     })
 
     it('inserts a default card when allowAddCard is on and no handler is provided', async () => {
@@ -1024,12 +1015,6 @@ describe('TaskBoard (React)', () => {
   })
 
   describe('beforeCardMove / beforeColumnMove props', () => {
-    it('accepts beforeCardMove prop without error', () => {
-      const beforeCardMove = vi.fn(() => true)
-      const { container } = render(<TaskBoard columns={columns} beforeCardMove={beforeCardMove} />)
-      expect(container.querySelector('[data-tiger-task-board]')).toBeInTheDocument()
-    })
-
     it('accepts beforeColumnMove prop without error', () => {
       const beforeColumnMove = vi.fn(() => true)
       const { container } = render(
@@ -1090,15 +1075,6 @@ describe('TaskBoard (React)', () => {
       const onColumnAdd = vi.fn()
       render(<TaskBoard columns={columns} allowAddColumn onColumnAdd={onColumnAdd} />)
       const addBtn = screen.getByText('+ Add column')
-      await fireEvent.click(addBtn)
-      expect(onColumnAdd).toHaveBeenCalled()
-    })
-
-    it('calls onColumnAdd from keyboard activation', async () => {
-      const onColumnAdd = vi.fn()
-      render(<TaskBoard columns={columns} allowAddColumn onColumnAdd={onColumnAdd} />)
-      const addBtn = screen.getByRole('button', { name: '+ Add column' })
-
       await fireEvent.click(addBtn)
       expect(onColumnAdd).toHaveBeenCalledTimes(1)
     })
