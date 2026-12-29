@@ -390,4 +390,152 @@ describe('Vue useTableState', () => {
       scope.stop()
     })
   })
+
+  describe('default pageSize fallback', () => {
+    const manyRows = Array.from({ length: 25 }, (_, i) => ({
+      id: i + 1,
+      name: 'Row ' + (i + 1),
+      age: 20 + i,
+      status: 'enabled'
+    }))
+
+    it('uses pageSize 10 when pagination is undefined and pages by 10', () => {
+      const { context, emit, scope } = createState({
+        dataSource: manyRows,
+        pagination: undefined
+      })
+
+      expect(context.currentPageSize.value).toBe(10)
+      expect(context.currentPage.value).toBe(1)
+      expect(context.paginatedData.value).toHaveLength(10)
+      expect(context.paginatedRowKeys.value).toHaveLength(10)
+      expect(context.paginationInfo.value).toMatchObject({
+        total: 25,
+        totalPages: 3,
+        startIndex: 1,
+        endIndex: 10
+      })
+
+      context.handlePageChange(2)
+      expect(context.currentPage.value).toBe(2)
+      expect(context.paginatedData.value).toHaveLength(10)
+      expect(context.paginatedData.value[0].id).toBe(11)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 2, pageSize: 10 })
+
+      context.handlePageSizeChange(5)
+      expect(context.currentPageSize.value).toBe(5)
+      expect(context.paginatedData.value).toHaveLength(5)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 1, pageSize: 5 })
+      scope.stop()
+    })
+
+    it('uses pageSize 10 for empty pagination and updates to 5 via handlePageSizeChange', () => {
+      const { context, emit, scope } = createState({ dataSource: manyRows, pagination: {} })
+
+      expect(context.currentPageSize.value).toBe(10)
+      expect(context.currentPage.value).toBe(1)
+      expect(context.paginatedData.value).toHaveLength(10)
+      expect(context.paginationInfo.value?.totalPages).toBe(3)
+
+      context.handlePageSizeChange(5)
+      expect(context.currentPageSize.value).toBe(5)
+      expect(context.paginatedData.value).toHaveLength(5)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 1, pageSize: 5 })
+
+      context.handlePageChange(2)
+      expect(context.currentPage.value).toBe(2)
+      expect(context.paginatedData.value).toHaveLength(5)
+      expect(context.paginatedData.value[0].id).toBe(6)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 2, pageSize: 5 })
+      scope.stop()
+    })
+
+    it('prefers defaultPageSize 3 over the fallback 10', () => {
+      const { context, emit, scope } = createState({
+        dataSource: manyRows,
+        pagination: { defaultPageSize: 3 }
+      })
+
+      expect(context.currentPageSize.value).toBe(3)
+      expect(context.paginatedData.value).toHaveLength(3)
+      expect(context.paginationInfo.value?.totalPages).toBe(9)
+
+      context.handlePageChange(2)
+      expect(context.currentPage.value).toBe(2)
+      expect(context.paginatedData.value).toHaveLength(3)
+      expect(context.paginatedData.value[0].id).toBe(4)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 2, pageSize: 3 })
+
+      context.handlePageSizeChange(5)
+      expect(context.currentPageSize.value).toBe(5)
+      expect(context.paginatedData.value).toHaveLength(5)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 1, pageSize: 5 })
+      scope.stop()
+    })
+
+    it('honors controlled pageSize 4 and keeps payload pageSize at 4', () => {
+      const { context, emit, scope } = createState({
+        dataSource: manyRows,
+        pagination: { pageSize: 4 }
+      })
+
+      expect(context.currentPageSize.value).toBe(4)
+      expect(context.paginatedData.value).toHaveLength(4)
+      expect(context.paginationInfo.value?.totalPages).toBe(7)
+
+      context.handlePageChange(2)
+      expect(context.currentPage.value).toBe(2)
+      expect(context.paginatedData.value).toHaveLength(4)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 2, pageSize: 4 })
+
+      context.handlePageSizeChange(8)
+      expect(context.currentPageSize.value).toBe(4)
+      expect(emit).toHaveBeenCalledWith('page-change', { current: 1, pageSize: 8 })
+      scope.stop()
+    })
+
+    it('initializes uncontrolled currentPageSize to 10 even when pagination is false on mount', () => {
+      const { context, scope } = createState({ dataSource: manyRows, pagination: false })
+
+      expect(context.paginationConfig.value).toBeNull()
+      expect(context.currentPageSize.value).toBe(10)
+      expect(context.paginationInfo.value).toBeNull()
+      expect(context.paginatedData.value).toHaveLength(25)
+      scope.stop()
+    })
+
+    it.each([
+      ['empty pagination object', {}],
+      ['explicit undefined defaultPageSize', { defaultPageSize: undefined }]
+    ])(
+      'keeps the fallback pageSize 10 when mounting with pagination false then enabling %s',
+      (_label, nextPagination) => {
+        const { context, emit, props, scope } = createState({
+          dataSource: manyRows,
+          pagination: false
+        })
+
+        expect(context.currentPageSize.value).toBe(10)
+
+        Object.assign(props, { pagination: nextPagination })
+
+        expect(context.currentPageSize.value).toBe(10)
+        expect(context.currentPage.value).toBe(1)
+        expect(context.paginatedData.value).toHaveLength(10)
+        expect(context.paginationInfo.value?.totalPages).toBe(3)
+
+        context.handlePageChange(2)
+        expect(context.currentPage.value).toBe(2)
+        expect(context.paginatedData.value).toHaveLength(10)
+        expect(context.paginatedData.value[0].id).toBe(11)
+        expect(emit).toHaveBeenCalledWith('page-change', { current: 2, pageSize: 10 })
+
+        context.handlePageSizeChange(5)
+        expect(context.currentPageSize.value).toBe(5)
+        expect(context.paginatedData.value).toHaveLength(5)
+        expect(emit).toHaveBeenCalledWith('page-change', { current: 1, pageSize: 5 })
+        scope.stop()
+      }
+    )
+  })
 })

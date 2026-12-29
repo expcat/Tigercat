@@ -14,20 +14,11 @@
 
 | 编号 | 波次 | 端   | 任务                                                   | 来源     | 可观察验收                                                                                                                                                                                                                                                                                                                                                                  |
 | ---- | ---- | ---- | ------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O375 | W5   | 测试 | Table 非受控默认 pageSize 回退 10 缺少直接断言保护     | I01-F104 | 双端 useTableState 在 pagination 为 undefined、pagination 为 {}、仅传 defaultPageSize、仅传受控 pageSize 四种输入下，currentPageSize（Vue 为 currentPageSize.value）与 paginatedData（Vue 为对应分页行视图）条数、翻页/改每页条数事件 payload 中的 pageSize 均有直接断言；把任一端 state.ts 中默认回退 `?? 10` 改为 `?? 1` 的变异必须使对应用例失败。                       |
 | O376 | W5   | 测试 | Vue TableState.spec 直接修改只读 props 字段触发 TS2540 | I01-F105 | tests/vue/TableState.spec.ts 中 7 处对 props.sort/filters/pagination/rowSelection/expandable 的直接赋值不再报 TS2540，且仍通过同一个 reactive 代理触发响应式更新（不得替换成纯对象绕过响应式）；既有用例断言与 O375 新增用例 0 删改、语义不变；pnpm exec vitest run tests/vue/TableState.spec.ts 与 TIGER_A11Y=1 同命令、扩展后 pnpm lint 与对该 spec 的 tsc 检查全部通过。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O375 Table 非受控默认 pageSize 回退 10 缺少直接断言保护
-
-- **现状**　BB 批次独立验证范围外发现：packages/react/src/components/Table/state.ts:209 的 `paginationConfig?.defaultPageSize ?? paginationConfig?.pageSize ?? 10` 把末尾 `?? 10` 改为 `?? 1` 后，tests/react/TableState.spec.tsx 18 例仍全部通过（该 spec 的 makeInput 默认写死 `defaultPageSize: 2`，所有用例显式传了 defaultPageSize 或 pageSize）；packages/vue/src/components/Table/state.ts:113 同样回退 `?? 10`，tests/vue/TableState.spec.ts 的 makeProps 也默认写死 `defaultPageSize: 2`，同样没有覆盖未传 pageSize/defaultPageSize 时的默认回退值 10。
-- **实施**　只改 tests/react/TableState.spec.tsx 与 tests/vue/TableState.spec.ts（不改任何生产源码、不改默认行为）：在 React 用 renderHook 调 useTableState、在 Vue 用 effectScope + createState 调 useTableState（注意每次用例独立 scope 并在结尾 scope.stop()），分别传入 pagination: undefined、pagination: {}（通过覆盖 makeInput/makeProps 或解构去掉 defaultPageSize 实现）、pagination: { defaultPageSize: 3 }、pagination: { pageSize: 4 }（数据行数不足 10 时用 25 条以上合成数据或断言 currentPageSize/paginationInfo 字段验证 pageSize=10 与实际分页切片一致）。断言 currentPageSize 初值分别为 10、10、3、4，paginationInfo.pageSize（若该字段存在，先读源码确认字段名）及 handlePageChange(2) 后 onPageChange/page-change 回调 payload 的 pageSize 与当前每页条数一致；对于 pagination: {} 再调用 handlePageSizeChange(5) 确认非受控更新正常。保持既有用例 0 删改、不放宽断言；注意 O366 正在改其他测试文件的 eslint 风格，本任务只碰上述 2 个 spec 且写出的代码须同时满足扩展后的 eslint 规则（不引入未使用变量、无用转义等）。
-- **收益（以实测为准）**　锁住双端 Table 非受控分页默认每页 10 条的契约，使 `?? 10 -> ?? 1` 等回退值变异立即变红；默认分页行为本身不变。
-- **消费方与回归**　tests/react/TableState.spec.tsx、tests/vue/TableState.spec.ts 既有全部用例保持通过；不修改生产代码故 Table 运行时行为、SSR、体积与公开类型均不变。
-- **本地验证**　pnpm exec vitest run tests/react/TableState.spec.tsx tests/vue/TableState.spec.ts && TIGER_A11Y=1 pnpm exec vitest run tests/react/TableState.spec.tsx tests/vue/TableState.spec.ts && pnpm lint
 
 ### O376 Vue TableState.spec 直接修改只读 props 字段触发 TS2540
 
