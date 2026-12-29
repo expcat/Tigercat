@@ -213,57 +213,70 @@ describe('anchor-utils', () => {
       expect(result).toBe('')
     })
 
-    it('should return a valid link from the provided links', () => {
-      const links = ['#section1', '#section2', '#section3']
-      const result = findActiveAnchor(links, container, 5, 0)
-      // Result should be one of the provided links
-      expect(links).toContain(result)
-    })
-
     it('should return first link even if element does not exist', () => {
       const links = ['#nonexistent']
       const result = findActiveAnchor(links, container, 5, 0)
       expect(result).toBe('#nonexistent')
     })
 
-    it('should accept bounds parameter without throwing', () => {
-      const links = ['#section1', '#section2']
-      expect(() => findActiveAnchor(links, container, 10, 0)).not.toThrow()
-      expect(() => findActiveAnchor(links, container, 0, 0)).not.toThrow()
-    })
-
-    it('should accept targetOffset parameter without throwing', () => {
-      const links = ['#section1', '#section2']
-      expect(() => findActiveAnchor(links, container, 5, 50)).not.toThrow()
-      expect(() => findActiveAnchor(links, container, 5, 100)).not.toThrow()
-    })
-
-    it('should work with different scroll positions', () => {
-      const links = ['#section1', '#section2', '#section3']
-
-      // Test at different scroll positions
-      container.scrollTop = 0
-      const result1 = findActiveAnchor(links, container, 5, 0)
-      expect(links).toContain(result1)
-
-      container.scrollTop = 200
-      const result2 = findActiveAnchor(links, container, 5, 0)
-      expect(links).toContain(result2)
-
-      container.scrollTop = 600
-      const result3 = findActiveAnchor(links, container, 5, 0)
-      expect(links).toContain(result3)
-    })
-
     it('picks the last section at or above the offset line from rect space', () => {
       const links = ['#section1', '#section2', '#section3']
-      vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 200))
-      vi.spyOn(section1, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 10, 100, 20))
-      vi.spyOn(section2, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 100, 20))
-      vi.spyOn(section3, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 100, 20))
+      const links12 = ['#section1', '#section2']
+      const spies = [
+        vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 200)),
+        vi
+          .spyOn(section1, 'getBoundingClientRect')
+          .mockImplementation(() => new DOMRect(0, 10 - container.scrollTop, 100, 20)),
+        vi
+          .spyOn(section2, 'getBoundingClientRect')
+          .mockImplementation(() => new DOMRect(0, 50 - container.scrollTop, 100, 20)),
+        vi
+          .spyOn(section3, 'getBoundingClientRect')
+          .mockImplementation(() => new DOMRect(0, 120 - container.scrollTop, 100, 20))
+      ]
 
-      container.scrollTop = 0
-      expect(findActiveAnchor(links, container, 0, 0)).toBe('#section1')
+      try {
+        // Content coordinates stay 10 / 50 / 120 regardless of scrollTop.
+        container.scrollTop = 0
+        expect(getElementOffsetTop(section1, container)).toBe(10)
+        expect(getElementOffsetTop(section2, container)).toBe(50)
+        expect(getElementOffsetTop(section3, container)).toBe(120)
+        container.scrollTop = 600
+        expect(getElementOffsetTop(section1, container)).toBe(10)
+        expect(getElementOffsetTop(section2, container)).toBe(50)
+        expect(getElementOffsetTop(section3, container)).toBe(120)
+
+        // offsetLine = scrollTop + targetOffset + bounds (scrollTop = 0)
+        container.scrollTop = 0
+        expect(findActiveAnchor(links, container, 0, 0)).toBe('#section1')
+        expect(findActiveAnchor(links, container, 5, 0)).toBe('#section1')
+        expect(findActiveAnchor(links, container, 50, 0)).toBe('#section2')
+        expect(findActiveAnchor(links, container, 120, 0)).toBe('#section3')
+        expect(findActiveAnchor(links12, container, 10, 0)).toBe('#section1')
+        expect(findActiveAnchor(links12, container, 0, 0)).toBe('#section1')
+
+        // targetOffset moves the line even with bounds fixed (original 5/50 and 5/100 inputs)
+        expect(findActiveAnchor(links12, container, 5, 50)).toBe('#section2')
+        expect(findActiveAnchor(links12, container, 5, 100)).toBe('#section2')
+        expect(findActiveAnchor(links, container, 0, 0)).toBe('#section1')
+        expect(findActiveAnchor(links, container, 0, 50)).toBe('#section2')
+        expect(findActiveAnchor(links, container, 0, 120)).toBe('#section3')
+
+        // scrollTop moves the line with bounds/targetOffset fixed (original scrollTop 0/200/600)
+        container.scrollTop = 20
+        expect(findActiveAnchor(links, container, 5, 0)).toBe('#section1')
+        container.scrollTop = 45
+        expect(findActiveAnchor(links, container, 5, 0)).toBe('#section2')
+        container.scrollTop = 115
+        expect(findActiveAnchor(links, container, 5, 0)).toBe('#section3')
+        container.scrollTop = 200
+        expect(findActiveAnchor(links, container, 5, 0)).toBe('#section3')
+        container.scrollTop = 600
+        expect(findActiveAnchor(links, container, 5, 0)).toBe('#section3')
+      } finally {
+        container.scrollTop = 0
+        for (const spy of spies) spy.mockRestore()
+      }
     })
   })
 
@@ -277,12 +290,16 @@ describe('anchor-utils', () => {
       vi.unstubAllGlobals()
     })
 
-    it('reports the last-at-offset-line href when first and last both intersect', () => {
-      const spy1 = vi.spyOn(section1, 'getBoundingClientRect')
-      vi.spyOn(section2, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 1100, 100, 40))
-      const spy3 = vi.spyOn(section3, 'getBoundingClientRect')
-      spy1.mockReturnValue(new DOMRect(0, 1000, 100, 40))
-      spy3.mockReturnValue(new DOMRect(0, 1200, 100, 40))
+    it('reports the heading nearest to the offset line regardless of later document order', () => {
+      const spy1 = vi
+        .spyOn(section1, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 1000, 100, 40))
+      const spy2 = vi
+        .spyOn(section2, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 1100, 100, 40))
+      const spy3 = vi
+        .spyOn(section3, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 1200, 100, 40))
 
       const onChange = vi.fn()
       const stop = createAnchorObserver(['#section1', '#section2', '#section3'], {
@@ -291,20 +308,29 @@ describe('anchor-utils', () => {
         onChange
       })
 
-      expect(onChange).toHaveBeenCalledWith('#section1')
+      try {
+        expect(onChange).toHaveBeenLastCalledWith('#section1')
 
-      spy1.mockReturnValue(new DOMRect(0, 0, 100, 40))
-      spy3.mockReturnValue(new DOMRect(0, 4, 100, 40))
+        // Offset line is 5 (offsetTop 0 + bounds 5): #section1 is 1px above the line,
+        // #section3 is later in links and above the line at -30 (35px away).
+        // Nearest picks #section1; last-at-offset-line would pick #section3.
+        spy1.mockReturnValue(new DOMRect(0, 4, 100, 40))
+        spy3.mockReturnValue(new DOMRect(0, -30, 100, 40))
 
-      const observer = MockIntersectionObserver.instances.at(-1)
-      expect(observer).toBeDefined()
-      observer?.trigger([
-        { target: section1, isIntersecting: true },
-        { target: section3, isIntersecting: true }
-      ])
+        const observer = MockIntersectionObserver.instances.at(-1)
+        expect(observer).toBeDefined()
+        observer?.trigger([
+          { target: section1, isIntersecting: true },
+          { target: section3, isIntersecting: true }
+        ])
 
-      expect(onChange).toHaveBeenLastCalledWith('#section3')
-      stop()
+        expect(onChange).toHaveBeenLastCalledWith('#section1')
+      } finally {
+        stop()
+        spy1.mockRestore()
+        spy2.mockRestore()
+        spy3.mockRestore()
+      }
     })
   })
 
@@ -480,38 +506,51 @@ describe('anchor-utils', () => {
   })
 
   describe('scrollToAnchor', () => {
-    it('should not throw for valid href', () => {
-      expect(() => scrollToAnchor('#section1', container, 0)).not.toThrow()
-    })
-
-    it('should not throw for invalid href', () => {
-      expect(() => scrollToAnchor('#nonexistent', container, 0)).not.toThrow()
-    })
-
-    it('should not throw with targetOffset', () => {
-      expect(() => scrollToAnchor('#section1', container, 50)).not.toThrow()
-    })
-
     it('should call scrollTo on container for valid element', () => {
-      const scrollToSpy = vi.spyOn(container, 'scrollTo')
-      scrollToAnchor('#section1', container, 0)
-      expect(scrollToSpy).toHaveBeenCalled()
+      const scrollToSpy = vi.spyOn(container, 'scrollTo').mockImplementation(() => {})
+      const rectSpy = vi
+        .spyOn(section1, 'getBoundingClientRect')
+        .mockImplementation(() => new DOMRect(0, 100 - container.scrollTop, 100, 20))
+      try {
+        container.scrollTop = 0
+        scrollToAnchor('#section1', container, 50)
+        expect(scrollToSpy).toHaveBeenCalledTimes(1)
+        expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 50, behavior: 'smooth' })
+
+        container.scrollTop = 120
+        scrollToAnchor('#section1', container, 0)
+        expect(scrollToSpy).toHaveBeenCalledTimes(2)
+        expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 100, behavior: 'smooth' })
+      } finally {
+        rectSpy.mockRestore()
+        scrollToSpy.mockRestore()
+      }
     })
 
     it('should not call scrollTo for non-existent element', () => {
-      const scrollToSpy = vi.spyOn(container, 'scrollTo')
-      scrollToAnchor('#nonexistent', container, 0)
-      expect(scrollToSpy).not.toHaveBeenCalled()
+      const scrollToSpy = vi.spyOn(container, 'scrollTo').mockImplementation(() => {})
+      try {
+        scrollToAnchor('#nonexistent', container, 0)
+        expect(scrollToSpy).not.toHaveBeenCalled()
+      } finally {
+        scrollToSpy.mockRestore()
+      }
     })
 
     it('should pass smooth behavior to scrollTo', () => {
-      const scrollToSpy = vi.spyOn(container, 'scrollTo')
-      scrollToAnchor('#section1', container, 0)
-      expect(scrollToSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          behavior: 'smooth'
-        })
-      )
+      const scrollToSpy = vi.spyOn(container, 'scrollTo').mockImplementation(() => {})
+      const rectSpy = vi
+        .spyOn(section1, 'getBoundingClientRect')
+        .mockImplementation(() => new DOMRect(0, 100 - container.scrollTop, 100, 20))
+      try {
+        container.scrollTop = 20
+        scrollToAnchor('#section1', container, 0)
+        expect(scrollToSpy).toHaveBeenCalledTimes(1)
+        expect(scrollToSpy).toHaveBeenCalledWith({ top: 100, behavior: 'smooth' })
+      } finally {
+        rectSpy.mockRestore()
+        scrollToSpy.mockRestore()
+      }
     })
   })
 

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Anchor Core 滚动夹具合并并区分两种激活规则（测试，O160）（O160）**：findActiveAnchor 4 条"包含/不抛错"弱用例并入精确几何夹具，标题 rect 随 scrollTop 联动使内容坐标恒为 10/50/120 px，新增 bounds 0/5/50/120、targetOffset 与 scrollTop 对照并精确断言 #section1/#section2/#section3；scrollToAnchor 3 条"不抛错"并入精确 `{ top, behavior: 'smooth' }` 与缺目标不调 scrollTo；观察器夹具改为较近的线下标题获胜（线 5 处 #section1 top 4 胜 #section3 top −30），纯 Core 两种算法用例不动。收集数 52→45（净减 7），命中分支 154/254 与语句 242 与基点相同；基点/改后各 8 轮 52/52、45/45 全过，用例耗时区间重叠不宣称墙钟收益；独立生产变异（`<=` 改 `<`）使纯算法与合并用例 2 例变红。V-C20-05 约束的 O157/O163 已验证归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **NavigationMenu React 当前指示器样式用例折并（测试，O141）（O141）**：删除"paints the current indicator…"独立挂载，把 absolute/bottom-0/h-0.5/bg-[var(--tiger-primary)] 四个 class 断言与 `not.toBeNull()` 并入带引号 key 的"styles and remeasures a quoted current indicator…"用例，在同一 `indicator` 节点上先断言样式再覆盖 rect 并派发 resize，保留 `insetInlineStart`/`inlineSize` 精确值。收集数 42→41，生产源码、Vue NavigationMenu 与 Menu.spec（含数字 1 与字符串 "1" 区分）0 改动；独立生产变异（移除指示器 `h-0.5`）使合并用例变红。V-C18-02 约束的 D001.01–17 均已归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **Dropdown 两端默认隐藏/disabled 重复用例删除（测试，O131）（O131）**：React 删除"is hidden by default (hover trigger)"与"does not open when disabled"两条重复挂载，其断言由同文件默认渲染 null 断言与"respects disabled prop (prevents opening)"覆盖；Vue 删除同名默认隐藏用例并把 `[data-tiger-dropdown-menu]` 为 null 的断言并入首条渲染用例。收集数 React 41→39、Vue 48→47，生产源码 0 改动。独立生产变异（默认打开）使 React 22 例变红，Vue 并入断言反证 1 例变红；disabled 防线存在多层冗余守卫，4 处同删仍绿属等价变异。V-C17-01 仅约束本任务，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
