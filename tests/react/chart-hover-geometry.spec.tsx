@@ -170,7 +170,7 @@ describe('chart hover geometry stability (O205)', () => {
       const data = cats.slice(0, 6).map((d, i) => ({ x: i, y: d.y, label: `P${i}` }))
       const props = { ...size, data, pointStyle, pointSize: 6, selectable: true, onPointClick }
       const { container, rerender, unmount } = render(<ScatterChart {...props} />)
-      const svg = container.querySelector('svg')!
+      const _svg = container.querySelector('svg')!
       const points = Array.from(container.querySelectorAll('[data-point-index]'))
       expect(points).toHaveLength(6)
       const beforeD = points.map((el) => el.getAttribute('d'))

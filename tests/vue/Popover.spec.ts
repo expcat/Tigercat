@@ -204,7 +204,7 @@ describe('Popover', () => {
 
     it('should support custom width', async () => {
       const user = userEvent.setup()
-      const { getByText, container } = renderWithProps(
+      const { getByText } = renderWithProps(
         Popover,
         {
           width: '300',
@@ -395,7 +395,7 @@ describe('Popover', () => {
 
     it('closes immediately on Escape while hover-open', async () => {
       const user = userEvent.setup()
-      const { getByText, queryByText, container } = renderWithProps(
+      const { getByText, queryByText } = renderWithProps(
         Popover,
         {
           trigger: 'hover',

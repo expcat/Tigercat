@@ -462,7 +462,7 @@ describe('menu-utils roving tabindex helpers', () => {
   })
 
   it('focusFirstChildItem focuses the first item of the submenu under the title', () => {
-    const root = buildMenu()
+    const _root = buildMenu()
     const title = document.getElementById('b3') as HTMLElement
     focusFirstChildItem(title)
     const first = document.getElementById('b3a') as HTMLButtonElement

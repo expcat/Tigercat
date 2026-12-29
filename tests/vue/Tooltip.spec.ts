@@ -211,7 +211,7 @@ describe('Tooltip', () => {
   })
 
   it('shows on focus and hides on blur', async () => {
-    const user = userEvent.setup()
+    const _user = userEvent.setup()
     const { getByText, queryByText, container } = renderWithSlots(
       Tooltip,
       { default: '<button>Trigger</button>' },
@@ -293,7 +293,7 @@ describe('Tooltip', () => {
 
   it('sets aria-describedby and role=tooltip when visible', async () => {
     const user = userEvent.setup()
-    const { container, getByText } = renderWithSlots(
+    const { getByText } = renderWithSlots(
       Tooltip,
       { default: '<button>Trigger</button>' },
       { content: 'Tooltip content' }
@@ -373,7 +373,7 @@ describe('Tooltip', () => {
 
   it('closes on escape key', async () => {
     const user = userEvent.setup()
-    const { getByText, queryByText, container } = renderWithSlots(
+    const { getByText, queryByText } = renderWithSlots(
       Tooltip,
       { default: '<button>Trigger</button>' },
       { content: 'Tooltip content', trigger: 'click' }

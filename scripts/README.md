@@ -8,6 +8,7 @@
 
 | 命令                                        | 脚本                                        | 说明                                                                                            |
 | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                 | 根 package scripts                          | ESLint 检查 `packages examples tests scripts`（`.ts,.tsx,.mjs,.js`），基线 0 error / 6 warning  |
 | `pnpm setup`                                | `scripts/setup.mjs`                         | 安装依赖、构建包并运行环境检查                                                                  |
 | `pnpm dev:check`                            | `scripts/check-env.mjs`                     | 检查 Node、pnpm、依赖安装和构建产物                                                             |
 | `pnpm example:all`                          | `scripts/run-examples.mjs`                  | 同时运行 Vue3 与 React 示例                                                                     |

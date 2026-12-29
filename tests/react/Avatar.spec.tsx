@@ -173,6 +173,7 @@ describe('AvatarGroup', () => {
     render(
       <AvatarGroup max={1}>
         <Avatar text="A" />
+        {/* eslint-disable-next-line no-constant-binary-expression -- intentional falsy child ignored by AvatarGroup */}
         {false && <Avatar text="Hidden" />}
         <span>not-avatar</span>
         <Avatar text="B" />

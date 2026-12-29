@@ -9,11 +9,6 @@ import { getPnpmVersion } from './utils/pnpm.mjs'
 import { escapeRegExp } from './utils/strings.mjs'
 import { c } from './utils/term.mjs'
 
-function extractMajor(versionRange) {
-  const match = String(versionRange).match(/(\d+)/)
-  return match ? Number.parseInt(match[1], 10) : 0
-}
-
 function parseVersion(version) {
   const match = String(version).match(/(\d+)(?:\.(\d+))?(?:\.(\d+))?/)
   if (!match) return null

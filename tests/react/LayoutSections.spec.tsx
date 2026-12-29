@@ -34,7 +34,7 @@ describe('Layout Sections', () => {
   })
 
   it('places Sidebar beside Content instead of stacking them', () => {
-    const { container } = render(
+    render(
       <Layout data-testid="shell">
         <Sidebar>Side</Sidebar>
         <Content as="div">Main</Content>

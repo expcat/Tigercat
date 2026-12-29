@@ -490,7 +490,7 @@ describe('Modal', () => {
     it('passes the Modal-created Core event to imperative onOk and settles from it', async () => {
       const createEvent = TigercatCore.createDismissActionEvent
       const createdEvents: TigercatCore.DismissActionEvent[] = []
-      using spy = vi.spyOn(TigercatCore, 'createDismissActionEvent').mockImplementation(() => {
+      using _spy = vi.spyOn(TigercatCore, 'createDismissActionEvent').mockImplementation(() => {
         const event = createEvent()
         createdEvents.push(event)
         return event
@@ -740,7 +740,7 @@ describe('Modal', () => {
       expect(focusableElements.length).toBeGreaterThan(0)
 
       const firstFocusable = focusableElements[0] as HTMLElement
-      const lastFocusable = focusableElements[focusableElements.length - 1] as HTMLElement
+      const _lastFocusable = focusableElements[focusableElements.length - 1] as HTMLElement
 
       firstFocusable.focus()
       expect(document.activeElement).toBe(firstFocusable)

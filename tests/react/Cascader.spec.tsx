@@ -328,7 +328,7 @@ describe('Cascader', () => {
   it('reads FormItem and validates the committed path', async () => {
     const validator = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    const { getByRole, getByText, queryByText } = render(
+    const { getByRole, queryByText } = render(
       <Form value={{ region: undefined }} rules={{ region: [{ validator, trigger: 'change' }] }}>
         <FormItem name="region" label="Region">
           <Cascader options={simpleOptions} />

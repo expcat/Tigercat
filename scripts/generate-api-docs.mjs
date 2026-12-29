@@ -722,7 +722,7 @@ React \`trigger\` and \`footer\` accept nodes or render functions. Vue exposes t
 | \`view-all\` | \`onViewAll\` |
 | \`update:open\` / \`open-change\` | \`onOpenChange\` |
 
-For controlled opening, React uses \`open={open}\` with \`onOpenChange={setOpen}\`. Vue uses \`open\` with \`v-model:open=\"open\"\` or \`@open-change=\"onOpenChange\"\`. The view-all action appears only when its callback is provided. \`viewAllText\` defaults to \`notificationCenter.viewAllText\`.
+For controlled opening, React uses \`open={open}\` with \`onOpenChange={setOpen}\`. Vue uses \`open\` with \`v-model:open="open"\` or \`@open-change="onOpenChange"\`. The view-all action appears only when its callback is provided. \`viewAllText\` defaults to \`notificationCenter.viewAllText\`.
 
 Fetching, routing, and toast behavior remain the caller's responsibility.
 `
@@ -1410,15 +1410,14 @@ function getVueSnippet(component, category, requiredNames) {
     category === 'Form' &&
     ['Input', 'Select', 'Checkbox', 'Radio', 'Switch', 'Textarea'].includes(component)
   ) {
-    return `<${component} v-model=\"value\" />`
+    return `<${component} v-model="value" />`
   }
   if (component === 'Form')
     return '<Form v-model="form"><FormItem name="name" label="Name"><Input /></FormItem></Form>'
-  if (component === 'Table')
-    return '<Table :columns=\"columns\" :data-source=\"rows\" row-key=\"id\" />'
+  if (component === 'Table') return '<Table :columns="columns" :data-source="rows" row-key="id" />'
   const requiredSnippet = buildRequiredPropSnippet(component, requiredNames, 'Vue')
   if (requiredSnippet) return requiredSnippet
-  if (category === 'Charts') return `<${component} :data=\"data\" />`
+  if (category === 'Charts') return `<${component} :data="data" />`
   return `<${component} />`
 }
 
@@ -1438,7 +1437,7 @@ function getReactSnippet(component, category, requiredNames) {
   }
   if (component === 'Form')
     return '<Form value={form} onChange={setForm}><FormItem name="name" label="Name"><Input /></FormItem></Form>'
-  if (component === 'Table') return '<Table columns={columns} dataSource={rows} rowKey=\"id\" />'
+  if (component === 'Table') return '<Table columns={columns} dataSource={rows} rowKey="id" />'
   const requiredSnippet = buildRequiredPropSnippet(component, requiredNames, 'React')
   if (requiredSnippet) return requiredSnippet
   if (category === 'Charts') return `<${component} data={data} />`

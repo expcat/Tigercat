@@ -17,7 +17,7 @@ import {
   resolveDragConfig,
   createDocumentDragSession
 } from '@expcat/tigercat-core'
-import type { DragItem, DragState, DragCallbacks, DragConfig } from '@expcat/tigercat-core'
+import type { DragItem, DragCallbacks } from '@expcat/tigercat-core'
 
 // ---------------------------------------------------------------------------
 // Helpers

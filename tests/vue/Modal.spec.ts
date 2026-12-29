@@ -22,7 +22,7 @@ import {
 describe('Modal', () => {
   describe('Rendering', () => {
     it('should not render when open is false', () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: false,
         title: 'Test Modal'
       })
@@ -31,7 +31,7 @@ describe('Modal', () => {
     })
 
     it('should render when open is true', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal'
       })
@@ -175,7 +175,7 @@ describe('Modal', () => {
     })
 
     it('should show mask by default', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal'
       })
@@ -187,7 +187,7 @@ describe('Modal', () => {
     })
 
     it('should hide mask when mask is false', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal',
         mask: false
@@ -200,7 +200,7 @@ describe('Modal', () => {
     })
 
     it('should apply custom className', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal',
         className: 'custom-modal-class'
@@ -262,7 +262,7 @@ describe('Modal', () => {
       const onCancel = vi.fn()
       const onClose = vi.fn()
 
-      const { container } = render(Modal, {
+      render(Modal, {
         props: {
           open: true,
           title: 'Test Modal',
@@ -283,7 +283,7 @@ describe('Modal', () => {
       const onUpdateOpen = vi.fn()
       const onCancel = vi.fn()
 
-      const { container } = render(Modal, {
+      render(Modal, {
         props: {
           open: true,
           title: 'Swipe Sheet',
@@ -508,7 +508,7 @@ describe('Modal', () => {
     it('should emit cancel when ESC is pressed', async () => {
       const onCancel = vi.fn()
 
-      const { container } = render(Modal, {
+      render(Modal, {
         props: {
           open: true,
           title: 'Test Modal',
@@ -527,7 +527,7 @@ describe('Modal', () => {
 
   describe('States', () => {
     it('should handle centered prop', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal',
         centered: true
@@ -540,7 +540,7 @@ describe('Modal', () => {
     })
 
     it('should handle non-centered prop', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal',
         centered: false
@@ -553,7 +553,7 @@ describe('Modal', () => {
     })
 
     it('should destroy content when destroyOnClose is true and modal is closed', async () => {
-      const { container, rerender } = render(Modal, {
+      const { rerender } = render(Modal, {
         props: {
           open: true,
           destroyOnClose: true
@@ -578,7 +578,7 @@ describe('Modal', () => {
     })
 
     it('should keep content mounted (hidden) when destroyOnClose is false', async () => {
-      const { container, rerender } = render(Modal, {
+      const { rerender } = render(Modal, {
         props: {
           open: true,
           destroyOnClose: false
@@ -607,7 +607,7 @@ describe('Modal', () => {
 
   describe('Accessibility', () => {
     it('should have proper ARIA attributes', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal'
       })
@@ -632,7 +632,7 @@ describe('Modal', () => {
     })
 
     it('should have mask with aria-hidden', async () => {
-      const { container } = renderWithProps(Modal, {
+      renderWithProps(Modal, {
         open: true,
         title: 'Test Modal'
       })
@@ -712,7 +712,7 @@ describe('Modal', () => {
 
     it('should trap focus within modal on Tab key', async () => {
       const user = userEvent.setup()
-      const { container } = render(Modal, {
+      render(Modal, {
         props: {
           open: true,
           title: 'Focus Trap Test',
@@ -732,7 +732,7 @@ describe('Modal', () => {
 
       // Focus first element and Tab to last
       const firstFocusable = focusableElements[0] as HTMLElement
-      const lastFocusable = focusableElements[focusableElements.length - 1] as HTMLElement
+      const _lastFocusable = focusableElements[focusableElements.length - 1] as HTMLElement
 
       firstFocusable.focus()
       expect(document.activeElement).toBe(firstFocusable)
@@ -749,7 +749,7 @@ describe('Modal', () => {
 
     it('should trap focus on Shift+Tab from first element', async () => {
       const user = userEvent.setup()
-      const { container } = render(Modal, {
+      render(Modal, {
         props: {
           open: true,
           title: 'Focus Trap Test',
@@ -781,7 +781,7 @@ describe('Modal', () => {
 
   describe('width prop', () => {
     it('should apply custom width style when width is a string', () => {
-      const { container } = render(Modal, {
+      render(Modal, {
         props: { open: true, width: '600px' }
       })
       const dialog = document.querySelector('[role="dialog"]') as HTMLElement
@@ -789,7 +789,7 @@ describe('Modal', () => {
     })
 
     it('should apply custom width as pixels when width is a number', () => {
-      const { container } = render(Modal, {
+      render(Modal, {
         props: { open: true, width: 800 }
       })
       const dialog = document.querySelector('[role="dialog"]') as HTMLElement

@@ -567,7 +567,7 @@ describe('Select', () => {
       list.scrollTop = 0
       await fireEvent.keyDown(getByRole('combobox'), { key: 'End' })
       await nextTick()
-      const rows = groups.flatMap((group) => [
+      const rows = groups.flatMap((_group) => [
         { kind: 'group' as const },
         { kind: 'option' as const }
       ])

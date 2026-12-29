@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **`pnpm lint` 覆盖扩展到 examples、tests、scripts（O366）**：lint 改为同时检查四个目录，配置只为 examples 注册 react-hooks、为 .mjs 补 Node globals，不放宽规则；最小清理三目录既有 error（未用 import/变量、多余转义、catch 补 cause），测试断言与用例零增减。实测 lint exit 0、0 error、6 warning 与基点逐条一致，三组埋点变异均被捕获，11165 测试全通过。
+
 - **Table 默认 pageSize 回退 10 补充断言保护（O375）**　双端 TableState.spec 新增用例，锁住 pagination 为 undefined / {} 时默认 10、defaultPageSize: 3 优先、受控 pageSize: 4、以 false 挂载时末尾 ?? 10 回退及切换后保留 10，并校验分页切片与回调 payload 的 pageSize 一致。纯测试 0 删改，定向 50/50 通过，三组回退值变异均变红。
 
 - **Markdown 渲染：块起始判定不再把 U+2028/U+2029 当作标记分隔空白（O374）**　renderMarkdownToHtml 的标题、引用、围栏、分隔线、表格判定统一改用 `[^\S\n\u2028\u2029]`，isBlockStart 与主循环共用同一组正则。实测 `段落\n#\u2028中\u2028` 由误拆两段改为单段，57 组正常 Markdown 样本基点 vs 改后逐字节一致；本就按段落文本渲染的行（如信息串含空格的围栏、---中）改为段落续行。

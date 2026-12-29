@@ -826,7 +826,7 @@ export function buildFrameworkTsupEntries(components, framework, indexContent) {
 
   const hookDir = framework === 'react' ? 'hooks' : 'composables'
   const runtime = collectFrameworkRuntimeSubpaths(indexContent, framework)
-  for (const [subpath, target] of Object.entries(runtime)) {
+  for (const target of Object.values(runtime)) {
     const file = target.import
       .split('/')
       .pop()

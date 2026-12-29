@@ -43,7 +43,7 @@ describe('Affix', () => {
   })
 
   it('renders children and forwards wrapper attributes while not affixed', () => {
-    const { emitted } = render(Affix, {
+    render(Affix, {
       props: {
         className: 'custom-affix',
         style: { color: 'red' }

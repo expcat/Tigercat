@@ -147,7 +147,7 @@ describe('Dropdown', () => {
   })
 
   it('respects disabled prop (prevents opening)', async () => {
-    const { container } = render(
+    render(
       <Dropdown disabled trigger="click">
         <button>Trigger</button>
         <DropdownMenu>
@@ -161,7 +161,7 @@ describe('Dropdown', () => {
 
     await fireEvent.click(trigger)
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
@@ -178,7 +178,7 @@ describe('Dropdown', () => {
     )
 
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
 
     await fireEvent.click(screen.getByText('Trigger'))
@@ -201,7 +201,7 @@ describe('Dropdown', () => {
     )
 
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
     await fireEvent.click(screen.getByText('Trigger'))
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -221,7 +221,7 @@ describe('Dropdown', () => {
     )
 
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
 
     await fireEvent.click(screen.getByText('Trigger'))
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
@@ -407,7 +407,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
     })
   })
@@ -510,7 +510,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -562,7 +562,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -584,7 +584,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -608,7 +608,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 

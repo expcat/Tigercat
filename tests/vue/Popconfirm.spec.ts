@@ -288,7 +288,7 @@ describe.sequential('Popconfirm', () => {
 
   it('hides icon when showIcon is false', async () => {
     const user = userEvent.setup()
-    const { container, getByText } = render(Popconfirm, {
+    const { getByText } = render(Popconfirm, {
       props: { title: 'Confirm?', showIcon: false },
       slots: { default: () => h('button', {}, 'Action') }
     })

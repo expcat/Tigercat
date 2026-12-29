@@ -206,8 +206,8 @@ describe('ContextMenu', () => {
       Object.defineProperty(doc.defaultView, 'frameElement', { configurable: true, value: frame })
       frame.style.padding = '0px'
       frame.getBoundingClientRect = () => new DOMRect(72, 24, 800, 440)
-      using width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024)
-      using height = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768)
+      using _width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024)
+      using _height = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768)
       const { unmount } = render(
         <ConfigProvider>{createPortal(<Demo />, doc.body)}</ConfigProvider>
       )

@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import React, { createRef, useState } from 'react'
+import React, { createRef } from 'react'
 import { Signature, type SignatureRef } from '@expcat/tigercat-react/Signature'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
@@ -147,7 +147,7 @@ describe('Signature', () => {
 
   it('does not draw while readOnly and stays focusable', () => {
     const onChange = vi.fn()
-    const { container } = render(<Signature readOnly value={sampleValue} onChange={onChange} />)
+    render(<Signature readOnly value={sampleValue} onChange={onChange} />)
 
     drawSignature(pad())
 

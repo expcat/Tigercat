@@ -241,8 +241,8 @@ describe('Tooltip', () => {
   })
 
   it('sets aria-describedby and role=tooltip when visible', async () => {
-    const user = userEvent.setup()
-    const { container, getByText } = renderWithChildren(
+    const _user = userEvent.setup()
+    const { getByText } = renderWithChildren(
       Tooltip,
       { content: 'Tooltip content' },
       <button>Trigger</button>

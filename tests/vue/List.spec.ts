@@ -277,7 +277,7 @@ describe('List', () => {
       title: 'Item ' + (i + 1)
     }))
 
-    const { container, rerender } = render(List, {
+    const { rerender } = render(List, {
       props: {
         dataSource: items,
         pagination: { pageSize: 10, ellipsisJump: false },

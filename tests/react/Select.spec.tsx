@@ -593,7 +593,7 @@ describe('Select', () => {
     const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
     list.scrollTop = 0
     fireEvent.keyDown(trigger, { key: 'End' })
-    const rows = groups.flatMap((group) => [
+    const rows = groups.flatMap((_group) => [
       { kind: 'group' as const },
       { kind: 'option' as const }
     ])
@@ -639,7 +639,7 @@ describe('Select', () => {
       { label: 'c', value: 'c' },
       { label: 'd', value: 'd' }
     ]
-    const { getByRole, queryByRole } = render(
+    const { getByRole } = render(
       <Select
         options={options}
         searchable

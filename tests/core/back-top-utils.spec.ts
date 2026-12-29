@@ -3,8 +3,7 @@ import {
   createBackTopVisibilityController,
   getScrollTop,
   scrollToTop,
-  shouldShowBackTop,
-  type BackTopFrameCallback
+  shouldShowBackTop
 } from '@expcat/tigercat-core'
 import { createFrameScheduler } from '../utils/frame-scheduler'
 

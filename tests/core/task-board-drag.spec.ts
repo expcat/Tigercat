@@ -8,8 +8,7 @@ import {
   type TaskBoardDragSnapshot,
   type TaskBoardDragCallbacks,
   type TaskBoardDragController,
-  type TaskBoardColumn,
-  type TaskBoardCard
+  type TaskBoardColumn
 } from '@expcat/tigercat-core'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
@@ -223,7 +222,7 @@ describe('createTaskBoardDragController', () => {
     it('dragLeave clears drop target when related is outside', () => {
       ctrl.cardDragStart(makeDT(), card0, col0)
       // Simulate entering a column
-      const snap = ctrl.getSnapshot()
+      const _snap = ctrl.getSnapshot()
       // Manually set drop target by calling cardDragOver would require DOM, skip
       // Instead test that dragLeave works with card type
       const parent = document.createElement('div')

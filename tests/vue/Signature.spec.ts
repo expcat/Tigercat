@@ -166,7 +166,7 @@ describe('Signature', () => {
   })
 
   it('does not draw while readonly and stays focusable', async () => {
-    const { container, emitted } = render(Signature, {
+    const { emitted } = render(Signature, {
       props: { readOnly: true, modelValue: sampleValue, width: 280, height: 140 }
     })
 

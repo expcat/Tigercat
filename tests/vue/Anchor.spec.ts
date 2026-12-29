@@ -10,7 +10,7 @@ import { Anchor, AnchorLink } from '@expcat/tigercat-vue/Anchor'
 import { expectNoA11yViolationsIsolated } from '../utils'
 import { MockIntersectionObserver } from '../utils/mock-observers'
 
-const makeEl = (tag: string, css: string) => {
+const _makeEl = (tag: string, css: string) => {
   const el = document.createElement(tag)
   el.style.cssText = css
   document.body.appendChild(el)
@@ -90,7 +90,7 @@ describe('Anchor', () => {
       replace.mockRestore()
     })
     it('should render with default props', () => {
-      const { container } = render(Anchor, {
+      render(Anchor, {
         props: {
           getContainer: () => scrollContainer
         },

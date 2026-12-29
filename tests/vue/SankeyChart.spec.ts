@@ -1,5 +1,5 @@
 import { render } from '@testing-library/vue'
-import { h, nextTick, reactive } from 'vue'
+import { h, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { SankeyChart } from '@expcat/tigercat-vue/SankeyChart'

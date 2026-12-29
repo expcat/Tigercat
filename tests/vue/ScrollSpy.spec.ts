@@ -24,7 +24,7 @@ const items: ScrollSpyItem[] = [
   { key: 'disabled', href: '#disabled', label: 'Disabled', disabled: true }
 ]
 
-const makeEl = (tag: string, css: string) => {
+const _makeEl = (tag: string, css: string) => {
   const el = document.createElement(tag)
   el.style.cssText = css
   document.body.appendChild(el)

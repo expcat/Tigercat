@@ -112,7 +112,7 @@ describe('Anchor', () => {
       replace.mockRestore()
     })
     it('should render with default props', () => {
-      const { container } = render(
+      render(
         <Anchor getContainer={() => scrollContainer}>
           <AnchorLink href="#section1" title="Link 1" />
           <AnchorLink href="#section2" title="Link 2" />

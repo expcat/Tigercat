@@ -26,7 +26,7 @@ import { installFrameScheduler } from '../utils/frame-scheduler'
 
 const scale = createLinearScale([0, 100], [0, 200])
 const xScale = createLinearScale([0, 100], [0, 200])
-const yScale = createLinearScale([0, 100], [100, 0])
+const _yScale = createLinearScale([0, 100], [100, 0])
 const tickValues = [0, 50, 100]
 
 // ---------------------------------------------------------------------------

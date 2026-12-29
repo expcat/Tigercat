@@ -38,7 +38,7 @@ const dataSource = [
 ]
 
 const tableHeaderBgClass = 'bg-[var(--tiger-table-header-bg,var(--tiger-surface-muted))]'
-const tableStripeBgClass = 'bg-[var(--tiger-table-stripe-bg)]/50'
+const _tableStripeBgClass = 'bg-[var(--tiger-table-stripe-bg)]/50'
 const tableFixedStripeBgClass =
   'bg-[color-mix(in_srgb,var(--tiger-table-stripe-bg,var(--tiger-surface-muted))_50%,var(--tiger-table-bg,var(--tiger-surface)))]'
 
@@ -1090,7 +1090,7 @@ describe('Table', () => {
         email: 'row' + (i + 1) + '@example.com'
       }))
 
-      const { container, rerender } = render(Table, {
+      const { rerender } = render(Table, {
         props: {
           columns,
           dataSource: rows,

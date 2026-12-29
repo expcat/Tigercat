@@ -11,7 +11,6 @@ import {
   WATERMARK_IMAGE_ALPHA,
   watermarkDefaults,
   watermarkFontDefaults,
-  type WatermarkFrameCallback,
   type WatermarkRenderOptions
 } from '@expcat/tigercat-core'
 import { createFrameScheduler } from '../utils/frame-scheduler'

@@ -759,7 +759,7 @@ describe('VirtualList', () => {
             )
         }
       })
-      const { container, unmount } = render(Wrapper)
+      const { unmount } = render(Wrapper)
       await nextTick()
       await nextTick()
       expect(activeTargets().filter((el) => el.getAttribute('role') === 'listitem')).toHaveLength(4)

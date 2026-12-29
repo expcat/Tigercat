@@ -579,7 +579,7 @@ describe('Tabs', () => {
     })
 
     it('should render centered tabs', () => {
-      const { container } = render(
+      render(
         <Tabs centered>
           <TabPane tabKey="1" label="Tab 1">
             Content 1

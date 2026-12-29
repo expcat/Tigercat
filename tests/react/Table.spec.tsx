@@ -40,7 +40,7 @@ const dataSource = [
 ]
 
 const tableHeaderBgClass = 'bg-[var(--tiger-table-header-bg,var(--tiger-surface-muted))]'
-const tableStripeBgClass = 'bg-[var(--tiger-table-stripe-bg)]/50'
+const _tableStripeBgClass = 'bg-[var(--tiger-table-stripe-bg)]/50'
 const tableFixedStripeBgClass =
   'bg-[color-mix(in_srgb,var(--tiger-table-stripe-bg,var(--tiger-surface-muted))_50%,var(--tiger-table-bg,var(--tiger-surface)))]'
 
@@ -1306,7 +1306,7 @@ describe('Table', () => {
         email: 'row' + (i + 1) + '@example.com'
       }))
 
-      const { container, rerender } = render(
+      const { rerender } = render(
         <Table
           columns={columns}
           dataSource={rows}
@@ -2127,7 +2127,7 @@ describe('R11 regressions', () => {
 describe('O192 body column entries reuse', () => {
   it('builds column entries once per body render without column window and keeps first indexOf positions', () => {
     const colA: TableColumn = { key: 'a', title: 'A' }
-    const cols = Array.from({ length: 19 }, (_, i) => colA)
+    const cols = Array.from({ length: 19 }, (_, _i) => colA)
     cols[2] = { key: 'c', title: 'C' }
     cols[18] = colA
     const rows = Array.from({ length: 30 }, (_, i) => ({ id: i, a: `a${i}`, c: `c${i}` }))

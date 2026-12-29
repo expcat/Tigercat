@@ -362,7 +362,7 @@ describe('Slider', () => {
     it('should notify once on track, hit area and thumb when the pointerdown is canceled', async () => {
       // Vue's native listeners use the clock to ignore events that predate their attachment.
       let now = Date.now()
-      using clock = vi.spyOn(Date, 'now').mockImplementation(() => ++now)
+      using _clock = vi.spyOn(Date, 'now').mockImplementation(() => ++now)
       const onUpdate = vi.fn()
       const received: Array<[EventTarget | null, boolean]> = []
       const { container } = render(Slider, {

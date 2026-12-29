@@ -185,7 +185,7 @@ describe('Button', () => {
   })
 
   it('does not activate via keyboard when loading', async () => {
-    const user = userEvent.setup()
+    const _user = userEvent.setup()
     const onClick = vi.fn()
 
     render(Button, {

@@ -357,7 +357,7 @@ function rewriteViteExampleConfig(filePath) {
   const aliasReplacement = `resolve: {\n    alias: {\n      '@demo-shared': path.resolve(__dirname, './.publish-shared')\n    }\n  },`
   const withAlias = source
     .replace(/resolve:\s*\{\s*alias:\s*\{[\s\S]*?\}\s*\},/m, aliasReplacement)
-    .replace(/resolve:\s*\{\s*alias:\s*\[[\s\S]*?\r?\n    \]\r?\n  \},/m, aliasReplacement)
+    .replace(/resolve:\s*\{\s*alias:\s*\[[\s\S]*?\r?\n {4}\]\r?\n {2}\},/m, aliasReplacement)
 
   const next = withAlias
     .replace(
@@ -491,13 +491,13 @@ function readWorkspaceCatalogValue(rootDir, packageName) {
 
   const source = readFileSync(workspacePath, 'utf-8')
   const escapedName = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`^\\s*['\"]?${escapedName}['\"]?:\\s*(\\S+)`, 'm').exec(source)
+  const match = new RegExp(`^\\s*['"]?${escapedName}['"]?:\\s*(\\S+)`, 'm').exec(source)
 
   if (!match) {
     throw new Error(`Could not resolve catalog version for ${packageName}`)
   }
 
-  return match[1].replace(/^['\"]|['\"]$/g, '')
+  return match[1].replace(/^['"]|['"]$/g, '')
 }
 
 async function installWithRetry(args, cwd, waitMs = 3000) {
@@ -1637,7 +1637,8 @@ async function runImperativeRuntimeIsolationProbe(
   } catch (error) {
     const stderr = typeof error?.stderr === 'string' ? error.stderr.trim() : ''
     throw new Error(
-      `${pkgName} installed runtime isolation probe failed: ${stderr || (error instanceof Error ? error.message : String(error))}`
+      `${pkgName} installed runtime isolation probe failed: ${stderr || (error instanceof Error ? error.message : String(error))}`,
+      { cause: error }
     )
   }
 }
