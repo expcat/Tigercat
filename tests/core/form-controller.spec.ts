@@ -11,7 +11,6 @@ import {
   createFormValidationDebouncer,
   isFormValidationCancelled,
   isFormValidationSuperseded,
-  validateRule,
   getFormValidationLabels,
   extractFormChangeValue
 } from '@expcat/tigercat-core'
@@ -157,22 +156,6 @@ describe('cloneFormValues', () => {
   })
 })
 
-describe('typed validation', () => {
-  it('rejects booleans and arrays for type number', async () => {
-    expect(await validateRule(true, { type: 'number' })).toBe('Value must be a number')
-    expect(await validateRule(false, { type: 'number' })).toBe('Value must be a number')
-    expect(await validateRule([1], { type: 'number' })).toBe('Value must be a number')
-    expect(await validateRule('123', { type: 'number' })).toBe(null)
-  })
-
-  it('rejects non-strings for email and Invalid Date for date', async () => {
-    expect(await validateRule(1, { type: 'email' })).toBe('Please enter a valid email address')
-    expect(await validateRule(new Date('invalid'), { type: 'date' })).toBe(
-      'Please enter a valid date'
-    )
-  })
-})
-
 describe('extractFormChangeValue', () => {
   it('writes native radio value instead of checked', () => {
     const event = { target: { type: 'radio', value: 'a', checked: true } }
@@ -226,24 +209,42 @@ describe('trigger and validate generation', () => {
     expect(await engine.validateField('name')).toBe('short')
   })
 
-  it('supersedes an in-flight validate', async () => {
-    let release: (value: boolean) => void = () => {}
+  it('supersedes an older in-flight validate after the newer run settles', async () => {
+    const pending: Array<(result: boolean | string) => void> = []
+    const validator = vi.fn(
+      () =>
+        new Promise<boolean | string>((resolve) => {
+          pending.push(resolve)
+        })
+    )
     const engine = createFormEngine({
-      initialValues: { name: '' },
-      rules: {
-        name: {
-          validator: () =>
-            new Promise<boolean>((resolve) => {
-              release = resolve
-            })
-        }
-      }
+      initialValues: { name: 'old' },
+      rules: { name: { validator } }
     })
+
     const first = engine.validate()
     const second = engine.validate()
-    release(true)
-    await expect(first).rejects.toSatisfy(isFormValidationSuperseded)
+    expect(validator).toHaveBeenCalledTimes(2)
+    expect(pending).toHaveLength(2)
+
+    let firstSettled = false
+    void first.catch(() => {
+      firstSettled = true
+    })
+    expect(firstSettled).toBe(false)
+
+    pending[1]?.(true)
     await expect(second).resolves.toBe(true)
+    expect(engine.errors).toEqual([])
+    expect(engine.hasErrors).toBe(false)
+    expect(firstSettled).toBe(false)
+
+    pending[0]?.('old error')
+    await expect(first).rejects.toSatisfy(isFormValidationSuperseded)
+    expect(engine.errors).toEqual([])
+    expect(engine.getErrors()).toEqual([])
+    expect(engine.errorsByField).toEqual({})
+    expect(engine.getFieldValue('name')).toBe('old')
   })
 
   it('ignores an older field result after the value changes', async () => {

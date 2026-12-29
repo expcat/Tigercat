@@ -81,6 +81,7 @@ describe('form-validation', () => {
         expect(await validateRule('123', { type: 'number' })).toBe(null) // Numeric string is valid
         expect(await validateRule('abc', { type: 'number' })).toBe('Value must be a number')
         expect(await validateRule(true, { type: 'number' })).toBe('Value must be a number')
+        expect(await validateRule(false, { type: 'number' })).toBe('Value must be a number')
         expect(await validateRule([1], { type: 'number' })).toBe('Value must be a number')
       })
 
@@ -102,6 +103,7 @@ describe('form-validation', () => {
 
       it('validates email type', async () => {
         expect(await validateRule('test@example.com', { type: 'email' })).toBe(null)
+        expect(await validateRule(1, { type: 'email' })).toBe('Please enter a valid email address')
         expect(await validateRule('invalid-email', { type: 'email' })).toBe(
           'Please enter a valid email address'
         )
@@ -122,6 +124,9 @@ describe('form-validation', () => {
       it('validates date type', async () => {
         expect(await validateRule(new Date(), { type: 'date' })).toBe(null)
         expect(await validateRule('2024-01-01', { type: 'date' })).toBe(null)
+        expect(await validateRule(new Date('invalid'), { type: 'date' })).toBe(
+          'Please enter a valid date'
+        )
         expect(await validateRule('invalid-date', { type: 'date' })).toBe(
           'Please enter a valid date'
         )
@@ -224,13 +229,46 @@ describe('form-validation', () => {
       })
 
       it('supports async validator function', async () => {
-        const validator = async (value: unknown) => {
-          await new Promise((resolve) => setTimeout(resolve, 10))
-          if (value !== 'valid') return 'Must be valid'
-          return null
-        }
-        expect(await validateRule('invalid', { validator })).toBe('Must be valid')
-        expect(await validateRule('valid', { validator })).toBe(null)
+        const pending: Array<{
+          resolve: (value: boolean | string) => void
+          reject: (reason?: unknown) => void
+        }> = []
+        const validator = vi.fn(
+          () =>
+            new Promise<boolean | string>((resolve, reject) => {
+              pending.push({ resolve, reject })
+            })
+        )
+
+        const invalidRun = validateRule('invalid', { validator })
+        expect(pending).toHaveLength(1)
+        let invalidSettled = false
+        void invalidRun.then(() => {
+          invalidSettled = true
+        })
+        await Promise.resolve()
+        expect(invalidSettled).toBe(false)
+
+        pending[0]?.resolve('Must be valid')
+        expect(await invalidRun).toBe('Must be valid')
+        expect(invalidSettled).toBe(true)
+
+        const rejectedRun = validateRule('rejected', { validator })
+        expect(pending).toHaveLength(2)
+        let rejectedSettled = false
+        void rejectedRun.then(() => {
+          rejectedSettled = true
+        })
+        await Promise.resolve()
+        expect(rejectedSettled).toBe(false)
+
+        pending[1]?.reject(new Error('network failure'))
+        expect(await rejectedRun).toBe('Validation error occurred')
+
+        const validRun = validateRule('valid', { validator })
+        expect(pending).toHaveLength(3)
+        pending[2]?.resolve(true)
+        expect(await validRun).toBe(null)
       })
 
       it('receives allValues for cross-field validation', async () => {
@@ -254,17 +292,17 @@ describe('form-validation', () => {
         expect(await validateRule('  ', { required: true, transform })).toBe(
           'This field is required'
         )
-        expect(await validateRule('  value  ', { required: true, transform })).toBe(null)
+        expect(await validateRule('  value  ', { pattern: /^value$/, transform })).toBe(null)
+        expect(await validateRule('  value  ', { pattern: /^value$/ })).toBe(
+          'Value does not match the required pattern'
+        )
       })
     })
 
     describe('skip validation when not required and empty', () => {
-      it('skips type validation for empty optional field', async () => {
+      it('skips type and range validation for empty optional fields', async () => {
         expect(await validateRule('', { type: 'email' })).toBe(null)
         expect(await validateRule(null, { type: 'email' })).toBe(null)
-      })
-
-      it('skips range validation for empty optional field', async () => {
         expect(await validateRule('', { min: 5 })).toBe(null)
       })
     })
@@ -273,20 +311,14 @@ describe('form-validation', () => {
   describe('validateField', () => {
     it('validates field with single rule', async () => {
       const rules = { required: true }
-      const result = await validateField('name', '', rules)
-      expect(result).toBe('This field is required')
+      expect(await validateField('name', '', rules)).toBe('This field is required')
+      expect(await validateField('name', 'John', rules)).toBe(null)
     })
 
     it('validates field with multiple rules (array)', async () => {
       const rules = [{ required: true }, { type: 'email' as const }]
       const result = await validateField('email', '', rules)
       expect(result).toBe('This field is required')
-    })
-
-    it('returns null when valid', async () => {
-      const rules = { required: true }
-      const result = await validateField('name', 'John', rules)
-      expect(result).toBe(null)
     })
 
     it('respects trigger option', async () => {
@@ -469,11 +501,6 @@ describe('form-validation', () => {
 
   describe('localized messages', () => {
     const zh = getFormValidationLabels(zhCN)
-
-    it('defaults to English when no messages passed', async () => {
-      expect(await validateRule('', { required: true })).toBe('This field is required')
-      expect(await validateRule(123, { type: 'string' })).toBe('Value must be a string')
-    })
 
     it('uses provided messages for required/type/preset errors', async () => {
       expect(await validateRule('', { required: true }, undefined, zh)).toBe('此字段为必填项')
