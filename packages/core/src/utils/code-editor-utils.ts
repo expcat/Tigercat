@@ -673,25 +673,43 @@ function toHighlightTokens(tokens: Token[], theme: CodeEditorTheme): HighlightTo
 
 let tokenCacheKey = ''
 let tokenCacheHighlighter: CodeHighlighter['highlightLine'] | CodeHighlighter['highlightCode']
+let tokenCacheLines: string[] = []
 let tokenCacheRows: HighlightToken[][] = []
+let tokenCacheRawLanguage: CodeLanguage | undefined
+let tokenCacheRawLines: Token[][] = []
 
 function rowsFromHighlighter(
   value: string,
+  lines: string[],
   language: CodeLanguage,
   theme: CodeEditorTheme,
-  highlighter?: CodeHighlighter
-): HighlightToken[][] {
-  const lines = value.split('\n')
+  highlighter: CodeHighlighter | undefined,
+  previousLines: string[] | undefined,
+  previousRawLines: Token[][]
+): { rows: HighlightToken[][]; rawLines: Token[][]; rawLanguage?: CodeLanguage } {
   if (highlighter?.highlightLine) {
-    return lines.map((text) => highlighter.highlightLine!(text, language, theme))
+    return {
+      rows: lines.map((text) => highlighter.highlightLine!(text, language, theme)),
+      rawLines: []
+    }
   }
   if (highlighter?.highlightCode) {
     const rows = highlighter.highlightCode(value, language, theme)
     if (Array.isArray(rows)) {
-      return lines.map((text, index) => (Array.isArray(rows[index]) ? rows[index] : [{ text }]))
+      return {
+        rows: lines.map((text, index) => (Array.isArray(rows[index]) ? rows[index] : [{ text }])),
+        rawLines: []
+      }
     }
   }
-  return lines.map((text) => toHighlightTokens(tokenizeLine(text, language), theme))
+  const rawLines: Token[][] = []
+  const rows = lines.map((text, index) => {
+    const cached = previousLines?.[index] === text ? previousRawLines[index] : undefined
+    const raw = cached ?? tokenizeLine(text, language)
+    rawLines[index] = raw
+    return toHighlightTokens(raw, theme)
+  })
+  return { rows, rawLines, rawLanguage: language }
 }
 
 export function buildCodeEditorLineModels(options: {
@@ -703,22 +721,30 @@ export function buildCodeEditorLineModels(options: {
   disabled: boolean
   highlighter?: CodeHighlighter
 }): { lines: CodeEditorLineModel[] } {
-  const lines = options.value.split('\n')
   const showActive = options.highlightActiveLine && !options.disabled
   const key = `${options.language}\0${options.theme}\0${options.highlighter?.name ?? ''}\0${options.value}`
   const highlighter = options.highlighter?.highlightLine ?? options.highlighter?.highlightCode
   if (key !== tokenCacheKey || highlighter !== tokenCacheHighlighter) {
-    tokenCacheKey = key
-    tokenCacheHighlighter = highlighter
-    tokenCacheRows = rowsFromHighlighter(
+    const lines = options.value.split('\n')
+    const canReuseRaw = tokenCacheRawLanguage === options.language
+    const built = rowsFromHighlighter(
       options.value,
+      lines,
       options.language,
       options.theme,
-      options.highlighter
+      options.highlighter,
+      canReuseRaw ? tokenCacheLines : undefined,
+      canReuseRaw ? tokenCacheRawLines : []
     )
+    tokenCacheLines = lines
+    tokenCacheRows = built.rows
+    tokenCacheRawLines = built.rawLines
+    tokenCacheRawLanguage = built.rawLanguage
+    tokenCacheHighlighter = highlighter
+    tokenCacheKey = key
   }
   return {
-    lines: lines.map((text, index) => ({
+    lines: tokenCacheLines.map((text, index) => ({
       index,
       text,
       isActive: showActive && index === options.activeLine,
