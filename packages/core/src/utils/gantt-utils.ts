@@ -300,6 +300,8 @@ export function computeGanttLayout(
   }
 
   const taskRanges: Array<{ task: GanttTask; startMs: number; endMs: number; index: number }> = []
+  let inferredMinMs = Infinity
+  let inferredMaxMs = -Infinity
   data.forEach((task, index) => {
     const rawStart = normalizeGanttDate(task.start)
     const rawEnd = normalizeGanttDate(task.end)
@@ -309,13 +311,13 @@ export function computeGanttLayout(
     }
     const startMs = Math.min(rawStart, rawEnd)
     const inclusiveEnd = ganttInclusiveEndMs(task.end, Math.max(rawStart, rawEnd), startMs)
+    if (startMs < inferredMinMs) inferredMinMs = startMs
+    if (inclusiveEnd > inferredMaxMs) inferredMaxMs = inclusiveEnd
     taskRanges.push({ task, startMs, endMs: inclusiveEnd, index })
   })
   if (taskRanges.length === 0) {
     return computeGanttLayout([], options)
   }
-  const inferredMinMs = Math.min(...taskRanges.map((item) => item.startMs))
-  const inferredMaxMs = Math.max(...taskRanges.map((item) => item.endMs))
   const rawMinMs = normalizeGanttDate(options.minDate ?? inferredMinMs)
   const minMs = Number.isFinite(rawMinMs) ? rawMinMs : inferredMinMs
   let rawMaxMs = normalizeGanttDate(options.maxDate ?? inferredMaxMs)

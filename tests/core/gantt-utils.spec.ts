@@ -183,6 +183,82 @@ describe('gantt-utils', () => {
     }
   })
 
+  it('infers time range for large task sets without exceeding call argument limits', () => {
+    const makeBulkTasks = (count: number): GanttTask[] => {
+      const largeTasks: GanttTask[] = new Array(count)
+      for (let i = 0; i < count; i++) {
+        const start = new Date(2026, 1, 1 + (i % 250))
+        const end = new Date(start.getTime() + 3 * DAY_MS)
+        largeTasks[i] = {
+          id: 'bulk-' + i,
+          label: 'Bulk ' + i,
+          start: start.getTime(),
+          end: end.getTime()
+        }
+      }
+      return largeTasks
+    }
+
+    const layout = computeGanttLayout(makeBulkTasks(200000), { width: 1200, scale: 'month' })
+    expect(layout.tasks).toHaveLength(200000)
+
+    // Vitest's threads pool uses a larger stack than Node's main thread, where
+    // 200,000 spread arguments already overflow. Probe this thread's limit so
+    // the same test also fails before the fix under both runners.
+    const canSpread = (size: number): boolean => {
+      try {
+        Math.min(...new Array(size).fill(0))
+        return true
+      } catch {
+        return false
+      }
+    }
+    let lo = 0
+    let hi = 200000
+    while (canSpread(hi) && hi < 10000000) {
+      lo = hi
+      hi *= 2
+    }
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2)
+      if (canSpread(mid)) lo = mid
+      else hi = mid - 1
+    }
+    const aboveLimit = lo + 10000
+    const overflowTasks = makeBulkTasks(aboveLimit)
+    const minStart = new Date(1960, 4, 12).getTime()
+    const maxEnd = new Date(2026, 11, 28).getTime()
+    overflowTasks[Math.floor((aboveLimit * 3) / 4)] = {
+      id: 'bulk-min',
+      label: 'Min',
+      start: minStart,
+      end: minStart + 5 * DAY_MS
+    }
+    overflowTasks[aboveLimit - 1] = {
+      id: 'bulk-max',
+      label: 'Max',
+      start: maxEnd - 8 * DAY_MS,
+      end: maxEnd
+    }
+
+    const overflowLayout = computeGanttLayout(overflowTasks, { width: 1200, scale: 'month' })
+    expect(overflowLayout.tasks).toHaveLength(aboveLimit)
+    expect(overflowLayout.minMs).toBe(minStart)
+    expect(overflowLayout.maxMs).toBe(maxEnd)
+
+    const preEpoch = computeGanttLayout(
+      [
+        { id: 'p1', label: 'P1', start: '1965-06-10', end: '1965-06-15' },
+        { id: 'p2', label: 'P2', start: '1960-01-02', end: '1960-01-03' }
+      ],
+      { width: 600, scale: 'month' }
+    )
+    expect(preEpoch.minMs).toBe(normalizeGanttDate('1960-01-02'))
+    expect(preEpoch.minMs).toBeLessThan(0)
+    expect(preEpoch.maxMs).toBe(normalizeGanttDate('1965-06-16'))
+    expect(preEpoch.maxMs).toBeLessThan(0)
+  }, 10000)
+
   // Ten pixels per day for the January drag cases.
   const range = {
     minMs: normalizeGanttDate('2026-01-01'),

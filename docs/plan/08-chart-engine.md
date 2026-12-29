@@ -17,7 +17,6 @@
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言                 | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                              |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                                 | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                           |
 | O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染                | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                               |
-| O223 | W3   | 双端 | 大批甘特任务的时间范围推断会触发调用参数上限                           | C28-F07 | 大样本时间范围不抛参数上限异常，小样本几何相同。                                                                                                                                                                                                               |
 | O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言                         | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。                                                                                                                                                                                                       |
 | O361 | W3   | Core | Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条 | I01-F90 | 当 width - taskLabelWidth <= 0（含 width=120/170、taskLabelWidth=140 默认值的窄容器）时，Core computeGanttLayout 输出的任务条 width 与 progressWidth 恒 >= 0、x 与轴线不反向错位，浏览器不再产生 SVG negative width 错误；正常宽度下布局输出与基点逐字段一致。 |
 | O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大        | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。                                                         |
@@ -57,14 +56,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O223 大批甘特任务的时间范围推断会触发调用参数上限
-
-- **现状**　`gantt-utils.ts:327–343` 先归一化再用 `Math.min(...taskRanges.map(...))` 和 `Math.max(...)`。发货 Core、Node 25.5.0，生成 100,000 条不同 id 且同样有效的日期字符串，返回 100,000 行；200,000 条在 Math.min 展开时抛出 RangeError: Maximum call stack size exceeded，实际阈值因运行环境而异。 定位于 `packages/core/src/utils/gantt-utils.ts:327`。
-- **实施**　在收集已通过日期校验的范围时同步维护最小 `startMs`、最大 `endMs`。仍对空数组走现有分支，显式日期和日历闭区间覆盖照旧。省两次全量映射、合计 2N 个数字数组元素的暂存，并把参数数量降到常数。200,000 输入对应 400,000 个短时数组槽位，减量为结构推导。
-- **收益（实测依据）**　Core 大输入从抛错转向可完成布局的路径已经定位，主要收益是消掉参数上限与两个大临时数组。组件渲染大数据的工作量仍需独立评估。
-- **消费方与回归**　Core 根 `computeGanttLayout/layoutGantt`，双端 Gantt 固定和响应式宽度、显式日期范围、反向日期、无效日期和重复任务对域的现有影响。跨 DST 的本地日期加一天逻辑保留，并保持空无效集合的回退。
-- **本地验证**　`pnpm exec vitest run tests/core/gantt-utils.spec.ts tests/react/Gantt.spec.tsx tests/vue/Gantt.spec.ts`。
 
 ### O224 合并组织图的横向冒烟挂载并修正甘特图的进度断言
 
