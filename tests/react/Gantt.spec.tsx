@@ -666,5 +666,59 @@ describe('Gantt', () => {
         vi.unstubAllGlobals()
       }
     })
+
+    it('keeps RTL bars inside the timeline and clamps RTL drag previews to timeline bounds', () => {
+      const narrowTasks: GanttTask[] = [
+        { id: 'early', label: 'Early', start: '2026-01-01', end: '2026-01-05', progress: 50 },
+        { id: 'end', label: 'End', start: '2026-01-20', end: '2026-01-20', progress: 100 }
+      ]
+
+      const { container } = render(
+        <Gantt
+          data={narrowTasks}
+          width={200}
+          taskLabelWidth={140}
+          minDate="2026-01-01"
+          maxDate="2026-01-20"
+          draggable
+          dir="rtl"
+        />
+      )
+      // innerWidth = 200 - 48 = 152, timelineWidth = 152 - 140 = 12
+      const endBar = container.querySelector('[data-gantt-task-id="end"]') as SVGGElement
+      const endRect = endBar.querySelector('rect') as SVGRectElement
+      const barX = Number(endRect.getAttribute('x'))
+      const barWidth = Number(endRect.getAttribute('width'))
+      expect(barX).toBeGreaterThanOrEqual(0)
+      expect(barX + barWidth).toBeLessThanOrEqual(12 + 1e-6)
+
+      fireEvent.pointerDown(endBar, { pointerId: 1, clientX: 100, button: 0 })
+      fireEvent.pointerMove(document, { pointerId: 1, clientX: 400 })
+      const rightTransform = endBar.getAttribute('transform') ?? 'translate(0 0)'
+      const rightDelta = Number(rightTransform.match(/translate\(([-\d.]+)/)?.[1] ?? 0)
+      expect(barX + rightDelta + barWidth).toBeLessThanOrEqual(12 + 1e-6)
+      expect(rightDelta).toBeCloseTo(12 - barX - barWidth, 6)
+      fireEvent.pointerUp(document, { pointerId: 1, clientX: 400 })
+
+      fireEvent.pointerDown(endBar, { pointerId: 2, clientX: 100, button: 0 })
+      fireEvent.pointerMove(document, { pointerId: 2, clientX: -200 })
+      const leftTransform = endBar.getAttribute('transform') ?? 'translate(0 0)'
+      const leftDelta = Number(leftTransform.match(/translate\(([-\d.]+)/)?.[1] ?? 0)
+      expect(barX + leftDelta).toBeGreaterThanOrEqual(-1e-6)
+      expect(leftDelta).toBeCloseTo(-barX, 6)
+      fireEvent.pointerCancel(document, { pointerId: 2, clientX: -200 })
+
+      const { container: zeroContainer } = render(
+        <Gantt data={narrowTasks} width={148} taskLabelWidth={140} draggable dir="rtl" />
+      )
+      const rects = Array.from(zeroContainer.querySelectorAll('[data-gantt-task-id]')).flatMap(
+        (group) => Array.from(group.querySelectorAll('rect'))
+      )
+      expect(rects.length).toBeGreaterThanOrEqual(2)
+      for (const rect of rects) {
+        expect(Number(rect.getAttribute('x'))).toBe(0)
+        expect(Number(rect.getAttribute('width'))).toBe(0)
+      }
+    })
   })
 })

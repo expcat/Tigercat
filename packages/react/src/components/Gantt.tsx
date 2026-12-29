@@ -344,7 +344,8 @@ export function Gantt({
       session.barX,
       session.barWidth,
       session.taskLabelWidth,
-      session.layoutWidth
+      session.layoutWidth,
+      direction
     )
     session.deltaX = deltaX
     setDragPreview({ id: session.task.id, deltaX })

@@ -593,5 +593,63 @@ describe('Gantt', () => {
         vi.unstubAllGlobals()
       }
     })
+
+    it('keeps RTL bars inside the timeline and clamps RTL drag previews to timeline bounds', async () => {
+      const narrowTasks: GanttTask[] = [
+        { id: 'early', label: 'Early', start: '2026-01-01', end: '2026-01-05', progress: 50 },
+        { id: 'end', label: 'End', start: '2026-01-20', end: '2026-01-20', progress: 100 }
+      ]
+
+      const narrowRtl = render(Gantt, {
+        props: {
+          data: narrowTasks,
+          width: 200,
+          taskLabelWidth: 140,
+          minDate: '2026-01-01',
+          maxDate: '2026-01-20',
+          draggable: true
+        },
+        attrs: { dir: 'rtl' }
+      })
+      // innerWidth = 200 - 48 = 152, timelineWidth = 152 - 140 = 12
+      const endBar = narrowRtl.container.querySelector('[data-gantt-task-id="end"]') as SVGElement
+      const endRect = endBar.querySelector('rect') as SVGRectElement
+      const barX = Number(endRect.getAttribute('x'))
+      const barWidth = Number(endRect.getAttribute('width'))
+      expect(barX).toBeGreaterThanOrEqual(0)
+      expect(barX + barWidth).toBeLessThanOrEqual(12 + 1e-6)
+
+      // Dragging far right (+300px) must clamp preview to timelineWidth - barX - barWidth
+      await fireEvent.pointerDown(endBar, { pointerId: 1, clientX: 100, button: 0 })
+      await fireEvent.pointerMove(document, { pointerId: 1, clientX: 400 })
+      const rightTransform = endBar.getAttribute('transform') ?? 'translate(0 0)'
+      const rightDelta = Number(rightTransform.match(/translate\(([-\d.]+)/)?.[1] ?? 0)
+      expect(barX + rightDelta + barWidth).toBeLessThanOrEqual(12 + 1e-6)
+      expect(rightDelta).toBeCloseTo(12 - barX - barWidth, 6)
+      await fireEvent.pointerUp(document, { pointerId: 1, clientX: 400 })
+
+      // Dragging far left (-300px) must clamp preview to -barX
+      await fireEvent.pointerDown(endBar, { pointerId: 2, clientX: 100, button: 0 })
+      await fireEvent.pointerMove(document, { pointerId: 2, clientX: -200 })
+      const leftTransform = endBar.getAttribute('transform') ?? 'translate(0 0)'
+      const leftDelta = Number(leftTransform.match(/translate\(([-\d.]+)/)?.[1] ?? 0)
+      expect(barX + leftDelta).toBeGreaterThanOrEqual(-1e-6)
+      expect(leftDelta).toBeCloseTo(-barX, 6)
+      await fireEvent.pointerCancel(document, { pointerId: 2, clientX: -200 })
+
+      // Zero timelineWidth (innerWidth 100 < taskLabelWidth 140) renders zero-width bars in RTL
+      const zeroRtl = render(Gantt, {
+        props: { data: narrowTasks, width: 148, taskLabelWidth: 140, draggable: true },
+        attrs: { dir: 'rtl' }
+      })
+      const rects = Array.from(zeroRtl.container.querySelectorAll('[data-gantt-task-id]')).flatMap(
+        (group) => Array.from(group.querySelectorAll('rect'))
+      )
+      expect(rects.length).toBeGreaterThanOrEqual(2)
+      for (const rect of rects) {
+        expect(Number(rect.getAttribute('x'))).toBe(0)
+        expect(Number(rect.getAttribute('width'))).toBe(0)
+      }
+    })
   })
 })

@@ -167,11 +167,17 @@ export function clampGanttDragDeltaX(
   barX: number,
   barWidth: number,
   taskLabelWidth: number,
-  layoutWidth: number
+  layoutWidth: number,
+  direction: 'ltr' | 'rtl' = 'ltr'
 ): number {
   if (!Number.isFinite(deltaX)) return 0
-  const minDelta = taskLabelWidth - barX
-  const maxDelta = layoutWidth - barX - barWidth
+  // In RTL the label column sits on the right: timeline is [0, max(0, layoutWidth - taskLabelWidth)].
+  // When the bar cannot fit (minDelta > maxDelta, e.g. a collapsed timeline), keep it in place (0).
+  const minDelta = direction === 'rtl' ? (barX === 0 ? 0 : -barX) : taskLabelWidth - barX
+  const maxDelta =
+    direction === 'rtl'
+      ? Math.max(0, layoutWidth - taskLabelWidth) - barX - barWidth
+      : layoutWidth - barX - barWidth
   if (!Number.isFinite(minDelta) || !Number.isFinite(maxDelta) || minDelta > maxDelta) {
     return 0
   }
@@ -335,7 +341,7 @@ export function computeGanttLayout(
 
   const seenIds = new Set<string>()
   const tasks: GanttLayoutTask[] = []
-  const barRightLimit = Math.max(timelineX, width)
+  const barRightLimit = rtl ? timelineX + timelineWidth : Math.max(timelineX, width)
   for (const { task, startMs, endMs } of taskRanges) {
     const key = ganttTaskKey(task.id)
     if (seenIds.has(key)) {

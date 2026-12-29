@@ -317,7 +317,8 @@ export const Gantt = defineComponent({
         session.barX,
         session.barWidth,
         session.taskLabelWidth,
-        session.layoutWidth
+        session.layoutWidth,
+        direction.value
       )
       session.deltaX = deltaX
       dragPreview.value = { id: session.task.id, deltaX }

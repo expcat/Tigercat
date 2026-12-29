@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  clampGanttDragDeltaX,
   computeGanttLayout,
   ganttDateValuesEqual,
   getGanttTaskAriaLabel,
@@ -546,5 +547,73 @@ describe('gantt-utils', () => {
         [413.3333333333333, '2026-01-11']
       ]
     })
+  })
+
+  it('keeps RTL task bars inside timelineX + timelineWidth in zero and narrow timelines', () => {
+    const rtlTasks: GanttTask[] = [
+      { id: 'early', label: 'Early', start: '2026-01-01', end: '2026-01-05', progress: 50 },
+      { id: 'mid', label: 'Mid', start: '2026-01-08', end: '2026-01-12', progress: 25 },
+      { id: 'end', label: 'End', start: '2026-01-20', end: '2026-01-20', progress: 100 }
+    ]
+
+    const zeroTimeline = computeGanttLayout(rtlTasks, {
+      width: 100,
+      taskLabelWidth: 140,
+      direction: 'rtl',
+      minDate: '2026-01-01',
+      maxDate: '2026-01-20'
+    })
+    expect(zeroTimeline.timelineX).toBe(0)
+    expect(zeroTimeline.timelineWidth).toBe(0)
+    expect(zeroTimeline.tasks).toHaveLength(3)
+    for (const bar of zeroTimeline.tasks) {
+      expect(bar.x).toBe(0)
+      expect(bar.width).toBe(0)
+      expect(bar.progressWidth).toBe(0)
+    }
+
+    const narrowTimeline = computeGanttLayout(rtlTasks, {
+      width: 152,
+      taskLabelWidth: 140,
+      direction: 'rtl',
+      minDate: '2026-01-01',
+      maxDate: '2026-01-20'
+    })
+    expect(narrowTimeline.timelineWidth).toBe(12)
+    for (const bar of narrowTimeline.tasks) {
+      expect(bar.x).toBeGreaterThanOrEqual(narrowTimeline.timelineX)
+      expect(bar.x + bar.width).toBeLessThanOrEqual(
+        narrowTimeline.timelineX + narrowTimeline.timelineWidth + 1e-9
+      )
+      expect(bar.progressWidth).toBeGreaterThanOrEqual(0)
+      expect(bar.progressWidth).toBeLessThanOrEqual(bar.width)
+    }
+    const lastBar = narrowTimeline.tasks[2]
+    expect(lastBar.x + lastBar.width).toBeCloseTo(12, 10)
+  })
+
+  it('clamps drag deltaX against RTL timeline bounds while keeping LTR default unchanged', () => {
+    const ltrCases: Array<[number, number, number, number, number]> = [
+      [-500, 200, 60, 140, 600],
+      [500, 200, 60, 140, 600],
+      [25, 200, 60, 140, 600],
+      [0, 50, 200, 140, 180],
+      [Number.NaN, 200, 60, 140, 600]
+    ]
+    for (const args of ltrCases) {
+      const implicit = clampGanttDragDeltaX(...args)
+      expect(clampGanttDragDeltaX(...args, 'ltr')).toBe(implicit)
+    }
+    expect(clampGanttDragDeltaX(-500, 200, 60, 140, 600)).toBe(-60)
+    expect(clampGanttDragDeltaX(500, 200, 60, 140, 600)).toBe(340)
+
+    // layoutWidth = 152, taskLabelWidth = 140 -> RTL timeline is [0, 12]
+    expect(clampGanttDragDeltaX(-100, 2, 6, 140, 152, 'rtl')).toBe(-2)
+    expect(clampGanttDragDeltaX(100, 2, 6, 140, 152, 'rtl')).toBe(4)
+    expect(clampGanttDragDeltaX(3, 2, 6, 140, 152, 'rtl')).toBe(3)
+
+    // timelineWidth = 0: bar bounds collapse to 0 and inverted deltas return 0
+    expect(clampGanttDragDeltaX(-50, 0, 0, 140, 100, 'rtl')).toBe(0)
+    expect(clampGanttDragDeltaX(50, 0, 6, 140, 100, 'rtl')).toBe(0)
   })
 })
