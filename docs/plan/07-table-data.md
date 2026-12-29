@@ -12,12 +12,11 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                 | 来源    | 可观察验收                                                                                                                                                                                                                                                             |
-| ---- | ---- | ---- | -------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table                              | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                                                                                                                                                                                                                                 |
-| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线                                 | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。                                                                                                                                                                                                               |
-| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击                           | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。                                                                                                                                                                                                                         |
-| O363 | W3   | Vue  | Vue Table 使用自定义 renderCard 或 card 插槽时仍提前求值默认卡片字段 | I01-F92 | Vue Table 在 responsiveMode=card 且卡片实际由非空 slots.card 或 renderCard 返回渲染时，默认卡片字段的 titleNode 与 rows 不提前构造，column.render 与 cell-* 插槽调用次数恰为 0；未使用自定义卡片或自定义卡片返回 null/undefined 回退默认卡片布局时行为与基点完全一致。 |
+| 编号 | 波次 | 端   | 任务                                       | 来源    | 可观察验收                                               |
+| ---- | ---- | ---- | ------------------------------------------ | ------- | -------------------------------------------------------- |
+| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table    | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                   |
+| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线       | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。 |
+| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击 | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。           |
 
 ## 实施与验证
 
@@ -46,14 +45,6 @@
 - **收益（估算依据）**　可少 2 例、各一次挂载和 Next 点击。B00 两例断言窗口约 15.607 + 11.891 = 27.498 ms，基线定向为 9.577 + 10.267 = 19.844 ms。新增一条既有文本断言，真实回收幅度用相同 reporter 复跑后再填。
 - **消费方与回归**　两端的下一页与每页大小回写、筛选处理、总数字符串和 Vue attrs。保留本地化/禁用 i18n、键盘、焦点、ARIA 和 wrapper 各一处 axe（`BASELINE.md:6431`、`BASELINE.md:6502`）。B00 Vue 工具栏 branches 为 156/205 · 76.09%（`BASELINE.md:5805`），同分母少一条是 75.61%。覆盖线是全局门槛，另观察有变化文件的命中。基线未删用例，删除后覆盖率未测。
 - **本地验证**　`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O363 Vue Table 使用自定义 renderCard 或 card 插槽时仍提前求值默认卡片字段
-
-- **现状**　packages/vue/src/components/Table.ts 卡片渲染分支中（约 :874–950 构造 titleNode 与 rows，:1075 计算 customCard = slots.card?.(cardContext) ?? resolvedProps.renderCard?.(cardContext)，:1105 起三元表达式 customCard !== undefined && customCard !== null ? [customCard] : [...titleWithInlineControls, ...rows...]），titleNode 和 rows 在进入三元表达式之前就已无条件求值。因此即使用户提供了 renderCard 或 #card 且返回非空 VNode，每张可见卡片仍会执行 1 次 titleColumn 的 renderCardCellContent 加上全部 bodyColumns 的 renderCardCellContent（D049 实现报告实测 c=[21,21,21,21]，其中消除隐藏表格份额后剩余部分即来自此预求值）。React 对应分支为条件表达式惰性求值不触发。
-- **实施**　先算 customCard（保持 slots.card 优先于 resolvedProps.renderCard 的 ?? 顺序与 cardContext 字段不变），仅当 customCard === undefined || customCard === null 时才计算默认卡片布局所需的 titleNode、rows、titleWithInlineControls、controls 默认字段区（注意 controls 与卡片选择框/展开按钮需核对是否独立使用：若 hasCardControls 或外层选择/展开条也消费 controls，只把 default 字段区 titleNode/rows 包成惰性函数或在回退分支内构造，保留 controls 在自定义卡片下的既有渲染位置与数量）。不调用任何 hook 条件分支问题（Vue 此处在 render 普通函数内），确保未传自定义卡片、自定义卡片返回 undefined/null 回退、expandedContent、cardSelectionPosition=title-inline、rowSelection 全选/单选、SSR 卡片模式输出与基点一致。
-- **收益（以实测为准）**　自定义 renderCard / #card 且 N 列时，每张可见卡片的 column.render / cell-* 调用由 (N 次或 N+1 次) 降为 0（D049 报告 4 列窗口场景由 21 次进一步下降）；默认卡片布局与回退路径行为完全不变。
-- **消费方与回归**　Vue Table 卡片模式的 #card 插槽、renderCard prop、两者同时提供时 #card 优先、renderCard 返回 null 回退默认字段、cardSelectionPosition='title-inline' 与默认位置的自定义卡片标题/选择控件位置（先核对基点 customCard 分支本来就不渲染 titleWithInlineControls，改后也不渲染）、rowSelection、expandable、rowClick、虚拟卡片窗口与 SSR/hydration。D049 若尚未落仓或刚落仓，基于主仓最新 Table.ts 实现（本项排在 phase 5.6 或普通 W3 队列尾部自然在 D049 之后验证即可，o 留空避免 D 依赖阻塞波次，报告中注明落仓前确认 D049 已提交）。
-- **本地验证**　pnpm exec vitest run tests/vue/Table.spec.ts tests/core/table-utils.spec.ts（先核对实际 Table core spec 名）；补充 1 条 Vue 用例：responsiveMode=card + 4 个带 render spy 的列 + renderCard 返回自定义 div，断言 spy 调用次数为 0 且自定义卡片 DOM 正确；renderCard 返回 null 时默认字段渲染且次数与基点一致；Chromium 正式 dist 实测计数。
 
 ## 测试空档与折并
 

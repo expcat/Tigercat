@@ -2461,3 +2461,154 @@ describe('D049 lazy table tree and inline title reuse in card mode', () => {
     expect(ssrC.summaryReads.count).toBe(0)
   })
 })
+
+describe('O363 lazy default card fields with custom card', () => {
+  const keys = ['name', 'age', 'email', 'role']
+  const rows = [
+    { id: 1, name: 'Alice', age: 30, email: 'a@x.io', role: 'Admin' },
+    { id: 2, name: 'Bob', age: 40, email: 'b@x.io', role: 'User' }
+  ]
+  const makeSpiedColumns = (renderSpies: ReturnType<typeof vi.fn>[]): TableColumn[] =>
+    keys.map((key, i) => ({
+      key,
+      title: 'Label_' + key,
+      cardTitle: i === 0,
+      render: (record) => {
+        renderSpies[i](record)
+        return h('span', { 'data-testid': 'col-' + key }, String(record[key]))
+      }
+    }))
+
+  it('skips default column render and cell-* slot calls when custom card renders non-null output', async () => {
+    stubCardViewport(true)
+    const renderSpies = keys.map(() => vi.fn())
+    const renderCard = vi.fn(({ record }: { record: Record<string, unknown> }) =>
+      h('div', { 'data-testid': 'custom-card-' + record.id }, 'Card:' + record.name)
+    )
+    const baseProps = {
+      columns: makeSpiedColumns(renderSpies),
+      dataSource: rows,
+      rowKey: 'id',
+      responsiveMode: 'card' as const,
+      cardViewport: true,
+      pagination: false,
+      rowSelection: { type: 'checkbox' as const },
+      cardSelectionPosition: 'title-inline' as const,
+      renderCard
+    }
+    const renderResult = render(Table, { props: baseProps })
+    await nextTick()
+
+    expect(renderResult.container.querySelectorAll('[data-testid^="custom-card-"]')).toHaveLength(2)
+    expect(renderResult.getByTestId('custom-card-1')).toHaveTextContent('Card:Alice')
+    expect(renderCard).toHaveBeenCalledTimes(2)
+    for (const spy of renderSpies) expect(spy).not.toHaveBeenCalled()
+    // Custom card branch keeps its existing behavior of not rendering default selection controls.
+    expect(
+      renderResult.container.querySelectorAll('[data-tiger-card-item] input[type="checkbox"]')
+    ).toHaveLength(0)
+    expect(renderResult.container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
+    renderResult.unmount()
+
+    const slotRenderSpies = keys.map(() => vi.fn())
+    const cellSpies = keys.map(() => vi.fn())
+    const cellSlots: Record<string, (scope: { record: Record<string, unknown> }) => unknown> = {}
+    keys.forEach((key, i) => {
+      cellSlots['cell-' + key] = (scope) => {
+        cellSpies[i](scope.record)
+        return h('span', String(scope.record[key]))
+      }
+    })
+    const slotCard = vi.fn(({ record }: { record: Record<string, unknown> }) =>
+      h('div', { 'data-testid': 'slot-card-' + record.id }, 'SlotCard:' + record.name)
+    )
+    const slotRenderCard = vi.fn()
+    const slotResult = render(Table, {
+      props: {
+        ...baseProps,
+        columns: makeSpiedColumns(slotRenderSpies),
+        renderCard: slotRenderCard
+      },
+      slots: { ...cellSlots, card: slotCard }
+    })
+    await nextTick()
+    expect(slotResult.getAllByTestId('slot-card-1')).toHaveLength(1)
+    expect(slotResult.getByTestId('slot-card-2')).toHaveTextContent('SlotCard:Bob')
+    expect(slotCard).toHaveBeenCalledTimes(2)
+    expect(slotRenderCard).not.toHaveBeenCalled()
+    for (let i = 0; i < keys.length; i++) {
+      expect(slotRenderSpies[i]).not.toHaveBeenCalled()
+      expect(cellSpies[i]).not.toHaveBeenCalled()
+    }
+    slotResult.unmount()
+
+    const ssrRenderSpies = keys.map(() => vi.fn())
+    const ssrHtml = await renderToString(
+      h(Table, {
+        ...baseProps,
+        columns: makeSpiedColumns(ssrRenderSpies),
+        rowSelection: undefined,
+        renderCard: ({ record }: { record: Record<string, unknown> }) =>
+          h('div', { class: 'ssr-custom-card' }, String(record.name))
+      })
+    )
+    expect(ssrHtml).toContain('ssr-custom-card')
+    expect(ssrHtml).not.toContain('<table')
+    for (const spy of ssrRenderSpies) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('falls back to default card fields when custom card returns null or undefined and keeps default layout unchanged', async () => {
+    stubCardViewport(true)
+    const renderSpies = keys.map(() => vi.fn())
+    const customCols = makeSpiedColumns(renderSpies)
+
+    for (const result of [null, undefined]) {
+      renderSpies.forEach((spy) => spy.mockClear())
+      const renderCard = vi.fn(() => result)
+      const { container, getAllByTestId, unmount } = render(Table, {
+        props: {
+          columns: customCols,
+          dataSource: rows,
+          rowKey: 'id',
+          responsiveMode: 'card',
+          cardViewport: true,
+          pagination: false,
+          rowSelection: { type: 'checkbox' },
+          cardSelectionPosition: 'title-inline',
+          renderCard
+        }
+      })
+      await nextTick()
+
+      expect(renderCard).toHaveBeenCalledTimes(2)
+      for (const spy of renderSpies) expect(spy).toHaveBeenCalledTimes(2)
+      expect(getAllByTestId('col-name')).toHaveLength(2)
+      expect(getAllByTestId('col-role')).toHaveLength(2)
+      expect(
+        container.querySelectorAll('[data-tiger-card-item] input[type="checkbox"]')
+      ).toHaveLength(2)
+      unmount()
+    }
+
+    renderSpies.forEach((spy) => spy.mockClear())
+    const { getAllByTestId, container, unmount } = render(Table, {
+      props: {
+        columns: customCols,
+        dataSource: rows,
+        rowKey: 'id',
+        responsiveMode: 'card',
+        cardViewport: true,
+        pagination: false,
+        rowSelection: { type: 'checkbox' },
+        cardSelectionPosition: 'title-inline'
+      }
+    })
+    await nextTick()
+    expect(getAllByTestId('col-name')).toHaveLength(2)
+    expect(
+      container.querySelectorAll('[data-tiger-card-item] input[type="checkbox"]')
+    ).toHaveLength(2)
+    for (const spy of renderSpies) expect(spy).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+})

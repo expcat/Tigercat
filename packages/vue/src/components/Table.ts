@@ -11,6 +11,7 @@ import {
   ref,
   useId,
   watch,
+  type VNode,
   type VNodeChild
 } from 'vue'
 import {
@@ -871,120 +872,7 @@ export const Table = defineComponent({
                 )
               }
 
-              const titleContent = titleColumn ? renderCardCellContent(titleColumn) : null
-              const titleNode = titleColumn
-                ? h('div', { class: tableResponsiveCardTitleClasses }, [titleContent])
-                : null
-
-              const rows = hasCustomCardLayout.value
-                ? [
-                    h(
-                      'div',
-                      {
-                        class: classNames(
-                          'grid grid-cols-12 mt-2',
-                          resolvedProps.cardFieldGap ?? 'gap-3'
-                        )
-                      },
-                      bodyColumns.map((column) => {
-                        const layoutItem = cardLayoutMap.value.get(column.key)
-                        const gridInfo = getCardGridInfo(column, layoutItem)
-
-                        if (gridInfo.hideLabel) {
-                          return h(
-                            'div',
-                            {
-                              key: column.key,
-                              class: classNames(
-                                gridInfo.className,
-                                gridInfo.divider && 'border-t border-[var(--tiger-border)] pt-3'
-                              )
-                            },
-                            [renderCardCellContent(column)]
-                          )
-                        }
-
-                        if (gridInfo.labelPosition === 'top') {
-                          return h(
-                            'div',
-                            {
-                              key: column.key,
-                              class: classNames(
-                                gridInfo.className,
-                                gridInfo.divider && 'border-t border-[var(--tiger-border)] pt-3'
-                              )
-                            },
-                            [
-                              h(
-                                'div',
-                                {
-                                  class: classNames(
-                                    'text-xs font-medium uppercase tracking-wider text-[var(--tiger-text-secondary)] mb-1',
-                                    gridInfo.labelClassName
-                                  )
-                                },
-                                column.title
-                              ),
-                              h(
-                                'div',
-                                {
-                                  class: classNames(
-                                    'min-w-0 text-sm text-[var(--tiger-text)] break-words',
-                                    gridInfo.valueClassName
-                                  )
-                                },
-                                [renderCardCellContent(column)]
-                              )
-                            ]
-                          )
-                        }
-
-                        return h(
-                          'div',
-                          {
-                            key: column.key,
-                            class: classNames(
-                              gridInfo.className,
-                              'grid grid-cols-[auto_1fr] gap-2 items-baseline',
-                              gridInfo.divider && 'border-t border-[var(--tiger-border)] pt-3'
-                            )
-                          },
-                          [
-                            h(
-                              'div',
-                              {
-                                class: classNames(
-                                  'text-xs font-medium uppercase tracking-wider text-[var(--tiger-text-secondary)] shrink-0',
-                                  gridInfo.labelClassName
-                                )
-                              },
-                              column.title
-                            ),
-                            h(
-                              'div',
-                              {
-                                class: classNames(
-                                  'min-w-0 text-sm text-[var(--tiger-text)] break-words',
-                                  gridInfo.valueClassName
-                                )
-                              },
-                              [renderCardCellContent(column)]
-                            )
-                          ]
-                        )
-                      })
-                    )
-                  ]
-                : bodyColumns.map((column) =>
-                    h('div', { key: column.key, class: tableResponsiveCardRowClasses }, [
-                      h('div', { class: tableResponsiveCardLabelClasses }, column.title),
-                      h('div', { class: tableResponsiveCardValueClasses }, [
-                        renderCardCellContent(column)
-                      ])
-                    ])
-                  )
-
-              const controls = []
+              const controls: VNode[] = []
               if (resolvedProps.rowSelection && resolvedProps.rowSelection.showCheckbox !== false) {
                 const checkboxProps = resolvedProps.rowSelection.getCheckboxProps?.(record) || {}
                 controls.push(
@@ -1034,21 +922,142 @@ export const Table = defineComponent({
                 )
               }
 
-              const titleWithInlineControls =
-                titleNode &&
-                resolvedProps.cardSelectionPosition === 'title-inline' &&
-                controls.length
-                  ? h(
-                      'div',
-                      {
-                        class: classNames(
-                          tableResponsiveCardTitleClasses,
-                          'flex items-center gap-3'
-                        )
-                      },
-                      [...controls, h('span', { class: 'min-w-0 flex-1' }, [titleContent])]
+              const renderDefaultCardFields = () => {
+                const titleContent = titleColumn ? renderCardCellContent(titleColumn) : null
+                const titleNode = titleColumn
+                  ? h('div', { class: tableResponsiveCardTitleClasses }, [titleContent])
+                  : null
+                const rows = hasCustomCardLayout.value
+                  ? [
+                      h(
+                        'div',
+                        {
+                          class: classNames(
+                            'grid grid-cols-12 mt-2',
+                            resolvedProps.cardFieldGap ?? 'gap-3'
+                          )
+                        },
+                        bodyColumns.map((column) => {
+                          const layoutItem = cardLayoutMap.value.get(column.key)
+                          const gridInfo = getCardGridInfo(column, layoutItem)
+
+                          if (gridInfo.hideLabel) {
+                            return h(
+                              'div',
+                              {
+                                key: column.key,
+                                class: classNames(
+                                  gridInfo.className,
+                                  gridInfo.divider && 'border-t border-[var(--tiger-border)] pt-3'
+                                )
+                              },
+                              [renderCardCellContent(column)]
+                            )
+                          }
+
+                          if (gridInfo.labelPosition === 'top') {
+                            return h(
+                              'div',
+                              {
+                                key: column.key,
+                                class: classNames(
+                                  gridInfo.className,
+                                  gridInfo.divider && 'border-t border-[var(--tiger-border)] pt-3'
+                                )
+                              },
+                              [
+                                h(
+                                  'div',
+                                  {
+                                    class: classNames(
+                                      'text-xs font-medium uppercase tracking-wider text-[var(--tiger-text-secondary)] mb-1',
+                                      gridInfo.labelClassName
+                                    )
+                                  },
+                                  column.title
+                                ),
+                                h(
+                                  'div',
+                                  {
+                                    class: classNames(
+                                      'min-w-0 text-sm text-[var(--tiger-text)] break-words',
+                                      gridInfo.valueClassName
+                                    )
+                                  },
+                                  [renderCardCellContent(column)]
+                                )
+                              ]
+                            )
+                          }
+
+                          return h(
+                            'div',
+                            {
+                              key: column.key,
+                              class: classNames(
+                                gridInfo.className,
+                                'grid grid-cols-[auto_1fr] gap-2 items-baseline',
+                                gridInfo.divider && 'border-t border-[var(--tiger-border)] pt-3'
+                              )
+                            },
+                            [
+                              h(
+                                'div',
+                                {
+                                  class: classNames(
+                                    'text-xs font-medium uppercase tracking-wider text-[var(--tiger-text-secondary)] shrink-0',
+                                    gridInfo.labelClassName
+                                  )
+                                },
+                                column.title
+                              ),
+                              h(
+                                'div',
+                                {
+                                  class: classNames(
+                                    'min-w-0 text-sm text-[var(--tiger-text)] break-words',
+                                    gridInfo.valueClassName
+                                  )
+                                },
+                                [renderCardCellContent(column)]
+                              )
+                            ]
+                          )
+                        })
+                      )
+                    ]
+                  : bodyColumns.map((column) =>
+                      h('div', { key: column.key, class: tableResponsiveCardRowClasses }, [
+                        h('div', { class: tableResponsiveCardLabelClasses }, column.title),
+                        h('div', { class: tableResponsiveCardValueClasses }, [
+                          renderCardCellContent(column)
+                        ])
+                      ])
                     )
-                  : titleNode
+                const titleWithInlineControls =
+                  titleNode &&
+                  resolvedProps.cardSelectionPosition === 'title-inline' &&
+                  controls.length
+                    ? h(
+                        'div',
+                        {
+                          class: classNames(
+                            tableResponsiveCardTitleClasses,
+                            'flex items-center gap-3'
+                          )
+                        },
+                        [...controls, h('span', { class: 'min-w-0 flex-1' }, [titleContent])]
+                      )
+                    : titleNode
+                return [
+                  controls.length &&
+                  (!titleNode || resolvedProps.cardSelectionPosition !== 'title-inline')
+                    ? h('div', { class: 'mb-2 flex items-center gap-3' }, controls)
+                    : null,
+                  titleWithInlineControls,
+                  ...rows
+                ]
+              }
 
               const expandedContent =
                 resolvedProps.expandable && isExpanded && isRowExpandable
@@ -1102,12 +1111,7 @@ export const Table = defineComponent({
                 customCard !== undefined && customCard !== null
                   ? [customCard as VNodeChild]
                   : [
-                      controls.length &&
-                      (!titleNode || resolvedProps.cardSelectionPosition !== 'title-inline')
-                        ? h('div', { class: 'mb-2 flex items-center gap-3' }, controls)
-                        : null,
-                      titleWithInlineControls,
-                      ...rows,
+                      ...renderDefaultCardFields(),
                       expandedContent
                         ? h(
                             'div',
