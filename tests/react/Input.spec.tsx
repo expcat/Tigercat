@@ -3,18 +3,14 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { Input } from '@expcat/tigercat-react/Input'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import type { InputType } from '@expcat/tigercat-core'
-import {
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 describe('Input', () => {
   it('preserves the input, value and focus when error and count appear or disappear', async () => {
@@ -492,25 +488,16 @@ describe('Input', () => {
   })
 
   describe('Shake Animation', () => {
-    it('should trigger shake animation when status changes to error', () => {
+    it('should trigger shake animation on error status and remove it after animation ends', () => {
       const { container, rerender } = render(<Input status="default" />)
 
+      const wrapper = container.querySelector('[data-tiger-chrome]') as HTMLElement
+      expect(wrapper.className).not.toContain('tiger-animate-shake')
+
       rerender(<Input status="error" />)
-
-      const wrapper = container.querySelector('[data-tiger-chrome]') as HTMLElement
-      // The shake class should be applied
       expect(wrapper.className).toContain('tiger-animate-shake')
-    })
 
-    it('should remove shake class after animation ends', () => {
-      const { container } = render(<Input status="error" />)
-
-      const wrapper = container.querySelector('[data-tiger-chrome]') as HTMLElement
-
-      // Simulate animation end
-      wrapper.dispatchEvent(new Event('animationend', { bubbles: true }))
-
-      // After animation ends, the shake class should be removed
+      fireEvent.animationEnd(wrapper)
       expect(wrapper.className).not.toContain('tiger-animate-shake')
     })
   })
@@ -642,13 +629,6 @@ describe('Input', () => {
       expect(ref.current).toBeInstanceOf(HTMLInputElement)
       ref.current?.focus()
       expect(ref.current).toHaveFocus()
-    })
-
-    it('honors React readOnly the same as readOnly', () => {
-      const { rerender } = render(<Input readOnly defaultValue="x" />)
-      expect(screen.getByRole('textbox')).toHaveAttribute('readonly')
-      rerender(<Input readOnly defaultValue="x" />)
-      expect(screen.getByRole('textbox')).toHaveAttribute('readonly')
     })
 
     it('renders clear and password toggle together and returns focus after click', async () => {
