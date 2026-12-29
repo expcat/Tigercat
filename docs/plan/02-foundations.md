@@ -20,7 +20,6 @@
 | O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较              | C02-F06 | Result 用真实几何输出验证，移除常量自比。                                                                                                                                                       |
 | O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待                       | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。                                                                                                                                                      |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线                  | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。                                                                                                                                                 |
-| O279 | W5   | 测试 | Core 语言入口的 dist 字符集没有门禁守住                    | I01-F08 | 语言入口的 dist 文本回退成转义的非 ASCII 字符时 `pnpm publish:check` 失败，当前 UTF-8 产物通过。                                                                                                |
 | O349 | W5   | Core | 评估并统一 label resolver 纯空白文案回退规则（跨组件泛化） | I01-F78 | 盘点 Core 各 get*Labels resolver 中承载可访问名称、live region 状态播报与可见按钮/提示文案的字段，形成统一的纯空白回退口径与 clearText 类已批准例外清单，并在选定的 resolver 上落地与测试一致。 |
 
 ## 实施与验证
@@ -89,14 +88,6 @@
 - **收益（实测依据）**　两端组合状态交互各有独立接线，但当前专用 spec 中这两条接线未被触发。补充行为断言可降低回归风险，不声称减少测试时间或代码量。
 - **消费方与回归**　AppShell 两端组合 Layout、Sidebar、Tabs、PageHeader。两个独立组件的全部键盘、焦点与 a11y 接线不能因为本项合并而删掉。测试仅使用公开组件、按钮和 tab 的用户可观察结果，不改生产 API 或生成物。
 - **本地验证**　`pnpm exec vitest run tests/vue/AppShell.spec.ts tests/react/AppShell.spec.tsx`、`pnpm test:coverage:report`。
-
-### O279 Core 语言入口的 dist 字符集没有门禁守住
-
-- **现状**　O026 让 Core 的 tsup 以 `charset: 'utf8'` 输出（`packages/core/tsup.config.ts:15`），13 个 `dist/locales/<id>.js` 直接保存原始非 ASCII 文本，raw 合计 525,180 → 415,072 B，unpacked 少 110,187 B。现有门禁都看不到字符集回退：`pnpm size:check` 的 Size Limit preset 把入口重打成 ASCII，Vitest 走源码，`pnpm publish:check` 只在匹配 zh-CN 标记前用 `decodeNonAsciiEscapes`（`scripts/publish-check.mjs:998`）解码，ASCII 与 UTF-8 两种拼写都算通过。tsup 的 `charset` 若被删掉或改回默认，`pnpm quality:release`、`pnpm test`、`pnpm size:check` 与 `pnpm publish:check` 全部仍然通过，只有包体积测量能看到 unpacked 多出约 110 kB。来源是 O026 实现报告（2026-12-14）的范围外发现。
-- **实施**　在 `scripts/publish-check.mjs` 现有的 Core tarball 冒烟里加一条断言：解包后 13 个 `dist/locales/<id>.js` 的文本里没有码点不小于 U+0080 的 `\xNN` 或 `\uNNNN` 转义序列，失败时列出文件与第一处序列。断言读解包产物的原文，不经过 `decodeNonAsciiEscapes`。先临时去掉 `packages/core/tsup.config.ts` 的 `options.charset = 'utf8'` 并重建，确认断言失败；再恢复并重建，确认通过。不改 tsup 配置，不新增依赖，不改生成物。
-- **收益（实测依据）**　没有运行时收益。O026 的 unpacked 差 110,187 B（4,744,862 → 4,634,675 B）此前没有任何门禁守住，本项把它交给 `pnpm publish:check`。
-- **消费方与回归**　只改本地发布检查脚本，不改包产物、exports 与测试。`pnpm publish:check` 在当前 UTF-8 产物上继续通过，tarball 冒烟与四个示例的结果不变。
-- **本地验证**　`pnpm publish:check --skip-build`、`pnpm format:check`。
 
 ### O349 评估并统一 label resolver 纯空白文案回退规则（跨组件泛化）
 

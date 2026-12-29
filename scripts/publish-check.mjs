@@ -19,6 +19,7 @@ import { build as esbuild } from 'esbuild'
 
 import { readJson, readJsonc, writeJson } from './utils/files.mjs'
 import { assertSsrArtifacts } from './lib/ssr-artifacts.mjs'
+import { assertCoreLocaleUtf8 } from './lib/check-locale-charset.mjs'
 
 const rootDir = process.cwd()
 const argv = process.argv.slice(2)
@@ -719,6 +720,16 @@ async function verifyInstalledPackages(tempDir, version) {
   if (mcpVersion !== version) {
     throw new Error(`MCP package reports ${mcpVersion}, expected ${version}`)
   }
+
+  const coreLocaleDir = path.join(
+    tempDir,
+    'node_modules',
+    '@expcat',
+    'tigercat-core',
+    'dist',
+    'locales'
+  )
+  assertCoreLocaleUtf8(coreLocaleDir)
 }
 
 function toPortablePath(filePath) {
