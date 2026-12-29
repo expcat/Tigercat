@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Markdown 渲染：块起始判定不再把 U+2028/U+2029 当作标记分隔空白（O374）**　renderMarkdownToHtml 的标题、引用、围栏、分隔线、表格判定统一改用 `[^\S\n\u2028\u2029]`，isBlockStart 与主循环共用同一组正则。实测 `段落\n#\u2028中\u2028` 由误拆两段改为单段，57 组正常 Markdown 样本基点 vs 改后逐字节一致；本就按段落文本渲染的行（如信息串含空格的围栏、---中）改为段落续行。
+
 - **rich-text-engine 图片粘贴用例去固定睡眠（Core 测试，O341）（O341）**：`tests/core/rich-text-engine.spec.ts` 的 image paste lifecycle 用例删除固定 20 ms 的 `flushReader`，正向用例改为 `vi.waitFor` 同时等 img=1 且 changes=1；三条负向用例先 `vi.waitFor` 等 `readAsDataURL` 调用 1 次且 reader `readyState === DONE`，再保留 30 ms 真实观察窗口后同步断言 img / changes 为 0，注释说明不能对否定条件空等。独立实测 39 → 39 例、连续 3 次全过；反证 readyState 断言后三条负向用例全部失败（3 failed / 36 passed），证明前置等待非空转；生产端 `onload = null`、`abort()` 与 `destroyed` 守卫未动。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。
 
 - **tigercat-mcp-remote 远程健康态断言复用恢复会话（Core 测试，O261）（O261）**：`tests/core/tigercat-mcp-remote.spec.ts` 删除独立的 `--base-url` 握手用例，把工具清单、Grid 路由、非法引用 parent segments 断言迁入「失败-恢复」用例的同一 client，并新增缓存首读比对快照原文、置故障后二读 toEqual 首读的缓存命中断言，以及子进程已退出（ESRCH）与 failPaths 清空的收尾断言；`--doctor` 环境变量回退与本地 `--root` 用例独立保留。独立实测文件 12 → 11 例、stdio 会话 2 → 1、与 tigercat-mcp.spec 合计 20 例通过且连续 6 次无 flake；工具清单与缓存命中两组断言反证各 1 failed / 10 passed。共享门禁 coverage、special、a11y、types、lint、size 全过。

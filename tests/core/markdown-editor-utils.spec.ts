@@ -556,3 +556,94 @@ describe('markdown HTML escaping and hotkey modifier strictness (O371)', () => {
     })
   })
 })
+
+describe('U+2028/U+2029 separators do not trigger block starts (O374)', () => {
+  it('keeps standard headings, quotes, lists, fences, tables and rules unchanged', () => {
+    const cases: Array<[string, string]> = [
+      ['段落\n# 中\n后', '<p>段落</p>\n<h1>中</h1>\n<p>后</p>'],
+      ['段落\n###### 标题\n后', '<p>段落</p>\n<h6>标题</h6>\n<p>后</p>'],
+      ['段落\n#\t中\n后', '<p>段落</p>\n<h1>中</h1>\n<p>后</p>'],
+      ['段落\n#\u00a0中\n后', '<p>段落</p>\n<h1>中</h1>\n<p>后</p>'],
+      ['段落\n>\t中\n后', '<p>段落</p>\n<blockquote><p>中</p></blockquote>\n<p>后</p>'],
+      ['段落\n> 中\n> 下\n后', '<p>段落</p>\n<blockquote><p>中<br>下</p></blockquote>\n<p>后</p>'],
+      ['段落\n>中\n后', '<p>段落</p>\n<blockquote><p>中</p></blockquote>\n<p>后</p>'],
+      ['段落\n- 一\n- 二\n后', '<p>段落</p>\n<ul><li>一</li><li>二</li></ul>\n<p>后</p>'],
+      ['段落\n1. 一\n2. 二', '<p>段落</p>\n<ol><li>一</li><li>二</li></ol>'],
+      ['段落\n- \n- 空项前', '<p>段落</p>\n<ul><li></li><li>空项前</li></ul>'],
+      [
+        '段落\n```ts\n# 不是标题\n- 不是列表\n> 不是引用\n```\n后',
+        '<p>段落</p>\n<pre><code class="language-ts"># 不是标题\n- 不是列表\n&gt; 不是引用</code></pre>\n<p>后</p>'
+      ],
+      ['段落\n```\n#\n```', '<p>段落</p>\n<pre><code>#</code></pre>'],
+      [
+        '| a | b |\n| --- | --- |\n| c | d |',
+        '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table>'
+      ],
+      [
+        '段落\n| Header |\n| :---: |\n| **Row** |\n后',
+        '<p>段落</p>\n<table><thead><tr><th>Header</th></tr></thead><tbody><tr><td><strong>Row</strong></td></tr></tbody></table>\n<p>后</p>'
+      ],
+      ['段落\n---\n后', '<p>段落</p>\n<hr>\n<p>后</p>'],
+      ['段落\n- - -\n后', '<p>段落</p>\n<hr>\n<p>后</p>'],
+      [
+        '段落\n\n# 空行后标题\n\n> 引用',
+        '<p>段落</p>\n<h1>空行后标题</h1>\n<blockquote><p>引用</p></blockquote>'
+      ],
+      [
+        '####### 七个井号不是标题\n# 末尾井号#',
+        '<p>####### 七个井号不是标题</p>\n<h1>末尾井号#</h1>'
+      ],
+      [
+        '# 标题 \n> 引用 \n- 列表 \n1. 有序 ',
+        '<h1>标题</h1>\n<blockquote><p>引用 </p></blockquote>\n<ul><li>列表 </li></ul>\n<ol><li>有序 </li></ol>'
+      ]
+    ]
+    for (const [input, expected] of cases) {
+      expect(renderMarkdownToHtml(input)).toBe(expected)
+    }
+  })
+
+  it('does not treat U+2028 or U+2029 as marker separator whitespace', () => {
+    const cases: Array<[string, string]> = [
+      ['段落\n#\u2028中\u2028', '<p>段落<br>#\u2028中\u2028</p>'],
+      ['段落\n#\u2029中\u2029', '<p>段落<br>#\u2029中\u2029</p>'],
+      ['#\u2028中', '<p>#\u2028中</p>'],
+      ['#\u2029中', '<p>#\u2029中</p>'],
+      ['##\u2028中', '<p>##\u2028中</p>'],
+      ['段落\n#\u2028中\n后', '<p>段落<br>#\u2028中<br>后</p>'],
+      ['段落\n# 中\u2028尾', '<p>段落<br># 中\u2028尾</p>'],
+      ['段落\n>\u2028中\u2028', '<p>段落</p>\n<blockquote><p>\u2028中\u2028</p></blockquote>'],
+      ['段落\n>\u2029中\u2029', '<p>段落</p>\n<blockquote><p>\u2029中\u2029</p></blockquote>'],
+      ['段落\n>\u2028\n> 下', '<p>段落</p>\n<blockquote><p>下</p></blockquote>'],
+      ['段落\n```\u2028js\n中\n```', '<p>段落<br>```\u2028js<br>中</p>\n<pre><code></code></pre>'],
+      ['段落\n```\u2028\n中\n```', '<p>段落<br>```\u2028<br>中</p>\n<pre><code></code></pre>'],
+      ['段落\n```\u2029\n中\n```', '<p>段落<br>```\u2029<br>中</p>\n<pre><code></code></pre>'],
+      [
+        '段落\n```js\n中\n```\u2028\n后',
+        '<p>段落</p>\n<pre><code class="language-js">中\n```\u2028\n后</code></pre>'
+      ],
+      ['段落\n-\u2028-\u2028-', '<p>段落<br>-\u2028-\u2028-</p>'],
+      ['段落\n-\u2029-\u2029-', '<p>段落<br>-\u2029-\u2029-</p>'],
+      ['段落\n---\u2028', '<p>段落<br>---\u2028</p>'],
+      ['段落\n\u2028---', '<p>段落<br>\u2028---</p>'],
+      [
+        '段落\n\u2028| a | b |\n| --- | --- |\n后',
+        '<p>段落<br>\u2028| a | b |</p>\n<p>| --- | --- |<br>后</p>'
+      ],
+      [
+        '段落\n| a | b |\n| \u2028--- | --- |\n| c | d |\n后',
+        '<p>段落</p>\n<p>| a | b |</p>\n<p>| \u2028--- | --- |</p>\n<p>| c | d |<br>后</p>'
+      ]
+    ]
+    for (const [input, expected] of cases) {
+      expect(renderMarkdownToHtml(input)).toBe(expected)
+      expect(renderMarkdownToHtml(input)).toBe(expected)
+    }
+
+    for (const sep of ['\u2028', '\u2029']) {
+      expect(renderMarkdownToHtml(`段落\n> 引用${sep}中`)).toBe(
+        `<p>段落</p>\n<blockquote><p>引用${sep}中</p></blockquote>`
+      )
+    }
+  })
+})

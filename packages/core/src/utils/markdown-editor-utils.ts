@@ -161,17 +161,26 @@ function normalizeMarkdown(value: string): string {
 
 const UNORDERED_LIST_ITEM_PATTERN = /^[ \t]*[-*+][ \t]+(.*)$/
 const ORDERED_LIST_ITEM_PATTERN = /^[ \t]*\d+[.)][ \t]+(.*)$/
+const HEADING_PATTERN = /^(#{1,6})[^\S\n\u2028\u2029]+(.*)$/
+const BLOCKQUOTE_PATTERN = /^>[^\S\n\u2028\u2029]?/
+const CODE_FENCE_PATTERN = /^```[^\S\n\u2028\u2029]*([\w-]+)?[^\S\n\u2028\u2029]*$/
+const CODE_FENCE_CLOSE_PATTERN = /^```[^\S\n\u2028\u2029]*$/
+const HORIZONTAL_RULE_PATTERN =
+  /^[^\S\n\u2028\u2029]*([-*_])(?:[^\S\n\u2028\u2029]*\1){2,}[^\S\n\u2028\u2029]*$/
+const TABLE_ROW_START_PATTERN = /^[^\S\n\u2028\u2029]*\|/
+const TABLE_DIVIDER_PATTERN =
+  /^[^\S\n\u2028\u2029]*\|?[^\S\n\u2028\u2029]*:?-{3,}:?[^\S\n\u2028\u2029]*(\|[^\S\n\u2028\u2029]*:?-{3,}:?[^\S\n\u2028\u2029]*)*\|?[^\S\n\u2028\u2029]*$/
 
 function isBlockStart(line: string): boolean {
   return (
-    /^#{1,6}\s+/.test(line) ||
-    /^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line) ||
-    /^>\s?/.test(line) ||
+    HEADING_PATTERN.test(line) ||
+    HORIZONTAL_RULE_PATTERN.test(line) ||
+    BLOCKQUOTE_PATTERN.test(line) ||
     UNORDERED_LIST_ITEM_PATTERN.test(line) ||
     ORDERED_LIST_ITEM_PATTERN.test(line) ||
-    /^```/.test(line) ||
-    /^\s*\|/.test(line) ||
-    /^\s*\|?\s*:?-{3,}/.test(line)
+    CODE_FENCE_PATTERN.test(line) ||
+    TABLE_ROW_START_PATTERN.test(line) ||
+    TABLE_DIVIDER_PATTERN.test(line)
   )
 }
 
@@ -269,11 +278,7 @@ function renderTable(lines: string[], startIndex: number): { html: string; next:
   if (startIndex + 1 >= lines.length) return null
   const header = lines[startIndex]
   const divider = lines[startIndex + 1]
-  if (
-    !header.includes('|') ||
-    !divider.includes('|') ||
-    !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(divider)
-  ) {
+  if (!header.includes('|') || !divider.includes('|') || !TABLE_DIVIDER_PATTERN.test(divider)) {
     return null
   }
 
@@ -325,12 +330,12 @@ function renderMarkdownBlocks(markdown: string): string {
       continue
     }
 
-    const fence = line.match(/^```\s*([\w-]+)?\s*$/)
+    const fence = line.match(CODE_FENCE_PATTERN)
     if (fence) {
       const language = fence[1]
       const code: string[] = []
       index++
-      while (index < lines.length && !/^```\s*$/.test(lines[index])) {
+      while (index < lines.length && !CODE_FENCE_CLOSE_PATTERN.test(lines[index])) {
         code.push(lines[index])
         index++
       }
@@ -340,7 +345,7 @@ function renderMarkdownBlocks(markdown: string): string {
       continue
     }
 
-    const heading = line.match(/^(#{1,6})\s+(.*)$/)
+    const heading = line.match(HEADING_PATTERN)
     if (heading) {
       const level = heading[1].length
       blocks.push(`<h${level}>${renderMarkdownInline(heading[2].trim())}</h${level}>`)
@@ -348,16 +353,16 @@ function renderMarkdownBlocks(markdown: string): string {
       continue
     }
 
-    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+    if (HORIZONTAL_RULE_PATTERN.test(line)) {
       blocks.push('<hr />')
       index++
       continue
     }
 
-    if (/^>\s?/.test(line)) {
+    if (BLOCKQUOTE_PATTERN.test(line)) {
       const quote: string[] = []
-      while (index < lines.length && /^>\s?/.test(lines[index])) {
-        quote.push(lines[index].replace(/^>\s?/, ''))
+      while (index < lines.length && BLOCKQUOTE_PATTERN.test(lines[index])) {
+        quote.push(lines[index].replace(BLOCKQUOTE_PATTERN, ''))
         index++
       }
       blocks.push(`<blockquote>${renderMarkdownBlocks(quote.join('\n'))}</blockquote>`)
