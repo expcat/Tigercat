@@ -537,24 +537,6 @@ export const Table = defineComponent({
         ctx.virtualScrollTop.value = target
         pendingVirtualFocus.value = { row: index, column }
       }
-      // Never feed stretched cell geometry back into the table minimum.
-      const widths = ctx.displayColumns.value.map((column) =>
-        parseWidthToPx(ctx.columnWidth(column))
-      )
-      const minTableWidth = widths.reduce((sum, width) => sum + width, 0)
-      const columnSlice = virtualizeMiddleColumns({
-        columns: ctx.displayColumns.value,
-        widths,
-        scrollLeft: columnScrollLeft.value,
-        viewportWidth: typeof resolvedProps.width === 'number' ? resolvedProps.width : 0,
-        overscan: resolvedProps.overscan,
-        dir: config.value.direction === 'rtl' ? 'rtl' : 'ltr',
-        enabled: resolvedProps.virtualizeColumns
-      })
-      const columnEntries = columnSlice.active
-        ? getTableColumnRenderEntries(ctx.displayColumns.value, columnSlice)
-        : undefined
-
       const renderProps = {
         ...resolvedProps,
         emptyText: tableLabels.value.emptyText,
@@ -563,7 +545,6 @@ export const Table = defineComponent({
         interactiveRows:
           !!resolvedProps.rowSelection || typeof instance?.vnode.props?.onRowClick === 'function',
         virtualWindow,
-        columnEntries,
         selectionName: selectionGroupName,
         activeRowIndex: activeRowIndex.value,
         onActiveRowIndex: (index: number) => {
@@ -576,161 +557,179 @@ export const Table = defineComponent({
         selectionName?: string
         gridCell?: { row: number; column: number }
       }
+      const tableContent = (() => {
+        if (!showTableTree) return null
 
-      const shouldPinColumns =
-        resolvedProps.columnLockable ||
-        ctx.fixedColumnsInfo.value.hasFixedColumns ||
-        !!columnEntries
-      const colgroup = shouldPinColumns
-        ? h(
-            'colgroup',
-            getTableColgroup({
-              columns: columnEntries
-                ? columnEntries.map((entry) =>
-                    entry.kind === 'spacer'
-                      ? ({ key: entry.key, title: '', width: entry.width } as TableColumn)
-                      : entry.column
-                  )
-                : ctx.displayColumns.value,
-              frozenWidths: ctx.frozenColumnWidths.value,
-              columnWidths: ctx.widthMap.value,
-              size: resolvedProps.size,
-              hasSelectionColumn: hasTableSelectionColumn(resolvedProps.rowSelection),
-              expand: resolveTableExpandSlot(resolvedProps.expandable)
-            }).map((entry, index) =>
-              h('col', {
-                key: `${entry.key}-${index}`,
-                ...styleProp(entry.width ? { width: entry.width } : undefined)
-              })
-            )
-          )
-        : null
+        // Never feed stretched cell geometry back into the table minimum.
+        const widths = ctx.displayColumns.value.map((column) =>
+          parseWidthToPx(ctx.columnWidth(column))
+        )
+        const minTableWidth = widths.reduce((sum, width) => sum + width, 0)
+        const columnSlice = virtualizeMiddleColumns({
+          columns: ctx.displayColumns.value,
+          widths,
+          scrollLeft: columnScrollLeft.value,
+          viewportWidth: typeof resolvedProps.width === 'number' ? resolvedProps.width : 0,
+          overscan: resolvedProps.overscan,
+          dir: config.value.direction === 'rtl' ? 'rtl' : 'ltr',
+          enabled: resolvedProps.virtualizeColumns
+        })
+        const columnEntries = columnSlice.active
+          ? getTableColumnRenderEntries(ctx.displayColumns.value, columnSlice)
+          : undefined
+        const tableRenderProps = { ...renderProps, columnEntries }
 
-      const tableChildren = [
-        colgroup,
-        renderTableHeader(ctx, renderProps, slots, tableLabels.value),
-        renderTableBody(ctx, renderProps, slots, tableLabels.value),
-        renderSummaryRow(ctx, renderProps)
-      ]
-
-      const tableInner = h(
-        'table',
-        {
-          ref: tableRef,
-          'aria-label': resolvedProps.ariaLabel || tableLabels.value.tableAriaLabel,
-          'aria-rowcount': resolvedProps.virtual
-            ? String(ctx.paginatedData.value.length + 1)
-            : undefined,
-          'aria-colcount': resolvedProps.virtualizeColumns
-            ? String(ctx.displayColumns.value.length)
-            : undefined,
-          'data-keyboard-mode': resolvedProps.grid ? resolveTableKeyboardMode(true) : undefined,
-          'data-grid-cell': resolvedProps.grid
-            ? `${gridCell.value.row}-${gridCell.value.column}`
-            : undefined,
-          tabindex: resolvedProps.grid ? 0 : undefined,
-          onKeydown: resolvedProps.grid
-            ? (event: KeyboardEvent) => {
-                const next = nextGridCell({
-                  row: gridCell.value.row,
-                  column: gridCell.value.column,
-                  rowCount: ctx.paginatedData.value.length,
-                  columnCount: ctx.displayColumns.value.length,
-                  key: event.key
-                })
-                if (!next || !event.key.startsWith('Arrow')) return
-                if (next.row === gridCell.value.row && next.column === gridCell.value.column) {
-                  return
-                }
-                event.preventDefault()
-                const cell = tableRef.value?.querySelector<HTMLElement>(
-                  `[data-tiger-grid-cell="${next.row}-${next.column}"]`
-                )
-                if (cell) {
-                  cell.focus()
-                  gridCell.value = next
-                } else {
-                  if (
-                    virtualWindow &&
-                    (next.row < virtualWindow.startIndex || next.row > virtualWindow.endIndex)
-                  ) {
-                    focusVirtualRow(
-                      next.row,
-                      next.row > gridCell.value.row ? 'down' : 'up',
-                      next.column
-                    )
-                  }
-                  if (
-                    columnSlice.active &&
-                    !columnEntries?.some(
-                      (entry) =>
-                        entry.kind === 'column' &&
-                        entry.column === ctx.displayColumns.value[next.column]
-                    )
-                  ) {
-                    const offset = ctx.displayColumns.value
-                      .slice(0, next.column)
-                      .reduce(
-                        (total, column, index) => total + (column.fixed ? 0 : widths[index]),
-                        0
-                      )
-                    const target = config.value.direction === 'rtl' ? -offset : offset
-                    const scroller = effectiveVirtual ? virtualScrollerRef.value : wrapperRef.value
-                    if (scroller) scroller.scrollLeft = target
-                    columnScrollLeft.value = target
-                    pendingVirtualFocus.value = next
-                  }
-                }
-              }
-            : undefined,
-          class: classNames(
-            tableBaseClasses,
-            resolvedProps.responsiveMode === 'scroll'
-              ? getTableResponsiveTableClasses(
-                  resolvedProps.responsiveMode,
-                  resolvedProps.cardBreakpoint
-                )
-              : undefined,
-            resolvedProps.tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'
-          ),
-          ...styleProp(
-            (ctx.fixedColumnsInfo.value.hasFixedColumns || columnSlice.active) && minTableWidth
-              ? { minWidth: `${minTableWidth}px` }
-              : undefined
-          )
-        },
-        tableChildren
-      )
-
-      const virtualScrollerStyle = {
-        height:
-          typeof resolvedProps.virtualHeight === 'number'
-            ? `${resolvedProps.virtualHeight}px`
-            : resolvedProps.virtualHeight,
-        overflow: 'auto'
-      }
-      const onVirtualScroll = (e: Event) => {
-        const target = e.target as HTMLElement
-        ctx.virtualScrollTop.value = target.scrollTop
-        columnScrollLeft.value = target.scrollLeft
-      }
-
-      const tableContent =
-        showTableTree &&
-        (effectiveVirtual
+        const shouldPinColumns =
+          resolvedProps.columnLockable ||
+          ctx.fixedColumnsInfo.value.hasFixedColumns ||
+          !!columnEntries
+        const colgroup = shouldPinColumns
           ? h(
-              'div',
-              {
-                ref: virtualScrollerRef,
-                tabindex: 0,
-                role: 'region',
-                'aria-label': resolvedProps.ariaLabel || tableLabels.value.tableAriaLabel,
-                style: virtualScrollerStyle,
-                onScroll: onVirtualScroll
-              },
-              [tableInner]
+              'colgroup',
+              getTableColgroup({
+                columns: columnEntries
+                  ? columnEntries.map((entry) =>
+                      entry.kind === 'spacer'
+                        ? ({ key: entry.key, title: '', width: entry.width } as TableColumn)
+                        : entry.column
+                    )
+                  : ctx.displayColumns.value,
+                frozenWidths: ctx.frozenColumnWidths.value,
+                columnWidths: ctx.widthMap.value,
+                size: resolvedProps.size,
+                hasSelectionColumn: hasTableSelectionColumn(resolvedProps.rowSelection),
+                expand: resolveTableExpandSlot(resolvedProps.expandable)
+              }).map((entry, index) =>
+                h('col', {
+                  key: `${entry.key}-${index}`,
+                  ...styleProp(entry.width ? { width: entry.width } : undefined)
+                })
+              )
             )
-          : tableInner)
+          : null
+
+        const tableChildren = [
+          colgroup,
+          renderTableHeader(ctx, tableRenderProps, slots, tableLabels.value),
+          renderTableBody(ctx, tableRenderProps, slots, tableLabels.value),
+          renderSummaryRow(ctx, tableRenderProps)
+        ]
+
+        const tableInner = h(
+          'table',
+          {
+            ref: tableRef,
+            'aria-label': resolvedProps.ariaLabel || tableLabels.value.tableAriaLabel,
+            'aria-rowcount': resolvedProps.virtual
+              ? String(ctx.paginatedData.value.length + 1)
+              : undefined,
+            'aria-colcount': resolvedProps.virtualizeColumns
+              ? String(ctx.displayColumns.value.length)
+              : undefined,
+            'data-keyboard-mode': resolvedProps.grid ? resolveTableKeyboardMode(true) : undefined,
+            'data-grid-cell': resolvedProps.grid
+              ? `${gridCell.value.row}-${gridCell.value.column}`
+              : undefined,
+            tabindex: resolvedProps.grid ? 0 : undefined,
+            onKeydown: resolvedProps.grid
+              ? (event: KeyboardEvent) => {
+                  const next = nextGridCell({
+                    row: gridCell.value.row,
+                    column: gridCell.value.column,
+                    rowCount: ctx.paginatedData.value.length,
+                    columnCount: ctx.displayColumns.value.length,
+                    key: event.key
+                  })
+                  if (!next || !event.key.startsWith('Arrow')) return
+                  if (next.row === gridCell.value.row && next.column === gridCell.value.column) {
+                    return
+                  }
+                  event.preventDefault()
+                  const cell = tableRef.value?.querySelector<HTMLElement>(
+                    `[data-tiger-grid-cell="${next.row}-${next.column}"]`
+                  )
+                  if (cell) {
+                    cell.focus()
+                    gridCell.value = next
+                  } else {
+                    if (
+                      virtualWindow &&
+                      (next.row < virtualWindow.startIndex || next.row > virtualWindow.endIndex)
+                    ) {
+                      focusVirtualRow(
+                        next.row,
+                        next.row > gridCell.value.row ? 'down' : 'up',
+                        next.column
+                      )
+                    }
+                    if (
+                      columnSlice.active &&
+                      !columnEntries?.some(
+                        (entry) =>
+                          entry.kind === 'column' &&
+                          entry.column === ctx.displayColumns.value[next.column]
+                      )
+                    ) {
+                      const offset = ctx.displayColumns.value
+                        .slice(0, next.column)
+                        .reduce(
+                          (total, column, index) => total + (column.fixed ? 0 : widths[index]),
+                          0
+                        )
+                      const target = config.value.direction === 'rtl' ? -offset : offset
+                      const scroller = effectiveVirtual
+                        ? virtualScrollerRef.value
+                        : wrapperRef.value
+                      if (scroller) scroller.scrollLeft = target
+                      columnScrollLeft.value = target
+                      pendingVirtualFocus.value = next
+                    }
+                  }
+                }
+              : undefined,
+            class: classNames(
+              tableBaseClasses,
+              resolvedProps.responsiveMode === 'scroll'
+                ? getTableResponsiveTableClasses(
+                    resolvedProps.responsiveMode,
+                    resolvedProps.cardBreakpoint
+                  )
+                : undefined,
+              resolvedProps.tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'
+            ),
+            ...styleProp(
+              (ctx.fixedColumnsInfo.value.hasFixedColumns || columnSlice.active) && minTableWidth
+                ? { minWidth: `${minTableWidth}px` }
+                : undefined
+            )
+          },
+          tableChildren
+        )
+
+        if (!effectiveVirtual) return tableInner
+        return h(
+          'div',
+          {
+            ref: virtualScrollerRef,
+            tabindex: 0,
+            role: 'region',
+            'aria-label': resolvedProps.ariaLabel || tableLabels.value.tableAriaLabel,
+            style: {
+              height:
+                typeof resolvedProps.virtualHeight === 'number'
+                  ? `${resolvedProps.virtualHeight}px`
+                  : resolvedProps.virtualHeight,
+              overflow: 'auto'
+            },
+            onScroll: (e: Event) => {
+              const target = e.target as HTMLElement
+              ctx.virtualScrollTop.value = target.scrollTop
+              columnScrollLeft.value = target.scrollLeft
+            }
+          },
+          [tableInner]
+        )
+      })()
 
       const cardContent = (() => {
         if (!showCardTree) return null
@@ -872,10 +871,9 @@ export const Table = defineComponent({
                 )
               }
 
+              const titleContent = titleColumn ? renderCardCellContent(titleColumn) : null
               const titleNode = titleColumn
-                ? h('div', { class: tableResponsiveCardTitleClasses }, [
-                    renderCardCellContent(titleColumn)
-                  ])
+                ? h('div', { class: tableResponsiveCardTitleClasses }, [titleContent])
                 : null
 
               const rows = hasCustomCardLayout.value
@@ -1048,12 +1046,7 @@ export const Table = defineComponent({
                           'flex items-center gap-3'
                         )
                       },
-                      [
-                        ...controls,
-                        h('span', { class: 'min-w-0 flex-1' }, [
-                          renderCardCellContent(titleColumn!)
-                        ])
-                      ]
+                      [...controls, h('span', { class: 'min-w-0 flex-1' }, [titleContent])]
                     )
                   : titleNode
 

@@ -2309,3 +2309,155 @@ describe('O192 body column entries reuse', () => {
     expect(container.querySelector('colgroup')).toBeNull()
   })
 })
+
+describe('D049 lazy table tree and inline title reuse in card mode', () => {
+  const d049Rows = Array.from({ length: 40 }, (_, i) => ({
+    id: 'r' + i,
+    a: 'A' + i,
+    b: i,
+    c: 'C' + i,
+    d: i + 1
+  }))
+  const d049Keys = ['a', 'b', 'c', 'd']
+
+  function makeD049Counters() {
+    const cellCalls = [0, 0, 0, 0]
+    const slotCalls = [0, 0, 0, 0]
+    const renderHeaderCalls = [0, 0, 0, 0]
+    const headerSlotCalls = [0, 0]
+    const summaryReads = { count: 0 }
+    const summaryData: Record<string, unknown> = {}
+    d049Keys.forEach((key, i) => {
+      Object.defineProperty(summaryData, key, {
+        enumerable: true,
+        get() {
+          summaryReads.count++
+          return i
+        }
+      })
+    })
+    const cols: TableColumn[] = d049Keys.map((key, i) => ({
+      key,
+      title: 'H' + key,
+      cardTitle: i === 0,
+      render: (record) => {
+        cellCalls[i]++
+        return String(record[key])
+      },
+      renderHeader: () => {
+        renderHeaderCalls[i]++
+        return 'RH' + key
+      }
+    }))
+    const slots: Record<string, (...args: never[]) => unknown> = {}
+    d049Keys.forEach((key, i) => {
+      slots['cell-' + key] = ((scope: { record: Record<string, unknown> }) => {
+        slotCalls[i]++
+        return 'S' + String(scope.record[key])
+      }) as never
+      if (i < 2) {
+        slots['header-' + key] = (() => {
+          headerSlotCalls[i]++
+          return 'HS' + key
+        }) as never
+      }
+    })
+    return {
+      cols,
+      slots,
+      cellCalls,
+      slotCalls,
+      renderHeaderCalls,
+      headerSlotCalls,
+      summaryReads,
+      summaryData
+    }
+  }
+
+  it('skips hidden table body/header/summary callbacks in card mode and keeps table mode calls unchanged', async () => {
+    const c = makeD049Counters()
+    const baseProps: Record<string, unknown> = {
+      columns: c.cols,
+      dataSource: d049Rows,
+      rowKey: 'id',
+      responsiveMode: 'card',
+      cardViewport: true,
+      cardItemHeight: 40,
+      virtualHeight: 120,
+      pagination: false,
+      rowSelection: { type: 'checkbox' },
+      cardSelectionPosition: 'title-inline',
+      summaryRow: { show: true, data: c.summaryData }
+    }
+    const { container, rerender } = await renderSettled(baseProps, { slots: c.slots })
+    const win = container
+      .querySelector('[data-tiger-table-mobile="card"]')!
+      .getAttribute('data-tiger-card-window')!
+    const [start, end] = win.split('-').map(Number)
+    const mountedCards = end - start
+    expect(container.querySelectorAll('[data-tiger-card-item]')).toHaveLength(mountedCards)
+
+    // Column 0 (title-inline title) used to be evaluated twice per card.
+    expect(c.slotCalls).toEqual(d049Keys.map(() => mountedCards))
+    expect(c.cellCalls).toEqual([0, 0, 0, 0])
+    expect(c.renderHeaderCalls).toEqual([0, 0, 0, 0])
+    expect(c.headerSlotCalls).toEqual([0, 0])
+    c.summaryReads.count = 0
+
+    c.slotCalls.fill(0)
+    await rerender({ ...baseProps, cardFieldGap: 'gap-6' })
+    expect(c.slotCalls).toEqual(d049Keys.map(() => mountedCards))
+    expect(c.summaryReads.count).toBe(0)
+    c.summaryReads.count = 0
+
+    c.slotCalls.fill(0)
+    await rerender({
+      ...baseProps,
+      cardViewport: false,
+      cardSelectionPosition: 'controls-row'
+    })
+    expect(container.querySelector('table')).toBeInTheDocument()
+    expect(c.slotCalls).toEqual([40, 40, 40, 40])
+    expect(c.renderHeaderCalls).toEqual([0, 0, 1, 1])
+    expect(c.headerSlotCalls).toEqual([1, 1])
+    expect(c.summaryReads.count).toBe(4)
+  })
+
+  it('evaluates title-inline title column once per card without slots and during SSR', async () => {
+    const c = makeD049Counters()
+    const rows = d049Rows.slice(0, 6)
+    const { container } = await renderSettled({
+      columns: c.cols,
+      dataSource: rows,
+      rowKey: 'id',
+      responsiveMode: 'card',
+      cardViewport: true,
+      pagination: false,
+      rowSelection: { type: 'checkbox' },
+      cardSelectionPosition: 'title-inline',
+      summaryRow: { show: true, data: c.summaryData }
+    })
+    expect(container.querySelectorAll('[data-tiger-card-item]')).toHaveLength(6)
+    expect(c.cellCalls).toEqual([6, 6, 6, 6])
+    expect(c.renderHeaderCalls).toEqual([0, 0, 0, 0])
+
+    const ssrC = makeD049Counters()
+    const ssrHtml = await renderToString(
+      h(Table, {
+        columns: ssrC.cols,
+        dataSource: rows,
+        rowKey: 'id',
+        responsiveMode: 'card',
+        cardViewport: true,
+        pagination: false,
+        rowSelection: { type: 'checkbox' },
+        cardSelectionPosition: 'title-inline',
+        summaryRow: { show: true, data: ssrC.summaryData }
+      })
+    )
+    expect(ssrHtml).not.toContain('<table')
+    expect(ssrC.cellCalls).toEqual([6, 6, 6, 6])
+    expect(ssrC.renderHeaderCalls).toEqual([0, 0, 0, 0])
+    expect(ssrC.summaryReads.count).toBe(0)
+  })
+})

@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, fireEvent } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { Table } from '@expcat/tigercat-react/Table'
@@ -2152,5 +2153,166 @@ describe('O192 body column entries reuse', () => {
     expect(bodyRows[0].lastElementChild?.getAttribute('data-tiger-grid-cell')).toBe('0-0')
     expect(bodyRows[29].children[2]?.getAttribute('data-tiger-grid-cell')).toBe('29-2')
     expect(container.querySelector('colgroup')).toBeNull()
+  })
+})
+
+describe('D049 lazy table tree in card mode', () => {
+  const d049Rows = Array.from({ length: 40 }, (_, i) => ({
+    id: 'r' + i,
+    a: 'A' + i,
+    b: i,
+    c: 'C' + i,
+    d: i + 1
+  }))
+  const d049Keys = ['a', 'b', 'c', 'd']
+
+  function makeD049Counters() {
+    const cellCalls = [0, 0, 0, 0]
+    const headerCalls = [0, 0]
+    const summaryReads = { count: 0 }
+    const summaryData: Record<string, unknown> = {}
+    d049Keys.forEach((key, i) => {
+      Object.defineProperty(summaryData, key, {
+        enumerable: true,
+        get() {
+          summaryReads.count++
+          return i
+        }
+      })
+    })
+    const cols: TableColumn[] = d049Keys.map((key, i) => ({
+      key,
+      title: 'H' + key,
+      cardTitle: i === 0,
+      render: (record) => {
+        cellCalls[i]++
+        return String(record[key])
+      },
+      renderHeader:
+        i < 2
+          ? () => {
+              headerCalls[i]++
+              return 'RH' + key
+            }
+          : undefined
+    }))
+    return { cols, cellCalls, headerCalls, summaryReads, summaryData }
+  }
+
+  it('skips hidden table renderers in card mode and preserves them in visible table mode', () => {
+    const cardCounters = makeD049Counters()
+    const { container, rerender } = render(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport
+        cardItemHeight={40}
+        virtualHeight={120}
+        pagination={false}
+        rowSelection={{ type: 'checkbox' }}
+        cardSelectionPosition="title-inline"
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+
+    expect(container.querySelector('table')).toBeNull()
+    const windowAttr = container
+      .querySelector('[data-tiger-table-mobile="card"]')!
+      .getAttribute('data-tiger-card-window')!
+    const [start, end] = windowAttr.split('-').map(Number)
+    const mountedCards = end - start
+    expect(container.querySelectorAll('[data-tiger-card-item]')).toHaveLength(mountedCards)
+    expect(cardCounters.cellCalls).toEqual(d049Keys.map(() => mountedCards))
+    expect(cardCounters.headerCalls).toEqual([0, 0])
+    expect(cardCounters.summaryReads.count).toBe(0)
+
+    cardCounters.cellCalls.fill(0)
+    rerender(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport
+        cardFieldGap="gap-6"
+        cardItemHeight={40}
+        virtualHeight={120}
+        pagination={false}
+        rowSelection={{ type: 'checkbox' }}
+        cardSelectionPosition="title-inline"
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+    expect(cardCounters.cellCalls).toEqual(d049Keys.map(() => mountedCards))
+    expect(cardCounters.headerCalls).toEqual([0, 0])
+    expect(cardCounters.summaryReads.count).toBe(0)
+
+    cardCounters.cellCalls.fill(0)
+    rerender(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport={false}
+        pagination={false}
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+    expect(container.querySelector('table')).toBeInTheDocument()
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(d049Rows.length)
+    expect(cardCounters.cellCalls).toEqual([40, 40, 40, 40])
+    expect(cardCounters.headerCalls).toEqual([1, 1])
+    expect(cardCounters.summaryReads.count).toBe(4)
+  })
+
+  it('skips hidden table renderers with custom renderCard and during SSR', () => {
+    const cardCounters = makeD049Counters()
+    const { container } = render(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport
+        pagination={false}
+        renderCard={({ record }) => <div data-custom-card="">{String(record.a)}</div>}
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+    expect(container.querySelectorAll('[data-custom-card]')).toHaveLength(d049Rows.length)
+    expect(cardCounters.cellCalls).toEqual([0, 0, 0, 0])
+    expect(cardCounters.headerCalls).toEqual([0, 0])
+    expect(cardCounters.summaryReads.count).toBe(0)
+
+    for (const cardViewport of [undefined, true, false] as const) {
+      const ssrCounters = makeD049Counters()
+      const html = renderToString(
+        <Table
+          columns={ssrCounters.cols}
+          dataSource={d049Rows}
+          rowKey="id"
+          responsiveMode="card"
+          cardViewport={cardViewport}
+          pagination={false}
+          rowSelection={{ type: 'checkbox' }}
+          cardSelectionPosition="title-inline"
+          summaryRow={{ show: true, data: ssrCounters.summaryData }}
+        />
+      )
+      if (cardViewport === true) {
+        expect(html).not.toContain('<table')
+        expect(ssrCounters.cellCalls).toEqual(d049Keys.map(() => d049Rows.length))
+        expect(ssrCounters.headerCalls).toEqual([0, 0])
+        expect(ssrCounters.summaryReads.count).toBe(0)
+      } else {
+        expect(html).toContain('<table')
+        expect(ssrCounters.cellCalls).toEqual([40, 40, 40, 40])
+        expect(ssrCounters.headerCalls).toEqual([1, 1])
+        expect(ssrCounters.summaryReads.count).toBe(4)
+      }
+    }
   })
 })

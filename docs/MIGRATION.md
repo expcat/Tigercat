@@ -3935,6 +3935,110 @@ React 和 Vue 的 Tree 现在复用同一轮搜索的匹配结果。`filterFn` �
 
 要立即接受移动，用上面的双向绑定。若要先校验或保存，保留 `:tree-data="items"` 并监听 `@update:tree-data="acceptTree"`，只在获准后将新数组赋给 `items`。有效拖放仍依次触发一次 `update:treeData(nextTree)` 和一次 `drop({ dragKey, dropKey, dropPosition, treeData: nextTree })`。两者提供同一份提议，收到 `drop` 时父级可能尚未接受。
 
+### D049 卡片模式不再执行隐藏表格渲染及 Vue 内联标题重复求值
+
+双端 `Table` 在 `responsiveMode="card"` 且实际显示卡片树（`cardViewport={true}` / `:card-viewport="true"`，或响应式断点匹配卡片视口使组件处于卡片视口）时，只在显示表格树的分支内创建表头、表体、summary 行及表格 `<table>` 节点，不再提前构造表格树 JSX / VNode。O191 起卡片模式的 DOM 中本来就没有隐藏的 `<table>`，但此前组件在判断显示哪棵树之前就构造了完整表格树内容，导致每次卡片渲染仍执行一遍整页表格树的渲染回调。
+
+**行为变化**
+
+- **表格树的 `column.render` / Vue 单元格插槽调用消失**：React `column.render` 与 Vue `cell-<key>` 插槽（或列 `render`）不再为未显示的表格树求值。注意卡片自身的字段值默认仍复用 `column.render` / `cell-<key>` 插槽渲染，所以卡片模式下 `column.render` 的总次数通常不是 0，而是恰好等于当前已挂载卡片实际需要渲染的字段次数（见下方关系说明）。React 传 `renderCard` 时卡片本身不调用 `column.render`，改后卡片模式下 `column.render` 为 0 次。（Vue 传 `renderCard` prop 或 `#card` 插槽自定义整张卡片时，默认标题与 body 字段在当前实现中仍会先求值再被自定义卡片替换，这部分卡片侧预计算次数不在本次范围内，只是同样减少了隐藏表格的那 4,000 次。）
+- **表头与 summary 渲染回调不再执行**：`renderHeader`、Vue `header-<key>` 插槽、自定义筛选器 `column.filter.render`（它只在表头筛选 UI 中调用）以及 `renderSummaryRow` 中的 `summaryRow` 汇总计算（含 `summaryRow.data` 字段 getter / 值的读取）在卡片模式下均不再执行。卡片模式顶部工具条自身的全选框、排序 Select 与分页保持原样。
+- **Vue `title-inline` 不再二次调用标题渲染**：`cardSelectionPosition="title-inline"` 且存在选择/展开控件时，每张卡片的标题列 `renderCardCellContent(titleColumn)`（即标题列的 `column.render` 或 `cell-<key>` 插槽）只计算一次并复用给内联标题容器。仅统计这一项重复调用：标题列由每卡 2 次降为每卡 1 次（本项单独统计，不与整表 cell render 次数相加）。
+- **卡片自身字段渲染与 `column.render` 的关系**：默认卡片布局中，标题字段调用 `column.render` / `cell-<key>` 插槽 1 次，每个可见 body 字段再各调用 1 次。因此若 `F` 为使用 `column.render` / 单元格插槽的可见卡片字段数（含标题列），单次渲染 pass 下卡片侧调用恰为 `卡片数 × F`（`controls-row` 与 `title-inline` 在修复后均满足此式）。非窗口回退（未提供合法的 `cardItemHeight` 或 `virtualHeight` 等导致完整渲染当前页卡片）时「卡片数」为当前页全部行数（如未分页的 1,000 行），否则为 O191 卡片窗口实际挂载的卡片数（随 `virtualHeight` 与实测 stride 决定，不写死 5 / 8）。
+- **不变场景**：可见表格模式（`responsiveMode="table"` 或 `"scroll"`）与 `responsiveMode="card"` 的非卡片视口（`cardViewport={false}` 或断点未命中）下，所有 `column.render`、Vue 单元格插槽、表头 renderer、`filter.render` 与 `summaryRow` 求值的次数和内容均与旧版一致。公开 props、事件、类型与导出签名不变，卡片 DOM 结构（O191 的 scrollport、上下 `aria-hidden` spacer、`data-tiger-card-item` 等）不变。SSR 输出 HTML 在新旧版之间逐字节一致（包括 `cardViewport=true` 的卡片 SSR HTML）。
+
+**实测调用次数（生产 `dist`，Chromium，1,000 行 × 4 列）**
+
+输入：1,000 行 × 4 列，4 列均带计数 `column.render` / `cell-c0`…`cell-c3` 插槽，第 0 列 `cardTitle`，`rowSelection={{ type: 'checkbox' }}`，`summaryRow` 的 4 个字段用 getter 计数，`cardItemHeight=40`、`virtualHeight=200`（实测 stride 66px，初始窗口 `0-4` 即 4 张卡）。React/Vue 默认卡片布局下 `F=4`。
+
+| 场景与份额                                                                                    | React `column.render`（旧 → 新） | Vue 单元格插槽合计（旧 → 新）  | `renderHeader` / Vue `header-*` 插槽（旧 → 新） | `filter.render`（旧 → 新） | `summaryRow.data` 字段读取（旧 → 新） |
+| --------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------ | ----------------------------------------------- | -------------------------- | ------------------------------------- |
+| 卡片模式：改 `cardFieldGap`（表格树份额）                                                     | 4,000 → **0**                    | 4,000 → **0**                  | 各 1（共 2）→ **0**                             | 1 → **0**                  | 4 → **0**                             |
+| 卡片模式：改 `cardFieldGap`（卡片侧合计）                                                     | 16（4 卡 × 4 列）→ 16            | 16 → 16                        | 0 → 0                                           | 0 → 0                      | 0 → 0                                 |
+| 卡片模式：初始挂载合计（含几何测量二次渲染）                                                  | 8,000 + 44 → **44**              | 8,000 + 44 → **44**            | 4 / 各 2 → **0**                                | 2 → **0**                  | 8 → **0**                             |
+| 卡片模式：窗口内滚动到 `scrollTop=660`                                                        | 8,000 + 48 → **48**（6 卡）      | 4,000 + 24 → **24**（6 卡）    | 各 2 / 各 1 → **0**                             | 2 / 1 → **0**              | 8 / 4 → **0**                         |
+| 同页可见表格模式 `responsiveMode="table"`：初始挂载                                           | 4,000 → **4,000**                | 4,000 → **4,000**              | 各 1 → 各 1                                     | 1 → 1                      | 4 → 4                                 |
+| 同页可见表格模式 `responsiveMode="table"`：改一次 `cardFieldGap`（React 2 pass / Vue 1 pass） | React [2000]*4（共 8,000）→ 不变 | Vue [1000]*4（共 4,000）→ 不变 | React 各 2 / Vue slot 各 1 → 不变               | React 2 / Vue 1 → 不变     | React 8 / Vue 4 → 不变                |
+
+Vue `title-inline` 下标题列 `c0` 单列在**卡片侧**的调用（单独列出，不与整表求和，4 张卡窗口）：
+
+- 初始挂载：`[22, 11, 11, 11]` → **`[11, 11, 11, 11]`**（`c0` 每卡 2 次降为 1 次，多 pass 合计随卡片 pass 次数；其余 3 列不变）。
+- 改一次 `cardFieldGap`（单 pass）：`c0` 由 **8 → 4**，其余列保持 **4**；合计 20 → **16**。
+- 窗口内滚动（挂载 6 张卡）：`c0` 卡片侧由 **12 → 6**，其余列保持 **6**；合计 30 → **24**。
+
+非窗口回退（1,000 张卡全挂载，单次表格构造消除 4,000 次不可见 cell render）：Vue 单次 `cardFieldGap` 更新由每列 2,000 次（隐藏表 1,000 + 卡片 1,000，4 列共 8,000）降为每列 **1,000** 次（4 列共 **4,000**，全部为卡片自身需要），单次更新净消除 **4,000** 次不可见 cell render。React 非窗口回退在 `flushSync` 改 `cardFieldGap` 时基点自身产生 2 个 pass（表格树份额 8,000、卡片份额 8,000），改后表格树份额降为 **0**、卡片侧保持 8,000 不变（单次 pass 推导同样消除 4,000 次）。
+
+**迁移示例（可独立重放）**
+
+以下固定 30 行输入，显式指定 `cardViewport` 避免服务端视口差异，用 Node 在 SSR 单 pass 下核对回调次数（在 Vue 中使用 `cell-c0`…`cell-c3` 插槽；React 中在列 `render` 计数）。实测结果：
+
+- `cardViewport: true`（卡片分支，开 `rowSelection` 与 `cardSelectionPosition: 'title-inline'`）：
+  - React 旧版 `column.render` 每列 60 次（隐藏表 30 + 卡片 30），`renderHeader` 合计 4 次；新版每列 **30** 次，`renderHeader` **0** 次。
+  - Vue 旧版 `cell-c0`（标题列）插槽 90 次、`cell-c1`/`c2`/`c3` 各 60 次；新版 4 个插槽各 **30** 次。`header-c0`～`header-c3` 四个表头插槽旧版各 1 次（合计 4 次）、新版 **0** 次。
+  - 两种版本在该输入下生成的 SSR HTML **完全相同**（实测 React 均 56,559 字节、Vue 均 57,463 字节）。
+- `cardViewport: false`（可见表格分支）相同输入下：新旧版 React `column.render` 均为每列 **30** 次、`renderHeader` 合计 **4** 次；Vue `cell-*` 插槽均为各 **30** 次。SSR HTML 逐字节相同。
+
+```diff
+  // 30 行 rows，4 列 columns（第 0 列 cardTitle: true，均定义 render 计数）；卡片 props：
+  const props = {
+    columns, dataSource: rows, rowKey: 'id', pagination: false,
+    responsiveMode: 'card', cardViewport: true,
+    rowSelection: { type: 'checkbox' }, cardSelectionPosition: 'title-inline'
+  }
+- // 旧版行为：React 每列 render 调用 60 次、renderHeader 4 次；
+- //          Vue cell-c0 插槽 90 次、其余 cell-* 各 60 次。
++ // 新版行为：React 每列 render 调用 30 次、renderHeader 0 次；
++ //          Vue 全部 cell-* 插槽各 30 次、header 插槽 0 次。
+```
+
+**调用方迁移要求：渲染函数保持纯计算，把副作用移到事件或生命周期**
+
+`column.render`、Vue 单元格插槽、`renderHeader` / `header-<key>`、`filter.render` 与 `summaryRow` 计算随时可能因组件重渲染被再次调用，其调用次数属于内部实现细节而非公开契约。D049 后卡片模式不再执行隐藏表格那一份调用，Vue `title-inline` 也不再重复执行一次。如果你的旧代码依赖这些回调的**调用次数、调用顺序或副作用**（例如在 render 中写外部计数器、修改 ref/Map、发请求、打埋点、操作外部缓存），升级后次数或顺序会改变，必须迁移：
+
+1. 让 `render` / 单元格插槽只做纯计算并返回节点或文本。
+2. 与数据或配置变化相关的副作用，React 移到 `useEffect`（依赖对应 `props`/`state`），Vue 移到 `setup` 中的 `watch` / `watchEffect`。
+3. 与用户交互相关的副作用，移到组件事件回调：React 的 `onRowClick`、`onSelectionChange`、`onChange`、`onSortChange`、`onFilterChange`，或 Vue 的 `@row-click`、`@selection-change`、`@change`、`@sort-change`、`@filter-change`。
+4. 只在挂载时执行一次的副作用，移到 React `useEffect(() => { ... }, [])` 或 Vue `onMounted`。
+
+迁移前后对照（React；Vue 同理把 `useEffect` 换成 `watch`、`onRowClick` 换成 `@row-click`）：
+
+```diff
+- // 旧写法：在 render 内做副作用，并隐式依赖隐藏表格也会调用它
+- let exposureCount = 0
+- const indexMap = new Map()
+- const columns = [{
+-   key: 'name', title: 'Name',
+-   render: (row) => {
+-     indexMap.set(row.id, row)     // render 内写外部状态
+-     exposureCount++               // 卡片模式旧版被隐藏表格放大一倍
+-     return <span>{row.name}</span>
+-   }
+- }]
++ // 新写法：render 纯计算，副作用移到 useEffect 和事件回调
++ const indexMap = new Map()
++ const columns = [{
++   key: 'name', title: 'Name',
++   render: (row) => <span>{row.name}</span>
++ }]
++
++ function TableWithEffects({ rows, onExposure }) {
++   useEffect(() => {
++     for (const row of rows) indexMap.set(row.id, row)
++   }, [rows])
++   return (
++     <Table
++       columns={columns} dataSource={rows} rowKey="id"
++       responsiveMode="card"
++       onRowClick={(row) => onExposure(row.id)}
++     />
++   )
++ }
+```
+
+上面这组 30 行示例在 Chromium 客户端实测（`responsiveMode="card"`、`cardViewport: true`、`cardItemHeight=40`、`virtualHeight=200`，卡片窗口初始 30 张中挂载前若干张）：挂载后 `indexMap.size` 旧版与新版均为 `30`，点击第一张卡片后触发 `onRowClick`/`@row-click` 均恰好 **1** 次（`exposureCount` 均为 1），把 `dataSource` 更新为 31 行后 `indexMap.size` 均变为 **31**。同时单次副作用计数不再受隐藏表格污染：React `render` 内计数在挂载时由 60 降为 30（Vue 单元格插槽计数同样由 60 降为 30）；执行「点击一次 + 追加一行」后，React 的纯 render 计数由旧版 184 次降为 **92** 次、Vue 插槽计数由 122 次降为 **61** 次，而外部副作用结果完全一致。反过来，若保留旧写法不迁移，在卡片窗口模式下升级后 `indexMap.size` 会从 30 变成 **14**（只剩窗口内已挂载卡片写入的条目，实测 React 与 Vue 相同），这正是要求迁移的原因。
+
+本决策没有删除公开名。
+
 ### D050 React Table 切换到卡片后按可见记录选择和展开
 
 虚拟表格滚动后切到卡片，React Table 以前会从当前页第一行开始取键和源下标。现在 `onSelectionChange` 和 `onExpandChange` 返回可见记录的键，`onRowClick`、`renderCard`、`cardClassName`、列渲染和展开内容收到该记录在 `dataSource` 中的下标。例如行键为 0 到 29、卡片窗口为 `[8, 15)` 时，选择首卡返回 `[8]`，此前返回 `[0]`。
