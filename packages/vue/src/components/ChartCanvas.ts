@@ -22,6 +22,7 @@ import {
   isChartPlotEmpty,
   mergeStyleValues,
   resolveResponsiveChartSize,
+  sanitizeChartSize,
   type ChartCanvasProps,
   type ChartCanvasSize,
   type ChartPadding
@@ -87,7 +88,15 @@ export const ChartCanvas = defineComponent({
       classNames(chartCanvasBaseClasses, coerceClassValue(attrs.class), props.className)
     )
 
-    const svgStyle = computed(() => mergeStyleValues(attrs.style))
+    const svgStyle = computed(() =>
+      mergeStyleValues(
+        attrs.style,
+        props.responsive ? { position: 'absolute', top: 0, left: 0 } : undefined
+      )
+    )
+    const anchorHeight = computed(
+      () => sanitizeChartSize({ width: props.width, height: props.height }).height
+    )
 
     const syncResponsiveObserver = () => {
       if (!props.responsive) {
@@ -138,6 +147,20 @@ export const ChartCanvas = defineComponent({
           'data-chart-canvas-host': ''
         },
         [
+          props.responsive
+            ? h('span', {
+                'aria-hidden': 'true',
+                'data-chart-canvas-anchor': '',
+                style: {
+                  display: 'block',
+                  width: '0px',
+                  height: `${anchorHeight.value}px`,
+                  maxHeight: '100%',
+                  visibility: 'hidden',
+                  pointerEvents: 'none'
+                }
+              })
+            : null,
           h(
             'svg',
             {

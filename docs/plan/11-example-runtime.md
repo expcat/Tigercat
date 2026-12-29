@@ -12,12 +12,11 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                                                                                                        |
-| ---- | ---- | ---- | ------------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| O267 | W4   | Demo | React 首次编辑草稿就清空已运行预览的状态               | T04-F03 | 未点击运行时编辑草稿不替换 iframe，不丢失已运行状态。                                                                             |
-| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页                     | T04-F05 | 删去 SSR 根页日期输入会使检查失败。                                                                                               |
-| O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。                                                                         |
-| O278 | W4   | Demo | 组合原语 Demo 的预览视口持续增高                       | I01-F07 | 没有任何交互时，两端 use-chart-interaction/02 的预览 iframe 高度在内容稳定后保持不变，悬停打开的 tooltip 在指针移开之前保持打开。 |
+| 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                                |
+| ---- | ---- | ---- | ------------------------------------------------------ | ------- | --------------------------------------------------------- |
+| O267 | W4   | Demo | React 首次编辑草稿就清空已运行预览的状态               | T04-F03 | 未点击运行时编辑草稿不替换 iframe，不丢失已运行状态。     |
+| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页                     | T04-F05 | 删去 SSR 根页日期输入会使检查失败。                       |
+| O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。 |
 
 ## 实施与验证
 
@@ -46,14 +45,6 @@
 - **收益（实测依据）**　两端生产 JS 共去掉 841 个从未使用的 raw chunk，首次加载 Demo 路由的 registry 也变小。
 - **消费方与回归**　两端 DemoPage、动态文件加载和侧栏路由继续使用同一个 metadata 条目。`scripts/validate-example-sources.mjs:118–146`、`scripts/validate-example-compile.mjs:26–47`、`scripts/generate-api-docs.mjs:1419–1437` 与 `tests/mcp/mcp-routing.spec.ts:70–92` 都直接读磁盘注册文件。仅调整 Vite raw glob 时这些入口保有原文件。
 - **本地验证**　`pnpm quality:examples`、`pnpm exec playwright test e2e/example-runtime.spec.ts --project=chromium`。
-
-### O278 组合原语 Demo 的预览视口持续增高
-
-- **现状**　两端组合原语 Demo（React `examples/example/react/src/examples/use-chart-interaction/02/App.tsx:33–36`，Vue `examples/example/vue3/src/examples/use-chart-interaction/02/App.vue:65–68`）给 `ChartCanvas` 传 360×240，`responsive` 默认开启（React `packages/react/src/components/ChartCanvas.tsx:30`，Vue `packages/vue/src/components/ChartCanvas.ts:49`），宿主带 `h-full`（React `:96`，Vue `:136`），SVG 尺寸取自宿主的实测尺寸。示例站的预览按内容高度调整 iframe 高度（React `examples/example/react/src/components/DemoBlock.tsx:234`）。预览 iframe 一进入视口并开始有动画帧，SVG 高度就在没有任何交互时增长：3 秒采样内 React 从 264 涨到 868 px（约 199 px/s），Vue 从 292 涨到 1504 px（约 398 px/s），更长的运行里 React 到过 2,200 px 以上。悬停打开 tooltip 后柱顶随之下移越过指针，tooltip 约 1 到 1.8 秒后自行关闭；`locator.hover` 与 `scrollIntoViewIfNeeded` 等待元素稳定的操作在这个 Demo 上超时。推断（未验证）：预览容器按内容撑高，画布又跟随容器高度，两者互相推动。原因没有查，全仓文档与 findings 里没有已有记录。`ec0ae878a` 上仍如此，与 O045 的改动无关。来源是 O045 实现报告（2026-12-13）的范围外发现。
-- **实施**　先确定反馈环在哪一侧：`ChartCanvas` 的响应式测量在高度不受约束的宿主里，还是 sandbox 按内容高度同步 iframe 高度（`examples/example/shared/playground/sandbox.ts:100–141`）。在产生环的一侧切断，让测量结果不依赖由它自己撑大的高度；库侧与示例侧都要改时分别说明。只改 Demo 的写法时写明库侧的宿主约束。修复后在同一批 Demo 上重取 3 秒采样。
-- **收益（实测依据）**　示例站里这个 Demo 的高度稳定，悬停 tooltip 在指针移开之前保持打开，Playwright 的 hover 类操作可用。未测耗时。
-- **消费方与回归**　两端 DemoBlock、其他使用 `responsive` 的图表 Demo（Line、Area、Bar 等）、O265 的高度测量、`ChartCanvas` 的响应式尺寸与 `onResolvedSizeChange`。短窗口的面板限高、固定视口与 Toast 空间沿用 O265 的回归面。
-- **本地验证**　`pnpm exec vitest run tests/react/ChartSubComponents.spec.tsx tests/vue/ChartSubComponents.spec.ts tests/core/playground-sandbox.spec.ts`、`pnpm exec playwright test e2e/playground.spec.ts --project=chromium`。
 
 ## 测试空档与折并
 

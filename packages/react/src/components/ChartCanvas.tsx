@@ -10,6 +10,7 @@ import {
   getChartInnerRect,
   isChartPlotEmpty,
   resolveResponsiveChartSize,
+  sanitizeChartSize,
   type ChartCanvasProps as CoreChartCanvasProps,
   type ChartCanvasRenderContext,
   type ChartCanvasSize,
@@ -54,6 +55,12 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
     [resolvedSize.width, resolvedSize.height, padding]
   )
   const svgClasses = useMemo(() => classNames(chartCanvasBaseClasses, className), [className])
+  const anchorHeight = useMemo(() => sanitizeChartSize({ width, height }).height, [width, height])
+  const svgStyle = useMemo(
+    () =>
+      responsive ? { ...props.style, position: 'absolute' as const, top: 0, left: 0 } : props.style,
+    [responsive, props.style]
+  )
   const titleId = title ? `${labelId}-title` : undefined
   const descId = desc ? `${labelId}-desc` : undefined
   const accessibleName = props['aria-label'] || title
@@ -95,12 +102,27 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = ({
       ref={hostRef}
       className={classNames(chartCanvasHostClasses, 'relative', responsive && 'h-full')}
       data-chart-canvas-host="">
+      {responsive ? (
+        <span
+          aria-hidden="true"
+          data-chart-canvas-anchor=""
+          style={{
+            display: 'block',
+            width: 0,
+            height: anchorHeight,
+            maxHeight: '100%',
+            visibility: 'hidden',
+            pointerEvents: 'none'
+          }}
+        />
+      ) : null}
       <svg
         {...props}
         width={resolvedSize.width}
         height={resolvedSize.height}
         viewBox={`0 0 ${resolvedSize.width} ${resolvedSize.height}`}
         className={svgClasses}
+        style={svgStyle}
         role={CHART_SVG_ROLE}
         data-chart-canvas=""
         aria-label={accessibleName}

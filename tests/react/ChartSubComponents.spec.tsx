@@ -195,6 +195,88 @@ describe('ChartCanvas', () => {
     expect(host).not.toBe(container.querySelector('[data-testid="shell"]'))
   })
 
+  it('does not feed host height inflated by its own svg back into svg height', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    const reported: Array<{ width: number; height: number }> = []
+    const { container } = renderWithProps(ChartCanvas, {
+      width: 360,
+      height: 240,
+      responsive: true,
+      onResolvedSizeChange: (size: { width: number; height: number }) => reported.push(size)
+    })
+
+    await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+    const host = container.querySelector('[data-chart-canvas-host]') as HTMLElement
+    const svg = container.querySelector('svg') as SVGSVGElement
+    const observer = MockResizeObserver.instances[0]
+
+    // Simulate an unconstrained parent whose host height comes from in-flow children
+    // (an inline svg adds its line-box baseline gap on top of its rendered height).
+    const measureFlowHostHeight = () => {
+      let flowHeight = 0
+      for (const child of Array.from(host.children)) {
+        const element = child as HTMLElement
+        if (getComputedStyle(element).position === 'absolute') continue
+        if (element.tagName.toLowerCase() === 'svg') {
+          flowHeight += Number(svg.getAttribute('height')) + 4
+        } else {
+          flowHeight += Number.parseFloat(element.style.height) || 0
+        }
+      }
+      return flowHeight
+    }
+
+    for (let round = 0; round < 12; round++) {
+      act(() => {
+        observer.trigger(360, measureFlowHostHeight())
+        frames.flush()
+      })
+    }
+
+    expect(svg).toHaveAttribute('height', '240')
+    expect(reported.every((size) => size.height === 240)).toBe(true)
+  })
+
+  it('follows externally constrained host heights and stops when responsive turns off', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    const onResolvedSizeChange = vi.fn()
+    const { container, rerender } = render(
+      <ChartCanvas
+        width={360}
+        height={240}
+        responsive
+        onResolvedSizeChange={onResolvedSizeChange}
+      />
+    )
+
+    await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+    const svg = container.querySelector('svg')
+    act(() => {
+      MockResizeObserver.instances[0].trigger(360, 300)
+      frames.flush()
+    })
+    expect(svg).toHaveAttribute('height', '300')
+    expect(onResolvedSizeChange).toHaveBeenLastCalledWith({ width: 360, height: 300 })
+
+    act(() => {
+      MockResizeObserver.instances[0].trigger(360, 320)
+      frames.flush()
+    })
+    expect(svg).toHaveAttribute('height', '320')
+
+    rerender(
+      <ChartCanvas
+        width={360}
+        height={240}
+        responsive={false}
+        onResolvedSizeChange={onResolvedSizeChange}
+      />
+    )
+    expect(svg).toHaveAttribute('height', '240')
+  })
+
   it('names the svg when a title is provided', async () => {
     const { container } = renderWithProps(ChartCanvas, { title: 'Sales', desc: 'Quarterly' })
     const svg = container.querySelector('svg')
