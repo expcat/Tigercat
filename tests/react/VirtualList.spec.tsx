@@ -696,4 +696,170 @@ describe('VirtualList', () => {
       }
     }
   })
+
+  it('renders current itemCount on explicit-key replacements without error boundary capture', () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        return 40
+      }
+    })
+    const caught: unknown[] = []
+    class Boundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+      state = { failed: false }
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+      componentDidCatch(error: unknown) {
+        caught.push(error)
+      }
+      render() {
+        return this.state.failed ? <div data-testid="boundary-fallback" /> : this.props.children
+      }
+    }
+    const makeItems = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `${prefix}-${index}` }))
+    const mountList = (items: Array<{ id: string }>) => (
+      <Boundary>
+        <VirtualList
+          itemCount={items.length}
+          estimatedItemHeight={40}
+          height={120}
+          overscan={0}
+          getItemKey={(index) => items[index].id}
+          renderItem={({ index }) => <div>{items[index].id}</div>}
+        />
+      </Boundary>
+    )
+
+    try {
+      for (const [from, to] of [
+        [3, 1],
+        [3, 2],
+        [5, 2]
+      ]) {
+        const first = makeItems('s1', from)
+        const initialVisible = Math.min(from, 3)
+        const { container, rerender, unmount } = render(mountList(first))
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(initialVisible)
+
+        const next = makeItems('s2', to)
+        rerender(mountList(next))
+        expect(container.querySelector('[data-testid="boundary-fallback"]')).toBeNull()
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(to)
+
+        const grown = makeItems('s3', from)
+        rerender(mountList(grown))
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(initialVisible)
+        rerender(mountList([]))
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(0)
+        rerender(mountList(next))
+        expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(to)
+        unmount()
+      }
+
+      // Same itemCount with reordered keys must also sync before getRange.
+      let order = ['a', 'b', 'c']
+      const reorderList = () => (
+        <VirtualList
+          itemCount={order.length}
+          estimatedItemHeight={40}
+          height={120}
+          overscan={0}
+          getItemKey={(index) => order[index]}
+          renderItem={({ index }) => <div>{order[index]}</div>}
+        />
+      )
+      const reordered = render(reorderList())
+      order = ['c', 'a', 'b']
+      reordered.rerender(reorderList())
+      expect(
+        Array.from(reordered.container.querySelectorAll('[role="listitem"]')).map(
+          (el) => el.textContent
+        )
+      ).toEqual(['c', 'a', 'b'])
+      reordered.unmount()
+      expect(caught).toEqual([])
+    } finally {
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
+  })
+
+  it('syncs custom strategy keys before getRange when keys or itemCount change', () => {
+    let currentKeys: readonly (string | number)[] = []
+    const keysSeenByRange: Array<readonly (string | number)[]> = []
+    const setItemKeys = vi.fn((keys: readonly (string | number)[]) => {
+      currentKeys = keys
+    })
+    const customStrategy: VirtualListSizeStrategy = {
+      setItemKeys,
+      getRange: (_scrollTop, _viewport, count) => {
+        keysSeenByRange.push(currentKeys)
+        return {
+          startIndex: 0,
+          endIndex: count - 1,
+          offsetTop: 0,
+          totalHeight: count * 40
+        }
+      },
+      getItemHeight: () => 40,
+      getItemOffset: (i) => i * 40,
+      updateItemHeight: () => undefined
+    }
+    const renderList = (items: string[]) => (
+      <VirtualList
+        itemCount={items.length}
+        sizeStrategy={customStrategy}
+        height={200}
+        overscan={0}
+        getItemKey={(index) => items[index]}
+        renderItem={({ index }) => <div>{items[index]}</div>}
+      />
+    )
+    const { container, rerender } = render(renderList(['a', 'b', 'c']))
+    expect(keysSeenByRange[0]).toEqual(['a', 'b', 'c'])
+
+    rerender(renderList(['x']))
+    expect(keysSeenByRange.at(-1)).toEqual(['x'])
+    expect(container.querySelectorAll('[role="listitem"]')).toHaveLength(1)
+
+    // Same keys on a rerender must not repeat setItemKeys before getRange.
+    const setCallsBefore = setItemKeys.mock.calls.length
+    rerender(renderList(['x']))
+    expect(setItemKeys.mock.calls.length).toBe(setCallsBefore + 1)
+    expect(keysSeenByRange.at(-1)).toEqual(['x'])
+
+    rerender(renderList(['y', 'z']))
+    expect(keysSeenByRange.at(-1)).toEqual(['y', 'z'])
+  })
+
+  it('does not loop renders with inline getItemKey across grow and shrink updates', () => {
+    const renderItem = vi.fn(({ index }: { index: number }) => <div>Row {index}</div>)
+    const view = (count: number) => (
+      <VirtualList
+        itemCount={count}
+        estimatedItemHeight={40}
+        height={200}
+        overscan={1}
+        getItemKey={(i) => `inline-${i}`}
+        renderItem={renderItem}
+      />
+    )
+    const { container, rerender } = render(view(3))
+    for (const count of [5, 2, 4, 1, 3]) {
+      renderItem.mockClear()
+      rerender(view(count))
+      expect(container.querySelector('[role="listitem"]')?.getAttribute('aria-setsize')).toBe(
+        String(count)
+      )
+      // Settled window renders its visible rows once per commit without update loops.
+      expect(renderItem.mock.calls.length).toBeLessThanOrEqual(10)
+    }
+  })
 })

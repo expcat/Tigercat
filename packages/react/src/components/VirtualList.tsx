@@ -37,6 +37,12 @@ type AttemptedMeasureCache = {
   byKey: Map<string | number, number>
 }
 
+type ItemKeysSyncCache = {
+  strategy: VirtualListSizeStrategy
+  itemCount: number
+  keys: Array<string | number> | null
+}
+
 function commitMeasuredHeight(
   cacheRef: { current: AttemptedMeasureCache | null },
   strat: VirtualListSizeStrategy,
@@ -114,10 +120,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   getItemKeyRef.current = getItemKey
   const pendingAlignRef = useRef<{ index: number; align: VirtualScrollAlign } | null>(null)
   const activeIndexRef = useRef(0)
-  const positionKeysRef = useRef<{
-    strategy: VirtualListSizeStrategy
-    itemCount: number
-  } | null>(null)
+  const itemKeysSyncRef = useRef<ItemKeysSyncCache | null>(null)
   const attemptedMeasuresRef = useRef<AttemptedMeasureCache | null>(null)
 
   const fixedHeight =
@@ -167,6 +170,37 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const strategyRef = useRef(strategy)
   strategyRef.current = strategy
   const viewport = resolveScrollportViewport(clientHeight, height)
+  if (canMeasure && strategy.setItemKeys) {
+    const prev = itemKeysSyncRef.current
+    if (!getItemKey) {
+      if (
+        !prev ||
+        prev.strategy !== strategy ||
+        prev.itemCount !== itemCount ||
+        prev.keys !== null
+      ) {
+        strategy.setItemKeys(Array.from({ length: itemCount }, (_, index) => index))
+        itemKeysSyncRef.current = { strategy, itemCount, keys: null }
+      }
+    } else {
+      const prevKeys =
+        prev && prev.strategy === strategy && prev.itemCount === itemCount ? prev.keys : null
+      let matches = prevKeys !== null
+      if (prevKeys) {
+        for (let i = 0; i < itemCount; i++) {
+          if (!Object.is(getItemKey(i), prevKeys[i])) {
+            matches = false
+            break
+          }
+        }
+      }
+      if (!matches) {
+        const nextKeys = Array.from({ length: itemCount }, (_, index) => getItemKey(index))
+        strategy.setItemKeys(nextKeys)
+        itemKeysSyncRef.current = { strategy, itemCount, keys: nextKeys }
+      }
+    }
+  }
   const range = strategy.getRange(scrollTop, viewport, itemCount, overscan)
 
   useLayoutEffect(() => {
@@ -256,18 +290,20 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
       keys.set(i, getItemKey ? getItemKey(i) : i)
     }
     if (isBuiltInDynamicStrategy && !getItemKey) {
+      const prev = itemKeysSyncRef.current
       if (
-        positionKeysRef.current?.strategy !== strategy ||
-        positionKeysRef.current.itemCount !== itemCount
+        !prev ||
+        prev.strategy !== strategy ||
+        prev.itemCount !== itemCount ||
+        prev.keys !== null
       ) {
         strategy.setItemKeys?.(Array.from({ length: itemCount }, (_, index) => index))
-        positionKeysRef.current = { strategy, itemCount }
+        itemKeysSyncRef.current = { strategy, itemCount, keys: null }
       }
     } else {
       strategy.setItemKeys?.(
         Array.from({ length: itemCount }, (_, index) => (getItemKey ? getItemKey(index) : index))
       )
-      positionKeysRef.current = null
     }
     const anchorIndex = range.startIndex >= 0 ? range.startIndex : 0
     const anchorKey = keys.get(anchorIndex) ?? anchorIndex
