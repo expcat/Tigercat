@@ -3,7 +3,6 @@ import { effectScope, nextTick, reactive, ref } from 'vue'
 import { useTableState } from '../../packages/vue/src/components/Table/state'
 import type { TableEmitFn, TableInternalProps } from '../../packages/vue/src/components/Table/types'
 import { tableRowKeyId } from '@expcat/tigercat-core'
-import { expectNoA11yViolationsIsolated } from '../utils'
 
 const columns = [
   { key: 'name', title: 'Name', sortable: true, width: 120 },
@@ -375,20 +374,6 @@ describe('Vue useTableState', () => {
   })
 
   describe('Accessibility', () => {
-    it('supports accessible table semantics derived from state', async () => {
-      const container = document.createElement('div')
-      container.innerHTML = `
-        <main>
-          <table>
-            <thead><tr><th scope="col">Name</th><th scope="col">Age</th></tr></thead>
-            <tbody><tr><td>Carol</td><td>31</td></tr></tbody>
-          </table>
-        </main>
-      `
-
-      await expectNoA11yViolationsIsolated(container)
-    })
-
     it('derives selection flags for checkbox header state', () => {
       const { context, scope } = createState({ rowSelection: { defaultSelectedRowKeys: [1] } })
 

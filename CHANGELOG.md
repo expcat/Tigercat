@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **删除两端 TableState 中与 Hook 无关的静态 axe 用例（测试，O194）（O194）**：React/Vue TableState spec 各删 1 条只扫描手写 table HTML 字符串、从未调用 useTableState 的 expectNoA11yViolationsIsolated 用例及其闲置导入（各 −15 行），真实 Table 双端 axe 与紧邻的选中/展开状态用例保留。两端用例各 19→18。断言反证（processedData 期望反转）1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。
+
 - **合并两端 InfiniteScroll 门控用例并收紧 VirtualList 窗口断言（测试，O190）（O190）**：两端 InfiniteScroll 把「loading 期间不加载」与「loading 结束后哨兵仍在视图内不重复加载」合并为一条真实 IntersectionObserver 回放用例，含 clientHeight/scrollHeight 正对照、reject 复位与 3 次 leave→enter 计数；两端 VirtualList 删除弱断言 respects overscan prop，把 10–25 区间断言收紧为精确 15 项与 aria-posinset、同挂载 rerender 覆盖 overscan 0→5，React 把全局污染 offsetHeight 的旧用例并入动态估算用例并在 finally 还原描述符，断言总高 3000→3200px 与首项 Item 0→Item 15。用例差值 React InfiniteScroll −1、Vue −1、React VirtualList −2、Vue VirtualList −1。生产变异 aria-setsize 1 例失败，新补断言反转各 1 例失败；共享门禁 coverage 四项、special、a11y、types/lint/size 全过。
 
 - **精简两端 Tabs 懒挂载重复用例并清理 Collapse 闲置帧调度器（测试，O146）（O146）**：删除 React/Vue Tabs Lazy rendering 下与长用例共享同一 defaultActiveKey="1" 与 lazy 夹具的短用例，把首项已挂载断言并入保留的访问序列用例开头；删除两端 Collapse spec 从未真实 flush 的 createFrameScheduler、对应 afterEach 与 Vue stub，Testing Library cleanup 仍由全局 setup 负责。Tabs React 60→59、Vue 58→57，Collapse 两端用例数不变，合计 +4/−91。生产变异 data-tiger-tab-key 被 React Tabs 10 例抓到，新补首项断言反转即失败；共享门禁 coverage 87.11/79.5/90.82/90.3、special 29、a11y 45、types/lint/size 全过。

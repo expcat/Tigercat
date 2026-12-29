@@ -14,20 +14,11 @@
 
 | 编号 | 波次 | 端   | 任务                                       | 来源    | 可观察验收                                     |
 | ---- | ---- | ---- | ------------------------------------------ | ------- | ---------------------------------------------- |
-| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table    | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。         |
 | O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击 | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O194 两个状态测试的 axe 只扫描手写静态 table
-
-- **现状**　`tests/react/TableState.spec.tsx:338–350`、`tests/vue/TableState.spec.ts:297–309` 都直接创建同一段 `<table>` 字符串后执行 axe，未调用 `useTableState` 或组件。真正 Table 的双端 axe 保留在 `tests/react/Table.spec.tsx:1235–1245`、`tests/vue/Table.spec.ts:1281–1289`。状态文件的 52.293 / 18.483 ms 是整文件窗口，不是可节省时间（`BASELINE.md:4682,4849`）。
-- **实施**　删两段静态 HTML axe case，保留紧邻的选中和展开状态 case、真实 Table 双端 axe 及独立 axe 套件。预计少 2 个 case。无生产时间收益。
-- **收益（估算依据）**　可去掉 2 个不接入状态或组件的 case。基线默认模式门控 axe，删除后的总时长和覆盖率未测。
-- **消费方与回归**　React/Vue 均需保留真正组件的 a11y 接线、表头 scope、键盘和选择交互。确认没有其他测试以这两段手写 HTML 作为共享入口。无包/API/Demo/SSR 变更。
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/Table.spec.tsx tests/vue/Table.spec.ts tests/react/TableState.spec.tsx tests/vue/TableState.spec.ts`、`pnpm test:a11y`、`pnpm test:coverage:report`。
 
 ### O200 工具栏分页 spec 可去掉双端重复的挂载和点击
 
