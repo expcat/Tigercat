@@ -102,8 +102,10 @@ describe('Result (Vue)', () => {
 
   describe('Icon geometry', () => {
     it('keeps the icon container square', () => {
+      expect(RESULT_ICON_SIZE_PX).toBeGreaterThan(0)
       const { container } = render(Result, { props: { status: '404' } })
       const circle = container.querySelector('span')?.parentElement as HTMLElement
+      expect(circle.style.width).not.toBe('')
       expect(circle.style.width).toBe(`${RESULT_ICON_SIZE_PX}px`)
       expect(circle.style.height).toBe(circle.style.width)
     })

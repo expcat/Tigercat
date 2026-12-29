@@ -15,7 +15,6 @@
 | 编号 | 波次 | 端   | 任务                                           | 来源    | 可观察验收                                           |
 | ---- | ---- | ---- | ---------------------------------------------- | ------- | ---------------------------------------------------- |
 | O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试 | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。 |
-| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较  | C02-F06 | Result 用真实几何输出验证，移除常量自比。            |
 | O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待           | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。           |
 | O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线      | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。      |
 
@@ -30,14 +29,6 @@
 - **收益（估算依据）**　预计少 2 个测试用例，耗时收益不可从单次观测可靠外推。
 - **消费方与回归**　测试维护者受影响。不得删除两端各自的表单、无障碍、SSR 或交互覆盖。全仓 V8 分支基线 76.59%、门槛 76%，删除后应检查真实覆盖变化。
 - **本地验证**　`pnpm exec vitest run tests/react/Button.spec.tsx tests/vue/Button.spec.ts`、`pnpm test:coverage:report`。
-
-### O072 Result 的 Core 几何用例只把一个常量与自身比较
-
-- **现状**　`tests/core/result-utils.spec.ts:75-79` 先验证 `RESULT_ICON_SIZE_PX > 0`，再断言该常量等于自身，不能观察宽高。实际绑定在 `packages/vue/src/components/Result.ts:87-88,124-125` 和 `packages/react/src/components/Result.tsx:55-56`。
-- **实施**　把正值断言并入任一现有框架的几何用例，再删除 Core 这 1 个 case 与自比较。两端几何渲染、其他状态图标、HTTP 文本和 a11y 测试保留。减少一份 setup，不声称具体提速。
-- **收益（估算依据）**　可减少 1 个 Core case 和 1 条恒真断言，保留正值与双端实际宽高断言。没有测过删除后的耗时或覆盖率。B00 中整个 `result-utils` 12 个 case 的文件窗口为 10.447 ms，而非该单例耗时，见 `BASELINE.md:4264,4478`。
-- **消费方与回归**　只调整测试，不改 RESULT 常量、公开 API、SSR、Demo 或生成物。两框架必须继续各测实际容器，避免只检查常量后无法发现一端错绑宽高。全局 coverage branches 距阈值很近，修改后需重测。
-- **本地验证**　`pnpm exec vitest run tests/core/result-utils.spec.ts tests/vue/Result.spec.ts tests/react/Result.spec.tsx`、`pnpm test:coverage:report`。
 
 ### O076 两端水印生命周期测试使用四次固定等待
 

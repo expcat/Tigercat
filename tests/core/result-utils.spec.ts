@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
-  RESULT_ICON_SIZE_PX,
   getResultColorScheme,
   getResultIconPath,
   isHttpResultStatus,
@@ -69,13 +68,6 @@ describe('result-utils', () => {
       expect(resolveResultHeadingLevel(7)).toBe(2)
       expect(resultHeadingTag(1)).toBe('h1')
       expect(resultHeadingTag(3)).toBe('h3')
-    })
-  })
-
-  describe('icon geometry', () => {
-    it('uses an equal width and height for the circle', () => {
-      expect(RESULT_ICON_SIZE_PX).toBeGreaterThan(0)
-      expect(RESULT_ICON_SIZE_PX).toBe(RESULT_ICON_SIZE_PX)
     })
   })
 
