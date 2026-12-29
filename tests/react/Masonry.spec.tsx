@@ -48,14 +48,10 @@ function itemInlineStarts(container: HTMLElement): number[] {
 
 describe('Masonry', () => {
   describe('Rendering', () => {
-    it('renders children inside item wrappers', () => {
+    it('renders children inside item wrappers with default three columns', () => {
       const { container, getByText } = render(<Masonry>{itemNodes(LABELS)}</Masonry>)
       expect(getByText('alpha').closest('[data-masonry-item]')).not.toBeNull()
       expect(container.querySelectorAll('[data-masonry-item]')).toHaveLength(4)
-    })
-
-    it('renders the default three columns as CSS columns before measure', () => {
-      const { container } = render(<Masonry>{itemNodes(LABELS)}</Masonry>)
       const root = container.querySelector('[data-masonry]') as HTMLElement
       expect(root.style.columnCount).toBe('3')
     })
