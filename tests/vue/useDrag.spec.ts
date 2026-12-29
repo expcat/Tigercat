@@ -46,18 +46,13 @@ describe('useDrag (Vue composable)', () => {
   })
 
   describe('startDrag', () => {
-    it('sets dragging state with an item', () => {
-      const { startDrag, isDragging, draggedItem, state } = setupDrag()
+    it('sets dragging state with an item and invokes onDragStart callback', () => {
+      const onDragStart = vi.fn()
+      const { startDrag, isDragging, draggedItem, state } = setupDrag({ onDragStart })
       startDrag(item1)
       expect(isDragging.value).toBe(true)
       expect(draggedItem.value).toMatchObject({ id: 'a', index: 0 })
       expect(state.sourceIndex).toBe(0)
-    })
-
-    it('invokes onDragStart callback', () => {
-      const onDragStart = vi.fn()
-      const { startDrag } = setupDrag({ onDragStart })
-      startDrag(item1)
       expect(onDragStart).toHaveBeenCalledWith(
         expect.objectContaining({ item: expect.objectContaining({ id: 'a' }) })
       )
@@ -81,20 +76,17 @@ describe('useDrag (Vue composable)', () => {
   })
 
   describe('dragOver and drop', () => {
-    it('updates target item and index', () => {
+    it('updates target item and index and calls preventDefault when DragEvent provided', () => {
       const { startDrag, dragOver, state } = setupDrag()
       startDrag(item1)
       dragOver(item2)
       expect(state.targetIndex).toBe(1)
       expect(state.hoveredItem).toMatchObject({ id: 'b' })
-    })
-
-    it('calls event.preventDefault when DragEvent provided', () => {
-      const { startDrag, dragOver } = setupDrag()
-      startDrag(item1)
       const event = makeDragEvent()
       dragOver(item2, event)
       expect(event.preventDefault).toHaveBeenCalled()
+      expect(state.targetIndex).toBe(1)
+      expect(state.hoveredItem).toMatchObject({ id: 'b' })
     })
 
     it('returns drop payload and fires onDragEnd as not cancelled', () => {

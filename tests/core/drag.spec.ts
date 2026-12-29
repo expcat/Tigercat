@@ -56,10 +56,13 @@ describe('createDragState', () => {
 // ---------------------------------------------------------------------------
 
 describe('handleDragStart', () => {
-  it('sets isDragging to true and stores item info', () => {
+  it('sets isDragging to true, stores item info, calls onDragStart and copies item', () => {
     const state = createDragState()
     const item = makeItems(1)[0]
-    handleDragStart(state, item, 'container-a')
+    const cb: DragCallbacks = {
+      onDragStart: vi.fn()
+    }
+    handleDragStart(state, item, 'container-a', cb)
 
     expect(state.isDragging).toBe(true)
     expect(state.draggedItem).toEqual(item)
@@ -67,27 +70,12 @@ describe('handleDragStart', () => {
     expect(state.targetContainerId).toBe('container-a')
     expect(state.sourceIndex).toBe(0)
     expect(state.targetIndex).toBe(0)
-  })
-
-  it('calls onDragStart callback', () => {
-    const state = createDragState()
-    const item = makeItems(1)[0]
-    const cb: DragCallbacks = {
-      onDragStart: vi.fn()
-    }
-    handleDragStart(state, item, 'c1', cb)
-
     expect(cb.onDragStart).toHaveBeenCalledOnce()
     expect(cb.onDragStart).toHaveBeenCalledWith({
       item: expect.objectContaining({ id: 'item-0' }),
-      containerId: 'c1'
+      containerId: 'container-a'
     })
-  })
 
-  it('copies item to prevent external mutation', () => {
-    const state = createDragState()
-    const item = makeItems(1)[0]
-    handleDragStart(state, item, 'c1')
     item.index = 999
     expect(state.draggedItem?.index).toBe(0)
   })
@@ -153,7 +141,7 @@ describe('handleDragOver', () => {
 // ---------------------------------------------------------------------------
 
 describe('handleDrop', () => {
-  it('returns drop event with correct from/to info', () => {
+  it('returns drop event with correct from/to info, resets state and calls onDrop callback', () => {
     const state = createDragState()
     const items = makeItems(5)
     handleDragStart(state, items[1], 'c1')
@@ -166,27 +154,30 @@ describe('handleDrop', () => {
     expect(event?.fromContainerId).toBe('c1')
     expect(event?.toContainerId).toBe('c1')
     expect(event?.item.id).toBe('item-1')
-  })
-
-  it('resets state after drop', () => {
-    const state = createDragState()
-    handleDragStart(state, makeItems(1)[0], 'c1')
-    handleDrop(state)
     expect(state.isDragging).toBe(false)
     expect(state.draggedItem).toBeNull()
+
+    const callbackState = createDragState()
+    handleDragStart(callbackState, items[1], 'c1')
+    const cb: DragCallbacks = { onDrop: vi.fn() }
+    const callbackEvent = handleDrop(callbackState, cb)
+    expect(callbackEvent).toMatchObject({
+      item: expect.objectContaining({ id: 'item-1' }),
+      overItem: null,
+      fromIndex: 1,
+      toIndex: 1,
+      fromContainerId: 'c1',
+      toContainerId: 'c1'
+    })
+    expect(cb.onDrop).toHaveBeenCalledOnce()
+    expect(cb.onDrop).toHaveBeenCalledWith(callbackEvent)
+    expect(callbackState.isDragging).toBe(false)
+    expect(callbackState.draggedItem).toBeNull()
   })
 
   it('returns null if not dragging', () => {
     const state = createDragState()
     expect(handleDrop(state)).toBeNull()
-  })
-
-  it('calls onDrop callback', () => {
-    const state = createDragState()
-    const cb: DragCallbacks = { onDrop: vi.fn() }
-    handleDragStart(state, makeItems(1)[0], 'c1')
-    handleDrop(state, cb)
-    expect(cb.onDrop).toHaveBeenCalledOnce()
   })
 
   it('handles cross-container drop', () => {
