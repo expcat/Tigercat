@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **React W9 T07 纯 Core 调用用例并入 Core spec（测试，O254）（O254）**：删除 React w9-t07 开头 8 次调用全部直接取自 Core 入口的独立用例，把其中与 Core 既有输入不同的 7 条断言并入 Core w9-t07 的 E4/E5/E9/E10/E12/E13/E14 既有行为用例，完全重复的 isStepClickable(true, false, 'error') 复用 Core E11，移除 7 个闲置 Core 导入。Core 保持 14 例、React 15→14，Vue 11 例不变。自选生产变异让 nextAffixNotice(false, true) 返回 null 后 Core E14 失败，并入断言反转各 1 例失败；共享门禁 coverage 四项、composite 分组、types/lint/size 全过。
+
 - **收紧两端 Spotlight 遮罩点击关闭断言（测试，O253）（O253）**：React 同一挂载内 Escape 后断言 onOpenChange 恰收 1 次 false，点击 data-tiger-spotlight-root 直接子级遮罩后恰收第 2 次 false；Vue 把遮罩后的 toContainEqual([false]) 收紧为完整列表 [[false], [false]]。用例数与挂载数不变（React 25、Vue 28）。生产变异 root 标记改名后 closes on Escape and mask click 等 3 例失败，精确断言反转 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。
 
 - **精简 Vue ChatWindow 源码字符串断言与两端通知空态挂载（测试，O240）（O240）**：删除 Vue ChatWindow 读源码搜 onUpdated( 的用例（两条受控草稿回写 scrollTop 不变的行为用例保留），两端 NotificationCenter 各删 1 条只挂载 items=[] 查根标记的用例，把根标记在 DOM 与 toBeVisible() 并入 zh-CN 空文案用例，使其同时保护空数组、缺省 emptyText、根节点与可见空态。用例 React 23→22、Vue 25→24、ChatWindow 30→29（净减 3，少 2 次挂载与 1 次文件读）。生产变异 return true 改 false 后 8 例失败，并入断言反转各 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。

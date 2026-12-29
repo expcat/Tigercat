@@ -5,17 +5,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import {
-  applyPopupMenuCheck,
-  clampPaginationJump,
-  isStepClickable,
-  nextAffixNotice,
-  nextTreeRangeSelection,
-  orderSpotlightWithRecent,
-  resolveFloatButtonHref,
-  splitOverflowTabKeys,
-  type PopupMenuItem
-} from '@expcat/tigercat-core'
+import { applyPopupMenuCheck, type PopupMenuItem } from '@expcat/tigercat-core'
 import { Affix } from '@expcat/tigercat-react/Affix'
 import { Anchor, AnchorLink } from '@expcat/tigercat-react/Anchor'
 import { Breadcrumb, BreadcrumbItem } from '@expcat/tigercat-react/Breadcrumb'
@@ -39,22 +29,8 @@ import { Steps, StepsItem } from '@expcat/tigercat-react/Steps'
 import { TabPane, Tabs } from '@expcat/tigercat-react/Tabs'
 import { Tree } from '@expcat/tigercat-react/Tree'
 import { MockIntersectionObserver, MockResizeObserver } from '../utils/mock-observers'
-import { resolveSectionActiveHref } from '../../packages/core/src/utils/section-scroll-utils'
 
 describe('react W9 T07', () => {
-  it('E5 E10 E13 E14 core helpers match vue', () => {
-    expect(nextTreeRangeSelection({ visibleKeys: [1, 2, 3], anchor: 1, key: 3 }).keys).toEqual([
-      1, 2, 3
-    ])
-    expect(splitOverflowTabKeys({ keys: ['a'], widths: [10], available: 100 }).overflow).toEqual([])
-    expect(clampPaginationJump('2', 5)).toBe(2)
-    expect(isStepClickable(true, false, 'error')).toBe(true)
-    expect(orderSpotlightWithRecent([{ key: 'a', label: 'A' }], ['a'])[0]?.key).toBe('a')
-    expect(resolveFloatButtonHref('/a')).toBe('/a')
-    expect(resolveSectionActiveHref('#a', '#b')).toBe('#a')
-    expect(nextAffixNotice(false, true)).toBe(true)
-  })
-
   it('E8 E9 E10 E11 render', () => {
     const page = render(
       <PageHeader

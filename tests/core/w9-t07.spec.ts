@@ -76,6 +76,7 @@ describe('W9 T07 navigation', () => {
     })
     expect(split.overflow.length).toBeGreaterThan(0)
     expect(split.visible).toContain('c')
+    expect(splitOverflowTabKeys({ keys: ['a'], widths: [10], available: 100 }).overflow).toEqual([])
     expect(nextTabOrder(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b'])
     expect(tabActivationSelectsOnArrow('manual')).toBe(false)
     expect(tabActivationSelectsOnArrow('automatic')).toBe(true)
@@ -89,6 +90,9 @@ describe('W9 T07 navigation', () => {
       key: 'd'
     })
     expect(range.keys).toEqual(['a', 'c', 'd'])
+    expect(nextTreeRangeSelection({ visibleKeys: [1, 2, 3], anchor: 1, key: 3 }).keys).toEqual([
+      1, 2, 3
+    ])
   })
 
   it('E6 highlights the typeahead match and shows a shortcut column', () => {
@@ -119,6 +123,7 @@ describe('W9 T07 navigation', () => {
   it('E9 gates float button links', () => {
     expect(resolveFloatButtonHref('javascript:alert(1)')).toBeUndefined()
     expect(resolveFloatButtonHref('/inbox')).toBe('/inbox')
+    expect(resolveFloatButtonHref('/a')).toBe('/a')
   })
 
   it('E10 clamps an ellipsis jump', () => {
@@ -126,6 +131,7 @@ describe('W9 T07 navigation', () => {
     const index = tokens.indexOf('...')
     expect(paginationEllipsisPages(tokens, index, 20).length).toBeGreaterThan(0)
     expect(clampPaginationJump('99', 20)).toBe(20)
+    expect(clampPaginationJump('2', 5)).toBe(2)
   })
 
   it('E11 keeps error steps clickable and dots the marker only', () => {
@@ -145,6 +151,7 @@ describe('W9 T07 navigation', () => {
       { key: 'c', label: 'C', shortcut: '⌘C', disabled: true }
     ]
     expect(orderSpotlightWithRecent(items, ['b']).map((item) => item.key)).toEqual(['b', 'a', 'c'])
+    expect(orderSpotlightWithRecent([{ key: 'a', label: 'A' }], ['a'])[0]?.key).toBe('a')
   })
 
   it('E13 shares the section scroll model', () => {
@@ -158,10 +165,12 @@ describe('W9 T07 navigation', () => {
     expect(sectionScrollBehavior(false)).toBe('smooth')
     expect(resolveSectionActiveHref(undefined, '#two')).toBe('#two')
     expect(resolveSectionActiveHref('#kept', '#two')).toBe('#kept')
+    expect(resolveSectionActiveHref('#a', '#b')).toBe('#a')
   })
 
   it('E14 notifies once per stuck and release', () => {
     expect(nextAffixNotice(null, true)).toBe(true)
+    expect(nextAffixNotice(false, true)).toBe(true)
     expect(nextAffixNotice(true, true)).toBeNull()
     expect(nextAffixNotice(true, false)).toBe(false)
     expect(nextAffixNotice(false, false)).toBeNull()
