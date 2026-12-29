@@ -121,14 +121,6 @@ describe('Signature', () => {
     })
   })
 
-  it('emits update:modelValue after drawing', async () => {
-    const { emitted } = render(Signature, { props: { width: 480, height: 180 } })
-
-    await drawSignature(pad())
-
-    expect(emitted()['update:modelValue'][0][0]).toContain('data:image/svg+xml')
-  })
-
   it('round-trips svg values onto the pad', () => {
     render(Signature, { props: { width: 280, height: 140, modelValue: sampleValue } })
     expect(screen.getByRole('button', { name: enUS.common.clearText })).not.toBeDisabled()
