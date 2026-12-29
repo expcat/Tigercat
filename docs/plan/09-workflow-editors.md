@@ -12,19 +12,18 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                               | 来源    | 可观察验收                                                   |
-| ---- | ---- | ---- | -------------------------------------------------- | ------- | ------------------------------------------------------------ |
-| O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生    | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。             |
-| O228 | W3   | 双端 | 内置高亮器与 CodeEditor 默认分支重复映射同一 token | C29-F04 | 默认 token 映射复用一处，高亮主题与自定义 highlighter 一致。 |
-| O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配    | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。       |
-| O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例      | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。      |
-| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减  | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。       |
-| O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸            | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。              |
-| O243 | W3   | 双端 | Viewer 每张卡片标注出边时反复扫描整组连线          | C32-F03 | 渲染节点复用出边索引，首条标注与回路线仍正确。               |
-| O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表            | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                     |
-| O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局            | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。         |
-| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次        | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。       |
-| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次          | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。        |
+| 编号 | 波次 | 端   | 任务                                              | 来源    | 可观察验收                                              |
+| ---- | ---- | ---- | ------------------------------------------------- | ------- | ------------------------------------------------------- |
+| O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生   | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。        |
+| O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配   | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。  |
+| O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例     | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。 |
+| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减 | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。  |
+| O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸           | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。         |
+| O243 | W3   | 双端 | Viewer 每张卡片标注出边时反复扫描整组连线         | C32-F03 | 渲染节点复用出边索引，首条标注与回路线仍正确。          |
+| O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表           | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                |
+| O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局           | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。    |
+| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次       | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。  |
+| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次         | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。   |
 
 ## 实施与验证
 
@@ -44,14 +43,6 @@
 | 直接退回暂停 c、跳过 b 并恢复 c                   | `tests/core/workflow-runtime.spec.ts:501` 与 `tests/core/workflow-runtime.spec.ts:765`，用例在 550、782 行                                                    | 合并 fixture 与 direct 用例。保留中间 b 的节点和任务状态、c 被暂停时拒绝显式动作、候选仅 start、`resumeToNodeKey` 设置/清除。目标审批保留一种 task 选择，另有现有用例覆盖显式和隐式选择。保留独立 resequence。 |
 | 权限派生兼顾可见、校验与不改输入                  | `tests/core/workflow-field-permissions.spec.ts:62`、 `tests/core/workflow-field-permissions.spec.ts:71` 与 `tests/core/workflow-field-permissions.spec.ts:83` | 原对象深等断言放进已有 approve 派生。readonly 用例保留可见名称和禁止编辑断言，去掉对 amount 缺席的重复查找。保留隐藏和禁用字段的校验断言。                                                                     |
 | 输入缺少映射的发起字段可编辑                      | `tests/core/workflow-field-permissions.spec.ts:49` 与 `tests/core/workflow-field-permissions.spec.ts:99`                                                      | 第一条标题声称验证 unmapped，但三个可见字段均有映射。只校正标题，或把未映射字段可编辑断言放到现有无映射样本。                                                                                                  |
-
-### O228 内置高亮器与 CodeEditor 默认分支重复映射同一 token
-
-- **现状**　`code-highlighter.ts:14–23` 先 tokenize 行，再将 `Token.value` 映成 `text`、按主题取 class，有 class 才附属性。`code-editor-utils.ts:670–675,697` 做相同映射。B00 Core 实测覆盖 5 个语言、2 个主题和 3 类行样本，30 对输出逐项一致。 定位于 `packages/core/src/utils/code-highlighter.ts:14`、`packages/core/src/utils/code-editor-utils.ts:670`、`packages/core/src/utils/code-utils.ts:120`。
-- **实施**　在 tokenizer 所在文件保留单一私有行转换，让内置高亮器和默认分支复用。可把原高亮器常量定义与转换放在一起，并从现有文件转导出同一绑定。根具名导出数不增长，读取 Code 的普通子路径不引入编辑器 tokenizer。各自的公开 adapter 选择与 fallback 不需要改写。
-- **收益（估算依据）**　移除一段 4 行的 text/class 转换和一次多余的类型断言，维护一份映射。
-- **消费方与回归**　两端 CodeEditor 默认高亮，双端示例中的 `builtinCodeHighlighter`，以及显式传入该适配器的 Code 消费者。保持文本节点输出、空行无 token、dark class、adapter 包装器身份和根声明。Code 检查无 adapter 时仍简单显示文本。
-- **本地验证**　`pnpm exec vitest run tests/core/code-highlighter.spec.ts tests/core/code-editor-utils.spec.ts tests/core/code-utils.spec.ts tests/vue/CodeEditor.spec.ts tests/react/CodeEditor.spec.tsx tests/vue/Code.spec.ts tests/react/Code.spec.tsx`、`pnpm api:baseline:check`。
 
 ### O229 Markdown 和富文本分别实现相同的转义与快捷键匹配
 

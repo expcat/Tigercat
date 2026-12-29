@@ -671,6 +671,16 @@ function toHighlightTokens(tokens: Token[], theme: CodeEditorTheme): HighlightTo
   })
 }
 
+/**
+ * Default highlighter. Wraps the built-in tokenizer as tokens.
+ */
+export const builtinCodeHighlighter: CodeHighlighter = {
+  name: 'builtin',
+  highlightLine(line: string, language: CodeLanguage, theme: CodeEditorTheme) {
+    return toHighlightTokens(tokenizeLine(line, language), theme)
+  }
+}
+
 let tokenCacheKey = ''
 let tokenCacheHighlighter: CodeHighlighter['highlightLine'] | CodeHighlighter['highlightCode']
 let tokenCacheLines: string[] = []

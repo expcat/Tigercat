@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { builtinCodeHighlighter, tokenizeLine, type CodeHighlighter } from '../../packages/core/src'
+import { builtinCodeHighlighter as editorBuiltin } from '../../packages/core/src/utils/code-editor-utils'
 
 describe('code-highlighter', () => {
   describe('builtinCodeHighlighter', () => {
     it('returns tokens instead of HTML', () => {
+      expect(builtinCodeHighlighter.name).toBe('builtin')
+      expect(builtinCodeHighlighter).toBe(editorBuiltin)
       const line = 'const x = "hello"'
       const tokens = builtinCodeHighlighter.highlightLine!(line, 'javascript', 'light')
       expect(tokens.map((token) => token.text).join('')).toBe(line)
