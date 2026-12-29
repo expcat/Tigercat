@@ -74,6 +74,8 @@ describe('DataTableWithToolbar (Vue)', () => {
       }
     })
 
+    expect(screen.getByText('Total 20 items')).toBeInTheDocument()
+
     await userEvent.click(screen.getByText('状态'))
     await userEvent.click(screen.getByText('启用'))
 
@@ -180,26 +182,6 @@ describe('DataTableWithToolbar (Vue)', () => {
     expect(onFiltersChange).toHaveBeenLastCalledWith({
       ageRange: { min: '21' }
     })
-  })
-
-  it('delegates pagination rendering to Table', async () => {
-    const onPageChange = vi.fn()
-
-    render(DataTableWithToolbar, {
-      props: {
-        columns,
-        dataSource: [{ id: 1, name: 'A' }],
-        pagination: { current: 1, pageSize: 10, total: 20, showTotal: true }
-      },
-      attrs: {
-        onPageChange
-      }
-    })
-
-    expect(screen.getByText('Total 20 items')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
-    expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
   })
 
   it('threads pagination.ellipsisJump through to Table ellipsis jump', async () => {

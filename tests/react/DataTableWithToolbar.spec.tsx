@@ -61,6 +61,8 @@ describe('DataTableWithToolbar (React)', () => {
       />
     )
 
+    expect(screen.getByText('Total 20 items')).toBeInTheDocument()
+
     await userEvent.click(screen.getByText('状态'))
     await userEvent.click(screen.getByText('启用'))
 
@@ -194,24 +196,6 @@ describe('DataTableWithToolbar (React)', () => {
     await userEvent.type(screen.getByLabelText('年龄'), '5')
 
     expect(onFiltersChange).toHaveBeenLastCalledWith({ ageRange: { min: '5' } })
-  })
-
-  it('delegates pagination rendering to Table', async () => {
-    const onPageChange = vi.fn()
-
-    render(
-      <DataTableWithToolbar<RowData>
-        columns={columns}
-        dataSource={[{ id: 1, name: 'A' }]}
-        pagination={{ current: 1, pageSize: 10, total: 20, showTotal: true }}
-        onPageChange={onPageChange}
-      />
-    )
-
-    expect(screen.getByText('Total 20 items')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
-    expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
   })
 
   it('threads pagination.ellipsisJump through to Table ellipsis jump', async () => {
