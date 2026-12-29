@@ -195,6 +195,12 @@ describe('OrgChart', () => {
     expect(nodeX(rtl.container as HTMLElement, 'Ada, CEO, Platform')).toBeGreaterThan(
       nodeX(rtl.container as HTMLElement, 'Mira, Operations')
     )
+
+    const ltrContainer = ltr.container as HTMLElement
+    expect(ltrContainer.querySelector('[data-series-type="org-chart"]')).toBeInTheDocument()
+    const nodeRect = ltrContainer.querySelector('[data-org-chart-nodes="true"] > g > rect')
+    expect(nodeRect).toHaveAttribute('width', '160')
+    expect(nodeRect).toHaveAttribute('height', '72')
   })
 
   it.each([
@@ -254,14 +260,6 @@ describe('OrgChart', () => {
     expect(strokes.filter((node) => node.getAttribute('stroke-width') === '1')).toHaveLength(2)
   })
 
-  it('supports horizontal direction', () => {
-    const { container } = render(OrgChart, { props: { data, orientation: 'horizontal' } })
-
-    expect(container.querySelector('[data-series-type="org-chart"]')).toBeInTheDocument()
-    const nodeRect = container.querySelector('[data-org-chart-nodes="true"] > g > rect')
-    expect(nodeRect).toHaveAttribute('width', '160')
-    expect(nodeRect).toHaveAttribute('height', '72')
-  })
   it('hides subtitles when disabled', () => {
     const { queryByText } = render(OrgChart, { props: { data, showSubtitles: false } })
 

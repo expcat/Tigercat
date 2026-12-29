@@ -17,7 +17,6 @@
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言                 | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                                   |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                                 | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                                |
 | O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染                | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                                    |
-| O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言                         | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。                                                                                                                                                                                                            |
 | O361 | W3   | Core | Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条 | I01-F90 | 当 width - taskLabelWidth <= 0（含 width=120/170、taskLabelWidth=140 默认值的窄容器）时，Core computeGanttLayout 输出的任务条 width 与 progressWidth 恒 >= 0、x 与轴线不反向错位，浏览器不再产生 SVG negative width 错误；正常宽度下布局输出与基点逐字段一致。      |
 | O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大        | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。                                                              |
 | O368 | W3   | 双端 | Gantt 轴线未对齐 timelineX/timelineWidth 导致 RTL 错位与窄容器反向     | I01-F97 | 两端 Gantt 底部轴线（data-gantt-axis 下第一个 line）的 x1/x2 与 layout.timelineX 到 layout.timelineX + layout.timelineWidth 一致：LTR 为 taskLabelWidth 到 width（width 小于 taskLabelWidth 时两端重合不为负），RTL 为 0 到 timelineWidth；刻度与任务条对齐不回归。 |
@@ -57,14 +56,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O224 合并组织图的横向冒烟挂载并修正甘特图的进度断言
-
-- **现状**　React `tests/react/OrgChart.spec.tsx:228–235`、Vue `tests/vue/OrgChart.spec.ts:201–208` 各挂一次默认尺寸横向图，检查序列、宽 160、高 72。两端同文件 `:143–167`、`:120–143` 已挂相同 LTR 输入与 RTL 对照。当前定向运行前一组用例 React 1.30 ms、Vue 1.13 ms，各一次，约 2.43 ms 只作现状大小参照。
-- **实施**　把横向序列和默认卡片宽高断言放到现有双端 LTR 挂载上，每端少一用例。复用每端 Gantt 的可见性用例，在已知正进度任务内用两种 showProgress 值核对进度矩形是否显示，保留依赖线断言，沿用已有测试输入。Core 组织图与 Vue Gantt 的所有用例保留，后者换选择器后同时覆盖开与关，维持内容绘制、隐藏、按键与拖动分支，具体逐文件命中变化以同口径 coverage 复测。
-- **收益（估算依据）**　预计省两个 OrgChart 测试和两次挂载，另原位修正两个 Gantt 用例，增加真实可见性的保护。未测修改后全量耗时和覆盖率。
-- **消费方与回归**　倾向保留 Core 日期和组图算法，两个框架分别保留运行时 SVG 绑定、受控事件、禁用、焦点、可访问名称、SSR/头像、独立 axe，以及 W9 的另外绑定用例。四个主组件 spec 各有一个 `expectNoA11yViolationsIsolated` 接线。按下面的保护矩阵和覆盖记录复核，避免用 Core 几何代替两端可见性。
-- **本地验证**　`pnpm test:a11y`、`pnpm test:coverage:report`。
 
 ### O361 Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条
 

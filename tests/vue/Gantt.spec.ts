@@ -6,7 +6,12 @@ import { fireEvent, render, waitFor } from '@testing-library/vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { Gantt } from '@expcat/tigercat-vue/Gantt'
-import { computeGanttLayout, normalizeChartPadding, type GanttTask } from '@expcat/tigercat-core'
+import {
+  computeGanttLayout,
+  ganttProgressClasses,
+  normalizeChartPadding,
+  type GanttTask
+} from '@expcat/tigercat-core'
 import { MockResizeObserver } from '../utils/mock-observers'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 import { expectNoA11yViolationsIsolated } from '../utils'
@@ -194,13 +199,47 @@ describe('Gantt', () => {
     expect(container.querySelector('rect[fill="#ff0000"]')).toBeInTheDocument()
   })
 
-  it('can hide progress and dependencies', () => {
-    const { container } = render(Gantt, {
-      props: { data, showProgress: false, showDependencies: false }
+  it('shows and hides progress and dependencies', async () => {
+    const padding = normalizeChartPadding(24)
+    const layout = computeGanttLayout(data, {
+      width: 760 - padding.left - padding.right,
+      rowHeight: 40,
+      barHeight: 18,
+      taskLabelWidth: 140,
+      timelineHeight: 36,
+      minBarWidth: 6,
+      scale: 'week'
     })
+    const taskRects = (container: HTMLElement, id: string) => [
+      ...container.querySelectorAll(`[data-gantt-task-id="${id}"] > rect`)
+    ]
+    const { container, rerender } = render(Gantt, { props: { data } })
+
+    expect(container.querySelector('[data-gantt-dependencies="true"]')).toBeInTheDocument()
+    expect(
+      container.querySelectorAll('[data-gantt-dependencies="true"] path').length
+    ).toBeGreaterThan(0)
+    for (const task of layout.tasks) {
+      const rects = taskRects(container, String(task.id))
+      if ((task.task.progress ?? 0) > 0) {
+        expect(rects).toHaveLength(2)
+        expect(Number(rects[1]?.getAttribute('width'))).toBeGreaterThan(0)
+        expect(Number(rects[1]?.getAttribute('width'))).toBeLessThanOrEqual(
+          Number(rects[0]?.getAttribute('width'))
+        )
+        expect(Number(rects[1]?.getAttribute('width'))).toBeCloseTo(task.progressWidth, 5)
+        expect(rects[1]).toHaveAttribute('class', ganttProgressClasses)
+      } else {
+        expect(rects).toHaveLength(1)
+      }
+    }
+
+    await rerender({ data, showProgress: false, showDependencies: false })
 
     expect(container.querySelector('[data-gantt-dependencies="true"]')).not.toBeInTheDocument()
-    expect(container.querySelector('.fill-black\\/20')).not.toBeInTheDocument()
+    for (const task of layout.tasks) {
+      expect(taskRects(container, String(task.id))).toHaveLength(1)
+    }
   })
 
   it('supports custom date formatter', () => {
