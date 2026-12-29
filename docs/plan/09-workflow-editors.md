@@ -19,7 +19,6 @@
 | O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配    | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。       |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例      | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。      |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减  | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。       |
-| O241 | W3   | 双端 | Viewer 放置顺序节点时逐次回扫已生成的连线          | C32-F01 | 顺序节点复用首条出边，不逐个回扫，几何与边相同。             |
 | O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸            | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。              |
 | O243 | W3   | 双端 | Viewer 每张卡片标注出边时反复扫描整组连线          | C32-F03 | 渲染节点复用出边索引，首条标注与回路线仍正确。               |
 | O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表            | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                     |
@@ -83,14 +82,6 @@
 - **收益（估算依据）**　可少 3 条用例及 2 次独立通知挂载。B00 默认模式三条用例耗时 0.143、1.765、1.018 ms，共约 2.93 ms 原始执行时间。
 - **消费方与回归**　保留 Vue 受控草稿和双端交互、React/Vue Timeline 的 `expectNoA11yViolations`、ActivityFeed／ChatWindow／CommentThread／NotificationCenter 的 `expectNoA11yViolationsIsolated` 及独立 `pnpm test:a11y`。保留 ChatWindow 虚拟阈值与生成文档的一致性断言。Core、类型、SSR、两端角色和 E2E 用例按各自行为留存。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/{react/NotificationCenter.spec.tsx,vue/NotificationCenter.spec.ts,vue/ChatWindow.spec.ts}`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O241 Viewer 放置顺序节点时逐次回扫已生成的连线
-
-- **现状**　`placeList` 每放一个后继节点，用 `edges.find` 从头找前节点的 fork。平铺没有 fork 时仍检索，N 节点比较 `(N−1)(N−2)/2` 次。200、1,000、3,000 节点分别比较 19,701、498,501、4,495,501 次。 定位于 `packages/core/src/utils/workflow-viewer-layout.ts:118`、`packages/core/src/utils/workflow-viewer-layout.ts:229`。
-- **实施**　在布局调用内按 `from` 保留每个 key 第一次写入的 fork 边，`placeList` 查该索引。试作的对应 Map 查询为 199、999、2,999 次，布局中位数为 0.013、0.074、0.234 ms，3,000 节点的 P25–P75 为 0.229–0.239 ms。保持同一 fork 对象随后的 slot 更新，连线顺序和布局返回形状沿用现状。
-- **收益（实测依据）**　每次全图布局都会经过此处。长度为 3,000 的顺序流程中，单次 Core 布局从 6.852 ms 降到 0.234 ms。
-- **消费方与回归**　Core 根的 `layoutWorkflowViewer` 和双端 Viewer 都消费同一几何结果。重复 key 要保持已生成边中首个 fork 优先，即使它来自更早的分支。Viewer 两端 Demo、CSS 网格、首个 loop 端点规则及 SSR 都依赖相同坐标。 `packages/react/src/components/WorkflowViewer.tsx:360` · `packages/vue/src/components/WorkflowViewer.ts:362` · `packages/core/src/utils/workflow-viewer-layout.ts:263`
-- **本地验证**　`pnpm exec vitest run tests/core/workflow-viewer-layout.spec.ts tests/react/WorkflowViewer.spec.tsx tests/vue/WorkflowViewer.spec.ts`。
 
 ### O242 Viewer 为深层分叉反复计算同一子树的尺寸
 

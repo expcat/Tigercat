@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildWorkflowViewerTree,
   layoutWorkflowViewer,
@@ -58,6 +58,80 @@ describe('layoutWorkflowViewer', () => {
     expect(layout.edges).toEqual([
       expect.objectContaining({ kind: 'sequence', from: 'a', to: 'b', row: 1 })
     ])
+  })
+
+  it('lays out a long linear chain without scanning edges for each successor', () => {
+    const tree = buildWorkflowViewerTree(
+      Array.from({ length: 200 }, (_, index) => ({ key: 'n' + index, title: 'N' + index }))
+    )
+    const findSpy = vi.spyOn(Array.prototype, 'find')
+    let layout: ReturnType<typeof layoutWorkflowViewer>
+    let findCalls = 0
+    try {
+      layout = layoutWorkflowViewer(tree)
+      findCalls = findSpy.mock.calls.length
+    } finally {
+      findSpy.mockRestore()
+    }
+    expect(findCalls).toBe(0)
+    expect(layout!.hasFork).toBe(false)
+    expect(layout!.hasLoop).toBe(false)
+    expect(layout!.columns).toBe(1)
+    expect(layout!.rows).toBe(200)
+    expect(layout!.placements.map((item) => [item.key, item.row, item.col, item.colSpan])).toEqual(
+      tree.map((item, index) => [item.key, index + 1, 1, 1])
+    )
+    expect(layout!.edges).toEqual(
+      tree.slice(0, -1).map((item, index) => ({
+        kind: 'sequence',
+        from: item.key,
+        to: tree[index + 1]!.key,
+        row: index + 1,
+        col: 1,
+        colSpan: 1,
+        insetStart: 50,
+        insetEnd: 50
+      }))
+    )
+  })
+
+  it('keeps the earliest generated fork edge when branch keys repeat', () => {
+    const layout = layoutWorkflowViewer(
+      buildWorkflowViewerTree([
+        {
+          key: 'pre',
+          kind: 'condition',
+          title: 'Pre',
+          children: [
+            {
+              key: 'dup',
+              kind: 'condition',
+              title: 'D0',
+              children: [
+                { key: 'a1', title: 'A1' },
+                { key: 'b1', title: 'B1' }
+              ]
+            },
+            { key: 'sib', title: 'Sib' }
+          ]
+        },
+        {
+          key: 'dup',
+          kind: 'condition',
+          title: 'D1',
+          children: [
+            { key: 'a2', title: 'A2' },
+            { key: 'b2', title: 'B2' }
+          ]
+        },
+        { key: 'end', title: 'End' }
+      ])
+    )
+    const join = layout.edges.find(
+      (edge) => edge.kind === 'join' && edge.from === 'dup' && edge.to === 'end'
+    )
+    expect(join).toBeDefined()
+    expect(join!.slots?.map((slot) => slot.key)).toEqual(['a1', 'b1'])
   })
 
   it('fans condition children onto one row and rejoins the trunk', () => {

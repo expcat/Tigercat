@@ -123,6 +123,8 @@ function placeList(
   placements: WorkflowViewerPlacement[],
   edges: WorkflowViewerLayoutEdge[]
 ): number {
+  const forkByFrom = new Map<string, WorkflowViewerLayoutEdge>()
+  let indexedEdges = 0
   let cursor = startRow
   let previous: WorkflowViewerNode | null = null
   for (const node of nodes) {
@@ -132,7 +134,13 @@ function placeList(
     const nodeCol = col + offset
     const nodeSpan = forks ? box.cols : Math.max(box.cols, span)
     if (previous) {
-      const forkEdge = edges.find((edge) => edge.kind === 'fork' && edge.from === previous?.key)
+      for (; indexedEdges < edges.length; indexedEdges += 1) {
+        const edge = edges[indexedEdges]!
+        if (edge.kind === 'fork' && !forkByFrom.has(edge.from)) {
+          forkByFrom.set(edge.from, edge)
+        }
+      }
+      const forkEdge = forkByFrom.get(previous.key)
       if (forkEdge) {
         const forkStart = ((forkEdge.col - col) / span) * 100
         const forkWidth = (forkEdge.colSpan / span) * 100
