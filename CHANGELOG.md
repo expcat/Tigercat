@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Popover 两端 content/title prop 冒烟用例删除（测试，O128）（O128）**：删除 React 与 Vue 各 2 条"should accept content prop / title prop"（点击后仅断言 content 或 title 单项可见），其断言已由同文件"should render with title"（title 与 content 同时可见）及 custom title 用例完整覆盖，生产源码 0 改动。收集数 React 32→30、Vue 33→31；独立生产变异（React 忽略 `title` prop）使"should render with title"变红，Vue 初始不显示 content 的断言反证 1 例变红。V-C16-02 约束的 O124/O127 已归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **FileManager 两端文件列表/隐藏文件/面包屑/listbox 用例折并（测试，O121）（O121）**：React 与 Vue 各把 5 条单断言挂载（文件列表、默认隐藏 .env、showHidden 显示 .env、面包屑 Root、listbox role）收为 2 条——`showHidden` 下列表与 .env 可见；默认列表 .env 为空、Root 与 listbox 可见。收集数 React 47→44、Vue 48→45（各净减 3），断言逐条保留，生产源码 0 改动。独立生产变异（React `showHidden` 默认值翻为 true）使合并后的默认列表用例等 2 例变红。V-C15-04 维持待用户输入。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **ImageGroup attrs class 转发用例折并（Vue 测试，O116）（O116）**：删除单独的 `forwards attrs class to group container`，在首条"renders children in a named group container"挂载时传入 `attrs.class` 并断言根节点 class 含 `tiger-image-group` 与 `attrs-class`，少 1 次挂载；收集数 12→11，无断言删减，生产源码 0 改动。独立生产变异（丢弃 `attrs.class`）使该用例与"class/className 合并"用例共 2 例变红。V-C14-04 维持待用户输入。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。

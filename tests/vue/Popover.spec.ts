@@ -180,49 +180,6 @@ describe('Popover', () => {
   })
 
   describe('Props', () => {
-    it('should accept content prop', async () => {
-      const user = userEvent.setup()
-      const { getByText } = renderWithProps(
-        Popover,
-        {
-          content: 'Test content'
-        },
-        {
-          slots: {
-            default: '<button>Click me</button>'
-          }
-        }
-      )
-
-      await user.click(getByText('Click me'))
-
-      await waitFor(() => {
-        expect(getByText('Test content')).toBeVisible()
-      })
-    })
-
-    it('should accept title prop', async () => {
-      const user = userEvent.setup()
-      const { getByText } = renderWithProps(
-        Popover,
-        {
-          title: 'Test title',
-          content: 'Test content'
-        },
-        {
-          slots: {
-            default: '<button>Click me</button>'
-          }
-        }
-      )
-
-      await user.click(getByText('Click me'))
-
-      await waitFor(() => {
-        expect(getByText('Test title')).toBeVisible()
-      })
-    })
-
     it('should support placement prop (smoke)', async () => {
       const user = userEvent.setup()
       const { getByText } = renderWithProps(
