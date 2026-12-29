@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **AutoComplete 两端"输入不改写为选项标签"用例折并（测试，O096）（O096）**：删除 React/Vue 各 1 条仅用 `jumpOptions` 的 `app` 输入用例及其常量，把"输入期间 onChange 不触发"并入保留的 `beijing` 用例，并补充点选后 `onChange('beijing')`、listbox 卸载与 `aria-expanded="false"` 断言。收集数 React 34→33、Vue 32→31，无断言删减，生产源码 0 改动；独立生产变异（`closeDropdown` 不再关闭）使 React 合并用例等 4 例变红，Vue 断言反证 1 例变红。共享门禁 coverage 87.14/79.53/90.83/90.32、a11y 45/45 与 19 文件 705 例定向全过。
+
 - **Markdown/富文本转义与热键修饰键失效断言补齐（Core 测试，O371）（O371）**：仅改测试，新增 38 例——`escapeMarkdownHtml` 对 & < > " ' 五字符的精确实体（`&amp;` `&lt;` `&gt;` `&quot;` `&#39;`）与已含实体文本的二次转义；`richTextModeToHtml` plain/markdown 模式与 `sanitizeHtml` 的 href/title/rel 转义且反引号不过度转义；`markdownHotkeyMatches` 在 13 种修饰键状态下对 Ctrl+B 与 Ctrl+Shift+Z 的精确 true/false 矩阵，以及 Cmd/Meta 互换、Mod+ 字面、Alt+Enter、Ctrl+Alt+B 与工具栏 `findMarkdownHotkeyMatch`。markdown spec 30→63、rich-text 63→68（合并树 65/68）全过；两组生产变异（放宽 shift 严格匹配、`'` 映射为 `&apos;`）分别 6 例变红。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **Markdown 列表标记后 U+2028/U+2029 死循环修复（Core，O370）（O370）**：`renderMarkdownBlocks`、`renderList` 与 `isBlockStart` 统一改用两个私有常量 `UNORDERED_LIST_ITEM_PATTERN`/`ORDERED_LIST_ITEM_PATTERN`，列表标记后的分隔空白由 `\s` 收紧为空格与制表符（NBSP 等其他 Unicode 空白不再作为列表分隔），并在 `list.next > index` 不成立时回退为普通段落，确保索引严格递增；无 API 或导出变化。新增 16 组 `*`/`-`/`+`/`1.`/`1)` 后紧跟 U+2028/U+2029（含混合空白、引用块、段落）的精确 HTML 用例与 8 组 LF/CRLF 回归用例，定向 65/65 毫秒级完成；独立变异（条目体跨行捕获、守卫反转）均被新用例捕获。Core (full) 266337 B、48/48 体积通过，共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。

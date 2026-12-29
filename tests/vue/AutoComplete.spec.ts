@@ -31,8 +31,6 @@ const cityOptions = [
   { label: '深圳 Shenzhen', value: 'shenzhen' }
 ]
 
-const jumpOptions = [{ label: 'Apple', value: 'app' }]
-
 describe('AutoComplete', () => {
   it('renders a combobox input', () => {
     const { getByRole } = render(AutoComplete, {
@@ -70,28 +68,6 @@ describe('AutoComplete', () => {
     expect(getByRole('listbox')).toBeInTheDocument()
   })
 
-  it('does not rewrite the query to a matching option label while typing', async () => {
-    const Wrapper = defineComponent({
-      setup() {
-        const value = ref<string | number | undefined>()
-        return () =>
-          h(AutoComplete, {
-            modelValue: value.value,
-            options: jumpOptions,
-            'aria-label': 'Fruit',
-            'onUpdate:modelValue': (next: string | number | undefined) => {
-              value.value = next
-            }
-          })
-      }
-    })
-    const { getByRole } = render(Wrapper)
-    const input = getByRole('combobox')
-    await fireEvent.focus(input)
-    await fireEvent.update(input, 'app')
-    expect(input).toHaveValue('app')
-  })
-
   it('commits the option value and shows its label on click', async () => {
     const { getByRole, emitted } = render(AutoComplete, {
       props: { options: cityOptions, 'aria-label': 'City' }
@@ -105,6 +81,7 @@ describe('AutoComplete', () => {
   })
 
   it('keeps typing beijing as beijing until an option is chosen', async () => {
+    const onModelValue = vi.fn()
     const Wrapper = defineComponent({
       setup() {
         const value = ref<string | number | undefined>()
@@ -114,18 +91,23 @@ describe('AutoComplete', () => {
             options: cityOptions,
             'aria-label': 'City',
             'onUpdate:modelValue': (next: string | number | undefined) => {
+              onModelValue(next)
               value.value = next
             }
           })
       }
     })
-    const { getByRole } = render(Wrapper)
+    const { getByRole, queryByRole } = render(Wrapper)
     const input = getByRole('combobox')
     await fireEvent.focus(input)
     await fireEvent.update(input, 'beijing')
     expect(input).toHaveValue('beijing')
+    expect(onModelValue).not.toHaveBeenCalled()
     await fireEvent.click(getByRole('option', { name: '北京 Beijing' }))
     expect(input).toHaveValue('北京 Beijing')
+    expect(onModelValue).toHaveBeenCalledWith('beijing')
+    expect(queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('uses defaultValue and defaultSearchValue when modelValue is omitted', async () => {

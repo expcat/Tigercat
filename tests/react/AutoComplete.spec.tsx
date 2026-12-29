@@ -32,8 +32,6 @@ const cityOptions = [
   { label: '深圳 Shenzhen', value: 'shenzhen' }
 ]
 
-const jumpOptions = [{ label: 'Apple', value: 'app' }]
-
 describe('AutoComplete', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
@@ -72,31 +70,6 @@ describe('AutoComplete', () => {
     expect(input).toHaveValue('App')
   })
 
-  it('does not rewrite the query to a matching option label while typing', async () => {
-    const user = userEvent.setup()
-    const onChange = vi.fn()
-    function Bound() {
-      const [value, setValue] = useState<string | number | undefined>()
-      return (
-        <AutoComplete
-          value={value}
-          onChange={(next) => {
-            onChange(next)
-            setValue(next)
-          }}
-          options={jumpOptions}
-          aria-label="Fruit"
-        />
-      )
-    }
-    const { getByRole } = render(<Bound />)
-    const input = getByRole('combobox')
-    await user.click(input)
-    await user.type(input, 'app')
-    expect(input).toHaveValue('app')
-    expect(onChange).not.toHaveBeenCalled()
-  })
-
   it('commits the option value and shows its label on click', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
@@ -119,19 +92,32 @@ describe('AutoComplete', () => {
 
   it('keeps typing beijing as beijing until an option is chosen', async () => {
     const user = userEvent.setup()
+    const onChange = vi.fn()
     function Bound() {
       const [value, setValue] = useState<string | number | undefined>()
       return (
-        <AutoComplete value={value} onChange={setValue} options={cityOptions} aria-label="City" />
+        <AutoComplete
+          value={value}
+          onChange={(next) => {
+            onChange(next)
+            setValue(next)
+          }}
+          options={cityOptions}
+          aria-label="City"
+        />
       )
     }
-    const { getByRole } = render(<Bound />)
+    const { getByRole, queryByRole } = render(<Bound />)
     const input = getByRole('combobox')
     await user.click(input)
     await user.type(input, 'beijing')
     expect(input).toHaveValue('beijing')
+    expect(onChange).not.toHaveBeenCalled()
     await user.click(getByRole('option', { name: '北京 Beijing' }))
     expect(input).toHaveValue('北京 Beijing')
+    expect(onChange).toHaveBeenCalledWith('beijing')
+    expect(queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('uses defaultValue and defaultSearchValue when value is omitted', async () => {
