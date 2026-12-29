@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
 | ---- | ---- | ---- | --------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O255 | W5   | 测试 | Vue NotificationBell 两例用同一未读项重复挂载与打开                               | T01-F05 | 单次打开覆盖同一未读项与事件，保留真实 Bell 交互。                                                                                                                                                                                                                                                                                         |
 | O260 | W5   | 测试 | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access                              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                                                                                                                                                                                                                                                                              |
 | O261 | W5   | 测试 | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
 | O341 | W5   | Core | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
@@ -23,14 +22,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O255 Vue NotificationBell 两例用同一未读项重复挂载与打开
-
-- **现状**　`tests/vue/w9-data-components.spec.ts:58–70,470–484` 同用 `[{ id: '1', title: 'One', read: false }]`、非受控默认开关与默认触发按钮。第一例打开后标为已读并查一次回调，第二例在同一步打开之后核对两个打开事件和根节点无 `open` 属性。
-- **实施**　给保留的标已读用例加原来的两个监听器，在首次打开之后保留两个 `true` 和根属性断言，再点击「Mark as read」验同一项只回写一次。原受控状态和自定义键盘触发两例分开保留，标已读传对对象与布尔值的原断言沿用。预估仅少一例，净耗时以实现后同模式 JSON 为准。
-- **收益（估算依据）**　Vue `w9-data-components` 预计 18 → 17 例，省一次挂载和默认按钮点击。B00 拟折入的 open 用例 `duration` 为 10.675 ms，Vue 文件窗口为 207.675 ms。
-- **消费方与回归**　保留 Vue 的 `update:open`、`open-change`、默认与自定义 trigger、受控 `open`、只发一次的单项已读以及焦点恢复。React 的 16 例继续覆盖其受控契约，NotificationCenter 的双端交互、ARIA 与 axe 保留。带父层回写的 NotificationBell 示例沿用原 props 与事件。 `tests/vue/w9-data-components.spec.ts:231`
-- **本地验证**　`pnpm exec vitest run tests/vue/w9-data-components.spec.ts tests/react/w9-data-components.spec.tsx`、`pnpm test:group:data`、`pnpm test:coverage:report`。
 
 ### O260 MCP 示例覆盖用例对 186 次重复注册路径重复执行 access
 

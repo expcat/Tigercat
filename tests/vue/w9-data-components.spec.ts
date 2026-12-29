@@ -56,13 +56,18 @@ describe('W9 vue data components', () => {
   })
 
   it('emits notification bell read changes once', async () => {
+    const onUpdateOpen = vi.fn()
+    const onOpenChange = vi.fn()
     const onItemReadChange = vi.fn()
     const items = [{ id: '1', title: 'One', read: false }]
     const view = render(NotificationBell, {
-      props: { items, onItemReadChange }
+      props: { items, onItemReadChange, 'onUpdate:open': onUpdateOpen, onOpenChange }
     })
 
     await fireEvent.click(view.getByRole('button', { name: '1 unread' }))
+    expect(onUpdateOpen).toHaveBeenCalledWith(true)
+    expect(onOpenChange).toHaveBeenCalledWith(true)
+    expect(view.container.firstElementChild?.hasAttribute('open')).toBe(false)
     await fireEvent.click(await view.findByRole('button', { name: 'Mark as read' }))
 
     expect(onItemReadChange).toHaveBeenCalledTimes(1)
@@ -465,21 +470,5 @@ describe('W9 vue data components', () => {
     expect(listbox.getAttribute('aria-activedescendant')).toBe(last.id)
     expect(seen.at(-1)).toBe(last)
     spy.mockRestore()
-  })
-
-  it('emits open events without leaving open on the root', async () => {
-    const onUpdateOpen = vi.fn()
-    const onOpenChange = vi.fn()
-    const view = render(NotificationBell, {
-      props: {
-        items: [{ id: '1', title: 'One', read: false }],
-        'onUpdate:open': onUpdateOpen,
-        onOpenChange
-      }
-    })
-    await fireEvent.click(view.getByRole('button'))
-    expect(onUpdateOpen).toHaveBeenCalledWith(true)
-    expect(onOpenChange).toHaveBeenCalledWith(true)
-    expect(view.container.firstElementChild?.hasAttribute('open')).toBe(false)
   })
 })

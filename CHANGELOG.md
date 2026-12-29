@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Vue NotificationBell 合并重复 open 用例（Vue 测试，O255）（O255）**：把 `tests/vue/w9-data-components.spec.ts` 中用同一未读项重复挂载的 open 事件用例并入「标已读只回写一次」用例，首次打开后保留 `update:open`、`open-change` 各为 true 与根节点无 `open` 属性三条断言，再点击「Mark as read」沿用同一项只回写一次且参数为原对象与 true 的断言；受控 open 与自定义键盘触发两例分开保留。独立实测 Vue 文件 18 → 17 例、双端 33 例通过；生产变异翻转 `update:open` 载荷后被合并用例及另两例捕获，3 failed / 14 passed。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。
+
 - **退出未发包测试辅助名并清理表单 spec 闲置导入（测试基础设施，O256）（O256）**：删除 `tests/utils/theme-helpers.ts` 的 `setThemeVariables` / `clearThemeVariables` 与 `tests/utils/frame-scheduler.ts` 的 `FrameScheduler` / `InstalledFrameScheduler` 类型别名，同步 `dom-cleanup.ts` 注释，并收窄 12 份 Checkbox / Input / Radio / Slider / Switch / Textarea 双端 spec 的 import。独立实测四个名字仓内 0 处残留、types:check 通过、12 份 spec 用例数与断言不变；两份 Input spec 在基点已先行清理故落仓为 13 文件。生产变异 React Checkbox 的 aria-describedby 被保留的 a11y 断言捕获（1 failed / 85 passed）。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。
 
 - **RadioGroup / CheckboxGroup 补 FormItem label 关联断言（双端测试，O272）（O272）**：在 `tests/react|vue/RadioGroup.spec` 与 `Checkbox.spec` 既有 FormItem 用例里各加 4 条断言：label 无 `for`、label 有 id、组的 `aria-labelledby` 等于 label 的 id，不改源码、不新增文件。独立实测四文件 64 例通过、用例数净增 0；生产变异 `isFormItemGroupControl` 恒 false 时改后 4 failed / 60 passed 而基点 64 passed，`CheckboxGroup` 去掉 `labelId` 回退时改后 1 failed / 63 passed 而基点 30 passed，新增断言是唯一能抓住该回归的用例。共享门禁 coverage、special、a11y、types、lint、size 全过。
