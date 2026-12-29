@@ -68,21 +68,6 @@ describe('Calendar', () => {
     expect(dayButton('2024-06-20')).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('follows a controlled value and checks only dates in the drawn panels', () => {
-    const disabledDate = vi.fn((date: Date) => date.getDate() === 1)
-    const visibleDates = () => screen.getAllByRole('gridcell').map((cell) => cell.dataset.date)
-    const { rerender } = render(<Calendar value={testDate} now={now} disabledDate={disabledDate} />)
-    expect(screen.getByText('June 2024')).toBeInTheDocument()
-    const juneDates = visibleDates()
-    rerender(<Calendar value={new Date(2024, 7, 20)} now={now} disabledDate={disabledDate} />)
-    expect(screen.getByRole('button', { name: /August 2024/ })).toBeInTheDocument()
-    expect(dayButton('2024-08-20')).toHaveAttribute('aria-selected', 'true')
-    expect(dayButton('2024-08-01')).toBeDisabled()
-    expect(new Set(disabledDate.mock.calls.map(([date]) => toIsoDate(date)))).toEqual(
-      new Set([...juneDates, ...visibleDates()])
-    )
-  })
-
   it('does not reset the panel when the same day is passed as a new Date', () => {
     const { rerender } = render(<Calendar value={testDate} now={now} />)
     fireEvent.click(screen.getByLabelText('Next month'))
@@ -291,6 +276,8 @@ describe('Calendar', () => {
 
 describe('Calendar controlled follow', () => {
   it('lets a parent move the value to another month', () => {
+    const disabledDate = vi.fn((date: Date) => date.getDate() === 1)
+    const visibleDates = () => screen.getAllByRole('gridcell').map((cell) => cell.dataset.date)
     function Harness() {
       const [date, setDate] = useState(testDate)
       return (
@@ -298,13 +285,22 @@ describe('Calendar controlled follow', () => {
           <button type="button" onClick={() => setDate(new Date(2024, 7, 20))}>
             Jump
           </button>
-          <Calendar value={date} now={now} onChange={setDate} />
+          <Calendar value={date} now={now} disabledDate={disabledDate} onChange={setDate} />
         </div>
       )
     }
     render(<Harness />)
+    expect(screen.getByText('June 2024')).toBeInTheDocument()
+    expect(dayButton('2024-06-15')).toHaveAttribute('aria-selected', 'true')
+    const juneDates = visibleDates()
     fireEvent.click(screen.getByText('Jump'))
     expect(screen.getByRole('button', { name: /August 2024/ })).toBeInTheDocument()
+    expect(dayButton('2024-08-20')).toHaveAttribute('aria-selected', 'true')
+    expect(dayButton('2024-08-20')).toHaveAttribute('tabindex', '0')
+    expect(dayButton('2024-08-01')).toBeDisabled()
+    expect(new Set(disabledDate.mock.calls.map(([date]) => toIsoDate(date)))).toEqual(
+      new Set([...juneDates, ...visibleDates()])
+    )
   })
 })
 

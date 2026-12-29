@@ -37,6 +37,7 @@ import {
   TIGER_LOCALE_KEYS
 } from '@expcat/tigercat-core'
 import { workflowDesignerIssueMessage } from '@expcat/tigercat-core/workflow-designer'
+import { getTimePickerOptionAriaLabel } from '../../packages/core/src/utils/timepicker-utils'
 
 const locales = { enUS, zhCN, zhTW, jaJP, koKR, thTH, viVN, idID, esES, frFR, deDE, ptBR, arSA }
 
@@ -233,6 +234,10 @@ describe('i18n locale presets', () => {
     expect(getTimePickerLabels(esES).selectTime).toBe('Seleccionar hora')
     expect(getTimePickerLabels(zhTW).selectTime).toBe('請選擇時間')
     expect(getTimePickerLabels('es-ES').selectTime).toBe('Select time')
+    expect(
+      getTimePickerLabels({ timePicker: { selectTime: 'Seleccionar hora', ok: 'موافق' } }).ok
+    ).toBe('موافق')
+    expect(getTimePickerOptionAriaLabel(2, 'hour', 'en-US')).toBe('02 Hour')
   })
 
   it('getUploadLabels fills missing labels from English before locale and overrides', () => {

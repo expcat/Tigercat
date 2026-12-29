@@ -4,7 +4,6 @@ import {
   formatPageAriaLabel,
   formatPaginationTotal,
   formatBadgeCountLabel,
-  getTimePickerLabels,
   getPaginationJumperPage,
   getValidatedPaginationJumperValue,
   resolveTigerLocale,
@@ -16,7 +15,6 @@ import {
   normalizePaginationTotal,
   normalizePaginationPageSize
 } from '@expcat/tigercat-core'
-import { getTimePickerOptionAriaLabel } from '../../packages/core/src/utils/timepicker-utils'
 import { defaultTotalText } from '../../packages/core/src/utils/pagination-utils'
 
 describe('pagination-utils', () => {
@@ -151,13 +149,5 @@ describe('pagination-utils', () => {
     expect(paginationEllipsisPages([1, '...', 10], 1, 5)).toEqual([2, 3, 4, 5])
     expect(paginationEllipsisPages([1, '...', 10], 1, 0)).toEqual([1])
     expect(paginationEllipsisPages(tokens, 1, 100)).not.toBe(first)
-  })
-
-  it('resolves TimePicker labels from locale objects, not language codes', () => {
-    expect(getTimePickerLabels('es-ES').selectTime).toBe('Select time')
-    expect(
-      getTimePickerLabels({ timePicker: { selectTime: 'Seleccionar hora', ok: 'موافق' } }).ok
-    ).toBe('موافق')
-    expect(getTimePickerOptionAriaLabel(2, 'hour', 'en-US')).toBe('02 Hour')
   })
 })

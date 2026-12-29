@@ -12,14 +12,13 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                           | 来源    | 可观察验收                                                                                                        |
-| ---- | ---- | ---- | -------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待                | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
-| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并           | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                          |
-| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例             | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                    |
-| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖       | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                |
-| O107 | W5   | 测试 | Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言 | C11-F08 | 合并两个重复断言，保留回退、受控跨月与焦点。                                                                      |
-| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                      | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。 |
+| 编号 | 波次 | 端   | 任务                                                     | 来源    | 可观察验收                                                                                                        |
+| ---- | ---- | ---- | -------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| O042 | W5   | 测试 | 纯校验 spec 重复断言并为自定义 Promise 固定等待          | K06-F04 | 异步规则真正结算再断言，去掉固定等待且保留失败路径。                                                              |
+| O087 | W5   | 测试 | Input 抖动清理测试初始未激活动画，重复只读测试可合并     | C07-F04 | 先让输入真正抖动，再检查清理；只读场景减少一次重复挂载。                                                          |
+| O094 | W5   | 测试 | 标签纯算法断言可归入已有专用测试并减少一个组合用例       | C08-F09 | 纯算法归 Core，框架仍验证真实粘贴/选择与事件。                                                                    |
+| O096 | W5   | 测试 | 双端 AutoComplete 的精确值输入可由已有输入再选择用例覆盖 | C09-F10 | 同一输入再选择用例覆盖精确值，保留两端提交及关闭。                                                                |
+| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住                | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。 |
 
 ## 实施与验证
 
@@ -63,14 +62,6 @@
 - **收益（估算依据）**　各移除一次渲染、聚焦和输入 setup，保留受控绑定。
 - **消费方与回归**　保留无封装选择 payload、原生表单值、输入、焦点、导航和独立 a11y。无封装点击测试位于 `tests/react/AutoComplete.spec.tsx:100–118`、`tests/vue/AutoComplete.spec.ts:95–105`。两文件各三次 axe helper，`BASELINE.md:6417,6488`。全仓 branches 基线 76.59%，门槛 76%，`BASELINE.md:5003–5010`。
 - **本地验证**　`pnpm test:group:form`、`pnpm test:coverage:report`。
-
-### O107 Core TimePicker 回退和 React Calendar 受控跟随各有一处重复断言
-
-- **现状**　`tests/core/i18n-locales.spec.ts:159–162` 已验证 `esES`、`zhTW` 及字符串 `'es-ES'` 的英文回退。`tests/core/pagination-utils.spec.ts:103–108` 又测同一个英文分支，并有独立的 inline locale `ok='موافق'` 和 `02 Hour`。当前定向样本这两条日历用例分别为 31.32 ms 和 59.58 ms，Core 两条分别为 0.10 ms 和 0.14 ms。
-- **实施**　把 inline locale 与 `02 Hour` 并入 `tests/core/i18n-locales.spec.ts:159` 的现有用例，英文回退只在既有 i18n 用例断言一次。React Calendar 在一条父状态用例同时断言初始 6 月、`Jump` 后的 8 月和 8 月 20 日的 `aria-selected=true`，合并 rerender 用例。预估省一次约 31 ms 的挂载测试及少量纯断言。以变更后相同报告器复测，墙钟时间有调度波动。
-- **收益（估算依据）**　可合并 2 个测试用例，保留原断言覆盖，其中 Calendar 一次 React 挂载。当前定向运行 22 个文件、402 例全部通过。
-- **消费方与回归**　保留 `tests/react/Calendar.spec.tsx:53` 同日新 `Date` 的测试、Vue 受控跟随、两端交互与 axe、正式 locale 对象和 Core option ARIA 的不同路径。`BASELINE.md:5305–5306`、5501 的 branches 分别为 69.57%、68.01%、62.16%，选择器和解析的边界用例应继续保留。
-- **本地验证**　`pnpm exec vitest run tests/{core/i18n-locales.spec.ts,core/pagination-utils.spec.ts,core/timepicker-utils.spec.ts,react/Calendar.spec.tsx,vue/Calendar.spec.ts}`、`pnpm test:coverage:report`、`TIGER_A11Y=1 pnpm test`。
 
 ### O272 FormItem 对组合控件的静态识别没有用例守住
 
