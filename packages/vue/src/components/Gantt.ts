@@ -37,7 +37,9 @@ import {
   getGanttTaskClasses,
   isBrowser,
   moveGanttTaskByPx,
+  readPageWritingDirection,
   resolveCallerInstant,
+  resolveChartWritingDirection,
   type ChartPadding,
   type GanttDateValue,
   type GanttLayoutTask,
@@ -147,6 +149,13 @@ export const Gantt = defineComponent({
     const config = useTigerConfig()
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getChartLabels(mergedLocale.value, props.labels))
+    const direction = computed(() => {
+      const attrDir = typeof attrs.dir === 'string' ? attrs.dir : undefined
+      return resolveChartWritingDirection(
+        attrDir || config.value.direction || mergedLocale.value?.direction,
+        readPageWritingDirection()
+      )
+    })
     const innerSelectedId = ref<string | number | null>(null)
     const hoveredId = ref<string | number | null>(null)
     const focusedIndex = ref(0)
@@ -186,7 +195,8 @@ export const Gantt = defineComponent({
         colors: props.colors,
         today: props.showToday ? (resolveCallerInstant(props.now) ?? undefined) : undefined,
         dateFormatter: props.dateFormatter,
-        weekStartsOn: props.weekStartsOn
+        weekStartsOn: props.weekStartsOn,
+        direction: direction.value
       })
     )
     const plotWidth = computed(() =>
@@ -484,8 +494,8 @@ export const Gantt = defineComponent({
                   ]),
                   h('g', { 'data-gantt-axis': 'true' }, [
                     h('line', {
-                      x1: props.taskLabelWidth,
-                      x2: layout.value.width,
+                      x1: layout.value.timelineX,
+                      x2: layout.value.timelineX + layout.value.timelineWidth,
                       y1: props.timelineHeight - 1,
                       y2: props.timelineHeight - 1,
                       stroke: 'var(--tiger-border)'

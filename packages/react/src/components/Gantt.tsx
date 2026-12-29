@@ -25,7 +25,9 @@ import {
   isChartNavigationKey,
   isBrowser,
   moveGanttTaskByPx,
+  readPageWritingDirection,
   resolveCallerInstant,
+  resolveChartWritingDirection,
   type ChartPadding,
   type GanttLayoutTask,
   type GanttProps as CoreGanttProps,
@@ -131,6 +133,14 @@ export function Gantt({
     () => getChartLabels(mergedLocale, labelsOverride),
     [mergedLocale, labelsOverride]
   )
+  const direction = useMemo(
+    () =>
+      resolveChartWritingDirection(
+        rest.dir || config.direction || mergedLocale?.direction,
+        readPageWritingDirection()
+      ),
+    [config.direction, mergedLocale?.direction, rest.dir]
+  )
   const [innerSelectedId, setInnerSelectedId] = useState<string | number | null>(null)
   const [hoveredId, setHoveredId] = useState<string | number | null>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
@@ -204,13 +214,15 @@ export function Gantt({
         colors,
         today: showToday ? (resolveCallerInstant(now) ?? undefined) : undefined,
         dateFormatter,
-        weekStartsOn
+        weekStartsOn,
+        direction
       }),
     [
       barHeight,
       colors,
       data,
       dateFormatter,
+      direction,
       layoutInputWidth,
       maxDate,
       minBarWidth,
@@ -470,8 +482,8 @@ export function Gantt({
           </defs>
           <g data-gantt-axis="true">
             <line
-              x1={taskLabelWidth}
-              x2={layout.width}
+              x1={layout.timelineX}
+              x2={layout.timelineX + layout.timelineWidth}
               y1={timelineHeight - 1}
               y2={timelineHeight - 1}
               stroke="var(--tiger-border)"

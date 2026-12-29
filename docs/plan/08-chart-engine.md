@@ -12,13 +12,12 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                               | 来源    | 可观察验收                                                                                                                                                                                                                                                          |
-| ---- | ---- | ---- | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言             | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                                   |
-| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                             | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                                |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染            | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                                    |
-| O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大    | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。                                                              |
-| O368 | W3   | 双端 | Gantt 轴线未对齐 timelineX/timelineWidth 导致 RTL 错位与窄容器反向 | I01-F97 | 两端 Gantt 底部轴线（data-gantt-axis 下第一个 line）的 x1/x2 与 layout.timelineX 到 layout.timelineX + layout.timelineWidth 一致：LTR 为 taskLabelWidth 到 width（width 小于 taskLabelWidth 时两端重合不为负），RTL 为 0 到 timelineWidth；刻度与任务条对齐不回归。 |
+| 编号 | 波次 | 端   | 任务                                                            | 来源    | 可观察验收                                                                                                                                                                                             |
+| ---- | ---- | ---- | --------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言          | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                      |
+| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                          | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                   |
+| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染         | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                       |
+| O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大 | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。 |
 
 ## 实施与验证
 
@@ -63,14 +62,6 @@
 - **收益（以实测为准）**　节点几何查找复杂度由 O(n²) 降为 O(n)；参考同输入下 Vue reactive 1,500 节点耗时由约 102 ms 降到接近普通数组的毫秒级（以正式 dist 实测前后数字为准）。
 - **消费方与回归**　双端 SankeyChart（及所有调用 layoutSankey 的组件/工具）、数字与字符串 id、重复 id 输入、空节点/孤立节点、未知 id 连线、RTL direction、节点 label 缺省回退为 id、列宽与间距计算；输出 JSON 在基点与改后须逐字节一致。
 - **本地验证**　pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts（先核对实际存在的 Sankey spec 文件名后调整）；补充 Core 用例断言重复 id 取首个节点 label 且布局结果与基点一致；用 Node/Chromium 正式 dist 对 500 / 1,500 / 3,000 节点普通数组与 Vue reactive 输入各测 7 次中位耗时并记录前后对比。
-
-### O368 Gantt 轴线未对齐 timelineX/timelineWidth 导致 RTL 错位与窄容器反向
-
-- **现状**　O361 实现报告范围外发现第 1 条：packages/vue/src/components/Gantt.ts:486-487 与 packages/react/src/components/Gantt.tsx:472-473 的轴线写死 x1={taskLabelWidth}、x2={layout.width}。Core computeGanttLayout（packages/core/src/utils/gantt-utils.ts:329-334，含 O361 窄宽度分支）输出 timelineX（ltr 为 min(taskLabelWidth, width) 对应的起点，rtl 为 0）与 timelineWidth=max(0, width-taskLabelWidth)，刻度和任务条都按 timelineX 绘制；而轴线在 width < taskLabelWidth 时 x1 > x2 画反，在 RTL 下画在 taskLabelWidth 到 width 的标签栏区域。O361 因只改 Core 的边界未修这两行。
-- **实施**　只改 packages/vue/src/components/Gantt.ts 与 packages/react/src/components/Gantt.tsx 中该 axis line 的 x1/x2 为 layout.timelineX 与 layout.timelineX + layout.timelineWidth（Vue 对应 layout.value），并在 tests/vue/Gantt.spec.ts 与 tests/react/Gantt.spec.tsx 各补窄容器与 RTL 下轴线 x1/x2 断言（不删除既有用例）。不改 Core 几何计算。硬前置 O224 与 O361，排在两者归档之后实施以避免测试文件与窄宽度语义冲突。
-- **收益（以实测为准）**　Gantt 底部轴线在 RTL 与容器宽度小于 taskLabelWidth 时都与实际时间轴范围重合，不再反向或伸入标签栏。
-- **消费方与回归**　Gantt 普通 LTR 轴线（仍为 taskLabelWidth 到 width）、RTL 渲染、窄容器响应式与 O224 的 Gantt 测试用例。
-- **本地验证**　pnpm exec vitest run tests/vue/Gantt.spec.ts tests/react/Gantt.spec.tsx。
 
 ## 测试空档与折并
 

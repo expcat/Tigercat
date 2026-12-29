@@ -4,8 +4,9 @@
 
 import { fireEvent, render, waitFor } from '@testing-library/vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, reactive } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 import { Gantt } from '@expcat/tigercat-vue/Gantt'
+import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import {
   computeGanttLayout,
   ganttProgressClasses,
@@ -487,6 +488,110 @@ describe('Gantt', () => {
       await waitFor(() => {
         expect(Number(axisLine?.getAttribute('x2'))).toBe(512)
       })
+    })
+  })
+
+  describe('axis alignment', () => {
+    const readAxis = (container: Element) => {
+      const axis = container.querySelector('[data-gantt-axis="true"]')
+      const line = axis?.querySelector('line')
+      const tickXs = Array.from(axis?.querySelectorAll('g line') ?? []).map((node) =>
+        Number(node.getAttribute('x1'))
+      )
+      const bars = Array.from(container.querySelectorAll('[data-gantt-task-id]')).map((group) =>
+        group.querySelector('rect')
+      )
+      return {
+        x1: Number(line?.getAttribute('x1')),
+        x2: Number(line?.getAttribute('x2')),
+        tickXs,
+        bars
+      }
+    }
+
+    const expectBarsAndTicksWithin = (
+      axis: ReturnType<typeof readAxis>,
+      start: number,
+      end: number
+    ) => {
+      expect(axis.tickXs.length).toBeGreaterThan(0)
+      for (const tickX of axis.tickXs) {
+        expect(tickX).toBeGreaterThanOrEqual(start)
+        expect(tickX).toBeLessThanOrEqual(end)
+      }
+      for (const bar of axis.bars) {
+        const x = Number(bar?.getAttribute('x'))
+        const width = Number(bar?.getAttribute('width'))
+        expect(x).toBeGreaterThanOrEqual(start)
+        expect(x + width).toBeLessThanOrEqual(end + 1e-6)
+      }
+    }
+
+    it('aligns the axis line with the timeline range in LTR and RTL', () => {
+      const width = 760
+      const padding = normalizeChartPadding(24)
+      const innerWidth = width - padding.left - padding.right
+      const taskLabelWidth = 140
+      const ltrLayout = computeGanttLayout(data, { width: innerWidth, taskLabelWidth })
+
+      const ltr = render(Gantt, { props: { data, width } })
+      const ltrAxis = readAxis(ltr.container)
+      expect(ltrAxis.x1).toBe(taskLabelWidth)
+      expect(ltrAxis.x1).toBe(ltrLayout.timelineX)
+      expect(ltrAxis.x2).toBe(innerWidth)
+      expect(ltrAxis.x2).toBe(ltrLayout.timelineX + ltrLayout.timelineWidth)
+      expectBarsAndTicksWithin(ltrAxis, ltrAxis.x1, ltrAxis.x2)
+
+      const rtl = render({
+        render: () =>
+          h(ConfigProvider, { dir: 'rtl', document: false }, () =>
+            h(Gantt, { data, width, taskLabelWidth })
+          )
+      })
+      const rtlAxis = readAxis(rtl.container)
+      const expectedTimelineWidth = innerWidth - taskLabelWidth
+      expect(rtlAxis.x1).toBe(0)
+      expect(rtlAxis.x2).toBe(expectedTimelineWidth)
+      expectBarsAndTicksWithin(rtlAxis, 0, expectedTimelineWidth)
+
+      const rtlRoot = render(Gantt, { props: { data, width }, attrs: { dir: 'rtl' } })
+      const rootAxis = readAxis(rtlRoot.container)
+      expect(rootAxis.x1).toBe(0)
+      expect(rootAxis.x2).toBe(expectedTimelineWidth)
+      expectBarsAndTicksWithin(rootAxis, 0, expectedTimelineWidth)
+    })
+
+    it('keeps the LTR axis endpoints together and non-negative in narrow containers', async () => {
+      for (const width of [100, 180]) {
+        const { container } = render(Gantt, { props: { data, width, taskLabelWidth: 140 } })
+        const axis = readAxis(container)
+        expect(axis.x1).toBeGreaterThanOrEqual(0)
+        expect(axis.x2).toBeGreaterThanOrEqual(axis.x1)
+        expect(axis.x2).toBe(axis.x1)
+        expect(axis.tickXs.every((tickX) => tickX >= axis.x1)).toBe(true)
+      }
+
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const frames = installFrameScheduler()
+      try {
+        const { container } = render(Gantt, {
+          props: { data, width: 760, height: 360, responsive: true, taskLabelWidth: 140 }
+        })
+        await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+        const svg = container.querySelector('svg')
+
+        MockResizeObserver.instances[0].trigger(180, 360)
+        frames.flush()
+
+        await waitFor(() => expect(svg).toHaveAttribute('width', '180'))
+        const axis = readAxis(container)
+        expect(axis.x1).toBe(140)
+        expect(axis.x2).toBe(axis.x1)
+        expect(axis.tickXs.every((tickX) => tickX >= axis.x1)).toBe(true)
+      } finally {
+        MockResizeObserver.reset()
+        vi.unstubAllGlobals()
+      }
     })
   })
 })
