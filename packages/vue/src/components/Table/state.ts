@@ -52,6 +52,8 @@ import {
 } from '../../../../core/src/internal/table-pipeline'
 import type { TableContext, TableEmitFn, TableInternalProps } from './types'
 
+const EMPTY_TABLE_COLUMN_WIDTHS: Record<string, number> = {}
+
 const tablePipelineOps: TablePipelineOps = {
   indexTableDataSource,
   resolveTableProcessedRows,
@@ -196,8 +198,7 @@ export function useTableState(
       multiSort.value = value
     }
   )
-  const localWidths = ref<Record<string, number>>({})
-  const widthMap = computed(() => props.columnWidths ?? localWidths.value)
+  const widthMap = computed(() => props.columnWidths ?? EMPTY_TABLE_COLUMN_WIDTHS)
   const collapsedGroups = ref<string[]>([...(props.collapsedGroupKeys ?? [])])
   watch(
     () => props.collapsedGroupKeys,
@@ -584,11 +585,6 @@ export function useTableState(
     emit('sort-change', next[0] ?? null)
   }
 
-  function applyColumnWidth(key: string, width: number) {
-    localWidths.value = { ...widthMap.value, [key]: width }
-    emit('update:columnWidths', localWidths.value)
-  }
-
   function toggleGroup(key: string) {
     const next = toggleCollapsedKey(collapsedGroups.value, key)
     collapsedGroups.value = next
@@ -706,7 +702,6 @@ export function useTableState(
     handleRowDragStart,
     handleRowDrop,
     applyMultiSort,
-    applyColumnWidth,
     toggleGroup,
     replaceSelectedKeys,
     multiSort,

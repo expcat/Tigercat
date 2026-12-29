@@ -12,11 +12,10 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                       | 来源    | 可观察验收                                               |
-| ---- | ---- | ---- | ------------------------------------------ | ------- | -------------------------------------------------------- |
-| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table    | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。                   |
-| O195 | W5   | 测试 | W9 测试自带的面板并非 Table 生产接线       | C24-F06 | 删除测试面板与无用列宽入口后，真实 W9/Table 行为仍受测。 |
-| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击 | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。           |
+| 编号 | 波次 | 端   | 任务                                       | 来源    | 可观察验收                                     |
+| ---- | ---- | ---- | ------------------------------------------ | ------- | ---------------------------------------------- |
+| O194 | W5   | 测试 | 两个状态测试的 axe 只扫描手写静态 table    | C24-F05 | axe 扫描真实表格状态，能检出渲染回归。         |
+| O200 | W5   | 测试 | 工具栏分页 spec 可去掉双端重复的挂载和点击 | C25-F10 | 每端少一次 Next 挂载，保留总计文字与分页回调。 |
 
 ## 实施与验证
 
@@ -29,14 +28,6 @@
 - **收益（估算依据）**　可去掉 2 个不接入状态或组件的 case。基线默认模式门控 axe，删除后的总时长和覆盖率未测。
 - **消费方与回归**　React/Vue 均需保留真正组件的 a11y 接线、表头 scope、键盘和选择交互。确认没有其他测试以这两段手写 HTML 作为共享入口。无包/API/Demo/SSR 变更。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/react/Table.spec.tsx tests/vue/Table.spec.ts tests/react/TableState.spec.tsx tests/vue/TableState.spec.ts`、`pnpm test:a11y`、`pnpm test:coverage:report`。
-
-### O195 W9 测试自带的面板并非 Table 生产接线
-
-- **现状**　`git grep -lw TableW9Panel` 仅命中 React/Vue `packages/*/src/components/Table/w9-panel.*` 和对应两个 `tests/*/w9-bind.spec.*`。构建目录未检出该符号，公开 Table 出口为 `packages/react/package.json:827–831`、`packages/vue/package.json:828–832`。
-- **实施**　删除仅供两端 W9 spec 的 TableW9Panel 及无消费者的 applyColumnWidth。保留真实 Table 已有列宽、选择、键盘、窗口与 axe 断言；CLI、MCP 与示例站均无面板消费。
-- **收益（估算依据）**　可审查性提升，减少误把测试夹具当生产菜单的风险。可删两份仅供测试面板共 433 行，净减量取决于需保留的真实行为断言。
-- **消费方与回归**　两端 Table 筛选、列显隐/宽度、选择禁用、格式化 CSV 和发布子路径。不要直接删除其余五个 W9 用例或依靠 panel 测试代替真实交互。Vue 面板的 `onWidths` 从未使用。React 的 inactive 标签求值、input/change 与滑块 defaultValue 差异仅属于这份未接线面板，不单独报生产缺陷。
-- **本地验证**　`pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/w9-bind.spec.tsx tests/vue/w9-bind.spec.ts tests/react/Table.spec.tsx tests/vue/Table.spec.ts`、`pnpm test:coverage:report`。
 
 ### O200 工具栏分页 spec 可去掉双端重复的挂载和点击
 

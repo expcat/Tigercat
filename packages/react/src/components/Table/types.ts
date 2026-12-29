@@ -80,7 +80,6 @@ export interface TableContext {
   handleRowDragStart: (rowKey: string | number) => void
   handleRowDrop: (targetKey: string | number) => void
   applyMultiSort: (columnKey: string) => void
-  applyColumnWidth: (key: string, width: number) => void
   toggleGroup: (key: string) => void
   replaceSelectedKeys: (keys: (string | number)[]) => void
   multiSort: { key: string; direction: 'asc' | 'desc' }[] | undefined
