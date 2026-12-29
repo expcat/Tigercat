@@ -207,6 +207,35 @@ export function resolveLocaleSection<T extends object>(
   ) as T
 }
 
+/**
+ * Like `resolveLocaleSection`, but string fields whose en-US default is non-blank
+ * never resolve to whitespace-only text. Candidates follow
+ * `overrides -> locale section -> defaults` and keep non-blank text verbatim.
+ * Fields defaulting to `''` stay untouched. `resolveLocaleSection` itself and
+ * `deepMergeLocale` keep merging `' '` verbatim (and skipping `''`).
+ */
+function withNonBlankText<T extends object>(
+  defaults: T,
+  section?: Partial<NoInfer<T>> | null,
+  overrides?: Partial<NoInfer<T>> | null
+): T {
+  const merged = resolveLocaleSection(defaults, section, overrides)
+  let next: Record<string, unknown> | undefined
+  for (const key of Object.keys(defaults)) {
+    const fallback = (defaults as Record<string, unknown>)[key]
+    if (typeof fallback !== 'string' || fallback.trim().length === 0) continue
+    const value = (merged as Record<string, unknown>)[key]
+    if (typeof value !== 'string' || value.trim().length > 0) continue
+    next ??= { ...(merged as Record<string, unknown>) }
+    next[key] = resolveLocaleText(
+      fallback,
+      (overrides as Record<string, string | undefined> | null | undefined)?.[key],
+      (section as Record<string, string | undefined> | null | undefined)?.[key]
+    )
+  }
+  return (next ?? merged) as T
+}
+
 type TigerLocaleSectionKey = Exclude<keyof TigerLocale, 'locale' | 'direction'>
 
 import { enUS } from './i18n/locales/en-US'
@@ -226,49 +255,54 @@ export function getEmptyLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleEmpty>
 ): Required<TigerLocaleEmpty> {
-  return resolveLocaleSection(enSection('empty', locale), locale?.empty, overrides)
+  return withNonBlankText(enSection('empty', locale), locale?.empty, overrides)
 }
 
 export function getTextLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleText>
 ): Required<TigerLocaleText> {
-  return resolveLocaleSection(enSection('text', locale), locale?.text, overrides)
+  return withNonBlankText(enSection('text', locale), locale?.text, overrides)
 }
 
 export function getWatermarkLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleWatermark>
 ): Required<TigerLocaleWatermark> {
-  return resolveLocaleSection(enSection('watermark', locale), locale?.watermark, overrides)
+  return withNonBlankText(enSection('watermark', locale), locale?.watermark, overrides)
 }
 
 export function getSegmentedLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSegmented>
 ): Required<TigerLocaleSegmented> {
-  return resolveLocaleSection(enSection('segmented', locale), locale?.segmented, overrides)
+  return withNonBlankText(enSection('segmented', locale), locale?.segmented, overrides)
 }
 
 export function getQRCodeLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleQRCode>
 ): Required<TigerLocaleQRCode> {
-  return resolveLocaleSection(enSection('qrcode', locale), locale?.qrcode, overrides)
+  return withNonBlankText(enSection('qrcode', locale), locale?.qrcode, overrides)
 }
 
 export function getTourLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTour>
 ): Required<TigerLocaleTour> {
-  const labels = resolveLocaleSection(enSection('tour', locale), locale?.tour, overrides)
+  const labels = withNonBlankText(enSection('tour', locale), locale?.tour, overrides)
   return {
     ...labels,
     closeAriaLabel:
-      overrides?.closeAriaLabel ??
-      locale?.tour?.closeAriaLabel ??
-      locale?.common?.closeText ??
-      labels.closeAriaLabel
+      (overrides?.closeAriaLabel ?? locale?.tour?.closeAriaLabel ?? locale?.common?.closeText) ===
+      ''
+        ? ''
+        : resolveLocaleText(
+            labels.closeAriaLabel,
+            overrides?.closeAriaLabel,
+            locale?.tour?.closeAriaLabel,
+            locale?.common?.closeText
+          )
   }
 }
 
@@ -276,28 +310,28 @@ export function getCalendarLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCalendar>
 ): Required<TigerLocaleCalendar> {
-  return resolveLocaleSection(enSection('calendar', locale), locale?.calendar, overrides)
+  return withNonBlankText(enSection('calendar', locale), locale?.calendar, overrides)
 }
 
 export function getFormWizardLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleFormWizard>
 ): Required<TigerLocaleFormWizard> {
-  return resolveLocaleSection(enSection('formWizard', locale), locale?.formWizard, overrides)
+  return withNonBlankText(enSection('formWizard', locale), locale?.formWizard, overrides)
 }
 
 export function getSchemaFormLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSchemaForm>
 ): Required<TigerLocaleSchemaForm> {
-  return resolveLocaleSection(enSection('schemaForm', locale), locale?.schemaForm, overrides)
+  return withNonBlankText(enSection('schemaForm', locale), locale?.schemaForm, overrides)
 }
 
 export function getPaginationLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocalePagination>
 ): Required<TigerLocalePagination> {
-  return resolveLocaleSection(enSection('pagination', locale), locale?.pagination, overrides)
+  return withNonBlankText(enSection('pagination', locale), locale?.pagination, overrides)
 }
 
 export function formatPaginationTotal(
@@ -334,7 +368,7 @@ export function getTableLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTable>
 ): Required<TigerLocaleTable> {
-  return resolveLocaleSection(enSection('table', locale), locale?.table, overrides)
+  return withNonBlankText(enSection('table', locale), locale?.table, overrides)
 }
 
 export function formatTableSelectRowAriaLabel(
@@ -390,7 +424,7 @@ export function getDataExportLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleDataExport>
 ): Required<TigerLocaleDataExport> {
-  return resolveLocaleSection(enSection('dataExport', locale), locale?.dataExport, overrides)
+  return withNonBlankText(enSection('dataExport', locale), locale?.dataExport, overrides)
 }
 
 export function getDataExportFormatLabel(
@@ -406,42 +440,42 @@ export function getTaskBoardLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTaskBoard>
 ): Required<TigerLocaleTaskBoard> {
-  return resolveLocaleSection(enSection('taskBoard', locale), locale?.taskBoard, overrides)
+  return withNonBlankText(enSection('taskBoard', locale), locale?.taskBoard, overrides)
 }
 
 export function getChatWindowLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleChatWindow>
 ): Required<TigerLocaleChatWindow> {
-  return resolveLocaleSection(enSection('chatWindow', locale), locale?.chatWindow, overrides)
+  return withNonBlankText(enSection('chatWindow', locale), locale?.chatWindow, overrides)
 }
 
 export function getCodeLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCode>
 ): Required<TigerLocaleCode> {
-  return resolveLocaleSection(enSection('code', locale), locale?.code, overrides)
+  return withNonBlankText(enSection('code', locale), locale?.code, overrides)
 }
 
 export function getCommentThreadLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCommentThread>
 ): Required<TigerLocaleCommentThread> {
-  return resolveLocaleSection(enSection('commentThread', locale), locale?.commentThread, overrides)
+  return withNonBlankText(enSection('commentThread', locale), locale?.commentThread, overrides)
 }
 
 export function getActivityFeedLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleActivityFeed>
 ): Required<TigerLocaleActivityFeed> {
-  return resolveLocaleSection(enSection('activityFeed', locale), locale?.activityFeed, overrides)
+  return withNonBlankText(enSection('activityFeed', locale), locale?.activityFeed, overrides)
 }
 
 export function getNotificationCenterLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleNotificationCenter>
 ): Required<TigerLocaleNotificationCenter> {
-  return resolveLocaleSection(
+  return withNonBlankText(
     enSection('notificationCenter', locale),
     locale?.notificationCenter,
     overrides
@@ -452,21 +486,21 @@ export function getSelectLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSelect>
 ): Required<TigerLocaleSelect> {
-  return resolveLocaleSection(enSection('select', locale), locale?.select, overrides)
+  return withNonBlankText(enSection('select', locale), locale?.select, overrides)
 }
 
 export function getCascaderLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCascader>
 ): Required<TigerLocaleCascader> {
-  return resolveLocaleSection(enSection('cascader', locale), locale?.cascader, overrides)
+  return withNonBlankText(enSection('cascader', locale), locale?.cascader, overrides)
 }
 
 export function getTreeSelectLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTreeSelect>
 ): Required<TigerLocaleTreeSelect> {
-  return resolveLocaleSection(enSection('treeSelect', locale), locale?.treeSelect, overrides)
+  return withNonBlankText(enSection('treeSelect', locale), locale?.treeSelect, overrides)
 }
 
 export function formatSelectLevelLabel(template: string, level: number): string {
@@ -477,7 +511,7 @@ export function getColorPickerLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleColorPicker>
 ): Required<TigerLocaleColorPicker> {
-  return resolveLocaleSection(enSection('colorPicker', locale), locale?.colorPicker, overrides)
+  return withNonBlankText(enSection('colorPicker', locale), locale?.colorPicker, overrides)
 }
 
 export function formatColorPickerSelectPreset(template: string, color: string): string {
@@ -488,77 +522,77 @@ export function getTabsLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTabs>
 ): Required<TigerLocaleTabs> {
-  return resolveLocaleSection(enSection('tabs', locale), locale?.tabs, overrides)
+  return withNonBlankText(enSection('tabs', locale), locale?.tabs, overrides)
 }
 
 export function getBreadcrumbLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleBreadcrumb>
 ): Required<TigerLocaleBreadcrumb> {
-  return resolveLocaleSection(enSection('breadcrumb', locale), locale?.breadcrumb, overrides)
+  return withNonBlankText(enSection('breadcrumb', locale), locale?.breadcrumb, overrides)
 }
 
 export function getPageHeaderLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocalePageHeader>
 ): Required<TigerLocalePageHeader> {
-  return resolveLocaleSection(enSection('pageHeader', locale), locale?.pageHeader, overrides)
+  return withNonBlankText(enSection('pageHeader', locale), locale?.pageHeader, overrides)
 }
 
 export function getBackTopLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleBackTop>
 ): Required<TigerLocaleBackTop> {
-  return resolveLocaleSection(enSection('backTop', locale), locale?.backTop, overrides)
+  return withNonBlankText(enSection('backTop', locale), locale?.backTop, overrides)
 }
 
 export function getAnchorLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleAnchor>
 ): Required<TigerLocaleAnchor> {
-  return resolveLocaleSection(enSection('anchor', locale), locale?.anchor, overrides)
+  return withNonBlankText(enSection('anchor', locale), locale?.anchor, overrides)
 }
 
 export function getFloatButtonLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleFloatButton>
 ): Required<TigerLocaleFloatButton> {
-  return resolveLocaleSection(enSection('floatButton', locale), locale?.floatButton, overrides)
+  return withNonBlankText(enSection('floatButton', locale), locale?.floatButton, overrides)
 }
 
 export function getFullscreenLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleFullscreen>
 ): Required<TigerLocaleFullscreen> {
-  return resolveLocaleSection(enSection('fullscreen', locale), locale?.fullscreen, overrides)
+  return withNonBlankText(enSection('fullscreen', locale), locale?.fullscreen, overrides)
 }
 
 export function getSpotlightLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSpotlight>
 ): Required<TigerLocaleSpotlight> {
-  return resolveLocaleSection(enSection('spotlight', locale), locale?.spotlight, overrides)
+  return withNonBlankText(enSection('spotlight', locale), locale?.spotlight, overrides)
 }
 
 export function getScrollSpyLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleScrollSpy>
 ): Required<TigerLocaleScrollSpy> {
-  return resolveLocaleSection(enSection('scrollSpy', locale), locale?.scrollSpy, overrides)
+  return withNonBlankText(enSection('scrollSpy', locale), locale?.scrollSpy, overrides)
 }
 
 export function getStepsLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSteps>
 ): Required<TigerLocaleSteps> {
-  return resolveLocaleSection(enSection('steps', locale), locale?.steps, overrides)
+  return withNonBlankText(enSection('steps', locale), locale?.steps, overrides)
 }
 
 export function getWorkflowTimelineLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleWorkflowTimeline>
 ): Required<TigerLocaleWorkflowTimeline> {
-  return resolveLocaleSection(
+  return withNonBlankText(
     enSection('workflowTimeline', locale),
     locale?.workflowTimeline,
     overrides
@@ -569,7 +603,7 @@ export function getWorkflowDetailShellLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocale['workflowDetailShell']>
 ): Required<NonNullable<TigerLocale['workflowDetailShell']>> {
-  return resolveLocaleSection(
+  return withNonBlankText(
     enSection('workflowDetailShell', locale),
     locale?.workflowDetailShell,
     overrides
@@ -580,7 +614,7 @@ export function getWorkflowDesignerLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleWorkflowDesigner>
 ): Required<TigerLocaleWorkflowDesigner> {
-  return resolveLocaleSection(
+  return withNonBlankText(
     enSection('workflowDesigner', locale),
     locale?.workflowDesigner,
     overrides
@@ -591,7 +625,7 @@ export function getRateLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleRate>
 ): Required<TigerLocaleRate> {
-  return resolveLocaleSection(enSection('rate', locale), locale?.rate, overrides)
+  return withNonBlankText(enSection('rate', locale), locale?.rate, overrides)
 }
 
 /**
@@ -605,28 +639,28 @@ export function getAvatarGroupLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleAvatarGroup>
 ): Required<TigerLocaleAvatarGroup> {
-  return resolveLocaleSection(enSection('avatarGroup', locale), locale?.avatarGroup, overrides)
+  return withNonBlankText(enSection('avatarGroup', locale), locale?.avatarGroup, overrides)
 }
 
 export function getCarouselLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCarousel>
 ): Required<TigerLocaleCarousel> {
-  return resolveLocaleSection(enSection('carousel', locale), locale?.carousel, overrides)
+  return withNonBlankText(enSection('carousel', locale), locale?.carousel, overrides)
 }
 
 export function getProgressLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleProgress>
 ): Required<TigerLocaleProgress> {
-  return resolveLocaleSection(enSection('progress', locale), locale?.progress, overrides)
+  return withNonBlankText(enSection('progress', locale), locale?.progress, overrides)
 }
 
 export function getTreeLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTree>
 ): Required<TigerLocaleTree> {
-  return resolveLocaleSection(enSection('tree', locale), locale?.tree, overrides)
+  return withNonBlankText(enSection('tree', locale), locale?.tree, overrides)
 }
 
 export function formatTreeSelectNodeLabel(template: string, label: string): string {
@@ -637,14 +671,14 @@ export function getSplitterLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSplitter>
 ): Required<TigerLocaleSplitter> {
-  return resolveLocaleSection(enSection('splitter', locale), locale?.splitter, overrides)
+  return withNonBlankText(enSection('splitter', locale), locale?.splitter, overrides)
 }
 
 export function getResizableLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleResizable>
 ): Required<TigerLocaleResizable> {
-  return resolveLocaleSection(enSection('resizable', locale), locale?.resizable, overrides)
+  return withNonBlankText(enSection('resizable', locale), locale?.resizable, overrides)
 }
 
 export function formatResizableHandleLabel(template: string, handle: string): string {
@@ -655,7 +689,7 @@ export function getMarqueeLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleMarquee>
 ): Required<TigerLocaleMarquee> {
-  return resolveLocaleSection(enSection('marquee', locale), locale?.marquee, overrides)
+  return withNonBlankText(enSection('marquee', locale), locale?.marquee, overrides)
 }
 
 export function getSidebarAriaLabel(locale?: Partial<TigerLocale>): string {
@@ -670,127 +704,119 @@ export function getImageLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleImage>
 ): Required<TigerLocaleImage> {
-  return resolveLocaleSection(enSection('image', locale), locale?.image, overrides)
+  return withNonBlankText(enSection('image', locale), locale?.image, overrides)
 }
 
 export function getImageCompareLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleImageCompare>
 ): Required<TigerLocaleImageCompare> {
-  return resolveLocaleSection(enSection('imageCompare', locale), locale?.imageCompare, overrides)
+  return withNonBlankText(enSection('imageCompare', locale), locale?.imageCompare, overrides)
 }
 
 export function getDescriptionsLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleDescriptions>
 ): Required<TigerLocaleDescriptions> {
-  return resolveLocaleSection(enSection('descriptions', locale), locale?.descriptions, overrides)
+  return withNonBlankText(enSection('descriptions', locale), locale?.descriptions, overrides)
 }
 
 export function getMasonryLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleMasonry>
 ): Required<TigerLocaleMasonry> {
-  return resolveLocaleSection(enSection('masonry', locale), locale?.masonry, overrides)
+  return withNonBlankText(enSection('masonry', locale), locale?.masonry, overrides)
 }
 
 export function getListLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleList>
 ): Required<TigerLocaleList> {
-  return resolveLocaleSection(enSection('list', locale), locale?.list, overrides)
+  return withNonBlankText(enSection('list', locale), locale?.list, overrides)
 }
 
 export function getScrollAreaLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleScrollArea>
 ): Required<TigerLocaleScrollArea> {
-  return resolveLocaleSection(enSection('scrollArea', locale), locale?.scrollArea, overrides)
+  return withNonBlankText(enSection('scrollArea', locale), locale?.scrollArea, overrides)
 }
 
 export function getPrintLayoutLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocalePrintLayout>
 ): Required<TigerLocalePrintLayout> {
-  return resolveLocaleSection(enSection('printLayout', locale), locale?.printLayout, overrides)
+  return withNonBlankText(enSection('printLayout', locale), locale?.printLayout, overrides)
 }
 
 export function getTransferLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTransfer>
 ): Required<TigerLocaleTransfer> {
-  return resolveLocaleSection(enSection('transfer', locale), locale?.transfer, overrides)
+  return withNonBlankText(enSection('transfer', locale), locale?.transfer, overrides)
 }
 
 export function getChartLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleChart>
 ): Required<TigerLocaleChart> {
-  return resolveLocaleSection(enSection('chart', locale), locale?.chart, overrides)
+  return withNonBlankText(enSection('chart', locale), locale?.chart, overrides)
 }
 
 export function getCodeEditorLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCodeEditor>
 ): Required<TigerLocaleCodeEditor> {
-  return resolveLocaleSection(enSection('codeEditor', locale), locale?.codeEditor, overrides)
+  return withNonBlankText(enSection('codeEditor', locale), locale?.codeEditor, overrides)
 }
 
 export function getMarkdownEditorLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleMarkdownEditor>
 ): Required<TigerLocaleMarkdownEditor> {
-  return resolveLocaleSection(
-    enSection('markdownEditor', locale),
-    locale?.markdownEditor,
-    overrides
-  )
+  return withNonBlankText(enSection('markdownEditor', locale), locale?.markdownEditor, overrides)
 }
 
 export function getRichTextEditorLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleRichTextEditor>
 ): Required<TigerLocaleRichTextEditor> {
-  return resolveLocaleSection(
-    enSection('richTextEditor', locale),
-    locale?.richTextEditor,
-    overrides
-  )
+  return withNonBlankText(enSection('richTextEditor', locale), locale?.richTextEditor, overrides)
 }
 
 export function getCronEditorLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleCronEditor>
 ): Required<TigerLocaleCronEditor> {
-  return resolveLocaleSection(enSection('cronEditor', locale), locale?.cronEditor, overrides)
+  return withNonBlankText(enSection('cronEditor', locale), locale?.cronEditor, overrides)
 }
 
 export function getFileManagerLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleFileManager>
 ): Required<TigerLocaleFileManager> {
-  return resolveLocaleSection(enSection('fileManager', locale), locale?.fileManager, overrides)
+  return withNonBlankText(enSection('fileManager', locale), locale?.fileManager, overrides)
 }
 
 export function getImageViewerLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleImageViewer>
 ): Required<TigerLocaleImageViewer> {
-  return resolveLocaleSection(enSection('imageViewer', locale), locale?.imageViewer, overrides)
+  return withNonBlankText(enSection('imageViewer', locale), locale?.imageViewer, overrides)
 }
 
 export function getImageEditorLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleImageEditor>
 ): Required<TigerLocaleImageEditor> {
-  return resolveLocaleSection(enSection('imageEditor', locale), locale?.imageEditor, overrides)
+  return withNonBlankText(enSection('imageEditor', locale), locale?.imageEditor, overrides)
 }
 
 export function getStatusLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleStatus>
 ): Required<TigerLocaleStatus> {
-  return resolveLocaleSection(enSection('status', locale), locale?.status, overrides)
+  return withNonBlankText(enSection('status', locale), locale?.status, overrides)
 }
 
 function pickLocaleText(...values: Array<string | undefined>): string {
@@ -849,6 +875,11 @@ export function getDrawerLabels(
       overrides?.dialogAriaLabel,
       locale?.drawer?.dialogAriaLabel,
       en.dialogAriaLabel
+    ),
+    resizeAriaLabel: resolveLocaleText(
+      en.resizeAriaLabel,
+      overrides?.resizeAriaLabel,
+      locale?.drawer?.resizeAriaLabel
     )
   }
 }
@@ -857,7 +888,7 @@ export function getAlertLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleAlert>
 ): Required<TigerLocaleAlert> {
-  return resolveLocaleSection(enSection('alert', locale), locale?.alert, overrides)
+  return withNonBlankText(enSection('alert', locale), locale?.alert, overrides)
 }
 
 export function getLoadingLabel(locale?: Partial<TigerLocale>, text?: string): string {
@@ -894,46 +925,42 @@ export function getFormValidationLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleFormValidation>
 ): Required<TigerLocaleFormValidation> {
-  return resolveLocaleSection(
-    enSection('formValidation', locale),
-    locale?.formValidation,
-    overrides
-  )
+  return withNonBlankText(enSection('formValidation', locale), locale?.formValidation, overrides)
 }
 
 export function getInputOTPLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleInputOTP>
 ): Required<TigerLocaleInputOTP> {
-  return resolveLocaleSection(enSection('inputOtp', locale), locale?.inputOtp, overrides)
+  return withNonBlankText(enSection('inputOtp', locale), locale?.inputOtp, overrides)
 }
 
 export function getTagsInputLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleTagsInput>
 ): Required<TigerLocaleTagsInput> {
-  return resolveLocaleSection(enSection('tagsInput', locale), locale?.tagsInput, overrides)
+  return withNonBlankText(enSection('tagsInput', locale), locale?.tagsInput, overrides)
 }
 
 export function getInputLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleInputLabels>
 ): Required<TigerLocaleInputLabels> {
-  return resolveLocaleSection(enSection('input', locale), locale?.input, overrides)
+  return withNonBlankText(enSection('input', locale), locale?.input, overrides)
 }
 
 export function getInputNumberLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleInputNumber>
 ): Required<TigerLocaleInputNumber> {
-  return resolveLocaleSection(enSection('inputNumber', locale), locale?.inputNumber, overrides)
+  return withNonBlankText(enSection('inputNumber', locale), locale?.inputNumber, overrides)
 }
 
 export function getSliderLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleSlider>
 ): Required<TigerLocaleSlider> {
-  return resolveLocaleSection(enSection('slider', locale), locale?.slider, overrides)
+  return withNonBlankText(enSection('slider', locale), locale?.slider, overrides)
 }
 
 export function getSignatureLabels(
@@ -960,7 +987,22 @@ export function getSignatureLabels(
     ...section,
     ariaLabel,
     undoText,
-    clearText
+    clearText,
+    hasStrokesText: resolveLocaleText(
+      defaults.hasStrokesText,
+      overrides?.hasStrokesText,
+      locale?.signature?.hasStrokesText
+    ),
+    redoText: resolveLocaleText(
+      defaults.redoText,
+      overrides?.redoText,
+      locale?.signature?.redoText
+    ),
+    invalidValueText: resolveLocaleText(
+      defaults.invalidValueText,
+      overrides?.invalidValueText,
+      locale?.signature?.invalidValueText
+    )
   }
 }
 
@@ -972,11 +1014,8 @@ export function getNumberKeyboardLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocaleNumberKeyboard> & { confirmText?: string; deleteText?: string }
 ): NumberKeyboardResolvedLabels {
-  const section = resolveLocaleSection(
-    enSection('numberKeyboard', locale),
-    locale?.numberKeyboard,
-    overrides
-  )
+  const defaults = enSection('numberKeyboard', locale)
+  const section = resolveLocaleSection(defaults, locale?.numberKeyboard, overrides)
   const confirmText =
     typeof overrides?.confirmText === 'string' && overrides.confirmText.trim()
       ? overrides.confirmText
@@ -988,7 +1027,27 @@ export function getNumberKeyboardLabels(
   return {
     ...section,
     deleteText,
-    confirmText
+    confirmText,
+    ariaLabel: resolveLocaleText(
+      defaults.ariaLabel,
+      overrides?.ariaLabel,
+      locale?.numberKeyboard?.ariaLabel
+    ),
+    decimalAriaLabel: resolveLocaleText(
+      defaults.decimalAriaLabel,
+      overrides?.decimalAriaLabel,
+      locale?.numberKeyboard?.decimalAriaLabel
+    ),
+    idCardXAriaLabel: resolveLocaleText(
+      defaults.idCardXAriaLabel,
+      overrides?.idCardXAriaLabel,
+      locale?.numberKeyboard?.idCardXAriaLabel
+    ),
+    invalidValueText: resolveLocaleText(
+      defaults.invalidValueText,
+      overrides?.invalidValueText,
+      locale?.numberKeyboard?.invalidValueText
+    )
   }
 }
 
@@ -996,12 +1055,12 @@ export function getCommonLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocale['common']>
 ): Required<NonNullable<TigerLocale['common']>> {
-  return resolveLocaleSection(enSection('common'), locale?.common, overrides)
+  return withNonBlankText(enSection('common'), locale?.common, overrides)
 }
 
 export function getAssigneePickerLabels(
   locale?: Partial<TigerLocale>,
   overrides?: Partial<TigerLocale['assigneePicker']>
 ): Required<NonNullable<TigerLocale['assigneePicker']>> {
-  return resolveLocaleSection(enSection('assigneePicker'), locale?.assigneePicker, overrides)
+  return withNonBlankText(enSection('assigneePicker'), locale?.assigneePicker, overrides)
 }

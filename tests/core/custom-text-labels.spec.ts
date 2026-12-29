@@ -18,7 +18,67 @@ import {
   getTourLabels,
   getModalLabels,
   getDrawerLabels,
-  getSignatureLabels
+  getSignatureLabels,
+  getEmptyLabels,
+  getTextLabels,
+  getWatermarkLabels,
+  getSegmentedLabels,
+  getQRCodeLabels,
+  getCalendarLabels,
+  getDataExportLabels,
+  getCascaderLabels,
+  getTreeSelectLabels,
+  getTabsLabels,
+  getBreadcrumbLabels,
+  getPageHeaderLabels,
+  getBackTopLabels,
+  getAnchorLabels,
+  getFloatButtonLabels,
+  getFullscreenLabels,
+  getSpotlightLabels,
+  getScrollSpyLabels,
+  getStepsLabels,
+  getWorkflowTimelineLabels,
+  getWorkflowDetailShellLabels,
+  getWorkflowDesignerLabels,
+  getRateLabels,
+  getAvatarGroupLabels,
+  getCarouselLabels,
+  getProgressLabels,
+  getTreeLabels,
+  getSplitterLabels,
+  getResizableLabels,
+  getMarqueeLabels,
+  getImageLabels,
+  getImageCompareLabels,
+  getDescriptionsLabels,
+  getMasonryLabels,
+  getListLabels,
+  getScrollAreaLabels,
+  getPrintLayoutLabels,
+  getTransferLabels,
+  getChartLabels,
+  getCodeEditorLabels,
+  getMarkdownEditorLabels,
+  getRichTextEditorLabels,
+  getCronEditorLabels,
+  getFileManagerLabels,
+  getImageViewerLabels,
+  getImageEditorLabels,
+  getStatusLabels,
+  getAlertLabels,
+  getFormValidationLabels,
+  getInputOTPLabels,
+  getTagsInputLabels,
+  getInputLabels,
+  getInputNumberLabels,
+  getSliderLabels,
+  getCommonLabels,
+  getAssigneePickerLabels,
+  getNumberKeyboardLabels,
+  getTimePickerLabels,
+  getUploadLabels,
+  getDatePickerLabels
 } from '@expcat/tigercat-core'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -403,5 +463,293 @@ describe('defineText()', () => {
 
   it('returns an empty overlay when called without arguments', () => {
     expect(defineText()).toEqual({})
+  })
+})
+
+type PlainResolver = (
+  locale?: Record<string, unknown>,
+  overrides?: Record<string, string>
+) => Record<string, string>
+
+const plainSectionResolvers = [
+  [getEmptyLabels, 'empty'],
+  [getTextLabels, 'text'],
+  [getWatermarkLabels, 'watermark'],
+  [getSegmentedLabels, 'segmented'],
+  [getQRCodeLabels, 'qrcode'],
+  [getCalendarLabels, 'calendar'],
+  [getFormWizardLabels, 'formWizard'],
+  [getSchemaFormLabels, 'schemaForm'],
+  [getPaginationLabels, 'pagination'],
+  [getTableLabels, 'table'],
+  [getDataExportLabels, 'dataExport'],
+  [getTaskBoardLabels, 'taskBoard'],
+  [getChatWindowLabels, 'chatWindow'],
+  [getCodeLabels, 'code'],
+  [getCommentThreadLabels, 'commentThread'],
+  [getActivityFeedLabels, 'activityFeed'],
+  [getNotificationCenterLabels, 'notificationCenter'],
+  [getSelectLabels, 'select'],
+  [getCascaderLabels, 'cascader'],
+  [getTreeSelectLabels, 'treeSelect'],
+  [getColorPickerLabels, 'colorPicker'],
+  [getTabsLabels, 'tabs'],
+  [getBreadcrumbLabels, 'breadcrumb'],
+  [getPageHeaderLabels, 'pageHeader'],
+  [getBackTopLabels, 'backTop'],
+  [getAnchorLabels, 'anchor'],
+  [getFloatButtonLabels, 'floatButton'],
+  [getFullscreenLabels, 'fullscreen'],
+  [getSpotlightLabels, 'spotlight'],
+  [getScrollSpyLabels, 'scrollSpy'],
+  [getStepsLabels, 'steps'],
+  [getWorkflowTimelineLabels, 'workflowTimeline'],
+  [getWorkflowDetailShellLabels, 'workflowDetailShell'],
+  [getWorkflowDesignerLabels, 'workflowDesigner'],
+  [getRateLabels, 'rate'],
+  [getAvatarGroupLabels, 'avatarGroup'],
+  [getCarouselLabels, 'carousel'],
+  [getProgressLabels, 'progress'],
+  [getTreeLabels, 'tree'],
+  [getSplitterLabels, 'splitter'],
+  [getResizableLabels, 'resizable'],
+  [getMarqueeLabels, 'marquee'],
+  [getImageLabels, 'image'],
+  [getImageCompareLabels, 'imageCompare'],
+  [getDescriptionsLabels, 'descriptions'],
+  [getMasonryLabels, 'masonry'],
+  [getListLabels, 'list'],
+  [getScrollAreaLabels, 'scrollArea'],
+  [getPrintLayoutLabels, 'printLayout'],
+  [getTransferLabels, 'transfer'],
+  [getChartLabels, 'chart'],
+  [getCodeEditorLabels, 'codeEditor'],
+  [getMarkdownEditorLabels, 'markdownEditor'],
+  [getRichTextEditorLabels, 'richTextEditor'],
+  [getCronEditorLabels, 'cronEditor'],
+  [getFileManagerLabels, 'fileManager'],
+  [getImageViewerLabels, 'imageViewer'],
+  [getImageEditorLabels, 'imageEditor'],
+  [getStatusLabels, 'status'],
+  [getAlertLabels, 'alert'],
+  [getFormValidationLabels, 'formValidation'],
+  [getInputOTPLabels, 'inputOtp'],
+  [getTagsInputLabels, 'tagsInput'],
+  [getInputLabels, 'input'],
+  [getInputNumberLabels, 'inputNumber'],
+  [getSliderLabels, 'slider'],
+  [getCommonLabels, 'common'],
+  [getAssigneePickerLabels, 'assigneePicker']
+] as Array<[PlainResolver, string]>
+
+const NON_BLANK_WS = [' ', '\t\n', '\u00a0']
+const pickDefaults = (section: string) =>
+  (enUS as unknown as Record<string, Record<string, unknown>>)[section] ?? {}
+
+describe('O349 whitespace-only label fallback (plain section resolvers)', () => {
+  it('falls back to non-blank locale then en-US for space, tab/newline, NBSP across all plain fields', () => {
+    let checkedFields = 0
+    for (const [resolve, section] of plainSectionResolvers) {
+      const defaults = pickDefaults(section)
+      for (const [key, fallback] of Object.entries(defaults)) {
+        if (typeof fallback !== 'string' || fallback.trim().length === 0) continue
+        checkedFields += 1
+        for (const blank of NON_BLANK_WS) {
+          expect(resolve(undefined, { [key]: blank })[key], `${section}.${key} override`).toBe(
+            fallback
+          )
+
+          const locLabels = (zhCN as unknown as Record<string, Record<string, string>>)[section]
+          const locText = locLabels?.[key]
+          const expectedLocale =
+            typeof locText === 'string' && locText.trim().length > 0 ? locText : fallback
+          expect(resolve(zhCN, { [key]: blank })[key], `${section}.${key} with zhCN`).toBe(
+            expectedLocale
+          )
+          expect(resolve({ [section]: { [key]: '  locale text  ' } }, { [key]: blank })[key]).toBe(
+            '  locale text  '
+          )
+        }
+      }
+    }
+    expect(checkedFields).toBeGreaterThan(650)
+  })
+
+  it('keeps empty-string results identical to base and preserves non-blank text verbatim', () => {
+    for (const [resolve, section] of plainSectionResolvers) {
+      const defaults = pickDefaults(section)
+      for (const [key, fallback] of Object.entries(defaults)) {
+        if (typeof fallback !== 'string' || fallback.trim().length === 0) continue
+        expect(resolve(undefined, { [key]: '' })[key]).toBe(fallback)
+        expect(resolve(undefined, { [key]: '  custom text  ' })[key]).toBe('  custom text  ')
+      }
+    }
+  })
+})
+
+describe('O349 whitespace-only label fallback (special resolvers and boundaries)', () => {
+  it('falls back Signature invalidValueText, hasStrokesText, redoText past blank to locale then en-US', () => {
+    for (const blank of NON_BLANK_WS) {
+      const en = getSignatureLabels(undefined, {
+        invalidValueText: blank,
+        hasStrokesText: blank,
+        redoText: blank
+      })
+      expect(en.invalidValueText).toBe(enUS.signature?.invalidValueText)
+      expect(en.hasStrokesText).toBe(enUS.signature?.hasStrokesText)
+      expect(en.redoText).toBe(enUS.signature?.redoText)
+
+      const zh = getSignatureLabels(zhCN, {
+        invalidValueText: blank,
+        hasStrokesText: blank,
+        redoText: blank
+      })
+      expect(zh.invalidValueText).toBe(zhCN.signature?.invalidValueText)
+      expect(zh.hasStrokesText).toBe(zhCN.signature?.hasStrokesText)
+      expect(zh.redoText).toBe(zhCN.signature?.redoText)
+    }
+
+    const loc = {
+      signature: { invalidValueText: '  locale error  ', hasStrokesText: '  strokes  ' }
+    }
+    expect(
+      getSignatureLabels(loc, { invalidValueText: '\u00a0', hasStrokesText: '\t' }).invalidValueText
+    ).toBe('  locale error  ')
+    expect(
+      getSignatureLabels(loc, { invalidValueText: ' ', hasStrokesText: '\t' }).hasStrokesText
+    ).toBe('  strokes  ')
+    expect(getSignatureLabels(undefined, { invalidValueText: '' }).invalidValueText).toBe(
+      enUS.signature?.invalidValueText
+    )
+  })
+
+  it('protects Input clearAriaLabel named in the task block', () => {
+    for (const blank of NON_BLANK_WS) {
+      expect(getInputLabels(undefined, { clearAriaLabel: blank }).clearAriaLabel).toBe(
+        'Clear input'
+      )
+      expect(getInputLabels(zhCN, { clearAriaLabel: blank }).clearAriaLabel).toBe(
+        getInputLabels(zhCN).clearAriaLabel
+      )
+    }
+    expect(getInputLabels(undefined, { clearAriaLabel: '' }).clearAriaLabel).toBe('Clear input')
+    expect(getInputLabels(undefined, { clearAriaLabel: ' Wipe ' }).clearAriaLabel).toBe(' Wipe ')
+  })
+
+  it('protects Drawer resizeAriaLabel while keeping Modal/Drawer pickLocaleText results unchanged', () => {
+    for (const blank of NON_BLANK_WS) {
+      expect(getDrawerLabels(undefined, { resizeAriaLabel: blank }).resizeAriaLabel).toBe(
+        'Resize drawer'
+      )
+      expect(getDrawerLabels(zhCN, { resizeAriaLabel: blank }).resizeAriaLabel).toBe(
+        getDrawerLabels(zhCN).resizeAriaLabel
+      )
+      const modal = getModalLabels(zhCN, {
+        closeAriaLabel: blank,
+        okText: blank,
+        cancelText: blank,
+        dialogAriaLabel: blank
+      })
+      expect(modal).toEqual(getModalLabels(zhCN))
+      const modalEn = getModalLabels(undefined, { closeAriaLabel: blank })
+      expect(modalEn.closeAriaLabel).toBe('Close')
+      expect(getDrawerLabels(undefined, { closeAriaLabel: blank }).closeAriaLabel).toBe('Close')
+    }
+    expect(
+      getModalLabels({ common: { closeText: 'Shut' } }, { closeAriaLabel: ' ' }).closeAriaLabel
+    ).toBe('Shut')
+    expect(getModalLabels(undefined, { okText: '' }).okText).toBe('OK')
+    expect(getDrawerLabels(undefined, { resizeAriaLabel: '' }).resizeAriaLabel).toBe(
+      'Resize drawer'
+    )
+    expect(getDrawerLabels(undefined, { resizeAriaLabel: ' Drag ' }).resizeAriaLabel).toBe(' Drag ')
+  })
+
+  it('protects Tour closeAriaLabel/diagnostic fields on whitespace while keeping explicit empty string behavior', () => {
+    expect(getTourLabels(undefined, { closeAriaLabel: '' }).closeAriaLabel).toBe('')
+    expect(getTourLabels({ tour: { closeAriaLabel: '' } }).closeAriaLabel).toBe('')
+    for (const blank of NON_BLANK_WS) {
+      expect(getTourLabels(undefined, { closeAriaLabel: blank }).closeAriaLabel).toBe('Close tour')
+      expect(
+        getTourLabels({ common: { closeText: 'CommonClose' } }, { closeAriaLabel: blank })
+          .closeAriaLabel
+      ).toBe('CommonClose')
+      expect(
+        getTourLabels(undefined, { dialogAriaLabel: blank, loadErrorText: blank }).dialogAriaLabel
+      ).toBe(enUS.tour?.dialogAriaLabel)
+      expect(getTourLabels(undefined, { loadErrorText: blank }).loadErrorText).toBe(
+        enUS.tour?.loadErrorText
+      )
+    }
+    expect(getTourLabels(undefined, { closeAriaLabel: ' Close ' }).closeAriaLabel).toBe(' Close ')
+  })
+
+  it('protects NumberKeyboard aria and error labels while keeping confirmText/deleteText chains', () => {
+    const nkEn = enUS.numberKeyboard!
+    for (const blank of NON_BLANK_WS) {
+      const labels = getNumberKeyboardLabels(undefined, {
+        invalidValueText: blank,
+        ariaLabel: blank,
+        decimalAriaLabel: blank,
+        idCardXAriaLabel: blank
+      })
+      expect(labels.invalidValueText).toBe(nkEn.invalidValueText)
+      expect(labels.ariaLabel).toBe(nkEn.ariaLabel)
+      expect(labels.decimalAriaLabel).toBe(nkEn.decimalAriaLabel)
+      expect(labels.idCardXAriaLabel).toBe(nkEn.idCardXAriaLabel)
+
+      const zh = getNumberKeyboardLabels(zhCN, {
+        invalidValueText: blank,
+        ariaLabel: blank,
+        decimalAriaLabel: blank,
+        idCardXAriaLabel: blank
+      })
+      expect(zh.invalidValueText).toBe(zhCN.numberKeyboard?.invalidValueText)
+      expect(zh.ariaLabel).toBe(zhCN.numberKeyboard?.ariaLabel)
+      expect(zh.decimalAriaLabel).toBe(zhCN.numberKeyboard?.decimalAriaLabel)
+      expect(zh.idCardXAriaLabel).toBe(zhCN.numberKeyboard?.idCardXAriaLabel)
+
+      expect(getNumberKeyboardLabels(undefined, { confirmText: blank }).confirmText).toBe('OK')
+    }
+    expect(getNumberKeyboardLabels(undefined, { invalidValueText: '' }).invalidValueText).toBe(
+      nkEn.invalidValueText
+    )
+    expect(
+      getNumberKeyboardLabels(
+        { numberKeyboard: { decimalAriaLabel: ' 点 ' } },
+        { decimalAriaLabel: ' ' }
+      ).decimalAriaLabel
+    ).toBe(' 点 ')
+    expect(getNumberKeyboardLabels({ common: { okText: ' Confirm ' } }).confirmText).toBe(
+      ' Confirm '
+    )
+    expect(
+      getNumberKeyboardLabels(undefined, { confirmText: 'OK!', deleteText: 'Back' }).confirmText
+    ).toBe('OK!')
+    expect(getNumberKeyboardLabels(undefined, { deleteText: 'Back' }).deleteText).toBe('Back')
+  })
+
+  it('leaves deepMergeLocale, timePicker, upload and datePicker merge semantics untouched', () => {
+    expect(getTimePickerLabels(undefined, { hour: ' ' }).hour).toBe(' ')
+    expect(getTimePickerLabels(undefined, { hour: '' }).hour).toBe('Hour')
+    expect(getUploadLabels(undefined, { buttonAriaLabel: '\t\n' }).buttonAriaLabel).toBe('\t\n')
+    expect(getUploadLabels(undefined, { buttonAriaLabel: '' }).buttonAriaLabel).toBe('Upload file')
+    expect(getDatePickerLabels(undefined, { today: '\u00a0' }).today).toBe('\u00a0')
+    expect(getDatePickerLabels(undefined, { today: '' }).today).toBe('Today')
+  })
+
+  it('keeps en-US empty-default opt-out and Signature clearText chain unchanged (invariants)', () => {
+    expect(
+      getWorkflowTimelineLabels(undefined, { confirmApproveDescription: ' ' })
+        .confirmApproveDescription
+    ).toBe(' ')
+    expect(
+      getWorkflowTimelineLabels(undefined, { confirmApproveDescription: '' })
+        .confirmApproveDescription
+    ).toBe('')
+    expect(getSignatureLabels(undefined, { clearText: ' ' }).clearText).toBe(' ')
+    expect(getSignatureLabels({ common: { clearText: 'CommonClear' } }).clearText).toBe('Clear')
+    expect(getSignatureLabels(undefined, { clearText: '' }).clearText).toBe('Clear')
+    expect(getSignatureLabels(undefined, { clearText: 'Erase' }).clearText).toBe('Erase')
   })
 })
