@@ -12,11 +12,10 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                    | 来源     | 可观察验收                                                                                                                                                                                                            |
-| ---- | ---- | ---- | ------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                  | C26-F10  | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                  |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染 | C27-F07  | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                      |
-| O373 | W3   | Core | layoutSankey 拓扑松弛队列用头指针游标替代 Array.shift   | I01-F102 | layoutSankey 的 column 分配队列不再使用 pending.shift()（最坏 O(n²)），改为头指针游标出队；相同输入（含长链 DAG、宽扇出、环图、重复节点 id 等边界）布局输出与基点逐字节一致，长链/宽队列基准 p50 有实测收益或不退化。 |
+| 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                           |
+| ---- | ---- | ---- | ------------------------------------------------------- | ------- | ---------------------------------------------------- |
+| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                  | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。 |
+| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染 | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。     |
 
 ## 实施与验证
 
@@ -37,14 +36,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O373 layoutSankey 拓扑松弛队列用头指针游标替代 Array.shift
-
-- **现状**　packages/core/src/utils/w9-data.ts 的 layoutSankey 在计算节点 column 时使用 `const pending: string[] = []` 配合 `pending.shift()`（约 :785）做队列出队，每次出队把剩余元素整体前移，最坏复杂度 O(n²)（O362 实现与验证报告范围外发现确认）。当前由于每次节点仅在 remainingIncoming 归零时入队一次，入队总次数等于节点数 N，宽扇出/长链大 N 时 shift 累计移动可达 N²/2 次。
-- **实施**　仅修改 packages/core/src/utils/w9-data.ts 中该拓扑松弛循环：改为 `let head = 0` 配合 `const id = pending[head++]`（或用等价的游标写法，保持 `pending.length > 0` 条件等价改为 `head < pending.length`），循环结束后不保留多余队列元素引用（或直接保持局部作用域结束）；不改动 `column` / `remainingIncoming` / `bySource` 更新逻辑、remainderColumn 计算及任何公开导出。补充或扩展 `tests/core/w9-data.spec.ts` 覆盖长链与宽扇出后入队顺序等价用例（若现有用例已充分覆盖则不删改原有用例）。
-- **收益（以实测为准）**　消除每次出队 O(n) 的数组头部搬移；在 N=10,000 长链与 N=5,000 单源宽扇出合成输入上用 Node v25.5.0 同进程 ABBA 实测 p50 对比。
-- **消费方与回归**　layoutSankey 全部消费者（SankeyChart 双端与直接调用 Core 的测试）；所有无环/有环/混合图输出 JSON 与基点逐字节一致，NaN/字符串 id 行为不变。
-- **本地验证**　`pnpm exec vitest run tests/core/w9-data.spec.ts tests/vue/SankeyChart.spec.ts tests/react/SankeyChart.spec.tsx`、`pnpm test:group:charts`、全量 coverage、build + size:check。
 
 ## 测试空档与折并
 

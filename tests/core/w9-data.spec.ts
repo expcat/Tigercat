@@ -133,6 +133,59 @@ describe('w9 data helpers', () => {
     expect(JSON.stringify(layoutSankey(nodes, links, 400, 240, 'rtl'))).toBe(expectedRtl)
   })
 
+  it('keeps FIFO column relaxation for wide fan-out chains, long chains, and cycles', () => {
+    const branchCount = 12
+    const subCount = 3
+    const chainLength = 600
+    const nodes: Array<{ id: string }> = [{ id: 'root' }]
+    const links: Array<{ source: string; target: string; value: number }> = []
+    for (let branch = 0; branch < branchCount; branch++) {
+      const branchId = `b${branch}`
+      nodes.push({ id: branchId })
+      links.push({ source: 'root', target: branchId, value: 1 })
+      for (let sub = 0; sub < subCount; sub++) {
+        const subId = `s${branch}-${sub}`
+        nodes.push({ id: subId })
+        links.push({ source: branchId, target: subId, value: 1 })
+        if (sub === 0) links.push({ source: subId, target: 'join', value: 1 })
+      }
+    }
+    nodes.push({ id: 'join' })
+    let previous = 'join'
+    for (let step = 0; step < chainLength; step++) {
+      const next = `chain-${step}`
+      nodes.push({ id: next })
+      links.push({ source: previous, target: next, value: 1 })
+      previous = next
+    }
+    // A downstream cycle must stay unconsumed and share the remainder column.
+    nodes.push({ id: 'cycle-a' }, { id: 'cycle-b' })
+    links.push(
+      { source: previous, target: 'cycle-a', value: 1 },
+      { source: 'cycle-a', target: 'cycle-b', value: 1 },
+      { source: 'cycle-b', target: 'cycle-a', value: 1 }
+    )
+
+    const result = layoutSankey(nodes, links, 1200, 400)
+    const columns = new Map(result.nodes.map((node) => [node.id, node.column]))
+    expect(columns.get('root')).toBe(0)
+    for (let branch = 0; branch < branchCount; branch++) {
+      expect(columns.get(`b${branch}`)).toBe(1)
+      for (let sub = 0; sub < subCount; sub++) {
+        expect(columns.get(`s${branch}-${sub}`)).toBe(2)
+      }
+    }
+    expect(columns.get('join')).toBe(3)
+    for (let step = 0; step < chainLength; step++) {
+      expect(columns.get(`chain-${step}`)).toBe(4 + step)
+    }
+    const remainderColumn = 4 + chainLength
+    expect(columns.get('cycle-a')).toBe(remainderColumn)
+    expect(columns.get('cycle-b')).toBe(remainderColumn)
+    expect(result.nodes).toHaveLength(nodes.length)
+    expect(result.links).toHaveLength(links.length)
+  })
+
   it('windows a multi-column grid with the shared range', () => {
     const window = virtualGridWindow({
       scroll: 0,

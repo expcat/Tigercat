@@ -781,8 +781,9 @@ export function layoutSankey(
       pending.push(node.id)
     }
   }
-  while (pending.length > 0) {
-    const id = pending.shift() as string
+  let head = 0
+  while (head < pending.length) {
+    const id = pending[head++] as string
     const nextColumn = (column.get(id) ?? 0) + 1
     for (const target of bySource.get(id) ?? []) {
       const existing = column.get(target)
