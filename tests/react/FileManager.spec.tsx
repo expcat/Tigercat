@@ -25,25 +25,18 @@ const files: FileItem[] = [
 ]
 
 describe('FileManager (React)', () => {
-  it('renders file list', () => {
+  it('shows file list and hidden files when showHidden', () => {
     const { getByText } = render(<FileManager files={files} showHidden />)
     expect(getByText('src')).toBeTruthy()
     expect(getByText('README.md')).toBeTruthy()
-  })
-
-  it('hides hidden files by default', () => {
-    const { queryByText } = render(<FileManager files={files} />)
-    expect(queryByText('.env')).toBeNull()
-  })
-
-  it('shows hidden files when showHidden', () => {
-    const { getByText } = render(<FileManager files={files} showHidden />)
     expect(getByText('.env')).toBeTruthy()
   })
 
-  it('shows breadcrumb', () => {
-    const { getByText } = render(<FileManager files={files} />)
+  it('renders default file list with listbox role, breadcrumb root, and hidden files omitted', () => {
+    const { getByText, getByRole, queryByText } = render(<FileManager files={files} />)
+    expect(queryByText('.env')).toBeNull()
     expect(getByText('Root')).toBeTruthy()
+    expect(getByRole('listbox')).toBeTruthy()
   })
 
   it('shows path segments in breadcrumb', () => {
@@ -154,11 +147,6 @@ describe('FileManager (React)', () => {
     )
     expect(getByRole('navigation').getAttribute('aria-label')).toBe(zhCN.fileManager?.pathAriaLabel)
     expect(getByRole('navigation').getAttribute('aria-label')).not.toBe('File path')
-  })
-
-  it('has listbox role', () => {
-    const { getByRole } = render(<FileManager files={files} />)
-    expect(getByRole('listbox')).toBeTruthy()
   })
 
   it('applies custom className', () => {

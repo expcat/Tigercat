@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **FileManager 两端文件列表/隐藏文件/面包屑/listbox 用例折并（测试，O121）（O121）**：React 与 Vue 各把 5 条单断言挂载（文件列表、默认隐藏 .env、showHidden 显示 .env、面包屑 Root、listbox role）收为 2 条——`showHidden` 下列表与 .env 可见；默认列表 .env 为空、Root 与 listbox 可见。收集数 React 47→44、Vue 48→45（各净减 3），断言逐条保留，生产源码 0 改动。独立生产变异（React `showHidden` 默认值翻为 true）使合并后的默认列表用例等 2 例变红。V-C15-04 维持待用户输入。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **ImageGroup attrs class 转发用例折并（Vue 测试，O116）（O116）**：删除单独的 `forwards attrs class to group container`，在首条"renders children in a named group container"挂载时传入 `attrs.class` 并断言根节点 class 含 `tiger-image-group` 与 `attrs-class`，少 1 次挂载；收集数 12→11，无断言删减，生产源码 0 改动。独立生产变异（丢弃 `attrs.class`）使该用例与"class/className 合并"用例共 2 例变红。V-C14-04 维持待用户输入。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **Signature 两端重复绘图/只读用例删除（测试，O110）（O110）**：删除 React `stays focusable when readOnly`（其 onChange 不触发、`aria-readonly="true"`、`tabIndex="0"` 三条断言已由同文件"does not draw while readOnly and stays focusable"完整覆盖）与 Vue `emits update:modelValue after drawing`（`data:image/svg+xml` 断言已由同文件 begin/update:modelValue/end 时序用例覆盖并附 stroke 细节），生产源码 0 改动。收集数 React 33→32、Vue 27→26，无断言删减；独立生产变异（React `isReadOnly` 恒为 false）使保留的只读用例变红。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
