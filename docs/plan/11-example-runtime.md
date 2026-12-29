@@ -12,13 +12,14 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                                                                                                        |
-| ---- | ---- | ---- | ------------------------------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| O267 | W4   | Demo | React 首次编辑草稿就清空已运行预览的状态               | T04-F03 | 未点击运行时编辑草稿不替换 iframe，不丢失已运行状态。                                                                             |
-| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页                     | T04-F05 | 删去 SSR 根页日期输入会使检查失败。                                                                                               |
-| O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。                                                                         |
-| O278 | W4   | Demo | 组合原语 Demo 的预览视口持续增高                       | I01-F07 | 没有任何交互时，两端 use-chart-interaction/02 的预览 iframe 高度在内容稳定后保持不变，悬停打开的 tooltip 在指针移开之前保持打开。 |
-| O303 | W4   | Demo | 示例沙箱里点「导出 Excel」解析不到 data-export 资源    | I01-F32 | 两端生产预览点「导出 Excel」下载 report.xlsx，内容与直接消费构建产物的下载一致。                                                  |
+| 编号 | 波次 | 端   | 任务                                                                           | 来源    | 可观察验收                                                                                                                                                                                                                                                 |
+| ---- | ---- | ---- | ------------------------------------------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O267 | W4   | Demo | React 首次编辑草稿就清空已运行预览的状态                                       | T04-F03 | 未点击运行时编辑草稿不替换 iframe，不丢失已运行状态。                                                                                                                                                                                                      |
+| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页                                             | T04-F05 | 删去 SSR 根页日期输入会使检查失败。                                                                                                                                                                                                                        |
+| O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk                         | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。                                                                                                                                                                                                  |
+| O278 | W4   | Demo | 组合原语 Demo 的预览视口持续增高                                               | I01-F07 | 没有任何交互时，两端 use-chart-interaction/02 的预览 iframe 高度在内容稳定后保持不变，悬停打开的 tooltip 在指针移开之前保持打开。                                                                                                                          |
+| O303 | W4   | Demo | 示例沙箱里点「导出 Excel」解析不到 data-export 资源                            | I01-F32 | 两端生产预览点「导出 Excel」下载 report.xlsx，内容与直接消费构建产物的下载一致。                                                                                                                                                                           |
+| O367 | W4   | 工具 | Dev 模式示例沙箱把 Vite CSS JS 包装模块当纯 CSS 内联导致 Tailwind 样式全部失效 | I01-F96 | 示例站 vite dev 下沙箱 iframe 的 style 元素内容为有效 CSS（含 .block、.h-full 与 preflight），不再混入 export default / __vite__updateStyle 等 JS 模块代码；dev 预览图表 svg 计算样式 display 为 block，布局与生产构建一致；生产构建沙箱样式加载行为不变。 |
 
 ## 实施与验证
 
@@ -63,6 +64,14 @@
 - **收益（实测依据）**　示例站 data-export 页的 Excel 导出从显示「导出失败」变为可下载。未测耗时。
 - **消费方与回归**　两端 DemoBlock、sandbox 的 import map 与 blob 内联（O266、O268、O270）、生产构建里变成绝对 URL 的其他动态导入、CSV 与 Markdown 导出，以及开发模式预览。O265 的高度测量不在本任务。
 - **本地验证**　`pnpm exec vitest run tests/core/playground-sandbox.spec.ts`。两端生产预览点「导出 Excel」得到 `report.xlsx`，并与直接消费构建产物的下载对照。`pnpm exec playwright test e2e/playground.spec.ts --project=chromium`。
+
+### O367 Dev 模式示例沙箱把 Vite CSS JS 包装模块当纯 CSS 内联导致 Tailwind 样式全部失效
+
+- **现状**　DemoBlock.vue（:41，:132）与 DemoBlock.tsx（:24，:137）以 import stylesheetUrl from @demo-shared/sandbox.css?url 取得地址并传给 sandbox.ts 的 readStylesheet（sandbox.ts:316–331，经 readSandboxResource fetch 原文后直接插入内联 style 标签）。Vite dev 对非 ?inline/?raw 的 CSS URL 请求返回的是 JS 包装模块（含 __vite__updateStyle 调用与 export default 字符串），生产构建 ?url 才返回真实 .css 文件。O278 报告在 dev 沙箱实测 style 内是 JS 代码导致 .block/.h-full/preflight 全失效、svg 退化为 inline（O278 的 ChartCanvas 修复只是消除高度正反馈，dev 预览仍缺 Tailwind 布局样式）。
+- **实施**　只改 examples/example/shared/playground/sandbox.ts 的样式读取逻辑（必要时同步 tests/core/playground-sandbox.spec.ts 增补用例）：在 readStylesheet 中识别非纯 CSS 响应（Content-Type 为 javascript 或正文含 __vite__updateStyle / export default 包装），改为请求该 CSS 的 ?inline（或 ?raw）版本并提取导出字符串（保留生产构建真实 .css 响应的直通与 contentHashedAssetKey 缓存语义不变），确保插入内联 style 的始终是纯 CSS 文本。不修改 DemoBlock 组件、不改生产构建产物路径、不新增依赖。
+- **收益（以实测为准）**　dev 预览沙箱恢复 Tailwind 与 preflight 布局（.block、.h-full、flex/grid 间距等），dev 与生产预览渲染一致；以 dev 下沙箱内 getComputedStyle(svg).display === block 和 .h-full 规则命中作为可观察验收。
+- **消费方与回归**　所有使用 sandbox.css?url 的 DemoBlock dev 预览、主题/语言切换样式缓存、非哈希 URL 实时读取测试（playground-sandbox.spec.ts 既有 keeps non-hashed dev resource URLs live across document rebuilds 契约）、生产构建沙箱 CSS 内联与哈希缓存、ChartCanvas 响应式高度。硬前置 O303，排在 O303 归档之后实施以避免与 O303 在 sandbox.ts 的改动冲突。
+- **本地验证**　pnpm exec vitest run tests/core/playground-sandbox.spec.ts、pnpm quality:examples、pnpm build 后在真实 vite dev 端口用 Playwright 探针打开双端 #/use-chart-interaction 或 #/bar-chart 沙箱确认 style 内不含 __vite__updateStyle 且 .block / .h-full 生效、svg display 为 block，同时复核生产 vite preview 下样式仍正常。
 
 ## 测试空档与折并
 
