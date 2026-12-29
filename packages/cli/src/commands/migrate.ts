@@ -791,7 +791,7 @@ export function rewriteSource(
   return isVue ? rewriteVueSfc(source, kept) : rewriteCode(source, isJsx, 0, kept)
 }
 
-export function collectMigrateFiles(root: string): string[] {
+function collectMigrateFiles(root: string): string[] {
   const files: string[] = []
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir)) {

@@ -70,7 +70,7 @@ import componentRecords from './public-component-records.json' with { type: 'jso
 
 const ADD_ALIAS_NAMES = new Set(['Grid', 'Notification', 'DonutChart'])
 
-export const PUBLIC_COMPONENT_RECORDS = componentRecords as Array<{
+const PUBLIC_COMPONENT_RECORDS = componentRecords as Array<{
   component: string
   testGroup: string
   packageSubpath: string

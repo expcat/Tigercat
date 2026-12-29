@@ -21,10 +21,10 @@ import type {
 } from './types'
 
 const DEFAULT_MAX_BYTES = 12_000
-export const MAX_BYTES_MIN = 200
-export const MAX_BYTES_MAX = 50_000
-export const RESULT_LIMIT_MIN = 1
-export const RESULT_LIMIT_MAX = 30
+const MAX_BYTES_MIN = 200
+const MAX_BYTES_MAX = 50_000
+const RESULT_LIMIT_MIN = 1
+const RESULT_LIMIT_MAX = 30
 
 export function clampMaxBytes(value: number | undefined): number | undefined {
   if (value === undefined) return undefined
@@ -384,8 +384,6 @@ export function createReferencePointer(
 export function normalizeName(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9一-鿿]/g, '')
 }
-
-export { normalizeRelativePath } from './source'
 
 function buildComponentMap(context7: TigercatContext7): Map<string, ComponentMetadata> {
   const components = new Map<string, ComponentMetadata>()

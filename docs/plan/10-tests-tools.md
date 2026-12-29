@@ -21,7 +21,6 @@
 | O256 | W5   | 测试        | 主题测试 helper 只有导入，帧调度器两个类型无人消费                                | T01-F06 | 四个未发包名字从 tests/utils 退出，无悬空导入。                                                                                                                                                                                                                                                                                            |
 | O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access                              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                                                                                                                                                                                                                                                                              |
 | O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
-| O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                                       | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                                                                                                                                                                                                                                                                                        |
 | O341 | W5   | Core        | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
 | O365 | W4   | 文档·生成器 | CLI add Grid/Row/Col 因示例目录名不匹配而无可复制示例                             | I01-F94 | tigercat add Grid、add Row、add Col 在双端均能复制对应可用示例（grid/01 中的 Row/Col 示例或独立示例），生成代码通过类型与编译检查；add --list 与既有 5 个家族修正（O258）行为不回退。                                                                                                                                                      |
 | O366 | W4   | 工具        | pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误         | I01-F95 | pnpm lint（或新增受 quality:static 引用的 lint 脚本项）覆盖 packages 之外的 examples、scripts/*.mjs 与 tests，且执行后 0 error（warning 不高于实施时实测基线）；基点在 examples、scripts 与 tests 中分别埋入一个 no-undef / preserve-caught-error / no-unused-vars 违规均能被门禁捕获，原有 packages 的 0 error / 6 warning 基线不被放宽。 |
@@ -85,14 +84,6 @@
 - **收益（估算依据）**　可以省去一个 stdio 子进程与握手。B00 两条远程用例为 192.127 ms 和 570.493 ms，后一条含独立 `--doctor` 的 402 个引用读取，整个窗口不能归给重复的 stdio 连接。
 - **消费方与回归**　保留 stdout 的 doctor 格式、环境变量 fallback、`--base-url`、同会话重试、工具与资源错误表达、远程实际 HTTP 装载，以及本地 resource template、prompt 和引用读取。恢复会话 `finally` 复位 fixture 的失败状态，doctor 仍在正常镜像上独立执行。
 - **本地验证**　`pnpm exec vitest run tests/core/tigercat-mcp-remote.spec.ts tests/core/tigercat-mcp.spec.ts`、`pnpm test:coverage:report`。
-
-### O263 CLI 与 MCP 的 11 个内部值导出无需跨模块暴露
-
-- **现状**　`git grep -n -w` 核对 CLI `collectMigrateFiles`（`packages/cli/src/commands/migrate.ts:726–745`）与 `PUBLIC_COMPONENT_RECORDS`（`packages/cli/src/constants.ts:73–90,103–106`），前者服务当前 planner，后者服务本模块的组件集合及子路径查询。MCP `createComponentRoute`（`packages/mcp/src/router.ts:145,162,210`）只服务本模块的组件和任务路由。`packages/mcp/src/skill-index.ts:23–37` 的 4 个限值只供两个 clamp。
-- **实施**　把 10 个值收为本模块定义，删除 `skill-index.ts` 的一行再导出，继续用 `source.ts` 提供路径正规化。收益以源码模块边界和那一行再导出计。
-- **收益（实测依据）**　10 个定义只被原模块使用，1 个内部再导出无消费方。收益为收紧源码模块界面，预计只有再导出减少 1 行，运行时功能继续执行。
-- **消费方与回归**　保留 CLI 命令绑定、迁移遍历、组件查询，保留 MCP 本地/远程索引、守卫及 URL 解析。CLI `planMigrate` 和 `rewriteSource` 仍被命令及 spec 调用，MCP 两个 clamp 的跨模块调用继续使用。两包其余出口归宿见「无发现的已查范围」。
-- **本地验证**　`pnpm exec vitest run tests/core/cli.spec.ts tests/core/w10-shell.spec.ts tests/core/tigercat-mcp.spec.ts tests/core/tigercat-mcp-remote.spec.ts tests/mcp/mcp-routing.spec.ts`。
 
 ### O341 rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败
 

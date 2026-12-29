@@ -213,7 +213,7 @@ export async function routeTigercatTask(
   }
 }
 
-export async function createComponentRoute(
+async function createComponentRoute(
   index: SkillIndex,
   entry: ComponentMetadata,
   framework?: TigercatFramework,

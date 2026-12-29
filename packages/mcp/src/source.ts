@@ -6,7 +6,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import { PACKAGE_VERSION } from './version'
 import type { SkillSource } from './types'
 
-export const DEFAULT_FETCH_TIMEOUT_MS = 15_000
+const DEFAULT_FETCH_TIMEOUT_MS = 15_000
 
 /** Skill snapshot shipped next to this package (src/ and dist/ are both one level down). */
 export function packagedSkillRoot(): string {
@@ -150,7 +150,7 @@ export function createHttpSource(
   }
 }
 
-export function resolveRemoteSkillUrl(base: string, path: string): URL {
+function resolveRemoteSkillUrl(base: string, path: string): URL {
   const normalized = normalizeRelativePath(path)
   const baseUrl = new URL(base)
   const url = new URL(normalized, baseUrl)
@@ -167,7 +167,7 @@ export function resolveRemoteSkillUrl(base: string, path: string): URL {
   return url
 }
 
-export function normalizeBaseUrl(input: string): string {
+function normalizeBaseUrl(input: string): string {
   let parsed: URL
   try {
     parsed = new URL(input)
