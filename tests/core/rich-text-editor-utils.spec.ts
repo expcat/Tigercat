@@ -13,7 +13,8 @@ import {
   isValidUrl,
   isToolbarSeparator,
   getToolbarButtons,
-  richTextHtmlToMode
+  richTextHtmlToMode,
+  richTextModeToHtml
 } from '@expcat/tigercat-core'
 import type { ToolbarItem } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -404,5 +405,58 @@ describe('richTextHtmlToMode image alt', () => {
     expect(richTextHtmlToMode('<img src="https://example.com/a.png" alt="Cat">', 'markdown')).toBe(
       '![Cat](https://example.com/a.png)'
     )
+  })
+})
+
+describe('rich text HTML escaping (O371)', () => {
+  it('escapes the five HTML special characters exactly in plain mode', () => {
+    expect(richTextModeToHtml('&<>"\'', 'plain')).toBe('<p>&amp;&lt;&gt;&quot;&#39;</p>')
+    expect(richTextModeToHtml('"', 'plain')).toBe('<p>&quot;</p>')
+    expect(richTextModeToHtml("'", 'plain')).toBe('<p>&#39;</p>')
+    expect(richTextModeToHtml('&amp; &#39;', 'plain')).toBe('<p>&amp;amp; &amp;#39;</p>')
+  })
+
+  it('escapes each plain-mode line and preserves backticks without over-escaping', () => {
+    expect(richTextModeToHtml('a & "b" \'c\' `d`\ne<f>&\n', 'plain')).toBe(
+      '<p>a &amp; &quot;b&quot; &#39;c&#39; `d`</p><p>e&lt;f&gt;&amp;</p><p><br></p>'
+    )
+    expect(richTextModeToHtml("`code` & 'x'", 'plain')).toBe('<p>`code` &amp; &#39;x&#39;</p>')
+  })
+
+  it('escapes code blocks and inline markdown text via private escapeHtml', () => {
+    expect(
+      richTextModeToHtml(['```', 'const a = `x` & \'y\' < "z"', '```'].join('\n'), 'markdown')
+    ).toBe('<pre><code>const a = `x` &amp; &#39;y&#39; &lt; &quot;z&quot;</code></pre>')
+    expect(richTextModeToHtml('"a" & \'b\' <i>', 'markdown')).toBe(
+      '<p>&quot;a&quot; &amp; &#39;b&#39; &lt;i&gt;</p>'
+    )
+  })
+
+  it('escapes link href values in markdown links and sanitizeHtml without breaking tag boundaries', () => {
+    expect(richTextModeToHtml('[go](https://example.com/?x="1"&y=\'2\')', 'markdown')).toBe(
+      '<p><a href="https://example.com/?x=&quot;1&quot;&amp;y=&#39;2&#39;">go</a></p>'
+    )
+    expect(sanitizeHtml('<a href="https://example.com/?a=1&b=<2>&apos;x">x</a>')).toBe(
+      '<a href="https://example.com/?a=1&amp;b=&lt;2&gt;&#39;x">x</a>'
+    )
+    expect(sanitizeHtml("<a href='https://example.com/?q=" + '"x"' + "&y=2'>go</a>")).toBe(
+      '<a href="https://example.com/?q=&quot;x&quot;&amp;y=2">go</a>'
+    )
+  })
+
+  it('re-emits title and rel attributes with escaped entities and filters unsafe class tokens', () => {
+    expect(sanitizeHtml('<a title=\'say "hi" & <ok>\'>x</a>')).toBe(
+      '<a title="say &quot;hi&quot; &amp; &lt;ok&gt;">x</a>'
+    )
+    expect(sanitizeHtml('<a rel=\'tag & <x> "y"\'>x</a>')).toBe(
+      '<a rel="tag &amp; &lt;x&gt; &quot;y&quot;">x</a>'
+    )
+    expect(sanitizeHtml('<a title="</a><script>alert(1)</script>">x</a>')).toBe(
+      '<a title="&lt;/a&gt;&lt;script&gt;alert(1)&lt;/script&gt;">x</a>'
+    )
+    expect(sanitizeHtml('<pre class="hljs language-js evil">ok</pre>')).toBe(
+      '<pre class="hljs language-js">ok</pre>'
+    )
+    expect(sanitizeHtml('<pre class=\'language-js" onload="evil\'>x</pre>')).toBe('<pre>x</pre>')
   })
 })

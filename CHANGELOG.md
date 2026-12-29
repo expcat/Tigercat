@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Markdown/富文本转义与热键修饰键失效断言补齐（Core 测试，O371）（O371）**：仅改测试，新增 38 例——`escapeMarkdownHtml` 对 & < > " ' 五字符的精确实体（`&amp;` `&lt;` `&gt;` `&quot;` `&#39;`）与已含实体文本的二次转义；`richTextModeToHtml` plain/markdown 模式与 `sanitizeHtml` 的 href/title/rel 转义且反引号不过度转义；`markdownHotkeyMatches` 在 13 种修饰键状态下对 Ctrl+B 与 Ctrl+Shift+Z 的精确 true/false 矩阵，以及 Cmd/Meta 互换、Mod+ 字面、Alt+Enter、Ctrl+Alt+B 与工具栏 `findMarkdownHotkeyMatch`。markdown spec 30→63、rich-text 63→68（合并树 65/68）全过；两组生产变异（放宽 shift 严格匹配、`'` 映射为 `&apos;`）分别 6 例变红。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **Markdown 列表标记后 U+2028/U+2029 死循环修复（Core，O370）（O370）**：`renderMarkdownBlocks`、`renderList` 与 `isBlockStart` 统一改用两个私有常量 `UNORDERED_LIST_ITEM_PATTERN`/`ORDERED_LIST_ITEM_PATTERN`，列表标记后的分隔空白由 `\s` 收紧为空格与制表符（NBSP 等其他 Unicode 空白不再作为列表分隔），并在 `list.next > index` 不成立时回退为普通段落，确保索引严格递增；无 API 或导出变化。新增 16 组 `*`/`-`/`+`/`1.`/`1)` 后紧跟 U+2028/U+2029（含混合空白、引用块、段落）的精确 HTML 用例与 8 组 LF/CRLF 回归用例，定向 65/65 毫秒级完成；独立变异（条目体跨行捕获、守卫反转）均被新用例捕获。Core (full) 266337 B、48/48 体积通过，共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **破坏性：11 个语言子路径移除 default 导出（D002）**　除 `en-US`、`zh-CN` 外的 11 个 `@expcat/tigercat-core/locales/*` 模块只剩具名导出，默认导入与动态 `default` 解构改为具名键；ConfigProvider 与自定义 `default` loader 兼容。新增 `locale-subpath-exports.spec.ts`（15 例）与双端 Provider 用例，13 个 dist 无 default，3 组变异变红。
