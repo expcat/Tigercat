@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **折并两端 Code 与 Vue RichTextEditor 重复用例（测试，O230）（O230）**：两端 Code 各删 1 条被 does not copy when copyable is false 严格包含的按钮缺席用例；Vue Code 把 renders custom copyFailedLabel 的点击前 Copy 断言并入 lets custom copyFailedLabel win on failure；Vue RichTextEditor 把两条 input 发事件用例合并为一条，弱断言 toBeTruthy() 收紧为 update:modelValue 与 change 各精确 1 次且 payload 为 <p>New content</p>，并断言前者先发。用例 React Code 33→32、Vue Code 33→31、Vue RichTextEditor 35→34（净减 4，少 4 次挂载）。自选生产变异交换 emit 顺序使合并用例失败；共享门禁 coverage 四项、a11y（TIGER_A11Y=1 883 passed）、types/lint/size 全过。
+
 - **合并两端 SankeyChart 节点命名与画布参数用例（测试，O216）（O216）**：把 names nodes from layout labels in the DOM and SSR 的节点可访问名称断言（DOM 与 SSR）与 isolated axe 并入 passes padding and desc to the canvas in the DOM and SSR，复用同一次 DOM 挂载与 SSR 渲染，translate(40, 40) 与 desc 断言原样保留。两端用例各 5→4（净减 2）。生产变异 aria-label 后合并用例本身失败（两端各 1 例）；共享门禁 coverage 四项、a11y、types/lint/size 全过。
 
 - **精简两端 ScatterChart 图例存在性重复用例（测试，O209）（O209）**：删除两端各 1 条只断言 data-chart-legend 存在的用例，图例存在性并入双端 zh-CN 本地化用例并统一以 getByRole('list', { name: '图表图例' }) 定位、保留 aria-label 断言，Vue 把原 toBeTruthy() 收紧为同一定位。两端用例 React 17→16、Vue 16→15。生产变异 aria-label 后 2 例失败，收紧断言反转各 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。

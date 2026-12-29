@@ -72,11 +72,6 @@ describe('Code (React)', () => {
   })
 
   describe('Props', () => {
-    it('hides copy button when copyable is false', () => {
-      render(<Code code="let x = 1" copyable={false} />)
-      expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    })
-
     it('renders custom copy labels', () => {
       render(<Code code="x = 1" copyLabel="Copy" copiedLabel="Done" />)
       expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()

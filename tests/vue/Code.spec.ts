@@ -70,11 +70,6 @@ describe('Code (Vue)', () => {
   })
 
   describe('Props', () => {
-    it('hides copy button when copyable is false', () => {
-      render(Code, { props: { code: 'let x = 1', copyable: false } })
-      expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    })
-
     it('renders custom copy labels', () => {
       render(Code, { props: { code: 'x = 1', copyLabel: 'Copy', copiedLabel: 'Done' } })
       expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
@@ -84,11 +79,6 @@ describe('Code (Vue)', () => {
       render(Code, { props: { code: 'x = 1' } })
       expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: '复制' })).not.toBeInTheDocument()
-    })
-
-    it('renders custom copyFailedLabel', () => {
-      render(Code, { props: { code: 'x = 1', copyFailedLabel: 'Nope' } })
-      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
     })
 
     it('lets labels.copyLabel override the idle text', () => {
@@ -184,6 +174,7 @@ describe('Code (Vue)', () => {
       const { emitted } = render(Code, {
         props: { code: 'fail', copyFailedLabel: 'Nope' }
       })
+      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
       await fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
       expect(await screen.findByRole('button', { name: 'Nope' })).toBeInTheDocument()
       expect(emitted().copy).toBeUndefined()
