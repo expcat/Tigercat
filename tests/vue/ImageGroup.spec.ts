@@ -15,6 +15,7 @@ const labels = getImageViewerLabels()
 describe('ImageGroup', () => {
   it('renders children in a named group container', () => {
     const { container } = render(ImageGroup, {
+      attrs: { class: 'attrs-class' },
       slots: {
         default: () => [h('div', { 'data-testid': 'child' }, 'child')]
       }
@@ -24,6 +25,8 @@ describe('ImageGroup', () => {
     expect(group).toBeInTheDocument()
     expect(group).toHaveAttribute('aria-label')
     expect(group?.querySelector('[data-testid="child"]')).toBeInTheDocument()
+    expect(group?.className).toContain('tiger-image-group')
+    expect(group?.className).toContain('attrs-class')
   })
 
   it('merges class and className onto the group root with the base class', () => {
@@ -176,17 +179,6 @@ describe('ImageGroup', () => {
       expect(dialogImgs).toHaveLength(1)
       expect(dialogImgs[0]).toHaveAttribute('src', '/same.jpg')
     })
-  })
-
-  it('forwards attrs class to group container', () => {
-    const { container } = render(ImageGroup, {
-      attrs: { class: 'attrs-class' },
-      slots: { default: () => [h('span', 'test')] }
-    })
-
-    const group = container.querySelector('[role="group"]')
-    expect(group?.className).toContain('tiger-image-group')
-    expect(group?.className).toContain('attrs-class')
   })
 
   it('renders non-Image children correctly', () => {
