@@ -391,22 +391,7 @@ describe('NavigationMenu', () => {
     expect(indicator?.style.insetInlineStart).toBe('40px')
   })
 
-  it('paints the current indicator with the same position, height, and color as Vue', () => {
-    render(
-      <NavigationMenu delayDuration={0} skipDelayDuration={0} current="products">
-        <NavigationMenuList>
-          <NavigationMenuItem value="products">
-            <NavigationMenuTrigger>Products</NavigationMenuTrigger>
-          </NavigationMenuItem>
-        </NavigationMenuList>
-      </NavigationMenu>
-    )
-
-    const indicator = document.querySelector('[data-tiger-navigation-indicator]')
-    expect(indicator).toHaveClass('absolute', 'bottom-0', 'h-0.5', 'bg-[var(--tiger-primary)]')
-  })
-
-  it('remeasures a quoted current indicator when geometry changes without rendering', () => {
+  it('styles and remeasures a quoted current indicator when geometry changes without rendering', () => {
     render(
       <NavigationMenu delayDuration={0} skipDelayDuration={0} current={'team"blue'}>
         <NavigationMenuList>
@@ -417,6 +402,10 @@ describe('NavigationMenu', () => {
       </NavigationMenu>
     )
 
+    const indicator = document.querySelector<HTMLElement>('[data-tiger-navigation-indicator]')
+    expect(indicator).not.toBeNull()
+    expect(indicator).toHaveClass('absolute', 'bottom-0', 'h-0.5', 'bg-[var(--tiger-primary)]')
+
     const item = screen.getByRole('menuitem', { name: 'Products' })
     const list = screen.getByRole('menubar')
     item.getBoundingClientRect = () => new DOMRect(12, 0, 24, 32)
@@ -425,7 +414,6 @@ describe('NavigationMenu', () => {
       window.dispatchEvent(new Event('resize'))
     })
 
-    const indicator = document.querySelector<HTMLElement>('[data-tiger-navigation-indicator]')
     expect(indicator?.style.insetInlineStart).toBe('12px')
     expect(indicator?.style.inlineSize).toBe('24px')
 

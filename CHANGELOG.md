@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **NavigationMenu React 当前指示器样式用例折并（测试，O141）（O141）**：删除"paints the current indicator…"独立挂载，把 absolute/bottom-0/h-0.5/bg-[var(--tiger-primary)] 四个 class 断言与 `not.toBeNull()` 并入带引号 key 的"styles and remeasures a quoted current indicator…"用例，在同一 `indicator` 节点上先断言样式再覆盖 rect 并派发 resize，保留 `insetInlineStart`/`inlineSize` 精确值。收集数 42→41，生产源码、Vue NavigationMenu 与 Menu.spec（含数字 1 与字符串 "1" 区分）0 改动；独立生产变异（移除指示器 `h-0.5`）使合并用例变红。V-C18-02 约束的 D001.01–17 均已归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **Dropdown 两端默认隐藏/disabled 重复用例删除（测试，O131）（O131）**：React 删除"is hidden by default (hover trigger)"与"does not open when disabled"两条重复挂载，其断言由同文件默认渲染 null 断言与"respects disabled prop (prevents opening)"覆盖；Vue 删除同名默认隐藏用例并把 `[data-tiger-dropdown-menu]` 为 null 的断言并入首条渲染用例。收集数 React 41→39、Vue 48→47，生产源码 0 改动。独立生产变异（默认打开）使 React 22 例变红，Vue 并入断言反证 1 例变红；disabled 防线存在多层冗余守卫，4 处同删仍绿属等价变异。V-C17-01 仅约束本任务，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **Popover 两端 content/title prop 冒烟用例删除（测试，O128）（O128）**：删除 React 与 Vue 各 2 条"should accept content prop / title prop"（点击后仅断言 content 或 title 单项可见），其断言已由同文件"should render with title"（title 与 content 同时可见）及 custom title 用例完整覆盖，生产源码 0 改动。收集数 React 32→30、Vue 33→31；独立生产变异（React 忽略 `title` prop）使"should render with title"变红，Vue 初始不显示 content 的断言反证 1 例变红。V-C16-02 约束的 O124/O127 已归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
