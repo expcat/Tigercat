@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { defineLocale } from '@expcat/tigercat-core'
+import { defineLocale, type TigerLocale } from '@expcat/tigercat-core'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 
 describe('defineLocale()', () => {
@@ -17,26 +17,41 @@ describe('defineLocale()', () => {
     expect(JSON.stringify(enUS)).toBe(before)
   })
 
-  it('deep-merges nested overrides on top of the baseline', () => {
-    const locale = defineLocale(
-      {
-        common: { okText: 'はい' },
-        table: { searchButtonText: '探す' },
-        pagination: { totalText: '{total} 件' }
-      },
-      enUS
-    )
+  it('deep-merges existing sections and keeps unknown sections and array replacements', () => {
+    const overrides = {
+      common: { okText: 'はい' },
+      drawer: { closeAriaLabel: '閉じる' },
+      table: { searchButtonText: '探す' },
+      pagination: { totalText: '{total} 件' },
+      customSection: { label: 'Custom section', items: ['first', 'second'] }
+    } as Partial<TigerLocale>
+    const locale = defineLocale(overrides, enUS)
     // Overridden fields take the new value
     expect(locale.common?.okText).toBe('はい')
+    expect(locale.drawer?.closeAriaLabel).toBe('閉じる')
     expect(locale.pagination?.totalText).toBe('{total} 件')
     expect(locale.table?.searchButtonText).toBe('探す')
     // Unspecified siblings still inherit from enUS
     expect(locale.common?.cancelText).toBe(enUS.common?.cancelText)
+    expect(locale.drawer?.resizeAriaLabel).toBe(enUS.drawer?.resizeAriaLabel)
+    expect(locale.drawer?.dialogAriaLabel).toBe(enUS.drawer?.dialogAriaLabel)
     expect(locale.pagination?.itemsPerPageText).toBe(enUS.pagination?.itemsPerPageText)
     expect(locale.table?.emptyText).toBe(enUS.table?.emptyText)
     // Untouched sections are preserved from enUS
     expect(locale.modal?.closeAriaLabel).toBe(enUS.modal?.closeAriaLabel)
     expect(locale.formWizard?.finishText).toBe(enUS.formWizard?.finishText)
+    // A genuinely absent section key is kept verbatim on the result
+    expect('customSection' in enUS).toBe(false)
+    expect(locale).toHaveProperty('customSection', {
+      label: 'Custom section',
+      items: ['first', 'second']
+    })
+
+    const reoverridden = defineLocale(
+      { customSection: { items: ['only'] } } as Partial<TigerLocale>,
+      locale
+    )
+    expect(reoverridden).toHaveProperty('customSection.items', ['only'])
   })
 
   it('skips undefined leaves so consumers can build overrides incrementally', () => {
@@ -48,18 +63,6 @@ describe('defineLocale()', () => {
     )
     expect(locale.common?.okText).toBe(enUS.common?.okText)
     expect(locale.common?.cancelText).toBe('キャンセル')
-  })
-
-  it('adds new sections that do not exist on the baseline', () => {
-    const locale = defineLocale(
-      {
-        drawer: { closeAriaLabel: '閉じる' }
-      },
-      enUS
-    )
-    expect(locale.drawer?.closeAriaLabel).toBe('閉じる')
-    // Untouched drawer fields fall back to enUS (or undefined if enUS omits them)
-    expect(locale.drawer).toMatchObject({ closeAriaLabel: '閉じる' })
   })
 
   it('preserves explicit null as a reset signal', () => {
@@ -80,18 +83,5 @@ describe('defineLocale()', () => {
     expect(a.common).not.toBe(b.common)
     expect(a.common?.okText).toBe('A')
     expect(b.common?.okText).toBe('B')
-  })
-
-  it('supports replacing array-typed values wholesale (no array merge)', () => {
-    // None of the current TigerLocale fields are arrays, but the helper
-    // documents this behaviour. Verify by reaching into a synthetic shape.
-    const synthetic = defineLocale(
-      {
-        // Cast through unknown to simulate a future locale section with arrays.
-        taskBoard: { wipLimitText: 'WIP {limit}' }
-      },
-      enUS
-    )
-    expect(synthetic.taskBoard?.wipLimitText).toBe('WIP {limit}')
   })
 })

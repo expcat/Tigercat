@@ -16,12 +16,10 @@ import {
   defineLocale,
   defineText,
   formatColorPickerSelectPreset,
-  getCodeLabels,
   getDatePickerLabels,
   getDatePickerLocaleCode,
   getSelectLabels,
   getAvatarGroupLabels,
-  getColorPickerLabels,
   getCronEditorLabels,
   getDataExportLabels,
   getEmptyDescription,
@@ -375,39 +373,6 @@ describe('i18n locale presets', () => {
     expect(zhCN.code.copyFailedLabel).toBe('复制失败')
   })
 
-  it('getCodeLabels(undefined) is English Copy / Copied / Copy failed', () => {
-    expect(getCodeLabels(undefined)).toEqual(enUS.code)
-    expect(getCodeLabels()).toMatchObject({
-      copyLabel: 'Copy',
-      copiedLabel: 'Copied',
-      copyFailedLabel: 'Copy failed',
-      scrollLabel: 'Code'
-    })
-  })
-
-  it('getCodeLabels reads Chinese from the zh-CN pack, not from locale: zh-CN', () => {
-    expect(getCodeLabels({ locale: 'zh-CN' }).copyLabel).toBe('Copy')
-    expect(getCodeLabels(zhCN)).toMatchObject({
-      copyLabel: '复制',
-      copiedLabel: '已复制',
-      copyFailedLabel: '复制失败',
-      scrollLabel: '代码'
-    })
-  })
-
-  it('getColorPickerLabels(undefined) is English Pick color / Color / Clear', () => {
-    expect(getColorPickerLabels(undefined)).toEqual(enUS.colorPicker)
-    expect(getColorPickerLabels().trigger).toBe('Pick color')
-    expect(getColorPickerLabels().swatches).toBe('Color swatches')
-  })
-
-  it('getColorPickerLabels reads Chinese from the zh-CN pack, not from locale: zh-CN', () => {
-    expect(getColorPickerLabels({ locale: 'zh-CN' }).trigger).toBe('Pick color')
-    expect(getColorPickerLabels(zhCN).trigger).toBe('选择颜色')
-    expect(getColorPickerLabels(zhTW).trigger).toBe('選擇顏色')
-    expect(getColorPickerLabels(jaJP).trigger).toBe('色を選択')
-  })
-
   it('getCronEditorLabels uses official locale objects', () => {
     expect(getCronEditorLabels(zhTW).ariaLabel).toBe('Cron 運算式編輯器')
     expect(getCronEditorLabels(jaJP).ariaLabel).toBe('Cron エディタ')
@@ -610,19 +575,6 @@ describe('i18n locale presets', () => {
     expect(enUS.avatarGroup?.overflowAriaLabel).toBe('{count} more')
     expect(zhCN.avatarGroup?.ariaLabel).toBe('头像组')
     expect(zhCN.avatarGroup?.overflowAriaLabel).toBe('还有 {count} 位')
-  })
-
-  it('defineText returns only the custom text overlay', () => {
-    const source = {
-      modal: { okText: 'Confirm', cancelText: 'Dismiss' },
-      pagination: { totalText: '{total} results' }
-    }
-    const text = defineText(source)
-
-    expect(text).toEqual(source)
-    expect(text).not.toHaveProperty('locale')
-    expect(text).not.toHaveProperty('direction')
-    expect(text).not.toHaveProperty('datePicker')
   })
 
   it('defineLocale accepts an explicit DatePicker preset without registry lookup', () => {

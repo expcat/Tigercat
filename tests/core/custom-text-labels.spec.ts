@@ -82,6 +82,8 @@ import {
 } from '@expcat/tigercat-core'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
+import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
+import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
 
 describe('custom-text overrides on label resolvers', () => {
   describe('getPaginationLabels', () => {
@@ -204,14 +206,21 @@ describe('custom-text overrides on label resolvers', () => {
   describe('getCodeLabels', () => {
     it('falls back to English Copy / Copied / Copy failed with no locale', () => {
       expect(getCodeLabels()).toEqual(enUS.code)
-      expect(getCodeLabels(undefined).copyLabel).toBe('Copy')
-      expect(getCodeLabels(undefined).copiedLabel).toBe('Copied')
-      expect(getCodeLabels(undefined).copyFailedLabel).toBe('Copy failed')
+      expect(getCodeLabels(undefined)).toEqual(enUS.code)
+      expect(getCodeLabels(undefined)).toMatchObject({
+        copyLabel: 'Copy',
+        copiedLabel: 'Copied',
+        copyFailedLabel: 'Copy failed',
+        scrollLabel: 'Code'
+      })
     })
 
     it('reads Chinese from the zh-CN pack, not from locale: zh-CN', () => {
-      expect(getCodeLabels({ locale: 'zh-CN' }).copyLabel).toBe('Copy')
+      const idOnly = getCodeLabels({ locale: 'zh-CN' })
+      expect(idOnly.copyLabel).toBe('Copy')
+      expect(idOnly.scrollLabel).toBe('Code')
       expect(getCodeLabels(zhCN)).toEqual(zhCN.code)
+      expect(getCodeLabels(zhCN).scrollLabel).toBe('代码')
     })
 
     it('ranks overrides above locale and default', () => {
@@ -336,13 +345,20 @@ describe('custom-text overrides on label resolvers', () => {
   describe('getColorPickerLabels', () => {
     it('falls back to English Pick color / Color / Clear with no locale', () => {
       expect(getColorPickerLabels()).toEqual(enUS.colorPicker)
+      expect(getColorPickerLabels(undefined)).toEqual(enUS.colorPicker)
       expect(getColorPickerLabels(undefined).trigger).toBe('Pick color')
+      expect(getColorPickerLabels().swatches).toBe('Color swatches')
     })
 
     it('reads Chinese from the zh-CN pack, not from locale: zh-CN', () => {
       expect(getColorPickerLabels({ locale: 'zh-CN' }).trigger).toBe('Pick color')
       expect(getColorPickerLabels(zhCN).trigger).toBe('选择颜色')
       expect(getColorPickerLabels(zhCN)).toEqual(zhCN.colorPicker)
+      const tw = getColorPickerLabels(zhTW).trigger
+      const ja = getColorPickerLabels(jaJP).trigger
+      expect(tw).toBe('選擇顏色')
+      expect(ja).toBe('色を選択')
+      expect(tw).not.toBe(ja)
     })
 
     it('ranks overrides above locale and default', () => {
@@ -353,6 +369,7 @@ describe('custom-text overrides on label resolvers', () => {
       expect(labels.trigger).toBe('override-trigger')
       expect(labels.panelTitle).toBe('locale-title')
       expect(labels.clear).toBe(enUS.colorPicker?.clear)
+      expect(labels.swatches).toBe('Color swatches')
     })
   })
 
@@ -449,16 +466,21 @@ describe('custom-text overrides on label resolvers', () => {
 
 describe('defineText()', () => {
   it('returns only the flat text overlay', () => {
-    const text = defineText({
+    const source = {
       modal: { okText: 'Confirm' },
       table: { searchButtonText: 'Find' },
       pagination: { totalText: '{total} items found' }
-    })
+    }
+    const text = defineText(source)
+    expect(text).toEqual(source)
     expect(text.modal?.okText).toBe('Confirm')
     expect(text.pagination?.totalText).toBe('{total} items found')
     expect(text.table?.searchButtonText).toBe('Find')
     expect(text.modal?.cancelText).toBeUndefined()
     expect(text.formWizard).toBeUndefined()
+    expect(text).not.toHaveProperty('locale')
+    expect(text).not.toHaveProperty('direction')
+    expect(text).not.toHaveProperty('datePicker')
   })
 
   it('returns an empty overlay when called without arguments', () => {

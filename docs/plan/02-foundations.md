@@ -12,14 +12,13 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                               | 来源    | 可观察验收                                             |
-| ---- | ---- | ---- | -------------------------------------------------- | ------- | ------------------------------------------------------ |
-| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言             | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。  |
-| O023 | W5   | 测试 | 两份 Core i18n spec 重复断言同一组回退与自定义文案 | K03-F04 | 同一回退只验证一次，保留自定义文案与独立 locale 行为。 |
-| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试     | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。   |
-| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较      | C02-F06 | Result 用真实几何输出验证，移除常量自比。              |
-| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待               | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。             |
-| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线          | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。        |
+| 编号 | 波次 | 端   | 任务                                           | 来源    | 可观察验收                                            |
+| ---- | ---- | ---- | ---------------------------------------------- | ------- | ----------------------------------------------------- |
+| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言         | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。 |
+| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试 | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。  |
+| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较  | C02-F06 | Result 用真实几何输出验证，移除常量自比。             |
+| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待           | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。            |
+| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线      | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。       |
 
 ## 实施与验证
 
@@ -39,22 +38,6 @@
 | 工厂可在 `:root` 使用 modern 半径                    | interaction `48–52`                          | Core modern-theme 已检查 `--tiger-radius-md:12px`，补入独有 `--tiger-radius-lg:16px`                                                            |
 | 用户可在文档切换 modern、default，主题属性和半径跟随 | interaction `54–69`                          | themes-manager 已检查同一切换和无额外 style 属性。旧 interaction 用例只调用 dispose，恢复行为由现有 manager 与 document-config 生命周期用例覆盖 |
 | 组件消费变量且无单独 modern class 层                 | interaction `73–79`，modern-style-components | 保留 ChatWindow 的渲染断言和两端 Button/Input/Card 各自的绑定，保留双端 ConfigProvider 生命周期及浏览器、a11y 用例                              |
-
-### O023 两份 Core i18n spec 重复断言同一组回退与自定义文案
-
-- **现状**　两份 Core spec 各调相同公开 getter，有下列重叠。`define-locale.spec.ts` 的「新 section」用的是已经存在的 `enUS.drawer`，只重复覆盖覆写。 定位于 `tests/core/define-locale.spec.ts:53`、`tests/core/define-locale.spec.ts:85`、`tests/core/i18n-locales.spec.ts:423`。
-- **实施**　将 5 个重叠 Core 用例收进对应的 custom-text-labels 保留用例，再将 `defineLocale` 的两条伪覆盖并入真实 override 现有用例、删除多余样本。Test windows 为 Core i18n 46 个用例 20.084 ms、custom Core 43 个 13.147 ms、defineLocale 8 个 3.464 ms。Vue/React custom 分别是 29 个 255.599 ms 和 28 个 131.578 ms，示例各 5 个 72.201 ms 和 67.390 ms。这些是各文件最早开始到最后结束的用例窗口，不能估作墙钟节省。 `BASELINE.md:4264` · `BASELINE.md:4365` · `BASELINE.md:4410` · `BASELINE.md:4874` · `BASELINE.md:4706`
-- **收益（估算依据）**　合并 Core 的 5 对用例，另有 2 个 `defineLocale` 用例的标题声称覆盖未构造的输入。现有路径窗不足以推算删后时间或覆盖率。
-- **消费方与回归**　保留两端 ConfigProvider 同步、异步和防竞态接线测试，测试中的 DOM 与 a11y 验收也仍在各端执行。Scope 旧 handle 的用例归 O024，旧 DatePicker 词典用例归 O020。V8 中 locale-utils 是 161/172 statements、110/111 functions、82/103 branches、149/155 lines，locale-merge 已有 32/33 branches。全仓 branches 76.59%，阈值 76%，差 0.59 个百分点。实现后要看保留用例和覆盖率。 `tests/vue/ConfigProvider.spec.ts:117` · `tests/react/ConfigProvider.spec.tsx:193` · `BASELINE.md:4998` · `BASELINE.md:5412` · `BASELINE.md:5364`
-- **本地验证**　`pnpm exec vitest run tests/core/{i18n-locales,custom-text-labels,define-locale}.spec.ts tests/vue/custom-text.spec.ts tests/react/custom-text.spec.tsx`、`pnpm test:coverage:report`。
-
-| 用户可观察行为                                                 | 重复对照                                                                                   | 保留的验证                                                                                                                                                     |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Code 回退到英文，完整 zh-CN 对象给中文，而只有 id 的对象用英文 | `tests/core/i18n-locales.spec.ts:330` 与 `tests/core/custom-text-labels.spec.ts:143`，2 对 | 在 custom-text-labels 验默认、zh-CN 与实例覆盖，迁入独有的滚动区名字 `Code` / `代码`。                                                                         |
-| ColorPicker 回退到英文，完整对象决定触发名称                   | `tests/core/i18n-locales.spec.ts:350` 与 `tests/core/custom-text-labels.spec.ts:275`，2 对 | 保留默认语言对照、`Color swatches`、zh-TW/ja-JP 的两个不同值和三层实例覆盖。后两份词典的字面值由 O028 的语言预设数据用例验证。                                 |
-| `defineText` 只返回提供的文案，不补默认字段                    | `tests/core/i18n-locales.spec.ts:567` 与 `tests/core/custom-text-labels.spec.ts:354`，1 对 | custom-text-labels 合并结构断言和空输入，保留缺省 `locale`、`direction`、`datePicker`，以及 `tests/core/i18n-locales.spec.ts:458`。                            |
-| 框架实例和 Provider 的优先级及 ARIA                            | `tests/react/custom-text.spec.tsx:25` 与 `tests/vue/custom-text.spec.ts:25`                | 两端分别渲染 Modal、Pagination、Select 等，验证 context 传递、`labels`、显式文字 props 和键盘/ARIA。保留 Vue 独有的 InfiniteScroll loading、两端实际事件序列。 |
-| 官方语言贯穿示例                                               | `tests/react/example-zh-cn-locale.spec.tsx` 与 `tests/vue/example-zh-cn-locale.spec.ts`    | 两端分别挂载自己的 playground Demo、ConfigProvider 和真实子组件，保留英文默认、简繁切换、局部覆盖与数据到 DOM 的回归路径。                                     |
 
 ### O067 两端 Button 有重复且不能验证标题所述行为的测试
 
