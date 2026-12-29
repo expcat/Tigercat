@@ -12,21 +12,12 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                      | 来源    | 可观察验收                                                                                                        |
-| ---- | ---- | ---- | ----------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| O272 | W5   | 测试 | FormItem 对组合控件的静态识别没有用例守住 | I01-F01 | 两端 FormItem 包 RadioGroup 或 CheckboxGroup 时，label 无 for 且组按 label 取名有用例守住；去掉组标记后断言失败。 |
+| 编号 | 波次 | 端  | 任务 | 来源 | 可观察验收 |
+| ---- | ---- | --- | ---- | ---- | ---------- |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O272 FormItem 对组合控件的静态识别没有用例守住
-
-- **现状**　Core `packages/core/src/utils/form-control-utils.ts:69–80` 的 `markFormItemGroupControl` 与 `isFormItemGroupControl` 是 FormItem 识别组合控件的唯一通道。Vue `packages/vue/src/components/FormItem.ts:333,394` 与 React `packages/react/src/components/FormItem.tsx:220,373` 据此省略 label 的 `for`，两端共 5 个组带标记：RadioGroup、CheckboxGroup、Transfer、ColorSwatch、CronEditor。`tests/` 下没有引用 `isFormItemGroupControl` 或 `TIGER_FORM_ITEM_LABEL_MODE` 的用例。`tests/vue/Form.spec.ts:1672–1674,2198` 与 `tests/react/Form.spec.tsx:1307–1309,1692` 的 `for` 断言只针对原生 input。`tests/vue/RadioGroup.spec.ts:9–18` 与 `tests/react/RadioGroup.spec.tsx:9–20` 已渲染 `FormItem` 包 `RadioGroup`，只用可访问名称取组，不断言 label 的 `for`。来源是 O083 实现报告（2026-12-11）的范围外发现。
-- **实施**　只加断言，不改源码，不新增测试文件。先去掉一个组上的 `markFormItemGroupControl` 复现：现有用例全部通过。再在两端 `RadioGroup.spec` 现有的 `FormItem` 用例里补两条断言，label 没有 `for`、组的 `aria-labelledby` 等于 label 的 `id`；`CheckboxGroup` 在两端 `Checkbox.spec` 的 `FormItem` 用例里补同样两条。去掉标记后这些断言必须失败。
-- **收益（实测依据）**　`rg -n 'isFormItemGroupControl|TIGER_FORM_ITEM_LABEL_MODE' tests` 为 0 条。去掉组标记后 label 会带一个指向不存在控件的 `for`，按检索没有现有用例会失败。O083 给两端 RadioGroup 与 CheckboxGroup 的组构造加了纯注释，被消费的组仍带标记目前只靠一次性探针。新断言把这条接线交回默认测试集。
-- **消费方与回归**　`FormItem` 包多个子节点时给外层容器加 `aria-labelledby` 的分支（Vue `FormItem.ts:438–439`、React `FormItem.tsx:364`）保持现状，不纳入断言。四项覆盖率阈值与 a11y 保护不变。`tests/vue/Checkbox.spec.ts:488–497,516–525` 与 `tests/react/Checkbox.spec.tsx:385–393` 的数组读写和默认 id 用例继续覆盖组内接线。
-- **本地验证**　`pnpm exec vitest run tests/vue/RadioGroup.spec.ts tests/react/RadioGroup.spec.tsx tests/vue/Checkbox.spec.ts tests/react/Checkbox.spec.tsx`、`pnpm test:coverage`、`pnpm test:a11y`。
 
 ## 测试空档与折并
 
