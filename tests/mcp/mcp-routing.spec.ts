@@ -282,6 +282,20 @@ describe('routeTigercatTask', () => {
     expect(result.intent).toBe('unknown')
     const fallback = result.sources.find((source) => source.path.endsWith('SKILL.md'))
     expect(fallback?.text).toContain('Tigercat')
+
+    const topicSlugs = async (task: string): Promise<string[]> =>
+      (await routeTigercatTask(index, { task })).topics.map((topic) => topic.slug)
+
+    expect(await topicSlugs('FIGMA')).toEqual(['tokens'])
+    expect(await topicSlugs('figma-file')).toEqual(['tokens'])
+    expect(await topicSlugs('figma.file')).toEqual(['tokens'])
+    expect(await topicSlugs('figma_file')).toEqual(['tokens'])
+    expect(await topicSlugs('figma2-file')).toEqual([])
+    expect(await topicSlugs('2figma')).toEqual([])
+    expect(await topicSlugs('a11y-file')).toEqual(['accessibility'])
+    expect(await topicSlugs('a11y2-file')).toEqual([])
+    expect(await topicSlugs('暗')).toEqual([])
+    expect(await topicSlugs('暗色')).toEqual(['theme'])
   })
 
   it('routes command APIs to the compact command-apis reference', async () => {

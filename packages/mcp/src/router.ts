@@ -607,14 +607,8 @@ function keywordMatches(task: string, normalizedTask: string, keyword: string): 
   const normalizedKeyword = normalizeName(keyword)
   if (!normalizedKeyword) return false
   if (/^[a-z0-9]+$/.test(normalizedKeyword)) {
-    return new RegExp(`(^|[^a-z0-9])${escapeRegExp(normalizedKeyword)}([^a-z0-9]|$)`, 'i').test(
-      task
-    )
+    return new RegExp(`(^|[^a-z0-9])${normalizedKeyword}([^a-z0-9]|$)`, 'i').test(task)
   }
   if (normalizedKeyword.length < 2) return false
   return normalizedTask.includes(normalizedKeyword)
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

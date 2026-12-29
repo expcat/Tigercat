@@ -22,7 +22,6 @@
 | O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access                              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                                                                                                                                                                                                                                                                              |
 | O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
 | O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                                       | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                                                                                                                                                                                                                                                                                        |
-| O264 | W4   | 文档·生成器 | MCP 任务关键字已限定为字母数字仍逐次转义                                          | T03-F09 | MCP 匹配与脚本正则转义均保留原含义。                                                                                                                                                                                                                                                                                                       |
 | O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过                        | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。                                                                                                                                                                                                                                                                          |
 | O323 | W5   | 测试        | Vue Transfer 三万条策略复用用例在 coverage 高负载下偶发超默认超时                 | I01-F52 | Vue Transfer 策略复用大列表用例设显式超时，全量 coverage 不再因该用例 5s 默认超时偶发失败。                                                                                                                                                                                                                                                |
 | O341 | W5   | Core        | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
@@ -97,14 +96,6 @@
 - **收益（实测依据）**　10 个定义只被原模块使用，1 个内部再导出无消费方。收益为收紧源码模块界面，预计只有再导出减少 1 行，运行时功能继续执行。
 - **消费方与回归**　保留 CLI 命令绑定、迁移遍历、组件查询，保留 MCP 本地/远程索引、守卫及 URL 解析。CLI `planMigrate` 和 `rewriteSource` 仍被命令及 spec 调用，MCP 两个 clamp 的跨模块调用继续使用。两包其余出口归宿见「无发现的已查范围」。
 - **本地验证**　`pnpm exec vitest run tests/core/cli.spec.ts tests/core/w10-shell.spec.ts tests/core/tigercat-mcp.spec.ts tests/core/tigercat-mcp-remote.spec.ts tests/mcp/mcp-routing.spec.ts`。
-
-### O264 MCP 任务关键字已限定为字母数字仍逐次转义
-
-- **现状**　`packages/mcp/src/router.ts:595–609` 先经 `normalizeName`，单独的 `/^[a-z0-9]+$/` 通过后才调用 `escapeRegExp`。含 CJK 统一表意字符的分支用 `includes`。
-- **实施**　MCP router 匹配已限定字母数字的关键字时直接使用关键字，移除该处 escapeRegExp。脚本层在 `scripts/validate-example-sources.mjs:109–111` 改用 `scripts/utils/strings.mjs:2–4` 的同一实现。保留脚本对含正则元字符输入的行为。
-- **收益（实测依据）**　唯一调用的入参只含 `[a-z0-9]`，与转义正则匹配集合交集为空。可移除 3 行 helper 及每次 ASCII 关键字比较的一次 `replace`，整条路由耗时未量化。
-- **消费方与回归**　保留原始任务文本的单词边界、大小写匹配、CJK 关键字长度门槛及别名优先级。调用 `routeTigercatTask` 的工具、根入口和本地/HTTP 索引消费方继续共享原行为。
-- **本地验证**　`pnpm exec vitest run tests/mcp/mcp-routing.spec.ts`。
 
 ### O311 quality:release 不跑 test:special，dist 用例缺失时静默跳过
 
