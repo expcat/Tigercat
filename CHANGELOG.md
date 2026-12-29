@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **SSR 产物检查改为校验根页真实日期输入（O269）**　`assertSsrArtifacts` 只读 Next/Nuxt 根页，剥离注释与脚本后要求 `<input>` 标签内精确 `value="2024-01-15"`，兼容引号、空白与属性顺序，排除 `data-value`、说明文字和 RSC payload，其余检查不变。新增 9 例单测，真实产物上缺日期输入的场景由误判 PASS 改为抛错，`example:ssr:check` 与 `publish:check` 通过。
+
 - **示例 registry 不再为已同步导入的 demo.json 发 raw chunk（示例，O271）（O271）**：React 与 Vue3 `playground/registry.ts` 的 `sourceLoaders` raw `import.meta.glob` 增加排除 `'!../examples/*/*/demo.json'`，元数据 glob 与 `loadSource()` 的幂等过滤不变。独立审计同工作区 Vite 内存构建探针：demo.json raw chunk 424/423 → 0/0（合计 847 个），编号 App raw 入口 424/423 不变、0 缺失、其他 JSON 0 误删，registry chunk 256,902 → 220,358 B、257,714 → 221,189 B（gzip −2,407 / −2,334 B），总 JS 原始减少 331,126 B；847 个 descriptor 的 `loadSource()` 与基点逐字节一致。去掉排除项后探针 demoRaw 回升至 424 且 sha 恢复。本方亲跑 mcp-routing 保留断言反证 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size、quality:examples、example-runtime E2E 全过。
 
 - **React/Vue 示例首次编辑草稿不再重建已运行预览（示例，O267）（O267）**：`DemoBlock.tsx` 与 `DemoBlock.vue` 新增 `SandboxCompileResult`，`enableTailwindJit` 改为由本次提交运行的文件快照相对出厂源码是否有差异决定并随成功编译结果保存；`rebuildSandbox` 读取 `result.enableTailwindJit`，React 依赖数组去掉 `isDirty`，草稿脏状态只驱动「已修改 · 尚未运行」提示与重置按钮。独立核对 React 重建 effect 依赖为 `[compiled, rebuildSandbox, themeVersion]`、Vue `watch([demoLang, themeVersion])` 读 `compiled`。管理方 Chromium 探针：改后编辑草稿 srcdoc 不变、iframe load 0、JIT 请求 0（基点 React 为变化/1/1）；把依赖改回含 `isDirty` 后探针 failed 1 且 sha 恢复。本方亲跑 `createSandboxDocument` 输出断言反证 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size、playground 与 example-runtime E2E、quality:examples 全过。

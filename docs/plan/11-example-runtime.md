@@ -12,21 +12,12 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                               | 来源    | 可观察验收                          |
-| ---- | ---- | ---- | ---------------------------------- | ------- | ----------------------------------- |
-| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页 | T04-F05 | 删去 SSR 根页日期输入会使检查失败。 |
+| 编号 | 波次 | 端  | 任务 | 来源 | 可观察验收 |
+| ---- | ---- | --- | ---- | ---- | ---------- |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O269 SSR 产物检查接受缺少日期输入的根页
-
-- **现状**　`scripts/lib/ssr-artifacts.mjs:5–22` 在所有产物 HTML 的拼接字符串中查日期。`examples/nextjs/app/page.tsx:9–15` 与 `examples/nuxt/app.vue:29–34` 的说明段落都含同一日期。用 `git archive HEAD examples/nextjs examples/nuxt` 在 scratch 取同一提交，链接现有 node_modules 后分别运行本机 `next build`、`nuxt build`，产物的根页均有 1 个 `input[value="2024-01-15"]`。
-- **实施**　在 Next 的 `.next/server/app/index.html` 与 Nuxt 的 `.output/public/index.html` 检查真实的日期输入和值，沿用其余 CSS/图表标记。保留 `tests/core/ssr-frameworks.spec.ts:48–90,93–159` 的独立树稳定输出和两端 hydration 绑定测试。收益为给两种构建恢复同一个失效的输入契约。
-- **收益（实测依据）**　替换一条失真的格式检查，真实 DatePicker 预渲染缺失时两端的构建验收才能失败。
-- **消费方与回归**　`scripts/check-ssr-examples.mjs:49–55` 和 `scripts/publish-check.mjs:212–228` 同用产物 helper，后者用已打包的库。跟随真正的产物根页、输入属性与格式，避免把 Next 的序列化 payload 或任何说明文字当作输入。
-- **本地验证**　`pnpm example:ssr:check`、`pnpm publish:check --skip-build`、`pnpm test:coverage:report`。
 
 ## 测试空档与折并
 
