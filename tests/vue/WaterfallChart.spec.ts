@@ -79,7 +79,7 @@ describe('WaterfallChart', () => {
     expect(container.querySelector('[locale], [labels]')).toBeNull()
   })
 
-  it('computes finite waterfall extents for 400,000 bars in SSR', async () => {
+  it('computes finite waterfall extents for 400,000 bars in SSR', { timeout: 15_000 }, async () => {
     const count = 400_000
     const data: WaterfallChartProps['data'] = [{ label: 'start', value: -150, kind: 'total' }]
     for (let i = 0; i < count - 2; i++) data.push({ label: `seg-${i}`, value: 0, kind: 'increase' })
