@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **精简两端 Tabs 懒挂载重复用例并清理 Collapse 闲置帧调度器（测试，O146）（O146）**：删除 React/Vue Tabs Lazy rendering 下与长用例共享同一 defaultActiveKey="1" 与 lazy 夹具的短用例，把首项已挂载断言并入保留的访问序列用例开头；删除两端 Collapse spec 从未真实 flush 的 createFrameScheduler、对应 afterEach 与 Vue stub，Testing Library cleanup 仍由全局 setup 负责。Tabs React 60→59、Vue 58→57，Collapse 两端用例数不变，合计 +4/−91。生产变异 data-tiger-tab-key 被 React Tabs 10 例抓到，新补首项断言反转即失败；共享门禁 coverage 87.11/79.5/90.82/90.3、special 29、a11y 45、types/lint/size 全过。
+
 - **两端 Carousel 箭头与 Marquee 禁用悬停用例折并（测试，O164）（O164）**：React/Vue Carousel 各删 1 条"renders arrows when arrows is true"，在保留的 Next 点击用例点击前断言 Previous 按钮存在，事件/状态/inert 断言不变；React/Vue Marquee 各删 1 条"does not pause on hover when pauseOnHover is false"，在"still pauses on focus when pauseOnHover is false"的按钮夹具里依次断言 `data-marquee-pause-on-hover="false"`、mouseenter 后 `paused=false`、focusin 后 `paused=true`。4 文件 +7/−33，收集数 31/27/33/30 → 30/26/32/29（合计 121→117），axe 用例 0 删改，未抽共用 helper；独立生产变异（React Carousel 不渲染 Previous、Marquee `resolvedPauseOnHover` 恒 true）分别 3 例、1 例变红。V-C21-01 仅约束本任务，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **Anchor Core 滚动夹具合并并区分两种激活规则（测试，O160）（O160）**：findActiveAnchor 4 条"包含/不抛错"弱用例并入精确几何夹具，标题 rect 随 scrollTop 联动使内容坐标恒为 10/50/120 px，新增 bounds 0/5/50/120、targetOffset 与 scrollTop 对照并精确断言 #section1/#section2/#section3；scrollToAnchor 3 条"不抛错"并入精确 `{ top, behavior: 'smooth' }` 与缺目标不调 scrollTo；观察器夹具改为较近的线下标题获胜（线 5 处 #section1 top 4 胜 #section3 top −30），纯 Core 两种算法用例不动。收集数 52→45（净减 7），命中分支 154/254 与语句 242 与基点相同；基点/改后各 8 轮 52/52、45/45 全过，用例耗时区间重叠不宣称墙钟收益；独立生产变异（`<=` 改 `<`）使纯算法与合并用例 2 例变红。V-C20-05 约束的 O157/O163 已验证归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
