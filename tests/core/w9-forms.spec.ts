@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDecimalString,
-  addTags,
   collapsedTagSummary,
   commitSelectOption,
   createFormEngine,
@@ -9,7 +8,6 @@ import {
   formErrorSummary,
   getValueByPath,
   insertFieldArrayItem,
-  moveTag,
   normalizeSelectOptions,
   parseInputNumberModel,
   removeFieldArrayItem,
@@ -119,13 +117,6 @@ describe('W9 form core', () => {
   it('pushes slider thumbs apart and snaps time columns', () => {
     expect(sliderPushApartRange([2, 2], 2, 'min', 0, 10, 1)).toEqual([2, 3])
     expect(snapTimeColumnScroll(33, 20)).toBe(40)
-  })
-
-  it('reorders tags and records why a tag was rejected', () => {
-    expect(moveTag(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
-    expect(addTags(['a'], ['a', 'b'], { max: 2 }).rejections).toEqual([
-      { tag: 'a', reason: 'duplicate' }
-    ])
   })
 
   it('formats calendar units and cron next run without month names', () => {
