@@ -1,3 +1,4 @@
+import { reactive } from 'vue'
 import { describe, expect, it } from 'vitest'
 import {
   commitValidatedCellEdit,
@@ -105,6 +106,31 @@ describe('w9 data helpers', () => {
     expect(headColumnOf('a')).toBe(0)
     expect(headColumnOf('b')).toBe(1)
     expect(headColumnOf('c')).toBe(1)
+  })
+
+  it('resolves duplicate, mixed-type, and missing Sankey ids with first-match semantics', () => {
+    const nodes = [
+      { id: 'dup', label: 'First Label' },
+      { id: 'solo' },
+      { id: 'dup', label: 'Second Label' },
+      { id: 1 as unknown as string, label: 'Numeric One' },
+      { id: '1', label: 'String One' }
+    ]
+    const links = [
+      { source: 'dup', target: 'solo', value: 4 },
+      { source: 'solo', target: '1', value: 2 },
+      { source: '1', target: 'missing', value: 3 },
+      { source: 'ghost', target: 'dup', value: 1 }
+    ]
+    const expectedLtr =
+      '{"nodes":[{"id":"dup","label":"First Label","column":0,"x":0,"y":4,"width":20,"height":96},{"id":"dup","label":"First Label","column":0,"x":0,"y":108,"width":20,"height":96},{"id":1,"label":"Numeric One","column":0,"x":0,"y":212,"width":20,"height":24},{"id":"solo","label":"solo","column":1,"x":190,"y":4,"width":20,"height":232},{"id":"1","label":"String One","column":2,"x":380,"y":4,"width":20,"height":232}],"links":[{"source":"dup","target":"solo","value":4,"path":"M 20 156 C 105 156, 105 120, 190 120","width":96},{"source":"solo","target":"1","value":2,"path":"M 210 120 C 295 120, 295 120, 380 120","width":232}]}'
+    const expectedRtl =
+      '{"nodes":[{"id":"dup","label":"First Label","column":0,"x":380,"y":4,"width":20,"height":96},{"id":"dup","label":"First Label","column":0,"x":380,"y":108,"width":20,"height":96},{"id":1,"label":"Numeric One","column":0,"x":380,"y":212,"width":20,"height":24},{"id":"solo","label":"solo","column":1,"x":190,"y":4,"width":20,"height":232},{"id":"1","label":"String One","column":2,"x":0,"y":4,"width":20,"height":232}],"links":[{"source":"dup","target":"solo","value":4,"path":"M 380 156 C 295 156, 295 120, 210 120","width":96},{"source":"solo","target":"1","value":2,"path":"M 190 120 C 105 120, 105 120, 20 120","width":232}]}'
+    expect(JSON.stringify(layoutSankey(nodes, links, 400, 240, 'ltr'))).toBe(expectedLtr)
+    expect(JSON.stringify(layoutSankey(reactive(nodes), reactive(links), 400, 240, 'ltr'))).toBe(
+      expectedLtr
+    )
+    expect(JSON.stringify(layoutSankey(nodes, links, 400, 240, 'rtl'))).toBe(expectedRtl)
   })
 
   it('windows a multi-column grid with the shared range', () => {

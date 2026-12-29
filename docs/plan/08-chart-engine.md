@@ -12,11 +12,10 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                            | 来源    | 可观察验收                                                                                                                                                                                             |
-| ---- | ---- | ---- | --------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                          | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                   |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染         | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                       |
-| O362 | W3   | Core | Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大 | I01-F91 | layoutSankey 单次布局的节点查找由按列遍历 nodes.find 改为预建 id→node 索引（Map），输出 laidNodes / links / 布局坐标与基点完全一致；Vue reactive 包裹 1,500 节点输入的布局耗时不随节点数呈平方级放大。 |
+| 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                           |
+| ---- | ---- | ---- | ------------------------------------------------------- | ------- | ---------------------------------------------------- |
+| O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                  | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。 |
+| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染 | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。     |
 
 ## 实施与验证
 
@@ -37,14 +36,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O362 Core layoutSankey 按 id 线性查找节点导致 O(n²) 与响应式代理放大
-
-- **现状**　packages/core/src/utils/w9-data.ts 的 layoutSankey（约 :738 起，节点几何循环约 :835 行）在 columns.forEach 内对每个列内 id 执行 const node = nodes.find((item) => item.id === id)。当输入 nodes 为 Vue 深响应式 reactive 数组时，每次 find 回调访问 item.id 都触发 Proxy get 拦截，总查找次数为 O(n²)。O211 报告实测 1,500 节点、约 3,000 连线时 Vue reactive 输入下 layoutSankey 约 102 ms，而普通数组仅约 5 ms。另外需核对同函数或相邻 helper 中是否还有 links/nodes 的重复线性 find（用 grep 只读核对 :738–920 段，若 links 循环已用 nodeBox Map 则只需修 nodes.find 处）。
-- **实施**　在 layoutSankey 进入列循环前建立一次 const nodeById = new Map<string, (typeof nodes)[number]>()（先读 nodes id 类型定义确认 key 类型，按 gantt/chart 其他 util 的 String(id) 或原类型 id 键规则保持与 nodes.find(item => item.id === id) 严格相等语义一致：注意严格相等下 1 与 '1' 不同，Map 用原始 item.id 作 key 即与 === 一致；同时只遍历一次 nodes 建立 Map，避免在 Proxy 上反复迭代），列循环内改为 const node = nodeById.get(id)。检查函数内其余 nodes.find / links.find 热点若同属 O(n²) 且可用已有 Map（nodeBox、incoming/outgoing）替代则一并替换，保持重复 id 时 find 返回首个匹配的行为（建 Map 时仅在 !map.has(id) 时写入，保持首个匹配语义）。不改函数签名、返回结构与公开导出。
-- **收益（以实测为准）**　节点几何查找复杂度由 O(n²) 降为 O(n)；参考同输入下 Vue reactive 1,500 节点耗时由约 102 ms 降到接近普通数组的毫秒级（以正式 dist 实测前后数字为准）。
-- **消费方与回归**　双端 SankeyChart（及所有调用 layoutSankey 的组件/工具）、数字与字符串 id、重复 id 输入、空节点/孤立节点、未知 id 连线、RTL direction、节点 label 缺省回退为 id、列宽与间距计算；输出 JSON 在基点与改后须逐字节一致。
-- **本地验证**　pnpm exec vitest run tests/core/w9-data.spec.ts tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts（先核对实际存在的 Sankey spec 文件名后调整）；补充 Core 用例断言重复 id 取首个节点 label 且布局结果与基点一致；用 Node/Chromium 正式 dist 对 500 / 1,500 / 3,000 节点普通数组与 Vue reactive 输入各测 7 次中位耗时并记录前后对比。
 
 ## 测试空档与折并
 

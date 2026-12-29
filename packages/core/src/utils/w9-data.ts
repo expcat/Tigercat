@@ -820,6 +820,10 @@ export function layoutSankey(
   const innerHeight = Math.max(0, height - gap)
   const laidNodes: LaidOutSankeyNode[] = []
   const nodeBox = new Map<string, LaidOutSankeyNode>()
+  const nodeById = new Map<string, (typeof nodes)[number]>()
+  for (const node of nodes) {
+    if (!nodeById.has(node.id)) nodeById.set(node.id, node)
+  }
   columns.forEach((ids, columnIndex) => {
     const magnitude = ids.map((id) => Math.max(incoming.get(id) ?? 0, outgoing.get(id) ?? 0, 1))
     const total = magnitude.reduce((sum, value) => sum + value, 0)
@@ -832,7 +836,7 @@ export function layoutSankey(
           ? (width - nodeWidth) / 2
           : (columnIndex / maxColumn) * Math.max(0, width - nodeWidth)
       const x = direction === 'rtl' ? width - nodeWidth - logicalX : logicalX
-      const node = nodes.find((item) => item.id === id)
+      const node = nodeById.get(id)
       const laid: LaidOutSankeyNode = {
         id,
         label: node?.label ?? id,
