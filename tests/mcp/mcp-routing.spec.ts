@@ -194,6 +194,46 @@ describe('getTigercatComponent', () => {
       false
     )
   })
+
+  it('reads each shared reference once per multi-match request and refreshes on the next', async () => {
+    const paths: string[] = []
+    const originalReadText = index.source.readText
+    index.source.readText = (path: string) => {
+      paths.push(path)
+      return originalReadText.call(index.source, path)
+    }
+    try {
+      const first = await getTigercatComponent(index, { component: 'Grid' })
+      const firstPaths = [...paths]
+      expect(firstPaths.length).toBe(new Set(firstPaths).size)
+      expect(
+        firstPaths.filter((path) => path === 'skills/tigercat/references/react/index.md')
+      ).toHaveLength(1)
+      expect(
+        firstPaths.filter((path) => path === 'skills/tigercat/references/vue/index.md')
+      ).toHaveLength(1)
+
+      paths.length = 0
+      index.source.readText = async (path: string) => {
+        paths.push(path)
+        const text = await originalReadText.call(index.source, path)
+        return path.endsWith('react/index.md') ? `${text}\n<!-- next request -->` : text
+      }
+      const second = await getTigercatComponent(index, { component: 'Grid' })
+      expect(second.matches).toHaveLength(2)
+      const reactSources = second.matches.map((match) =>
+        match.sources.find((source) => source.path === 'skills/tigercat/references/react/index.md')
+      )
+      for (const source of reactSources) {
+        expect(source?.text).toContain('<!-- next request -->')
+      }
+      expect(second.matches.map((match) => match.component.name)).toEqual(
+        first.matches.map((match) => match.component.name)
+      )
+    } finally {
+      index.source.readText = originalReadText
+    }
+  })
 })
 
 describe('routeTigercatTask', () => {

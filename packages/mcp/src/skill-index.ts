@@ -295,7 +295,8 @@ export async function readReferenceSource(
   path: string,
   reason: string,
   maxBytes = DEFAULT_MAX_BYTES,
-  section?: string
+  section?: string,
+  readTextCache?: Map<string, Promise<string>>
 ): Promise<ReferenceSource> {
   const normalizedPath = normalizeRelativePath(path)
 
@@ -303,7 +304,12 @@ export async function readReferenceSource(
     throw new Error(`Reference path is not allowed: ${path}`)
   }
 
-  const text = await index.source.readText(normalizedPath)
+  let pending = readTextCache?.get(normalizedPath)
+  if (!pending) {
+    pending = index.source.readText(normalizedPath)
+    readTextCache?.set(normalizedPath, pending)
+  }
+  const text = await pending
   const limit = clampMaxBytes(maxBytes) ?? DEFAULT_MAX_BYTES
 
   if (section) {

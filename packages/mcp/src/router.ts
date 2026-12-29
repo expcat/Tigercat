@@ -138,11 +138,16 @@ export async function getTigercatComponent(
     }
   }
 
+  // 请求级共享读正文 Promise:多组件命中同一框架 index 时只读一次,
+  // 请求结束即释放,下一次请求仍能看到文件修改。
+  const readTextCache = new Map<string, Promise<string>>()
   return {
     query,
     found: true,
     matches: await Promise.all(
-      components.map((entry) => createComponentRoute(index, entry, input.framework, input.maxBytes))
+      components.map((entry) =>
+        createComponentRoute(index, entry, input.framework, input.maxBytes, readTextCache)
+      )
     ),
     candidates: []
   }
@@ -157,13 +162,14 @@ export async function routeTigercatTask(
 
   const mentionedComponents = findMentionedComponents(index, task).slice(0, MAX_ROUTE_COMPONENTS)
   const topicMatches = findTopicMatches(index, task).slice(0, MAX_ROUTE_TOPICS)
+  const readTextCache = new Map<string, Promise<string>>()
   const matches = await Promise.all(
     mentionedComponents.map((entry) =>
-      createComponentRoute(index, entry, input.framework, input.maxBytes)
+      createComponentRoute(index, entry, input.framework, input.maxBytes, readTextCache)
     )
   )
   const topics = await Promise.all(
-    topicMatches.map((topic) => createTopicRoute(index, topic.slug, input.maxBytes))
+    topicMatches.map((topic) => createTopicRoute(index, topic.slug, input.maxBytes, readTextCache))
   )
   const sources = mergeSources([
     ...matches.flatMap((match) => match.sources),
@@ -211,7 +217,8 @@ export async function createComponentRoute(
   index: SkillIndex,
   entry: ComponentMetadata,
   framework?: TigercatFramework,
-  maxBytes?: number
+  maxBytes?: number,
+  readTextCache?: Map<string, Promise<string>>
 ): Promise<ComponentRoute> {
   const inlineSpecs = dedupeByPath([
     {
@@ -244,7 +251,8 @@ export async function createComponentRoute(
         spec.path,
         spec.reason,
         maxBytes,
-        'section' in spec ? spec.section : undefined
+        'section' in spec ? spec.section : undefined,
+        readTextCache
       )
     )
   )
@@ -279,7 +287,8 @@ export async function createComponentRoute(
 export async function createTopicRoute(
   index: SkillIndex,
   slug: string,
-  maxBytes?: number
+  maxBytes?: number,
+  readTextCache?: Map<string, Promise<string>>
 ): Promise<TopicRoute> {
   const topic = index.topics.get(slug)
   if (!topic) throw new Error(`Unknown Tigercat topic: ${slug}`)
@@ -290,7 +299,9 @@ export async function createTopicRoute(
         path,
         reason: `${topic.title} reference.`
       }))
-    ).map((spec) => readReferenceSource(index, spec.path, spec.reason, maxBytes))
+    ).map((spec) =>
+      readReferenceSource(index, spec.path, spec.reason, maxBytes, undefined, readTextCache)
+    )
   )
 
   return {
