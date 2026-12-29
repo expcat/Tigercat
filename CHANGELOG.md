@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Vue Modal 示例遮罩冒烟去重（测试，O252）（O252）**：把 Vue `modal-01` 的「基本对话框」名称与宿主 `body` 直属 dialog 数为 0 的断言并入 `e2e/components.spec.ts` 的 `sandbox overlay stays interactive`（Vue、React 双端各执行一次），删除 `e2e/playground.spec.ts` 中重复打开同一示例的独立 Vue 用例并清理闲置 `vueApp`。独立核对 Playwright 收集矩阵：三桌面各 72 → 71、跨项目 218 → 215（净减 3），mobile 仍 2 条、smoke 仍 6 条。管理方同 sha256 的两组 Chromium 断言反证均 exit 1 且 sha 恢复；本方亲跑沙箱 `allow-scripts` 生产变异与 `allow-same-origin` 断言反证均 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size 与 E2E 全过。
+
 - **layoutSankey 拓扑队列改用头指针游标出队（Core，O373）（O373）**：packages/core/src/utils/w9-data.ts 的 column 松弛循环由 pending.shift() 改为 let head = 0 配合 pending[head++]，循环条件 head < pending.length 与原 pending.length > 0 等价，FIFO 顺序不变，未改 column / remainingIncoming / bySource / remainderColumn 与任何导出；新增 1 条用例覆盖 12 路宽扇出→汇入→600 级长链→下游环的列号与余列共享。独立验证：10 组跨结构图输出 allEqual；ABBA 基准（Node v25.5.0，160 样本/侧）chain-10000 p50 19.318→17.882 ms、fanout-5000 6.883→5.972 ms、fanout-30000 168.912→59.212 ms；snapshot 长度变异使新增用例报 expected 2 to be 3 变红（2 失败 / 10 通过），回退 shift 为等价变异 12/12 存活。共享门禁 coverage、charts 分组 956 用例、a11y、types、lint、size 全过。
 
 - **WaterfallChart 400k SSR 压测超时预算对齐 Vue 端（测试，O372）（O372）**：为 tests/vue/WaterfallChart.spec.ts 的 400,000 柱 SSR 用例显式设置 { timeout: 15_000 }，与 React 端同名用例写法一致，数据规模与全部断言零变化，其余 4 条用例仍为默认 5,000ms。独立验证：单文件 5/5 通过；同机 CPU 超订负载下 5/5 通过，而把超时临时改回 5,000ms 时该用例真实超时失败（4 通过 / 1 失败）；自选变异 timeout: 20 使其报 Test timed out in 20ms 变红，保留断言 translate(40, 40) 改为 (40, 41) 亦变红，均 sha256 恢复一致。共享门禁 coverage 11159 用例、charts 分组 53 文件 956 用例、a11y、types、lint、prettier、2 次 build + size 48/48 全过。

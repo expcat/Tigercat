@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { exampleApps, openDemo } from './example-helpers'
 
-const [vueApp, reactApp] = exampleApps
+const reactApp = exampleApps[1]
 
 for (const app of exampleApps) {
   test(`${app.framework} example source can be edited, run and reset`, async ({ page }) => {
@@ -39,14 +39,6 @@ for (const app of exampleApps) {
     await expect(preview.getByRole('button', { name: editedLabel, exact: true })).toHaveCount(0)
   })
 }
-
-test('Vue overlay remains inside its independent sandbox', async ({ page }) => {
-  test.setTimeout(45_000)
-  const { preview } = await openDemo(page, vueApp.baseUrl, 'modal', 'modal-01')
-  await preview.getByRole('button', { name: '打开对话框', exact: true }).click()
-  await expect(preview.getByRole('dialog', { name: '基本对话框', exact: true })).toBeVisible()
-  await expect(page.locator('body > [role="dialog"]')).toHaveCount(0)
-})
 
 test('compile errors preserve the last successful preview', async ({ page }) => {
   test.setTimeout(45_000)

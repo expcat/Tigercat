@@ -12,6 +12,10 @@ for (const { framework, baseUrl } of exampleApps) {
       const opened = await openDemo(page, baseUrl, 'modal', 'modal-01')
       await opened.preview.getByRole('button', { name: '打开对话框', exact: true }).click()
       await expect(opened.preview.getByRole('dialog')).toBeVisible()
+      await expect(
+        opened.preview.getByRole('dialog', { name: '基本对话框', exact: true })
+      ).toBeVisible()
+      await expect(page.locator('body > [role="dialog"]')).toHaveCount(0)
     })
 
     test('route URLs remain stable', async ({ page }) => {

@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
 | ---- | ---- | ---- | --------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O252 | W5   | 测试 | Vue Modal 的同一次示例打开在两个桌面 spec 重复                                    | T01-F02 | Vue Modal 桌面冒烟只打开一次，iframe 内出现、父壳直属 dialog 为零。                                                                                                                                                                                                                                                                        |
 | O253 | W5   | 测试 | 两端 Spotlight 的遮罩点击可以借用 Escape 的关闭记录通过                           | T01-F03 | Escape 与遮罩各发一次关闭；去掉遮罩点击时第二断言失败。                                                                                                                                                                                                                                                                                    |
 | O254 | W5   | 测试 | React W9 T07 单独收集一例只调用共享 Core 函数的测试                               | T01-F04 | 共享计算只在 Core 验一次，React W9 接线用例保留。                                                                                                                                                                                                                                                                                          |
 | O255 | W5   | 测试 | Vue NotificationBell 两例用同一未读项重复挂载与打开                               | T01-F05 | 单次打开覆盖同一未读项与事件，保留真实 Bell 交互。                                                                                                                                                                                                                                                                                         |
@@ -27,14 +26,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O252 Vue Modal 的同一次示例打开在两个桌面 spec 重复
-
-- **现状**　`e2e/components.spec.ts:11–15` 的 Vue 展开和 `e2e/playground.spec.ts:43–49` 均调用 `openDemo` 进入 Vue 的 `modal/modal-01`，点击同一个「打开对话框」。前者只查 iframe 中的 dialog 可见，后者要求名称「基本对话框」，同时断言父页面 `body` 直属的 dialog 数为 0。
-- **实施**　在两端冒烟既有的打开动作后断言 dialog 名称及父页直属 dialog 数，移除 playground 的单独 Vue 挂载。预估跨项目去重 54 → 53 例，三桌面各 52 → 51 条收集，移动仍为 2 条，Chromium 冒烟仍 6 条。完整矩阵少 3 个同场景执行，净时间待实跑。
-- **收益（估算依据）**　每个桌面项目少一次示例导航、iframe 启动和按钮点击。
-- **消费方与回归**　`pnpm e2e:smoke` 只选 components spec，将断言留在此入口。保留两端源代码编辑、重置、`SecurityError` 与最近一次成功预览。保留真实 Modal 交互、iframe 内发布消费者和独立 axe。 `package.json:66` · `e2e/playground.spec.ts:6`
-- **本地验证**　`pnpm exec playwright test --list --reporter=list`、`pnpm e2e:smoke`、`pnpm exec playwright test e2e/components.spec.ts e2e/playground.spec.ts --project=chromium --project=firefox --project=webkit`、`pnpm test:coverage:report`。
 
 ### O253 两端 Spotlight 的遮罩点击可以借用 Escape 的关闭记录通过
 
