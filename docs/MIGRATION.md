@@ -5448,6 +5448,70 @@ Core 根入口移除了 `defaultToolbar` 和 `codeEditorHighlightClasses`。直�
 - **影响**　① 依赖卸载后 `<html>` 仍带 `data-tiger-theme-scope`（尤其是已卸载 owner 的 scopeId）或带空 `class`/`style` 属性的查询、样式选择器与测试断言会失效；卸载完成后根上不再残留这些临时标记。② 外部与库同时改写 scheme 时，非当前 owner 的卸载和切 `auto` 不再用旧快照覆盖外部刚写入的 `color-scheme`/`dark`/`data-tiger-color-scheme`；最近一次非 auto 写入之后的正常还原规则不变。SSR 输出、公开导出与类型不变。
 - **迁移**　不要在主题 Provider 或 `createTigerThemeScope` 卸载后通过残留的 `data-tiger-theme-scope` 或空 `class`/`style` 判断或定位根节点，改为在自己的容器元素上维护标记或使用 `:root` / `document.documentElement`。测试里若断言卸载后的 `<html>` 快照，请按挂载前的 `<html>` 断言（没有预置 `class`/`style` 时预期为 `<html>`）。需要长期生效的自定义类、样式或 `data-tiger-color-scheme` 请在挂载 Provider 之前预置到 `<html>` 上，或由外部代码在库写入后显式设置。
 
+### D002 11 个语言子路径只保留具名导出
+
+内置语言子路径 `@expcat/tigercat-core/locales/<id>` 中，原先同时导出 `default` 与具名导出的 11 个模块（`ar-SA`、`de-DE`、`es-ES`、`fr-FR`、`id-ID`、`ja-JP`、`ko-KR`、`pt-BR`、`th-TH`、`vi-VN`、`zh-TW`）现在只导出具名语言对象，不再导出 `default`。原先只有具名导出的 `en-US`（`enUS`）与 `zh-CN`（`zhCN`）保持不变。具名语言对象与之前的 `default` 是同一个对象引用，词典文案、`datePicker` 预设与 `direction`（含 `ar-SA` 的 RTL）均未改变，各语言 ESM namespace 的键集合只剩对应具名键（例如 `['arSA']`）。
+
+因此静态默认导入、`export { default } from ...` 重导出、动态 `import()` 解构 `default` 以及命名空间属性 `mod.default` 在这 11 个子路径上不再可用，TypeScript 也会报「无默认导出 / 无导出的 default 成员」。`ConfigProvider` 的异步 locale（直接传 `() => import(...)` loader 或 `import(...)` Promise）继续通过模块里的具名导出解析，无需修改。应用自定义词典使用 `default` 导出的 loader 兼容逻辑也继续保留（`resolveTigerLocale` 仍优先读取 `module.default`，再扫描模块的具名导出值）。
+
+11 个子路径的具名导出映射：
+
+| 子路径（前缀均为 `@expcat/tigercat-core/locales/`） | 保留的具名导出 |
+| --------------------------------------------------- | -------------- |
+| `ar-SA`                                             | `arSA`         |
+| `de-DE`                                             | `deDE`         |
+| `es-ES`                                             | `esES`         |
+| `fr-FR`                                             | `frFR`         |
+| `id-ID`                                             | `idID`         |
+| `ja-JP`                                             | `jaJP`         |
+| `ko-KR`                                             | `koKR`         |
+| `pt-BR`                                             | `ptBR`         |
+| `th-TH`                                             | `thTH`         |
+| `vi-VN`                                             | `viVN`         |
+| `zh-TW`                                             | `zhTW`         |
+
+静态默认导入改为具名导入：
+
+```diff
+-import arSA from '@expcat/tigercat-core/locales/ar-SA'
++import { arSA } from '@expcat/tigercat-core/locales/ar-SA'
+```
+
+原本使用自定义变量名的改为具名别名导入：
+
+```diff
+-import locale from '@expcat/tigercat-core/locales/ar-SA'
++import { arSA as locale } from '@expcat/tigercat-core/locales/ar-SA'
+```
+
+默认重导出改为具名重导出（保留本地别名时一并写出 `as`）：
+
+```diff
+-export { default } from '@expcat/tigercat-core/locales/ar-SA'
+-export { default as locale } from '@expcat/tigercat-core/locales/ar-SA'
++export { arSA } from '@expcat/tigercat-core/locales/ar-SA'
++export { arSA as locale } from '@expcat/tigercat-core/locales/ar-SA'
+```
+
+动态 `import()` 的解构与 `.then()` 改为读取具名键：
+
+```diff
+-const { default: arSA } = await import('@expcat/tigercat-core/locales/ar-SA')
+-const locale = await import('@expcat/tigercat-core/locales/ar-SA').then((mod) => mod.default)
++const { arSA } = await import('@expcat/tigercat-core/locales/ar-SA')
++const locale = await import('@expcat/tigercat-core/locales/ar-SA').then(({ arSA }) => arSA)
+```
+
+直接传给 `ConfigProvider` 的模块 loader 或 Promise 无需改动（Vue 与 React 的 prop 同名 `locale`）：
+
+```tsx
+<ConfigProvider locale={() => import('@expcat/tigercat-core/locales/ar-SA')}>
+  <App />
+</ConfigProvider>
+```
+
+应用自己的词典模块若使用 `export default customLocale`，`() => import('./my-locale')` 或 `() => Promise.resolve({ default: customLocale })` 仍受支持，无需迁移。
+
 ## v3.0.3
 
 本次修复 Tigercat_Admin 消费 3.0.2 时汇总的上游问题。行为变化涉及工作流归约、Tailwind dark 变体、CronEditor、通知与 NotificationBell，新增的 prop 与导出见下面各段。

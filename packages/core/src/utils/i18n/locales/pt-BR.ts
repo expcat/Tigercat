@@ -923,5 +923,3 @@ export const ptBR: TigerLocale = {
     collapse: 'Recolher'
   }
 }
-
-export default ptBR

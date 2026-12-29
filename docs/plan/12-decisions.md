@@ -2,21 +2,9 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-8 条来源归入 7 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
+7 条来源归入 6 项决策。每项等待用户选择保留、弃用或迁移，以及适用版本。候选涉及已发布的名字、默认行为、可观察的事件、渲染回调或安装包元数据。既有调用可被影响，即使 TypeScript 签名相同。
 
 **发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
-
-### D002 11 个语言子路径同时发布同一对象的 default 和具名导出
-
-**来源**　K04-F04
-
-**公开面与调用方迁移**　破坏性。拟统一为具名导出时，11 个子路径失去已有 default。须由用户决定主版本迁移。
-
-**现状**　用真实包名对 13 个 `exports.import` 解析并加载。en-US 只提供 `enUS`，zh-CN 只提供 `zhCN`。 定位于 `packages/core/src/utils/i18n/locales/ar-SA.ts:926`、`api-reports/public-api-baseline.json:5933`、`scripts/generate-api-baseline.mjs:80`。
-
-**待选方案**　若选定主版本收口，在这 11 份语言源码只保留具名并重新生成 Core JS/DTS。旧 `import arSA from '@expcat/tigercat-core/locales/ar-SA'` 改为 `import { arSA } from '@expcat/tigercat-core/locales/ar-SA'`。原本使用自定义变量名时写 `import { arSA as locale }`。动态 `const { default: arSA } = await import(path)` 改成对应的具名解构，或用 `import(path).then(({ arSA }) => arSA)`。直接给 ConfigProvider 的模块 Promise／loader 继续通过具名解析。应用自定义词典的 default loader 支持仍保留。用户需接受原 ESM default 导入、重导出声明及 `module.default` 不再可用。 `packages/core/src/utils/locale-utils.ts:104` · `packages/core/src/types/locale.ts:1480`
-
-**收益与风险**　低，实测。用发货 ESM 在内存移除同对象的别名行和导出说明，每个目标约少 54 B 原始、24–30 B 逐文件 gzip，合计 594 B 原始。具名 re-export 已能消除别名，适合做 API 一致性候选。 仓外 JS／TS 的静态 default 与动态解构、双端 Provider 及 SSR 懒加载。迁移说明列出 11 个具名映射。发布 smoke 直接读取实包的 ESM namespace 和声明条件，API 快照本身无法暴露本次变化。日期与 RTL 的示例仍走同一具名对象。
 
 ### D003 命名覆盖徽标在两端产生不同无障碍树
 

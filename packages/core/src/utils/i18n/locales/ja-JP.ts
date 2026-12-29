@@ -922,5 +922,3 @@ export const jaJP: TigerLocale = {
     collapse: '折りたたむ'
   }
 }
-
-export default jaJP

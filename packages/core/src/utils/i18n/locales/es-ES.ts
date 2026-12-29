@@ -924,5 +924,3 @@ export const esES: TigerLocale = {
     collapse: 'Contraer'
   }
 }
-
-export default esES

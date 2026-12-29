@@ -922,5 +922,3 @@ export const thTH: TigerLocale = {
     collapse: 'ยุบ'
   }
 }
-
-export default thTH

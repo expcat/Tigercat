@@ -924,5 +924,3 @@ export const deDE: TigerLocale = {
     collapse: 'Einklappen'
   }
 }
-
-export default deDE

@@ -462,6 +462,32 @@ describe('ConfigProvider', () => {
       })
     })
 
+    it('resolves a locale subpath module without a default export', async () => {
+      const { arSA } = await import('@expcat/tigercat-core/locales/ar-SA')
+      const moduleNamespace = await import('@expcat/tigercat-core/locales/ar-SA')
+      expect('default' in moduleNamespace).toBe(false)
+
+      const { getByTestId } = render(
+        defineComponent({
+          setup() {
+            return () =>
+              h(
+                ConfigProvider,
+                { locale: () => import('@expcat/tigercat-core/locales/ar-SA') },
+                () => h(LocaleDisplay)
+              )
+          }
+        })
+      )
+
+      await waitFor(() => {
+        expect(getByTestId('loading').textContent).toBe('ready')
+        expect(getByTestId('ok').textContent).toBe(arSA.common?.okText)
+      })
+      expect(getByTestId('direction').textContent).toBe('rtl')
+      expect(getByTestId('load-error').textContent).toBe('ok')
+    })
+
     it('falls back gracefully when loader rejects', async () => {
       const loader = () => Promise.reject(new Error('network error'))
 
