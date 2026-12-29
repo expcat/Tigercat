@@ -50,18 +50,15 @@ describe('ScatterChart', () => {
     await expectNoA11yViolations(container)
   })
 
-  it('localizes generated point and legend aria labels', () => {
-    const { container } = renderWithProps(ScatterChart, {
+  it('localizes legend aria label', () => {
+    const { getByRole } = renderWithProps(ScatterChart, {
       data: [{ x: 10, y: 20 }],
       showLegend: true,
       locale: zhCN,
       ...defaultSize
     })
 
-    expect(container.querySelector('[data-chart-legend="true"]')).toHaveAttribute(
-      'aria-label',
-      '图表图例'
-    )
+    expect(getByRole('list', { name: '图表图例' })).toHaveAttribute('aria-label', '图表图例')
   })
 
   it('renders empty state with no data', () => {
@@ -88,16 +85,6 @@ describe('ScatterChart', () => {
       })
 
       expect(container.querySelector('circle')?.getAttribute('class')).toContain('cursor-pointer')
-    })
-
-    it('renders legend when showLegend is true', () => {
-      const { container } = renderWithProps(ScatterChart, {
-        data: interactiveData,
-        showLegend: true,
-        ...defaultSize
-      })
-
-      expect(container.querySelector('[data-chart-legend="true"]')).toBeTruthy()
     })
   })
 

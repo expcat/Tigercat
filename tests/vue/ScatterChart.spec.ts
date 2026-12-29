@@ -80,16 +80,6 @@ describe('ScatterChart', () => {
 
       expect(container.querySelector('circle')?.className).toContain('cursor-pointer')
     })
-
-    it('renders legend when showLegend is true', () => {
-      const { container } = renderWithProps(ScatterChart, {
-        data: interactiveData,
-        showLegend: true,
-        ...defaultSize
-      })
-
-      expect(container.querySelector('[data-chart-legend="true"]')).toBeTruthy()
-    })
   })
 
   describe('pointStyle and animated', () => {
@@ -197,7 +187,7 @@ describe('ScatterChart', () => {
     )
     await fireEvent.click(view.container.querySelector('circle[data-point-index]')!)
     expect(view.emitted()['point-click']).toBeTruthy()
-    expect(view.container.querySelector('[aria-label="图表图例"]')).toBeTruthy()
+    expect(view.getByRole('list', { name: '图表图例' })).toHaveAttribute('aria-label', '图表图例')
     await fireEvent.mouseEnter(view.container.querySelector('circle[data-point-index]')!)
     expect(document.body.querySelector('[data-chart-tooltip]')?.textContent).toContain('第 1 个点')
   })
