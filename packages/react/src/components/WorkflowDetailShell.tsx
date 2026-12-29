@@ -12,7 +12,7 @@
  * while form/tabs scroll. `submit()` merges through `mergeWorkflowFormValues`.
  */
 
-import React, { forwardRef, useImperativeHandle, useMemo } from 'react'
+import React, { forwardRef, useCallback, useImperativeHandle, useMemo } from 'react'
 import {
   classNames,
   getWorkflowDetailShellLabels,
@@ -100,44 +100,50 @@ export const WorkflowDetailShell = forwardRef<WorkflowDetailShellHandle, Workflo
     )
     const showAction = showActions && hasNode(action)
 
-    const submit = (submitted?: FormValues): FormValues => {
-      const merged = submitWorkflowDetailForm({
-        original: originalValues,
-        submitted: submitted ?? values,
+    const submit = useCallback(
+      (submitted?: FormValues): FormValues => {
+        const merged = submitWorkflowDetailForm({
+          original: originalValues,
+          submitted: submitted ?? values,
+          schema,
+          permissions: fieldPermissions,
+          mode: permissionMode,
+          kind: nodeKind
+        })
+        onSubmit?.(merged)
+        return merged
+      },
+      [originalValues, values, schema, fieldPermissions, permissionMode, nodeKind, onSubmit]
+    )
+    const submitAction = useCallback(
+      (action: WorkflowRuntimeAction, submitted?: FormValues) => {
+        const result = submitWorkflowDetailAction({
+          original: originalValues,
+          submitted: submitted ?? values,
+          schema,
+          permissions: fieldPermissions,
+          mode: permissionMode,
+          kind: nodeKind,
+          instance: instance ?? { steps: [] },
+          action
+        })
+        onSubmit?.(result.values)
+        onDetailAction?.({ ...result, action })
+        return result
+      },
+      [
+        originalValues,
+        values,
         schema,
-        permissions: fieldPermissions,
-        mode: permissionMode,
-        kind: nodeKind
-      })
-      onSubmit?.(merged)
-      return merged
-    }
-    const submitAction = (action: WorkflowRuntimeAction, submitted?: FormValues) => {
-      const result = submitWorkflowDetailAction({
-        original: originalValues,
-        submitted: submitted ?? values,
-        schema,
-        permissions: fieldPermissions,
-        mode: permissionMode,
-        kind: nodeKind,
-        instance: instance ?? { steps: [] },
-        action
-      })
-      onSubmit?.(result.values)
-      onDetailAction?.({ ...result, action })
-      return result
-    }
-    useImperativeHandle(ref, () => ({ submit, submitAction }), [
-      originalValues,
-      values,
-      schema,
-      fieldPermissions,
-      permissionMode,
-      nodeKind,
-      instance,
-      onSubmit,
-      onDetailAction
-    ])
+        fieldPermissions,
+        permissionMode,
+        nodeKind,
+        instance,
+        onSubmit,
+        onDetailAction
+      ]
+    )
+    useImperativeHandle(ref, () => ({ submit, submitAction }), [submit, submitAction])
 
     return (
       <div

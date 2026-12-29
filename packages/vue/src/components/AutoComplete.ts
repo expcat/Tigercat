@@ -713,10 +713,9 @@ export const AutoComplete = defineComponent({
       const virtualizeOptions = virtualize.value
       const renderAutoCompleteOptionRows = () => {
         const range = optionWindow.range.value
-        const source =
-          virtualizeOptions && range.endIndex >= range.startIndex
-            ? options.slice(range.startIndex, range.endIndex + 1)
-            : options
+        const source = virtualizeOptions
+          ? options.slice(range.startIndex, range.endIndex + 1)
+          : options
         const nodes = source.map((option, offset) => {
           const index = virtualizeOptions ? range.startIndex + offset : offset
           const selectedFlag = isSameAutoCompleteValue(option.value, selected.value)

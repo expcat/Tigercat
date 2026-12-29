@@ -202,16 +202,7 @@ export const ChatWindow = forwardRef<ChatWindowHandle, ChatWindowProps>(function
       sendingRef.current = false
       setSending(false)
     }
-  }, [
-    allowEmpty,
-    clearOnSend,
-    disabled,
-    hasSendHandler,
-    inputValue,
-    onSend,
-    sending,
-    setInputValue
-  ])
+  }, [allowEmpty, clearOnSend, disabled, hasSendHandler, inputValue, onSend, setInputValue])
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {

@@ -57,6 +57,39 @@ describe('MaskInput', () => {
       expect(onCompositionEnd).toHaveBeenCalledTimes(1)
     })
 
+    it('keeps the IME draft until composition ends and formats the selected replacement once', () => {
+      const onChange = vi.fn()
+      function Controlled() {
+        const [value, setValue] = React.useState('1234')
+        return (
+          <MaskInput
+            mask="##/##"
+            value={value}
+            onChange={(next) => {
+              onChange(next)
+              setValue(next)
+            }}
+          />
+        )
+      }
+      const { getByRole } = render(<Controlled />)
+      const input = getByRole('textbox') as HTMLInputElement
+      input.focus()
+      input.setSelectionRange(1, 3)
+      fireEvent.compositionStart(input)
+      fireEvent.input(input, { target: { value: '1中34' }, isComposing: true })
+      expect(input.value).toBe('1中34')
+      fireEvent.input(input, {
+        target: { value: '1934', selectionStart: 2, selectionEnd: 2 },
+        isComposing: true
+      })
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.compositionEnd(input, { data: '9' })
+      expect(onChange.mock.calls).toEqual([['1934']])
+      expect(input.value).toBe('19/34')
+      expect([input.selectionStart, input.selectionEnd]).toEqual([3, 3])
+    })
+
     it('reports the raw value and masked detail on change', async () => {
       const user = userEvent.setup()
       const onChange = vi.fn()

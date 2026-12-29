@@ -326,6 +326,33 @@ describe('Menu', () => {
       expect([alpha, beta].map((item) => item.getAttribute('tabindex'))).toEqual(['-1', '0'])
     })
 
+    it('uses the current disabled state when a menu item changes', () => {
+      const onKeyDown = vi.fn()
+      const menu = (disabled: boolean) => (
+        <Menu>
+          <MenuItem itemKey="a">Alpha</MenuItem>
+          <MenuItem itemKey="b" disabled={disabled} onKeyDown={onKeyDown}>
+            Beta
+          </MenuItem>
+          <MenuItem itemKey="c">Charlie</MenuItem>
+        </Menu>
+      )
+      const { rerender } = render(menu(false))
+      const beta = getItem('Beta')
+      beta.focus()
+
+      rerender(menu(true))
+      expect(beta).toBeDisabled()
+      expect(fireEvent.keyDown(beta, { key: 'c' })).toBe(true)
+      expect(getItem('Charlie')).not.toHaveFocus()
+      expect(onKeyDown).toHaveBeenCalledTimes(1)
+
+      rerender(menu(false))
+      beta.focus()
+      expect(fireEvent.keyDown(beta, { key: 'c' })).toBe(false)
+      expect(getItem('Charlie')).toHaveFocus()
+    })
+
     it('keeps one tab stop on a vertical menu and moves it to a quoted key with arrows', async () => {
       const user = userEvent.setup()
       render(

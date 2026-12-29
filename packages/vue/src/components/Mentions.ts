@@ -528,10 +528,7 @@ export const Mentions = defineComponent({
       const renderMentionRows = () => {
         const options = filteredOptions.value
         const range = mentionWindow.range.value
-        const source =
-          virtualize && range.endIndex >= range.startIndex
-            ? options.slice(range.startIndex, range.endIndex + 1)
-            : options
+        const source = virtualize ? options.slice(range.startIndex, range.endIndex + 1) : options
         const nodes = source.map((option, offset) => {
           const index = virtualize ? range.startIndex + offset : offset
           const isActive = index === activeIndex.value

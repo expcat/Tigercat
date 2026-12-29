@@ -159,7 +159,7 @@ export const MenuItem: React.FC<MenuItemProps> = ({
         submenuScope.titleRef.current?.focus()
       }
     },
-    [itemKey, menuContext, onKeyDown, setLayerStop, submenuScope]
+    [disabled, itemKey, menuContext, onKeyDown, setLayerStop, submenuScope]
   )
 
   const label = getReactMenuPlainText(children)

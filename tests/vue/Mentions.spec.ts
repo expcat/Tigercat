@@ -37,6 +37,30 @@ async function expectMentionsA11y(container: HTMLElement): Promise<void> {
 }
 
 describe('Mentions', () => {
+  it('does not render every row below a stale virtual offset when options shrink', async () => {
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      value: String(i),
+      label: `Option ${i}`,
+      disabled: true
+    }))
+    const { getByRole, queryAllByRole, rerender } = render(Mentions, {
+      props: { open: true, options: items }
+    })
+    await openMention(getByRole('textbox') as HTMLTextAreaElement, '@')
+    const list = getByRole('listbox')
+    list.scrollTop = 39_000
+    await fireEvent.scroll(list)
+    expect(getByRole('option', { name: 'Option 975' })).toBeInTheDocument()
+    await rerender({ open: false })
+    await rerender({ options: items.slice(0, 30) })
+    await rerender({ open: true })
+    expect(queryAllByRole('option').length).toBeLessThan(30)
+    const reopened = getByRole('listbox')
+    reopened.scrollTop = 944
+    await fireEvent.scroll(reopened)
+    expect(getByRole('option', { name: 'Option 29' })).toBeInTheDocument()
+  })
+
   it('falls back to the first enabled suggestion when the active item is removed', async () => {
     const { getByRole, rerender, emitted } = render(Mentions, {
       props: { options: defaultOptions }

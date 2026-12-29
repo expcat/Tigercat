@@ -5,13 +5,13 @@ import tailwindcss from '@tailwindcss/vite'
 import {
   playgroundRuntimePlugin,
   type PlaygroundRuntimeEntry
-} from '../shared/playground/vite-runtime-plugin'
+} from '../shared/playground/vite-runtime-plugin.ts'
 import {
   buildFrameworkPackageSubpathFacts,
   loadPublicComponentExports
 } from '../../../scripts/lib/public-components.mjs'
 
-const workspaceRoot = path.resolve(__dirname, '../../..')
+const workspaceRoot = path.resolve(import.meta.dirname, '../../..')
 const vueComponentsDir = path.resolve(workspaceRoot, 'packages/vue/src/components')
 const vueComponentAlias = (component: string) => path.resolve(vueComponentsDir, component)
 const componentAliases = buildFrameworkPackageSubpathFacts(
@@ -22,19 +22,19 @@ const componentAliases = buildFrameworkPackageSubpathFacts(
     find: `@expcat/tigercat-vue/${fact.component}`,
     replacement: vueComponentAlias(fact.target)
   }))
-const sharedPlaygroundDir = path.resolve(__dirname, '../shared/playground')
+const sharedPlaygroundDir = path.resolve(import.meta.dirname, '../shared/playground')
 const runtimeEntry = (file: string, devUrl: string): PlaygroundRuntimeEntry => ({ file, devUrl })
 const runtimeEntries = {
   framework: runtimeEntry(
-    path.resolve(__dirname, 'src/playground/runtime-vue.ts'),
+    path.resolve(import.meta.dirname, 'src/playground/runtime-vue.ts'),
     '/src/playground/runtime-vue.ts'
   ),
   tigercat: runtimeEntry(
-    path.resolve(__dirname, 'src/playground/runtime-tigercat.ts'),
+    path.resolve(import.meta.dirname, 'src/playground/runtime-tigercat.ts'),
     '/src/playground/runtime-tigercat.ts'
   ),
   core: runtimeEntry(
-    path.resolve(__dirname, 'src/playground/runtime-core.ts'),
+    path.resolve(import.meta.dirname, 'src/playground/runtime-core.ts'),
     '/src/playground/runtime-core.ts'
   ),
   iconsRegistry: runtimeEntry(
@@ -66,7 +66,7 @@ export default defineConfig(({ command }) => ({
   },
   resolve: {
     alias: [
-      { find: '@demo-shared', replacement: path.resolve(__dirname, '../shared') },
+      { find: '@demo-shared', replacement: path.resolve(import.meta.dirname, '../shared') },
       ...componentAliases,
       {
         find: /^@expcat\/tigercat-vue\/(.+)$/,
@@ -128,7 +128,7 @@ export default defineConfig(({ command }) => ({
     port: 5173,
     cors: true,
     fs: {
-      allow: [path.resolve(__dirname, '..'), workspaceRoot]
+      allow: [path.resolve(import.meta.dirname, '..'), workspaceRoot]
     }
   }
 }))

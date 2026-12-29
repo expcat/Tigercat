@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { build, type Plugin, type PluginContext, type ResolvedConfig } from 'vite'
+import { build, type Plugin, type ResolvedConfig, type Rolldown } from 'vite'
 
 export const PLAYGROUND_RUNTIME_ID = 'virtual:tigercat-playground-runtime'
 const NUL = String.fromCharCode(0)
@@ -47,7 +47,7 @@ function reExportSource(specifier: string, hasDefault: boolean): string {
 }
 
 async function createSubpathEntrySource(
-  context: Pick<PluginContext, 'resolve'>,
+  context: Pick<Rolldown.PluginContext, 'resolve'>,
   packageName: string,
   sub: string | null
 ): Promise<string> {
@@ -161,32 +161,50 @@ export function playgroundRuntimePlugin(
 ): Plugin {
   let config: ResolvedConfig
   let componentSubpaths: string[] = []
-  let bundledPromise: Promise<{
-    fileNames: Record<string, string>
-    files: Map<string, string>
-  }> | null = null
-
-  const getBundled = () => {
-    if (!tigercat) return null
-    bundledPromise ??= bundleTigercatRuntime(tigercat, config, componentSubpaths).then((value) => {
-      return value
-    })
-    return bundledPromise
-  }
+  let bundledPromise: ReturnType<typeof bundleTigercatRuntime> | undefined
 
   const subpathDevUrl = (sub: string): string => '/@id/' + SUBPATH_MODULE_ID + sub
 
   return {
     name: 'tigercat-playground-runtime',
     enforce: 'pre',
+    config() {
+      // Keep the complete Core namespace available to edited demos without
+      // pulling workflow and chart code into the initial example shell.
+      return {
+        build: {
+          rolldownOptions: {
+            output: {
+              codeSplitting: {
+                groups: [
+                  {
+                    name: 'playground-workflow',
+                    test: /\/packages\/core\/src\/utils\/(workflow-|schema-form-utils|form-dependency-utils)/,
+                    includeDependenciesRecursively: false
+                  },
+                  {
+                    name: 'playground-chart',
+                    test: /\/packages\/core\/src\/utils\/(chart\/|chart-interaction|heatmap-chart-utils)/,
+                    includeDependenciesRecursively: false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     configResolved(nextConfig) {
       config = nextConfig
       if (!tigercat) return
       componentSubpaths = readComponentSubpaths(tigercat.packageName, config.root)
     },
-    async buildStart() {
+    buildStart() {
       if (!tigercat || config.command !== 'build') return
-      await getBundled()
+      // Build the isolated runtime alongside the app. The virtual module
+      // awaits this same promise and propagates any build error.
+      bundledPromise = bundleTigercatRuntime(tigercat, config, componentSubpaths)
+      void bundledPromise.catch(() => {})
     },
     resolveId(id) {
       if (id === PLAYGROUND_RUNTIME_ID) return RESOLVED_RUNTIME_ID
@@ -227,7 +245,7 @@ export function playgroundRuntimePlugin(
         })
         values.push(JSON.stringify(key) + ': import.meta.ROLLUP_FILE_URL_' + referenceId)
       }
-      const buildResult = await getBundled()
+      const buildResult = await bundledPromise
       if (buildResult) {
         const referenceIds = new Map<string, string>()
         for (const [fileName, source] of buildResult.files) {

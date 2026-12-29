@@ -115,6 +115,7 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
   const chromeRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const isComposing = useRef(false)
+  const [compositionDraft, setCompositionDraft] = useState<string | null>(null)
   const pendingCaret = useRef<{ caret: number; maskedValue: string } | null>(null)
   const [, setCaretCheck] = useState<object | null>(null)
   const mountedRef = useRef(false)
@@ -181,8 +182,12 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
   }
 
   const handleInput = (event: React.FormEvent<HTMLInputElement>) => {
-    if (isComposing.current) return
     const target = event.currentTarget
+    if (isComposing.current) {
+      // Keep React from restoring the previous mask over the IME candidate.
+      setCompositionDraft(target.value)
+      return
+    }
     applyValue(target.value, target.selectionStart ?? target.value.length)
   }
 
@@ -230,7 +235,7 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
       })}
       type={type ?? 'text'}
       inputMode={resolvedInputMode}
-      value={maskedValue}
+      value={compositionDraft ?? maskedValue}
       placeholder={placeholder}
       disabled={effectiveDisabled}
       readOnly={isReadOnly}
@@ -252,6 +257,7 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
       }}
       onCompositionEnd={(event) => {
         isComposing.current = false
+        setCompositionDraft(null)
         const target = event.currentTarget
         applyValue(target.value, target.selectionStart ?? target.value.length)
         rest.onCompositionEnd?.(event)

@@ -92,15 +92,15 @@ export const Countdown: React.FC<CountdownProps> = ({
   }, [value, now])
 
   useEffect(() => {
-    if (interval <= 0 || value === undefined) return undefined
+    if (interval <= 0 || target === undefined) return undefined
 
-    const current = getCountdownRemaining(value)
+    const current = getCountdownRemaining(target)
     if (current <= 0) return undefined
 
     let timerId: number
 
     const tick = () => {
-      const nextRemaining = getCountdownRemaining(value)
+      const nextRemaining = getCountdownRemaining(target)
       const payload = createCountdownPayload(nextRemaining, format)
 
       setRemaining(nextRemaining)

@@ -164,6 +164,27 @@ describe('InputNumber (React)', () => {
       expect(onChange.mock.calls).toEqual([[6], [6], [6]])
     })
 
+    it('leaves IME candidate navigation and confirmation to the browser', () => {
+      const parser = vi.fn(Number)
+      const onChange = vi.fn()
+      const onKeyDown = vi.fn()
+      const { container } = render(
+        <InputNumber defaultValue={5} parser={parser} onChange={onChange} onKeyDown={onKeyDown} />
+      )
+      const input = getInput(container)
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: '中' } })
+      expect(fireEvent.keyDown(input, { key: 'ArrowUp', isComposing: true })).toBe(true)
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+      expect(onKeyDown).toHaveBeenCalledTimes(2)
+      expect(parser).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+      expect(input).toHaveValue('中')
+      fireEvent.change(input, { target: { value: '42' } })
+      fireEvent.keyDown(input, { key: 'ArrowUp' })
+      expect(onChange.mock.calls).toEqual([[43]])
+    })
+
     it('ignores the keyboard when keyboard=false', () => {
       const onChange = vi.fn()
       const { container } = render(

@@ -366,6 +366,9 @@ export const FileManager: React.FC<FileManagerProps> = ({
   }, [model.processedItems.length, loading])
 
   const fileWindow = useMemo(() => {
+    // Measured row heights are stored in the strategy ref, so its version
+    // invalidates the memo when an updated measurement changes the window.
+    void measureTick
     if (viewMode === 'grid') {
       return measureRef.current.windowForItems(
         model.processedItems,

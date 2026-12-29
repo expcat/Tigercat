@@ -414,7 +414,7 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
       const next = applyThumbProposal(current, newValue, thumbType)
       commit(next)
     },
-    [effectiveDisabled, readOnly, min, max, step, range, commit, applyThumbProposal]
+    [effectiveDisabled, readOnly, min, max, step, commit, applyThumbProposal]
   )
 
   const trackClasses = useMemo(

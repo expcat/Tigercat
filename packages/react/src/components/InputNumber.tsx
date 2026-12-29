@@ -14,6 +14,7 @@ import {
   inputNumberPlusIconPathD,
   isAtMin,
   isAtMax,
+  isImeCompositionEvent,
   formatInputNumberDisplay,
   formatInputNumberEditingDisplay,
   parseInputNumberValue,
@@ -298,6 +299,10 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeCompositionEvent(e.nativeEvent)) {
+      onKeyDown?.(e)
+      return
+    }
     const { key } = e
     if (key === 'Enter') {
       commit(parseValue(displayValue))

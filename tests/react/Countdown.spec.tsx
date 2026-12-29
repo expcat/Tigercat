@@ -208,6 +208,26 @@ describe('Countdown', () => {
     expect(onFinish).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the tick schedule when an equivalent target is passed as a new Date', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(baseTime)
+    const onChange = vi.fn()
+    const { rerender } = render(
+      <Countdown value={new Date(baseTime + 5000)} interval={1000} onChange={onChange} />
+    )
+
+    act(() => vi.advanceTimersByTime(400))
+    rerender(<Countdown value={new Date(baseTime + 5000)} interval={1000} onChange={onChange} />)
+    act(() => vi.advanceTimersByTime(600))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ remaining: 4000 }))
+
+    rerender(<Countdown value={new Date(baseTime + 7000)} interval={1000} onChange={onChange} />)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(onChange).toHaveBeenCalledTimes(2)
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ remaining: 5000 }))
+  })
+
   it('does not tick or finish when the target is already elapsed', () => {
     vi.useFakeTimers()
     vi.setSystemTime(baseTime)

@@ -26,6 +26,7 @@ import {
   inputNumberPlusIconPathD,
   isAtMin,
   isAtMax,
+  isImeCompositionEvent,
   formatInputNumberDisplay,
   formatInputNumberEditingDisplay,
   parseInputNumberValue,
@@ -370,6 +371,10 @@ export const InputNumber = defineComponent({
     }
 
     function handleKeyDown(e: KeyboardEvent) {
+      if (isImeCompositionEvent(e)) {
+        emit('keydown', e)
+        return
+      }
       const { key } = e
       if (key === 'Enter') {
         commit(parseValue(displayValue.value))

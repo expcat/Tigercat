@@ -354,7 +354,7 @@ function prepareStandardExample(exampleDir, tarballs) {
 
 function rewriteViteExampleConfig(filePath) {
   const source = readFileSync(filePath, 'utf-8')
-  const aliasReplacement = `resolve: {\n    alias: {\n      '@demo-shared': path.resolve(__dirname, './.publish-shared')\n    }\n  },`
+  const aliasReplacement = `resolve: {\n    alias: {\n      '@demo-shared': path.resolve(import.meta.dirname, './.publish-shared')\n    }\n  },`
   const withAlias = source
     .replace(/resolve:\s*\{\s*alias:\s*\{[\s\S]*?\}\s*\},/m, aliasReplacement)
     .replace(/resolve:\s*\{\s*alias:\s*\[[\s\S]*?\r?\n {4}\]\r?\n {2}\},/m, aliasReplacement)
@@ -371,12 +371,12 @@ function rewriteViteExampleConfig(filePath) {
     )
     .replace(/chunkSizeWarningLimit:\s*\d+/, 'chunkSizeWarningLimit: 1024')
     .replaceAll(
-      "'../shared/playground/vite-runtime-plugin'",
-      "'./.publish-shared/playground/vite-runtime-plugin'"
+      "'../shared/playground/vite-runtime-plugin.ts'",
+      "'./.publish-shared/playground/vite-runtime-plugin.ts'"
     )
     .replaceAll(
-      "path.resolve(__dirname, '../shared/playground')",
-      "path.resolve(__dirname, './.publish-shared/playground')"
+      "path.resolve(import.meta.dirname, '../shared/playground')",
+      "path.resolve(import.meta.dirname, './.publish-shared/playground')"
     )
 
   if (withAlias === source) {

@@ -7,6 +7,7 @@ import {
   createLazyLoadingBarHostPlugin,
   loadPublicComponentExports
 } from '../../scripts/lib/public-components.mjs'
+import { sideEffectFreeChunks } from '../../scripts/lib/side-effect-free-chunks.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const indexContent = readFileSync(new URL('./src/index.tsx', import.meta.url), 'utf8')
@@ -32,6 +33,7 @@ export default defineConfig({
     )
   },
   splitting: true,
+  plugins: [sideEffectFreeChunks()],
   esbuildPlugins: [createLazyLoadingBarHostPlugin()],
   external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime']
 })

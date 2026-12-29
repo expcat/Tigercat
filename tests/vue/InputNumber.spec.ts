@@ -10,7 +10,7 @@ import { InputNumber } from '@expcat/tigercat-vue/InputNumber'
 import { expectNoA11yViolationsIsolated } from '../utils'
 
 describe('InputNumber (Vue)', () => {
-  const getInput = (container: HTMLElement) => container.querySelector('input') as HTMLInputElement
+  const getInput = (container: Element) => container.querySelector('input') as HTMLInputElement
   const stepButton = (name: string) =>
     document.querySelector(`button[aria-label="${name}"]`) as HTMLButtonElement
 
@@ -182,6 +182,24 @@ describe('InputNumber (Vue)', () => {
       }
       expect(emitted()['update:modelValue']).toEqual([[6], [6], [6]])
       expect(emitted().change).toEqual([[6], [6], [6]])
+    })
+
+    it('leaves IME candidate navigation and confirmation to the browser', async () => {
+      const parser = vi.fn(Number)
+      const { container, emitted } = render(InputNumber, { props: { defaultValue: 5, parser } })
+      const input = getInput(container)
+      await fireEvent.focus(input)
+      await fireEvent.update(input, '中')
+      await fireEvent.keyDown(input, { key: 'ArrowUp', isComposing: true })
+      await fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+      expect(emitted().keydown).toHaveLength(2)
+      expect(parser).not.toHaveBeenCalled()
+      expect(emitted().change).toBeUndefined()
+      expect(emitted()['update:modelValue']).toBeUndefined()
+      expect(input).toHaveValue('中')
+      await fireEvent.update(input, '42')
+      await fireEvent.keyDown(input, { key: 'ArrowUp' })
+      expect(emitted().change).toEqual([[43]])
     })
 
     it('ignores the keyboard when keyboard=false', async () => {

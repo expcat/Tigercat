@@ -2,10 +2,13 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import React from 'react'
-import { WorkflowDetailShell } from '@expcat/tigercat-react/WorkflowDetailShell'
+import {
+  WorkflowDetailShell,
+  type WorkflowDetailShellHandle
+} from '@expcat/tigercat-react/WorkflowDetailShell'
 import { expectNoA11yViolations } from '../utils/react'
 
 describe('WorkflowDetailShell (React)', () => {
@@ -84,6 +87,57 @@ describe('WorkflowDetailShell (React)', () => {
     expect(shells[0].querySelector('[data-slot="header"]')).toHaveTextContent('Approval')
     expect(shells[1].querySelector('[data-slot="header"]')).toHaveTextContent('0')
     expect(shells[1].querySelector('[data-slot="form"]')).toHaveTextContent('0')
+  })
+
+  it('updates the imperative handle when values and callbacks change', () => {
+    const ref = React.createRef<WorkflowDetailShellHandle>()
+    const schema = { fields: [{ name: 'amount' }] }
+    const firstOnSubmit = vi.fn()
+    const nextOnSubmit = vi.fn()
+    const onDetailAction = vi.fn()
+    const firstValues = { amount: 1 }
+    const { rerender } = render(
+      <WorkflowDetailShell
+        ref={ref}
+        schema={schema}
+        permissionMode="initiate"
+        values={firstValues}
+        onSubmit={firstOnSubmit}
+      />
+    )
+
+    expect(ref.current?.submit()).toEqual({ amount: 1 })
+    expect(firstOnSubmit).toHaveBeenCalledWith({ amount: 1 })
+    const originalHandle = ref.current
+
+    rerender(
+      <WorkflowDetailShell
+        ref={ref}
+        schema={schema}
+        permissionMode="initiate"
+        values={firstValues}
+        onSubmit={firstOnSubmit}
+      />
+    )
+    expect(ref.current).toBe(originalHandle)
+
+    rerender(
+      <WorkflowDetailShell
+        ref={ref}
+        schema={schema}
+        permissionMode="initiate"
+        values={{ amount: 2 }}
+        onSubmit={nextOnSubmit}
+        onDetailAction={onDetailAction}
+      />
+    )
+    expect(ref.current?.submit()).toEqual({ amount: 2 })
+    const action = { action: 'comment' as const, comment: 'ok' }
+    const result = ref.current?.submitAction(action)
+    expect(result?.values).toEqual({ amount: 2 })
+    expect(nextOnSubmit).toHaveBeenCalledTimes(2)
+    expect(onDetailAction).toHaveBeenCalledWith({ ...result, action })
+    expect(firstOnSubmit).toHaveBeenCalledTimes(1)
   })
 
   it('has no accessibility violations', async () => {
