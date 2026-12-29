@@ -23,7 +23,6 @@
 | O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
 | O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                                       | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                                                                                                                                                                                                                                                                                        |
 | O341 | W5   | Core        | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
-| O364 | W4   | 文档·生成器 | 根 types:check 未覆盖 packages/cli 与 packages/mcp 的 tsconfig                    | I01-F93 | 根 pnpm types:check 包含 tsc --noEmit -p packages/cli/tsconfig.json 与 tsc --noEmit -p packages/mcp/tsconfig.json 并以退出码 0 通过；若加入后暴露现存包级类型错误则一并最小修正使两条 tsc 通过。                                                                                                                                           |
 | O365 | W4   | 文档·生成器 | CLI add Grid/Row/Col 因示例目录名不匹配而无可复制示例                             | I01-F94 | tigercat add Grid、add Row、add Col 在双端均能复制对应可用示例（grid/01 中的 Row/Col 示例或独立示例），生成代码通过类型与编译检查；add --list 与既有 5 个家族修正（O258）行为不回退。                                                                                                                                                      |
 | O366 | W4   | 工具        | pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误         | I01-F95 | pnpm lint（或新增受 quality:static 引用的 lint 脚本项）覆盖 packages 之外的 examples、scripts/*.mjs 与 tests，且执行后 0 error（warning 不高于实施时实测基线）；基点在 examples、scripts 与 tests 中分别埋入一个 no-undef / preserve-caught-error / no-unused-vars 违规均能被门禁捕获，原有 packages 的 0 error / 6 warning 基线不被放宽。 |
 
@@ -102,14 +101,6 @@
 - **收益（以实测为准）**　消除 image paste lifecycle 用例在高 CPU 负载下因 20ms 睡眠不足导致的间歇失败；在高负载背景下连续运行该 spec 5 次全部通过，正向用例正常路径下条件满足即返回。
 - **消费方与回归**　tests/core/rich-text-engine.spec.ts 全部用例与覆盖率（不得降低断言强度、不得删测试用例、用例总数净增 0）；pnpm test、pnpm test:coverage、advanced 分组测试。
 - **本地验证**　pnpm exec vitest run tests/core/rich-text-engine.spec.ts（连续跑 3 次全部通过）、带 coverage 单独跑该文件、pnpm test:group:advanced。只改测试文件不影响 size:check，但需通过 prettier --check 与 lint。
-
-### O364 根 types:check 未覆盖 packages/cli 与 packages/mcp 的 tsconfig
-
-- **现状**　根 package.json 的 types:check 为 node ./scripts/check-public-types.mjs && node ./scripts/check-vue-props-parity.mjs && tsc --project tests/types/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/vue/tsconfig.json && tsc --noEmit -p packages/react/tsconfig.json，缺少 packages/cli/tsconfig.json 与 packages/mcp/tsconfig.json。O346 已把 core 包级源码 tsc 纳入该门禁，但 CLI 与 MCP 包源码仍只能靠 tsup 构建发现类型错误。主代理在 HEAD 672070383 只读核对两个 tsconfig 文件均存在。
-- **实施**　先只读运行 node_modules/.bin/tsc --noEmit -p packages/cli/tsconfig.json 与 -p packages/mcp/tsconfig.json（不写文件）确认当前是否退出 0：若均通过，直接在根 package.json 的 types:check 末尾按 core/vue/react 之后顺序追加 && tsc --noEmit -p packages/cli/tsconfig.json && tsc --noEmit -p packages/mcp/tsconfig.json；若报错，最小修正对应类型声明或导入类型（不改运行时行为、不放宽 tsconfig strict），使两条 tsc 退出 0。检查 scripts/README.md 或 AGENTS.md / tests/README.md 是否逐字列出 types:check 组成，若列出则同步一行说明。注意与 O259、O263 的 mcp/cli 源码改动不冲突（本项只改 package.json 脚本及必要的纯类型标注）。
-- **收益（以实测为准）**　types:check 覆盖包数由 core/vue/react 3 个扩展到包含 cli、mcp 共 5 个包级源码 tsconfig；当前错误基数以实施时实测记录。
-- **消费方与回归**　pnpm types:check、pnpm quality:static 与本地/发布静态门禁的执行时长增加约数秒；check-public-types 与 props-parity 顺序不变（继续避免与 pnpm lint 并行）。
-- **本地验证**　pnpm types:check（退出 0）、pnpm lint（随后串行跑，0 error / 不超过基点 warning 数）、若改了 packages/cli 或 packages/mcp 类型标注则跑 pnpm exec vitest run tests/core/cli.spec.ts tests/mcp/mcp-routing.spec.ts。
 
 ### O365 CLI add Grid/Row/Col 因示例目录名不匹配而无可复制示例
 
