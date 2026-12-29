@@ -595,8 +595,8 @@ export function workflowStepsToTimelineItems(
 ): WorkflowTimelineItem[] {
   const normalized = normalizeWorkflowTimelineSteps(steps)
   if (normalized === EMPTY_WORKFLOW_TIMELINE_STEPS) return []
-  const path = getWorkflowCurrentPathKeys(normalized)
-  const returnTarget = getWorkflowReturnTargetStep(normalized, options?.tasks)
+  const path = currentPathKeysInNormalized(normalized)
+  const returnTarget = returnTargetInNormalized(normalized, options?.tasks)
 
   const flatten = (
     list: readonly WorkflowTimelineStep[],
@@ -644,14 +644,21 @@ export function getWorkflowReturnTargetStep(
   tasks?: readonly WorkflowTask[]
 ): WorkflowTimelineStep | undefined {
   if (!steps || steps.length === 0) return undefined
-  const normalized = normalizeWorkflowTimelineSteps(steps)
+  return returnTargetInNormalized(normalizeWorkflowTimelineSteps(steps), tasks)
+}
+
+function returnTargetInNormalized(
+  steps: readonly WorkflowTimelineStep[],
+  tasks?: readonly WorkflowTask[]
+): WorkflowTimelineStep | undefined {
+  if (steps.length === 0) return undefined
   let explicit: WorkflowTimelineStep | undefined
-  visitSteps(normalized, (step) => {
+  visitSteps(steps, (step) => {
     if (step.returnTarget === true && !explicit) explicit = step
   })
   if (explicit) return explicit
 
-  const current = getCurrentWorkflowStep(normalized)
+  const current = getCurrentWorkflowStep(steps)
   if (!current) return undefined
   const nodeTasks = tasksForStep(current, tasks)
   if (nodeTasks?.some((task) => task.origin === 'return')) return current
@@ -1466,10 +1473,16 @@ export function getWorkflowRollbackStep(
   steps: readonly WorkflowTimelineStep[] | undefined
 ): WorkflowTimelineStep | undefined {
   if (!steps || steps.length === 0) return undefined
-  const normalized = normalizeWorkflowTimelineSteps(steps)
+  return rollbackStepInNormalized(normalizeWorkflowTimelineSteps(steps))
+}
+
+function rollbackStepInNormalized(
+  steps: readonly WorkflowTimelineStep[]
+): WorkflowTimelineStep | undefined {
+  if (steps.length === 0) return undefined
   let explicit: WorkflowTimelineStep | undefined
   let lastRejected: WorkflowTimelineStep | undefined
-  visitSteps(normalized, (step) => {
+  visitSteps(steps, (step) => {
     if (step.rollbackPoint === true && !explicit) explicit = step
     if (resolveWorkflowStepStatus(step) === 'rejected') lastRejected = step
   })
@@ -1486,14 +1499,17 @@ export function getWorkflowRollbackStep(
 export function getWorkflowCurrentPathKeys(
   steps: readonly WorkflowTimelineStep[] | undefined
 ): Set<string> {
-  const normalized = normalizeWorkflowTimelineSteps(steps)
-  if (normalized === EMPTY_WORKFLOW_TIMELINE_STEPS) return new Set()
+  return currentPathKeysInNormalized(normalizeWorkflowTimelineSteps(steps))
+}
 
-  const current = getCurrentWorkflowStep(normalized)
-  const rollback = getWorkflowRollbackStep(normalized)
+function currentPathKeysInNormalized(steps: readonly WorkflowTimelineStep[]): Set<string> {
+  if (steps.length === 0) return new Set()
+
+  const current = getCurrentWorkflowStep(steps)
+  const rollback = rollbackStepInNormalized(steps)
   let endKey = current?.key ?? rollback?.key
   if (endKey == null) {
-    const flat = flattenSteps(normalized)
+    const flat = flattenSteps(steps)
     for (let index = flat.length - 1; index >= 0; index -= 1) {
       const step = flat[index]
       if (!step) continue
@@ -1506,7 +1522,7 @@ export function getWorkflowCurrentPathKeys(
   }
   if (endKey == null) return new Set()
 
-  const ancestorPath = findPathToKey(normalized, endKey)
+  const ancestorPath = findPathToKey(steps, endKey)
   if (!ancestorPath) return new Set()
   const path = new Set(ancestorPath)
 
@@ -1526,7 +1542,7 @@ export function getWorkflowCurrentPathKeys(
       expand(step.children)
     }
   }
-  expand(normalized)
+  expand(steps)
   return path
 }
 

@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | --------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                   | C29-F06  | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。                                                                     |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减               | C31-F05  | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。                                                                      |
-| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次                     | C33-F01  | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。                                                                      |
 | O370 | W3   | 双端 | Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM      | I01-F99  | 含 U+2028/U+2029 的列表标记组合渲染在有限时间内终止并输出确定 HTML，有序/无序均不进入死循环，常规列表与段落输出与基点一致。 |
 | O371 | W5   | 测试 | Markdown/富文本 HTML 转义与 Markdown 热键修饰键匹配缺少失效断言 | I01-F100 | 单引号/双引号/尖括号/& 转义、富文本纯文本与属性重发射转义、Markdown 热键 Shift/Alt 严格匹配变异均被现有定向测试捕获。       |
 
@@ -45,14 +44,6 @@
 - **收益（估算依据）**　可少 3 条用例及 2 次独立通知挂载。B00 默认模式三条用例耗时 0.143、1.765、1.018 ms，共约 2.93 ms 原始执行时间。
 - **消费方与回归**　保留 Vue 受控草稿和双端交互、React/Vue Timeline 的 `expectNoA11yViolations`、ActivityFeed／ChatWindow／CommentThread／NotificationCenter 的 `expectNoA11yViolationsIsolated` 及独立 `pnpm test:a11y`。保留 ChatWindow 虚拟阈值与生成文档的一致性断言。Core、类型、SSR、两端角色和 E2E 用例按各自行为留存。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/{react/NotificationCenter.spec.tsx,vue/NotificationCenter.spec.ts,vue/ChatWindow.spec.ts}`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O247 Timeline 每次重建条目时复制同一棵步骤树四次
-
-- **现状**　`workflowStepsToTimelineItems` 先规范化，`getWorkflowCurrentPathKeys` 再规范化，并在内部调用第三次规范化的 `getWorkflowRollbackStep`。`getWorkflowReturnTargetStep` 是第四次。Core 计时每组预热 5 批，采样 25 批，每批做 30 次除以 30。 定位于 `packages/core/src/utils/workflow-timeline-utils.ts:246`、`packages/core/src/utils/workflow-timeline-utils.ts:592`、`packages/core/src/utils/workflow-timeline-utils.ts:1477`。
-- **实施**　在 Core 为已规范化输入提取私有的路径、回滚点和退回目标计算。投影把同一棵树交给三个计算，公开 helper 仍可接收未排序的原始输入并返回独立的规范化节点。一次投影减少 3N 次复制和对应同级排序。首个显式退回点优先、任务退回来源、并行和条件路径的规则沿用原逻辑。
-- **收益（实测依据）**　每次 mount 或替换 steps／tasks 引用时，200／1,000 步的节点复制次数从 800／4,000 降到 200／1,000。单次 Core 投影节省实测中位约 0.020／0.097 ms。时间线上此项单独的更新耗时差值落在波动内。
-- **消费方与回归**　两端 Timeline 默认项、自定义 item、嵌入 Shell 的进度页，以及共享路径 helper 的两端 Viewer。Viewer 自己还调用回滚点与退回目标计算，有独立复用机会，尚未量化。保持同级排序的稳定性、空值和旧 status、返回对象的独立性、条件旁支和加签标记。处理留在 Core。 `packages/core/src/utils/workflow-timeline-utils.ts:1524` · `examples/example/react/src/examples/workflow-detail-shell/01/App.tsx:118` · `examples/example/vue3/src/examples/workflow-detail-shell/01/App.vue:121`
-- **本地验证**　`pnpm exec vitest run tests/core/workflow-timeline-utils.spec.ts`、`pnpm test:group:composite`。
 
 ### O370 Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM
 

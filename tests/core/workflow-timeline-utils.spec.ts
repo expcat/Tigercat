@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildWorkflowViewerTree,
   countWorkflowStepsByStatus,
@@ -347,6 +347,83 @@ describe('workflowStepsToTimelineItems', () => {
     expect(byKey.yes?.onPath).toBe(true)
     expect(byKey.no?.onPath).toBe(false)
     expect(byKey.no?.conditionBranch).toBe(true)
+  })
+
+  it('normalizes once per projection and keeps public helper results isolated', () => {
+    const rawSteps: WorkflowTimeline = [
+      step({ key: 'later', title: 'Later', status: 'pending', order: 2, signMode: 'sequential' }),
+      step({
+        key: 'start',
+        title: 'Start',
+        status: 'approved',
+        order: 1,
+        signMode: 'sequential',
+        children: [
+          step({ key: 'cc-b', order: 2, signMode: 'countersign' }),
+          step({ key: 'cc-a', status: 'approved', order: 1, signMode: 'countersign' })
+        ]
+      }),
+      step({
+        key: 'now',
+        title: 'Now',
+        status: 'active',
+        order: 3,
+        signMode: 'sequential',
+        actor: { id: 'u1', name: 'Ada' }
+      })
+    ]
+    // Each copyStep resolves signMode through the 3-entry sign-mode Set exactly once.
+    const originalHas = Set.prototype.has
+    let copyCount = 0
+    const hasSpy = vi.spyOn(Set.prototype, 'has').mockImplementation(function (
+      this: Set<unknown>,
+      value: unknown
+    ): boolean {
+      if (
+        (value === 'sequential' || value === 'countersign' || value === 'orsign') &&
+        this.size === 3 &&
+        originalHas.call(this, 'sequential') &&
+        originalHas.call(this, 'countersign') &&
+        originalHas.call(this, 'orsign')
+      ) {
+        copyCount += 1
+      }
+      return originalHas.call(this, value)
+    })
+    let items: ReturnType<typeof workflowStepsToTimelineItems> = []
+    try {
+      items = workflowStepsToTimelineItems(rawSteps)
+    } finally {
+      hasSpy.mockRestore()
+    }
+
+    expect(copyCount).toBe(5)
+    expect(items.map((item) => item.key)).toEqual(['start', 'cc-a', 'cc-b', 'later', 'now'])
+    const pathKeys = getWorkflowCurrentPathKeys(rawSteps)
+    expect(items.map((item) => item.onPath)).toEqual(items.map((item) => pathKeys.has(item.key)))
+
+    const rollback = getWorkflowRollbackStep([
+      ...rawSteps,
+      step({ key: 'reject', status: 'rejected', order: 4 })
+    ])
+    const returned = getWorkflowReturnTargetStep(rawSteps, [
+      { id: 't1', nodeKey: 'now', assignee: { id: 'u1' }, status: 'pending', origin: 'return' }
+    ])
+    expect(rollback?.key).toBe('reject')
+    expect(returned?.key).toBe('now')
+    if (rollback) rollback.title = 'mutated'
+    if (returned) {
+      returned.title = 'mutated-return'
+      if (returned.actor) returned.actor.name = 'Changed'
+    }
+    pathKeys.clear()
+
+    const again = workflowStepsToTimelineItems(rawSteps)
+    expect(again).toEqual(items)
+    expect(rawSteps[2]?.title).toBe('Now')
+    expect(rawSteps[2]?.actor?.name).toBe('Ada')
+    expect(again[0]?.step).not.toBe(items[0]?.step)
+    expect(again[0]?.step).not.toBe(rawSteps[1])
   })
 })
 
