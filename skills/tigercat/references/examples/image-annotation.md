@@ -15,6 +15,8 @@ description: Compact Tigercat Advanced Vue and React usage routes
 
 Runnable modules: `examples/example/vue3/src/examples/image-annotation/01/`, `examples/example/vue3/src/examples/image-annotation/02/`, `examples/example/react/src/examples/image-annotation/01/`, `examples/example/react/src/examples/image-annotation/02/`.
 
+Note: 正常结束自由笔画时，先按最小点距采入同一渲染帧最后一个待处理的移动点，再追加松开点。路径达到 `minSize` 后，React `onChange` 和 Vue `update:modelValue` / `change` 返回包含这些归一化点的标注数组。
+
 Vue: `<ImageAnnotation src="..." v-model="value" />`
 
 React: `<ImageAnnotation src="..." value={value} onChange={setValue} />`

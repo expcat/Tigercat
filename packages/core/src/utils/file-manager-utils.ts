@@ -398,16 +398,6 @@ export function resolveFileOpen(
   return { type: 'open', item }
 }
 
-/**
- * Compute breadcrumb path after clicking an ancestor segment.
- */
-export function sliceBreadcrumbPath(
-  currentPath: readonly (string | number)[],
-  index: number
-): (string | number)[] {
-  return currentPath.slice(0, index)
-}
-
 export function getParentFilePath(
   currentPath: readonly (string | number)[]
 ): (string | number)[] | null {
@@ -600,12 +590,22 @@ export function createFileManagerMeasure(estimatedHeight: number): {
     viewport: number,
     columns?: number
   ): FileManagerWindow
+  windowForItems(
+    items: readonly { key: string | number }[],
+    scrollTop: number,
+    viewport: number,
+    columns?: number
+  ): FileManagerWindow
   measure(index: number, height: number, key?: string | number): void
 } {
   const strategy = dynamicSizeStrategy(estimatedHeight, 0)
   const setItemKeys = strategy.setItemKeys?.bind(strategy)
   const getRange = strategy.getRange.bind(strategy)
   const updateItemHeight = strategy.updateItemHeight?.bind(strategy)
+  let preparedItemKeys: (string | number)[] | null = null
+  let preparedRowKeys: (string | number)[] | null = null
+  let preparedColumnCount = 0
+  let appliedRowKeys: (string | number)[] | null = null
   return {
     strategy,
     windowFor(keys, scrollTop, viewport, columns = 1) {
@@ -627,10 +627,60 @@ export function createFileManagerMeasure(estimatedHeight: number): {
           : JSON.stringify(keys.slice(start, start + columnCount))
       })
       setItemKeys?.(rowKeys)
+      appliedRowKeys = rowKeys
       const range = getRange(scrollTop, viewport > 0 ? viewport : 320, rowCount, 4)
       return {
         start: Math.min(keys.length, range.startIndex * columnCount),
         end: Math.min(keys.length, (range.endIndex + 1) * columnCount),
+        offsetTop: range.offsetTop,
+        totalHeight: range.totalHeight,
+        virtual: true
+      }
+    },
+    windowForItems(items, scrollTop, viewport, columns = 1) {
+      const columnCount = Math.max(1, Math.floor(columns) || 1)
+      const itemCount = items.length
+      const rowCount = Math.ceil(itemCount / columnCount)
+      if (itemCount < FILE_MANAGER_VIRTUAL_MIN_COUNT) {
+        return {
+          start: 0,
+          end: itemCount,
+          offsetTop: 0,
+          totalHeight: rowCount * estimatedHeight,
+          virtual: false
+        }
+      }
+      const cachedKeys = preparedItemKeys
+      let sameItems = cachedKeys !== null && cachedKeys.length === itemCount
+      if (sameItems && cachedKeys) {
+        for (let i = 0; i < itemCount; i++) {
+          if (cachedKeys[i] !== items[i].key) {
+            sameItems = false
+            break
+          }
+        }
+      }
+      if (!sameItems || preparedColumnCount !== columnCount || !preparedRowKeys) {
+        const nextItemKeys = new Array<string | number>(itemCount)
+        for (let i = 0; i < itemCount; i++) nextItemKeys[i] = items[i].key
+        preparedItemKeys = nextItemKeys
+        preparedRowKeys = Array.from({ length: rowCount }, (_, row) => {
+          const start = row * columnCount
+          return columnCount === 1
+            ? (nextItemKeys[start] ?? row)
+            : JSON.stringify(nextItemKeys.slice(start, start + columnCount))
+        })
+        preparedColumnCount = columnCount
+      }
+      const nextRowKeys = preparedRowKeys
+      if (appliedRowKeys !== nextRowKeys) {
+        setItemKeys?.(nextRowKeys)
+        appliedRowKeys = nextRowKeys
+      }
+      const range = getRange(scrollTop, viewport > 0 ? viewport : 320, rowCount, 4)
+      return {
+        start: Math.min(itemCount, range.startIndex * columnCount),
+        end: Math.min(itemCount, (range.endIndex + 1) * columnCount),
         offsetTop: range.offsetTop,
         totalHeight: range.totalHeight,
         virtual: true

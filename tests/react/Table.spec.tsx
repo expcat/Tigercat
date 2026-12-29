@@ -3,11 +3,27 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
+import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { Table } from '@expcat/tigercat-react/Table'
 import { Dropdown, DropdownMenu, DropdownItem } from '@expcat/tigercat-react/Dropdown'
 import type { TableColumn } from '@expcat/tigercat-core'
+
+const tableEntrySpy = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    getTableColumnRenderEntries: (
+      ...args: Parameters<typeof actual.getTableColumnRenderEntries>
+    ) => {
+      tableEntrySpy.count += 1
+      return actual.getTableColumnRenderEntries(...args)
+    }
+  }
+})
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 import { MockResizeObserver } from '../utils/mock-observers'
 
@@ -24,7 +40,7 @@ const dataSource = [
 ]
 
 const tableHeaderBgClass = 'bg-[var(--tiger-table-header-bg,var(--tiger-surface-muted))]'
-const tableStripeBgClass = 'bg-[var(--tiger-table-stripe-bg)]/50'
+const _tableStripeBgClass = 'bg-[var(--tiger-table-stripe-bg)]/50'
 const tableFixedStripeBgClass =
   'bg-[color-mix(in_srgb,var(--tiger-table-stripe-bg,var(--tiger-surface-muted))_50%,var(--tiger-table-bg,var(--tiger-surface)))]'
 
@@ -363,6 +379,178 @@ describe('Table', () => {
       expect(getByText('Less')).toBeInTheDocument()
     })
 
+    it('keeps page labels and source identities when a sorted virtual page switches to cards', () => {
+      const rows = Array.from({ length: 60 }, (_, i) => ({ id: `k${i}`, rank: i }))
+      const props = {
+        columns: [{ key: 'rank', title: 'Rank', sortable: true }],
+        dataSource: rows,
+        pagination: { current: 2, pageSize: 30 },
+        sort: { key: 'rank', direction: 'desc' as const },
+        responsiveMode: 'card' as const,
+        virtualHeight: 120,
+        virtualItemHeight: 40,
+        cardItemHeight: 40,
+        renderCard: vi.fn(() => null),
+        rowSelection: { type: 'radio' as const, selectedRowKeys: [] },
+        onSelectionChange: vi.fn(),
+        onRowClick: vi.fn(),
+        onExpandChange: vi.fn()
+      }
+      const { getByRole, getAllByRole, getByText, rerender } = render(
+        <Table {...props} virtual cardViewport={false} />
+      )
+      fireEvent.scroll(getByRole('table').parentElement!, { target: { scrollTop: 400 } })
+      const label = { name: 'Select row 9' }
+      expect(getByRole('radio', label).closest('tr')).toHaveTextContent('21')
+
+      const cards = (keys: string[]) => (
+        <Table
+          {...props}
+          cardViewport
+          rowSelection={{ ...props.rowSelection, selectedRowKeys: keys }}
+          expandable={{
+            expandedRowKeys: keys,
+            expandedRowRender: (row, index) => `Details ${row.id} at ${index}`
+          }}
+        />
+      )
+      rerender(cards([]))
+      fireEvent.click(getByText('21'))
+      expect(props.onRowClick).toHaveBeenCalledWith(rows[21], 21)
+      fireEvent.click(getByRole('radio', label))
+      expect(props.onSelectionChange).toHaveBeenCalledWith(['k21'])
+      fireEvent.click(getAllByRole('button', { name: 'Expand' })[0])
+      expect(props.onExpandChange).toHaveBeenCalledWith(['k21'], rows[21], true)
+      expect(getByRole('radio', label)).not.toBeChecked()
+
+      rerender(cards(['k21']))
+      expect(getByRole('radio', label)).toBeChecked()
+      expect(getByText('Details k21 at 21')).toBeInTheDocument()
+      expect(props.renderCard).toHaveBeenCalledWith(
+        expect.objectContaining({ record: rows[21], index: 21, selected: true, expanded: true })
+      )
+    })
+
+    it('reaches the end of a card window on scroll and falls back when unscrollable', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: `row-${index}` }))
+      const cardColumns: TableColumn[] = [{ key: 'name', title: 'Name', cardTitle: true }]
+      const props = {
+        columns: cardColumns,
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, queryByText, rerender } = render(<Table {...props} />)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const initialWindow = cardList.getAttribute('data-tiger-card-window')
+      expect(initialWindow).toBeTruthy()
+      expect(initialWindow).not.toBe('0-30')
+      expect(queryByText('row-0')).toBeInTheDocument()
+      expect(queryByText('row-29')).not.toBeInTheDocument()
+
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')
+      const target = scrollport ?? cardList
+      target.scrollTop = 100000
+      fireEvent.scroll(target)
+      expect(queryByText('row-29')).toBeInTheDocument()
+      expect(scrollport).toBeTruthy()
+      Object.defineProperty(scrollport!, 'clientHeight', { value: 120, configurable: true })
+      scrollport!.scrollTop = 100000
+      fireEvent.scroll(scrollport!)
+
+      expect(queryByText('row-29')).toBeInTheDocument()
+      const endWindow = cardList.getAttribute('data-tiger-card-window')!
+      expect(endWindow).not.toBe(initialWindow)
+      expect(Number(endWindow.split('-')[1])).toBe(30)
+
+      rerender(<Table {...props} virtualHeight={0} />)
+      expect(cardList.getAttribute('data-tiger-card-window')).toBeNull()
+      expect(cardList.querySelector('[data-tiger-card-scrollport]')).toBeNull()
+      expect(queryByText('row-29')).toBeInTheDocument()
+    })
+
+    it('restores card scrollTop clamped between commits without blocking real scrolls', () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: 'row-' + index }))
+      const props = {
+        columns: [{ key: 'name', title: 'Name', cardTitle: true }] as TableColumn[],
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, queryByText, rerender } = render(<Table {...props} />)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')!
+      Object.defineProperty(scrollport, 'clientHeight', { value: 120, configurable: true })
+      Object.defineProperty(scrollport, 'scrollHeight', { value: 1968, configurable: true })
+
+      const targetTop = 1968 - 120
+      scrollport.scrollTop = targetTop
+      fireEvent.scroll(scrollport)
+      expect(cardList.getAttribute('data-tiger-card-window')?.split('-')[1]).toBe('30')
+
+      act(() => {
+        scrollport.scrollTop = 1704 - 120
+      })
+      rerender(<Table {...props} />)
+      expect(scrollport.scrollTop).toBe(targetTop)
+      expect(cardList.getAttribute('data-tiger-card-window')?.split('-')[1]).toBe('30')
+      expect(queryByText('row-29')).toBeInTheDocument()
+
+      scrollport.scrollTop = 660
+      fireEvent.scroll(scrollport)
+      expect(scrollport.scrollTop).toBe(660)
+      expect(cardList.getAttribute('data-tiger-card-window')).not.toBe('26-30')
+    })
+
+    it('exposes a focusable labeled card scrollport without rowSelection or row clicks', async () => {
+      const rows = Array.from({ length: 30 }, (_, index) => ({ id: index, name: `row-${index}` }))
+      const cardColumns: TableColumn[] = [{ key: 'name', title: 'Name', cardTitle: true }]
+      const props = {
+        columns: cardColumns,
+        dataSource: rows,
+        rowKey: 'id',
+        pagination: false as const,
+        responsiveMode: 'card' as const,
+        cardViewport: true,
+        cardItemHeight: 40,
+        virtualHeight: 120
+      }
+      const { container, queryByText, rerender } = render(<Table {...props} />)
+      const cardList = container.querySelector('[data-tiger-table-mobile="card"]')!
+      const scrollport = cardList.querySelector<HTMLElement>('[data-tiger-card-scrollport]')!
+      expect(scrollport).toBeTruthy()
+      expect(scrollport.getAttribute('tabindex')).toBe('0')
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      expect(queryByText('row-29')).not.toBeInTheDocument()
+      Object.defineProperty(scrollport, 'clientHeight', { value: 120, configurable: true })
+      Object.defineProperty(scrollport, 'scrollHeight', { value: 1968, configurable: true })
+
+      const axeOptions = {
+        runOnly: { type: 'tag' as const, values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+      }
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      scrollport.scrollTop = 100000
+      fireEvent.scroll(scrollport)
+      expect(queryByText('row-29')).toBeInTheDocument()
+      expect(scrollport.getAttribute('tabindex')).toBe('0')
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      rerender(<Table {...props} ariaLabel="Custom cards" />)
+      expect(scrollport.getAttribute('aria-label')).toBe('Custom cards')
+    })
+
     it('renders Empty and custom cards in card mode', () => {
       stubCardViewport(true)
       const empty = render(
@@ -534,6 +722,41 @@ describe('Table', () => {
       expect(pagination).toBeTruthy()
       expect(wrapper.contains(pagination)).toBe(true)
       expect(scroller.contains(pagination)).toBe(false)
+    })
+
+    it('exposes a focusable labeled region on the virtual scrollport only', async () => {
+      const rows = Array.from({ length: 60 }, (_, index) => ({
+        id: index + 1,
+        name: `User ${index}`,
+        age: index,
+        email: `user${index}@example.com`
+      }))
+      const baseProps = { columns, dataSource: rows, pagination: false as const }
+      const { container, rerender } = render(
+        <Table {...baseProps} virtual virtualHeight={200} size="sm" />
+      )
+      const wrapper = container.querySelector('[data-tiger-virtual="enabled"]') as HTMLElement
+      const scrollport = wrapper.querySelector('table')!.parentElement as HTMLElement
+      expect(scrollport).not.toBe(wrapper)
+      expect(scrollport.tabIndex).toBe(0)
+      expect(scrollport.getAttribute('role')).toBe('region')
+      expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+      expect(scrollport.contains(wrapper.querySelector('table'))).toBe(true)
+
+      const axeOptions = {
+        runOnly: { type: 'tag' as const, values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+      }
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+      scrollport.scrollTop = 800
+      fireEvent.scroll(scrollport)
+      expect(scrollport.tabIndex).toBe(0)
+      await expectNoA11yViolationsIsolated(container, axeOptions)
+
+      rerender(<Table {...baseProps} />)
+      const plainWrapper = container.querySelector('table')!.parentElement as HTMLElement
+      expect(plainWrapper.getAttribute('role')).toBeNull()
+      expect(plainWrapper.getAttribute('tabindex')).toBeNull()
+      expect(plainWrapper.getAttribute('aria-label')).toBeNull()
     })
 
     it('pads the virtual window with borderless spacer rows', () => {
@@ -708,6 +931,35 @@ describe('Table', () => {
 
       const emailHeaderUnlocked = getByText('Email').closest('th')!
       expect(emailHeaderUnlocked).not.toHaveStyle('position: sticky')
+    })
+
+    it('applies and releases controlled widths across fixed cells and sticky offsets', () => {
+      const props = {
+        columns: [
+          { key: 'name', title: 'Name', width: 80, fixed: 'start' as const },
+          { key: 'age', title: 'Age', width: 80, fixed: 'start' as const }
+        ],
+        dataSource,
+        pagination: false as const,
+        columnLockable: true,
+        tableLayout: 'fixed' as const
+      }
+      const { container, rerender } = render(<Table {...props} columnWidths={{ name: 200 }} />)
+      function checkWidth(px: number) {
+        for (const selector of ['col', 'th', 'td']) {
+          expect(container.querySelector(selector)).toHaveStyle({ width: px + 'px' })
+        }
+        expect(container.querySelector('th:nth-child(2)')).toHaveStyle({
+          insetInlineStart: px + 'px'
+        })
+        expect(container.querySelector('table')).toHaveStyle({ minWidth: px + 80 + 'px' })
+      }
+
+      checkWidth(200)
+      rerender(<Table {...props} columnWidths={{ name: 60 }} />)
+      checkWidth(60)
+      rerender(<Table {...props} />)
+      checkWidth(80)
     })
 
     it('pins column widths via a colgroup that is stable across lock toggles', async () => {
@@ -1001,6 +1253,88 @@ describe('Table', () => {
       })
       expect(getByText('Person 11')).toBeInTheDocument()
       expect(queryByText('Person 1')).not.toBeInTheDocument()
+    })
+
+    it('forwards pagination.ellipsisJump to focus the jumper input and jump on Enter', async () => {
+      const user = userEvent.setup()
+      const onPageChange = vi.fn()
+      const rows = Array.from({ length: 200 }, (_, i) => ({
+        id: i + 1,
+        name: 'Row ' + (i + 1),
+        age: 20,
+        email: 'row' + (i + 1) + '@example.com'
+      }))
+
+      render(
+        <Table
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 10, ellipsisJump: true }}
+          onPageChange={onPageChange}
+        />
+      )
+
+      const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+      const inputs = Array.from(
+        screen.getByRole('navigation').querySelectorAll('input[aria-label="Go to page"]')
+      )
+      expect(buttons.length).toBeGreaterThan(0)
+
+      await user.click(buttons[0])
+      expect(inputs[0]).toHaveFocus()
+      expect(onPageChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+
+      await user.type(inputs[0], '15')
+      expect(onPageChange).not.toHaveBeenCalled()
+      await user.keyboard('{Enter}')
+      expect(onPageChange).toHaveBeenCalledWith({ current: 15, pageSize: 10 })
+      expect(screen.getByRole('button', { name: 'Page 15' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      expect(screen.getByText('Row 141')).toBeInTheDocument()
+    })
+
+    it('keeps plain ellipsis when pagination.ellipsisJump is false or omitted', async () => {
+      const user = userEvent.setup()
+      const onPageChange = vi.fn()
+      const rows = Array.from({ length: 200 }, (_, i) => ({
+        id: i + 1,
+        name: 'Row ' + (i + 1),
+        age: 20,
+        email: 'row' + (i + 1) + '@example.com'
+      }))
+
+      const { rerender } = render(
+        <Table
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 10, ellipsisJump: false }}
+          onPageChange={onPageChange}
+        />
+      )
+      for (let pass = 0; pass < 2; pass++) {
+        expect(screen.queryByRole('button', { name: 'Go to page' })).not.toBeInTheDocument()
+        const ellipsis = Array.from(
+          screen.getByRole('navigation').querySelectorAll('span[aria-hidden="true"]')
+        ).find((el) => el.textContent === '...')
+        expect(ellipsis?.textContent).toBe('...')
+        if (ellipsis) await user.click(ellipsis)
+        expect(onPageChange).not.toHaveBeenCalled()
+        expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute(
+          'aria-current',
+          'page'
+        )
+        rerender(
+          <Table
+            columns={columns}
+            dataSource={rows}
+            pagination={{ pageSize: 10 }}
+            onPageChange={onPageChange}
+          />
+        )
+      }
     })
 
     it('should show all rows when default page size is changed via the size select', async () => {
@@ -1383,12 +1717,14 @@ describe('Table', () => {
           virtualHeight={80}
           virtualItemHeight={40}
           virtualizeColumns
+          columnWidths={{ c0: 130, c1: 90, c7: 150 }}
           width={200}
           overscan={0}
         />
       )
       const table = container.querySelector('table')!
       const scroller = table.parentElement!
+      expect(container.querySelector('colgroup col:last-child')).toHaveStyle('width: 650px')
       const start = container.querySelector<HTMLElement>('[data-tiger-grid-cell="0-0"]')!
       start.focus()
       fireEvent.keyDown(start, { key: 'ArrowRight' })
@@ -1402,7 +1738,7 @@ describe('Table', () => {
       expect(nextColumn).toHaveTextContent('c2-0')
       expect(nextColumn).toHaveFocus()
       expect(nextColumn).toHaveAttribute('tabindex', '0')
-      expect(scroller.scrollLeft).toBeGreaterThan(0)
+      expect(scroller.scrollLeft).toBe(220)
 
       fireEvent.keyDown(nextColumn, { key: 'ArrowDown' })
       const lastRow = container.querySelector<HTMLElement>('[data-tiger-grid-cell="1-2"]')!
@@ -1654,12 +1990,62 @@ describe('Table', () => {
   })
 
   describe('v0.6.0 - Export', () => {
-    it('should render export button when exportable is true', () => {
+    it('reads each plain CSV cell once when exporting all rows', () => {
+      const onExport = vi.fn()
+      let reads = 0
+      const rows = [1, 2].map((id) => ({
+        id,
+        get name() {
+          return `=${++reads}`
+        }
+      }))
       const { getByText } = render(
-        <Table columns={columns} dataSource={dataSource} exportable={true} pagination={false} />
+        <Table
+          columns={[{ key: 'name', title: 'Name' }]}
+          dataSource={rows}
+          pagination={{ pageSize: 1 }}
+          exportable
+          onExport={onExport}
+        />
       )
 
-      expect(getByText('Export CSV')).toBeInTheDocument()
+      reads = 0
+      fireEvent.click(getByText('Export CSV'))
+      expect(reads).toBe(2)
+      expect(onExport).toHaveBeenCalledExactlyOnceWith("\uFEFFName\r\n'=1\r\n'=2")
+    })
+
+    it('exports formatted and raw columns for selected rows across pages', () => {
+      const onExport = vi.fn()
+      const skipped = vi.fn(() => 'skip')
+      const { getByText } = render(
+        <Table
+          columns={[
+            {
+              key: 'label',
+              dataKey: 'name',
+              title: 'Label',
+              cellFormatter: (value, row) => `=${row.id}:${value}`
+            },
+            { key: 'name', title: 'Name' },
+            { key: 'age', title: 'Age', cellFormatter: skipped },
+            { key: 'action', title: 'Action', render: () => 'edit', cellFormatter: skipped }
+          ]}
+          hiddenColumnKeys={['age']}
+          dataSource={dataSource}
+          exportable
+          exportScope="selected"
+          rowSelection={{ selectedRowKeys: [1, 3, 99] }}
+          pagination={{ pageSize: 1 }}
+          onExport={onExport}
+        />
+      )
+
+      fireEvent.click(getByText('Export CSV'))
+      expect(onExport).toHaveBeenCalledExactlyOnceWith(
+        "\uFEFFLabel,Name\r\n'=1:John Doe,John Doe\r\n'=3:Bob Johnson,Bob Johnson"
+      )
+      expect(skipped).not.toHaveBeenCalled()
     })
   })
 
@@ -1735,5 +2121,198 @@ describe('R11 regressions', () => {
     fireEvent.blur(inputAgain)
     expect(onCellChange).toHaveBeenCalledTimes(2)
     expect(onCellChange.mock.calls[1][2]).toBe(30)
+  })
+})
+
+describe('O192 body column entries reuse', () => {
+  it('builds column entries once per body render without column window and keeps first indexOf positions', () => {
+    const colA: TableColumn = { key: 'a', title: 'A' }
+    const cols = Array.from({ length: 19 }, (_, _i) => colA)
+    cols[2] = { key: 'c', title: 'C' }
+    cols[18] = colA
+    const rows = Array.from({ length: 30 }, (_, i) => ({ id: i, a: `a${i}`, c: `c${i}` }))
+
+    tableEntrySpy.count = 0
+    const { container } = render(
+      <Table
+        columns={cols}
+        dataSource={rows}
+        rowKey="id"
+        pagination={false}
+        virtualizeColumns={false}
+        grid
+      />
+    )
+
+    // Header renders once and body renders once (summary is off).
+    expect(tableEntrySpy.count).toBe(2)
+    const bodyRows = container.querySelectorAll('tbody tr[data-tiger-table-row-index]')
+    expect(bodyRows).toHaveLength(30)
+    expect(bodyRows[0].querySelector('td')?.getAttribute('data-tiger-grid-cell')).toBe('0-0')
+    expect(cols.indexOf(colA)).toBe(0)
+    expect(bodyRows[0].lastElementChild?.getAttribute('data-tiger-grid-cell')).toBe('0-0')
+    expect(bodyRows[29].children[2]?.getAttribute('data-tiger-grid-cell')).toBe('29-2')
+    expect(container.querySelector('colgroup')).toBeNull()
+  })
+})
+
+describe('D049 lazy table tree in card mode', () => {
+  const d049Rows = Array.from({ length: 40 }, (_, i) => ({
+    id: 'r' + i,
+    a: 'A' + i,
+    b: i,
+    c: 'C' + i,
+    d: i + 1
+  }))
+  const d049Keys = ['a', 'b', 'c', 'd']
+
+  function makeD049Counters() {
+    const cellCalls = [0, 0, 0, 0]
+    const headerCalls = [0, 0]
+    const summaryReads = { count: 0 }
+    const summaryData: Record<string, unknown> = {}
+    d049Keys.forEach((key, i) => {
+      Object.defineProperty(summaryData, key, {
+        enumerable: true,
+        get() {
+          summaryReads.count++
+          return i
+        }
+      })
+    })
+    const cols: TableColumn[] = d049Keys.map((key, i) => ({
+      key,
+      title: 'H' + key,
+      cardTitle: i === 0,
+      render: (record) => {
+        cellCalls[i]++
+        return String(record[key])
+      },
+      renderHeader:
+        i < 2
+          ? () => {
+              headerCalls[i]++
+              return 'RH' + key
+            }
+          : undefined
+    }))
+    return { cols, cellCalls, headerCalls, summaryReads, summaryData }
+  }
+
+  it('skips hidden table renderers in card mode and preserves them in visible table mode', () => {
+    const cardCounters = makeD049Counters()
+    const { container, rerender } = render(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport
+        cardItemHeight={40}
+        virtualHeight={120}
+        pagination={false}
+        rowSelection={{ type: 'checkbox' }}
+        cardSelectionPosition="title-inline"
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+
+    expect(container.querySelector('table')).toBeNull()
+    const windowAttr = container
+      .querySelector('[data-tiger-table-mobile="card"]')!
+      .getAttribute('data-tiger-card-window')!
+    const [start, end] = windowAttr.split('-').map(Number)
+    const mountedCards = end - start
+    expect(container.querySelectorAll('[data-tiger-card-item]')).toHaveLength(mountedCards)
+    expect(cardCounters.cellCalls).toEqual(d049Keys.map(() => mountedCards))
+    expect(cardCounters.headerCalls).toEqual([0, 0])
+    expect(cardCounters.summaryReads.count).toBe(0)
+
+    cardCounters.cellCalls.fill(0)
+    rerender(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport
+        cardFieldGap="gap-6"
+        cardItemHeight={40}
+        virtualHeight={120}
+        pagination={false}
+        rowSelection={{ type: 'checkbox' }}
+        cardSelectionPosition="title-inline"
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+    expect(cardCounters.cellCalls).toEqual(d049Keys.map(() => mountedCards))
+    expect(cardCounters.headerCalls).toEqual([0, 0])
+    expect(cardCounters.summaryReads.count).toBe(0)
+
+    cardCounters.cellCalls.fill(0)
+    rerender(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport={false}
+        pagination={false}
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+    expect(container.querySelector('table')).toBeInTheDocument()
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(d049Rows.length)
+    expect(cardCounters.cellCalls).toEqual([40, 40, 40, 40])
+    expect(cardCounters.headerCalls).toEqual([1, 1])
+    expect(cardCounters.summaryReads.count).toBe(4)
+  })
+
+  it('skips hidden table renderers with custom renderCard and during SSR', () => {
+    const cardCounters = makeD049Counters()
+    const { container } = render(
+      <Table
+        columns={cardCounters.cols}
+        dataSource={d049Rows}
+        rowKey="id"
+        responsiveMode="card"
+        cardViewport
+        pagination={false}
+        renderCard={({ record }) => <div data-custom-card="">{String(record.a)}</div>}
+        summaryRow={{ show: true, data: cardCounters.summaryData }}
+      />
+    )
+    expect(container.querySelectorAll('[data-custom-card]')).toHaveLength(d049Rows.length)
+    expect(cardCounters.cellCalls).toEqual([0, 0, 0, 0])
+    expect(cardCounters.headerCalls).toEqual([0, 0])
+    expect(cardCounters.summaryReads.count).toBe(0)
+
+    for (const cardViewport of [undefined, true, false] as const) {
+      const ssrCounters = makeD049Counters()
+      const html = renderToString(
+        <Table
+          columns={ssrCounters.cols}
+          dataSource={d049Rows}
+          rowKey="id"
+          responsiveMode="card"
+          cardViewport={cardViewport}
+          pagination={false}
+          rowSelection={{ type: 'checkbox' }}
+          cardSelectionPosition="title-inline"
+          summaryRow={{ show: true, data: ssrCounters.summaryData }}
+        />
+      )
+      if (cardViewport === true) {
+        expect(html).not.toContain('<table')
+        expect(ssrCounters.cellCalls).toEqual(d049Keys.map(() => d049Rows.length))
+        expect(ssrCounters.headerCalls).toEqual([0, 0])
+        expect(ssrCounters.summaryReads.count).toBe(0)
+      } else {
+        expect(html).toContain('<table')
+        expect(ssrCounters.cellCalls).toEqual([40, 40, 40, 40])
+        expect(ssrCounters.headerCalls).toEqual([1, 1])
+        expect(ssrCounters.summaryReads.count).toBe(4)
+      }
+    }
   })
 })

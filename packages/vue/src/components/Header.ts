@@ -7,6 +7,7 @@ import {
   resolveHeaderSticky,
   resolveLayoutSectionTag
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import type { HeaderVariant } from '@expcat/tigercat-core'
 import { LayoutContextKey } from '../utils/layout-context'
 
@@ -73,7 +74,9 @@ export const Header = defineComponent({
         {
           ...attrs,
           class: headerClasses.value,
-          style: mergeStyleValues(props.style, props.height ? { height: props.height } : undefined)
+          ...styleProp(
+            mergeStyleValues(props.style, props.height ? { height: props.height } : undefined)
+          )
         },
         slots.default?.()
       )

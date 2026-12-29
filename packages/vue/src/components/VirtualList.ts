@@ -4,9 +4,9 @@ import {
   ref,
   computed,
   onMounted,
+  onBeforeUnmount,
   onUpdated,
-  PropType,
-  type CSSProperties
+  PropType
 } from 'vue'
 import {
   callUnknownEventHandler,
@@ -28,6 +28,10 @@ import {
   type VirtualListHandle,
   type VirtualListSizeStrategy
 } from '@expcat/tigercat-core'
+import { createVirtualListMeasure } from '../../../core/src/internal/virtual-list-measure'
+import { styleProp } from '../utils/style-prop'
+
+declare const process: { env: { NODE_ENV?: string } }
 
 export type { VirtualListHandle }
 export type VueVirtualListProps = InstanceType<typeof VirtualList>['$props']
@@ -72,6 +76,10 @@ export const VirtualList = defineComponent({
     let heldFixed: number | undefined
     let pendingAlign: { index: number; align: VirtualScrollAlign } | null = null
     let activeIndex = 0
+    let lastFixedDiagSignature: string | null = null
+    let syncedPositionKeys: { strategy: VirtualListSizeStrategy; itemCount: number } | null = null
+    const measureCache = createVirtualListMeasure()
+    const keyAt = (index: number) => (props.getItemKey ? props.getItemKey(index) : index)
 
     const fixedHeight = computed(
       () =>
@@ -123,12 +131,27 @@ export const VirtualList = defineComponent({
 
     const range = computed(() => {
       void measureVersion.value
-      return strategy.value.getRange(
-        scrollTop.value,
-        viewport.value,
-        props.itemCount,
-        props.overscan
-      )
+      const strat = strategy.value
+      if (canMeasure.value && strat.setItemKeys) {
+        if (
+          dynamicEstimate.value != null &&
+          !props.sizeStrategy &&
+          !props.getItemHeight &&
+          !props.getItemKey
+        ) {
+          if (
+            syncedPositionKeys?.strategy !== strat ||
+            syncedPositionKeys.itemCount !== props.itemCount
+          ) {
+            strat.setItemKeys(Array.from({ length: props.itemCount }, (_, index) => index))
+            syncedPositionKeys = { strategy: strat, itemCount: props.itemCount }
+          }
+        } else {
+          strat.setItemKeys(Array.from({ length: props.itemCount }, (_, index) => keyAt(index)))
+          syncedPositionKeys = null
+        }
+      }
+      return strat.getRange(scrollTop.value, viewport.value, props.itemCount, props.overscan)
     })
 
     function readPort() {
@@ -140,29 +163,17 @@ export const VirtualList = defineComponent({
     function measureVisible() {
       readPort()
       const strat = strategy.value
-      if (fixedHeight.value) {
-        itemEls.forEach((el) => {
-          warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
-        })
-      }
       if (!canMeasure.value || !strat.updateItemHeight) return
-      strat.setItemKeys?.(
-        Array.from({ length: props.itemCount }, (_, index) =>
-          props.getItemKey ? props.getItemKey(index) : index
-        )
-      )
       const anchorIndex = range.value.startIndex >= 0 ? range.value.startIndex : 0
-      const anchorKey = props.getItemKey ? props.getItemKey(anchorIndex) : anchorIndex
+      const anchorKey = keyAt(anchorIndex)
       strat.noteAnchor?.(anchorKey, scrollTop.value)
       let changed = false
       itemEls.forEach((el, i) => {
         const measured = readMarginBoxBlockSize(el)
-        const key = props.getItemKey ? props.getItemKey(i) : i
-        if (measured > 0 && measured !== strat.getItemHeight(i)) {
-          strat.updateItemHeight!(i, measured, key)
-          changed = true
-        }
+        const key = keyAt(i)
+        if (measureCache.commit(strat, i, measured, key)) changed = true
       })
+      measureCache.finishBatch(itemEls)
       const corrected = strat.consumeAnchorScrollTop?.()
       if (corrected != null && Math.abs(corrected - scrollTop.value) > 0.5) {
         applyScrollTop(corrected)
@@ -183,11 +194,100 @@ export const VirtualList = defineComponent({
       if (changed) measureVersion.value += 1
     }
 
+    let stopObserveSize: (() => void) | null = null
+    const rowStops = new Map<HTMLElement, () => void>()
+
+    function readWindowRowEls(): HTMLElement[] {
+      const wrapper = containerRef.value?.firstElementChild?.firstElementChild
+      if (!wrapper) return []
+      return Array.from(wrapper.children) as HTMLElement[]
+    }
+
+    function measureFixedRowOverflow() {
+      if (!fixedHeight.value) {
+        lastFixedDiagSignature = null
+        return
+      }
+      try {
+        if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production') {
+          const start = range.value.startIndex
+          const end = range.value.endIndex
+          const keys: Array<string | number> = []
+          for (let i = start; i <= end; i++) keys.push(keyAt(i))
+          const signature = JSON.stringify([props.itemHeight ?? 0, keys])
+          if (signature === lastFixedDiagSignature) return
+          lastFixedDiagSignature = signature
+          for (const el of readWindowRowEls()) {
+            warnFixedRowOverflow('VirtualList.itemHeight', el.scrollHeight, props.itemHeight ?? 0)
+          }
+        }
+      } catch {
+        // Silent when process.env.NODE_ENV is neither replaced nor available.
+      }
+    }
+
+    function handleRowResize(el: HTMLElement) {
+      if (!rowStops.has(el) || !canMeasure.value || !strategy.value.updateItemHeight) return
+      const rowEls = readWindowRowEls()
+      const position = rowEls.indexOf(el)
+      if (position < 0) return
+      const strat = strategy.value
+      const itemIndex = Math.max(0, range.value.startIndex) + position
+      const measured = readMarginBoxBlockSize(el)
+      if (measured <= 0) return
+      const anchorIndex = range.value.startIndex >= 0 ? range.value.startIndex : 0
+      const anchorKey = keyAt(anchorIndex)
+      const changed = measureCache.commit(strat, itemIndex, measured, keyAt(itemIndex), () => {
+        strat.noteAnchor?.(anchorKey, scrollTop.value)
+      })
+      if (!changed) return
+      const corrected = strat.consumeAnchorScrollTop?.()
+      if (corrected != null && Math.abs(corrected - scrollTop.value) > 0.5) {
+        applyScrollTop(corrected)
+      }
+      measureVersion.value += 1
+    }
+
+    function syncRowObservers() {
+      if (!canMeasure.value || !strategy.value.updateItemHeight) {
+        rowStops.forEach((stop) => stop())
+        rowStops.clear()
+        return
+      }
+      const rowEls = readWindowRowEls()
+      const mounted = new Set(rowEls)
+      for (const [el, stop] of rowStops) {
+        if (!mounted.has(el)) {
+          stop()
+          rowStops.delete(el)
+        }
+      }
+      for (const el of rowEls) {
+        if (rowStops.has(el)) continue
+        rowStops.set(
+          el,
+          observeSize(el, () => handleRowResize(el))
+        )
+      }
+    }
+
     onMounted(() => {
       measureVisible()
-      if (containerRef.value) observeSize(containerRef.value, readPort)
+      measureFixedRowOverflow()
+      if (containerRef.value) stopObserveSize = observeSize(containerRef.value, readPort)
+      syncRowObservers()
     })
-    onUpdated(measureVisible)
+    onBeforeUnmount(() => {
+      stopObserveSize?.()
+      stopObserveSize = null
+      rowStops.forEach((stop) => stop())
+      rowStops.clear()
+    })
+    onUpdated(() => {
+      measureVisible()
+      measureFixedRowOverflow()
+      syncRowObservers()
+    })
 
     function applyScrollTop(next: number) {
       const offset = Math.max(0, next)
@@ -246,7 +346,7 @@ export const VirtualList = defineComponent({
         const itemH = currentStrategy.getItemHeight(i)
         const slotContent = slots.default?.({ index: i })
         const index = i
-        const key = props.getItemKey ? props.getItemKey(i) : i
+        const key = keyAt(i)
         items.push(
           h(
             'div',
@@ -296,7 +396,7 @@ export const VirtualList = defineComponent({
             props.className,
             coerceClassValue(attrClass)
           ),
-          style: mergeStyleValues(attrStyle, { height: `${props.height}px` }) as CSSProperties,
+          ...styleProp(mergeStyleValues(attrStyle, { height: `${props.height}px` })),
           onScroll: handleScroll,
           onKeydown: (event: KeyboardEvent) => {
             if (
@@ -308,9 +408,10 @@ export const VirtualList = defineComponent({
                 event.key === 'End')
             ) {
               event.preventDefault()
+              const currentScrollTop = containerRef.value?.scrollTop ?? scrollTop.value
               const current = resolveVirtualListKeyboardIndex({
                 activeIndex,
-                scrollTop: scrollTop.value,
+                scrollTop: currentScrollTop,
                 viewport: viewport.value,
                 itemCount: props.itemCount,
                 getItemOffset: currentStrategy.getItemOffset,
@@ -327,7 +428,7 @@ export const VirtualList = defineComponent({
               activeIndex = next
               applyScrollTop(
                 scrollTopForVirtualAlign({
-                  scrollTop: scrollTop.value,
+                  scrollTop: currentScrollTop,
                   viewport: viewport.value,
                   offset: currentStrategy.getItemOffset(next),
                   size: currentStrategy.getItemHeight(next),

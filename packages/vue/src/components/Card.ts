@@ -33,6 +33,7 @@ import {
   type CardSize,
   type CardProps as CoreCardProps
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueCardProps {
   variant?: CardVariant
@@ -252,7 +253,7 @@ export const Card = defineComponent({
           {
             ...domAttrs,
             class: cardClasses,
-            style: mergeStyleValues(attrsRecord.style, props.style),
+            ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
             href: activation.href,
             target: activation.target,
             rel: activation.rel,
@@ -272,7 +273,7 @@ export const Card = defineComponent({
         {
           ...domAttrs,
           class: cardClasses,
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           title: props.htmlTitle,
           role,
           tabindex: tabIndex,

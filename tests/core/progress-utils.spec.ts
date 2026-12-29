@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  clampPercentage,
   getCircleSize,
   progressLineBaseClasses,
   progressLineSizeClasses,
   progressMetricVars,
   resolveProgressView
 } from '@expcat/tigercat-core'
+import { clampPercentage } from '../../packages/core/src/utils/progress-utils'
 import { tigercatPlugin } from '../../packages/core/src/tailwind-plugin'
 
 describe('progress-utils', () => {

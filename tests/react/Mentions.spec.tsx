@@ -22,6 +22,12 @@ const namedOptions = [
   { label: '李四', value: 'lisi' }
 ]
 
+const betaOptions = [
+  { value: 'alpha', label: 'Alpha' },
+  { value: 'beta', label: 'Beta' },
+  { value: 'charlie', label: 'Charlie' }
+]
+
 async function openMention(
   textarea: HTMLTextAreaElement,
   value: string,
@@ -36,7 +42,7 @@ async function expectMentionsA11y(container: HTMLElement): Promise<void> {
 }
 
 describe('Mentions', () => {
-  it('keeps an active suggestion when options shrink', async () => {
+  it('falls back to the first enabled suggestion when the active item is removed', async () => {
     const onSelect = vi.fn()
     const { getByRole, rerender } = render(
       <Mentions options={defaultOptions} onSelect={onSelect} />
@@ -48,13 +54,50 @@ describe('Mentions', () => {
       'aria-activedescendant',
       getByRole('option', { name: 'Charlie' }).id
     )
-    rerender(<Mentions options={defaultOptions.slice(0, 1)} onSelect={onSelect} />)
+    const remaining = [{ ...defaultOptions[1], disabled: true }, defaultOptions[0]]
+    rerender(<Mentions options={remaining} onSelect={onSelect} />)
     expect
       .soft(textarea)
       .toHaveAttribute('aria-activedescendant', getByRole('option', { name: 'Alice' }).id)
     fireEvent.keyDown(textarea, { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith(defaultOptions[0])
     expect(textarea).toHaveValue('@alice ')
+  })
+
+  it('keeps the active id through a reorder and replaces only the text before the caret', async () => {
+    const options = [
+      { id: 'first', value: 'shared', label: 'First' },
+      { id: 'second', value: 'shared', label: 'Second' },
+      { id: 'third', value: 'other', label: 'Third' }
+    ]
+    const updated = { ...options[1], label: 'Second updated' }
+    const onSelect = vi.fn()
+    const { getByRole, rerender } = render(
+      <Mentions filterOption={false} options={options} onSelect={onSelect} />
+    )
+    const textarea = getByRole('textbox') as HTMLTextAreaElement
+    await openMention(textarea, 'hi @a tail', 5)
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' })
+    const activeId = getByRole('option', { name: 'Second' }).id
+    expect(textarea).toHaveAttribute('aria-activedescendant', activeId)
+
+    rerender(
+      <Mentions
+        filterOption={false}
+        options={[options[2], options[0], updated]}
+        onSelect={onSelect}
+      />
+    )
+    const active = getByRole('option', { name: updated.label })
+    expect(active.id).not.toBe(activeId)
+    expect(active).toHaveAttribute('data-active', 'true')
+    expect(textarea).toHaveAttribute('aria-activedescendant', active.id)
+    expect(onSelect).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(updated)
+    expect(textarea).toHaveValue('hi @shared  tail')
+    expect(textarea.selectionStart).toBe(11)
   })
 
   it('keeps typed text when value is omitted', async () => {
@@ -90,8 +133,11 @@ describe('Mentions', () => {
   })
 
   it('recovers after a query with no matches', async () => {
+    const filterOption = vi.fn((query: string, option: { value: string }) =>
+      option.value.startsWith(query)
+    )
     const { getByRole, getByText } = render(
-      <Mentions options={defaultOptions} aria-label="Members" />
+      <Mentions options={defaultOptions} filterOption={filterOption} aria-label="Members" />
     )
     const textarea = getByRole('textbox') as HTMLTextAreaElement
     await openMention(textarea, '@z')
@@ -99,6 +145,9 @@ describe('Mentions', () => {
     await openMention(textarea, '@al')
     await screen.findByRole('listbox')
     expect(getByText('Alice')).toBeInTheDocument()
+    expect(filterOption.mock.calls).toEqual(
+      ['', 'z', 'al'].flatMap((query) => defaultOptions.map((option) => [query, option]))
+    )
   })
 
   it('inserts prefix + value from the live textarea, not a stale value prop', async () => {
@@ -107,20 +156,55 @@ describe('Mentions', () => {
     const { getByRole, getByText } = render(
       <Mentions
         options={defaultOptions}
-        value="hello "
+        value="hello @al there"
         onChange={onChange}
         onSelect={onSelect}
         aria-label="Members"
       />
     )
     const textarea = getByRole('textbox') as HTMLTextAreaElement
-    await openMention(textarea, 'hello @al', 9)
+    textarea.setSelectionRange(9, 9)
+    fireEvent.keyUp(textarea, { key: 'ArrowLeft' })
     await screen.findByRole('listbox')
+    textarea.value = 'hello @al'
+    textarea.setSelectionRange(9, 9)
     fireEvent.mouseDown(getByText('Alice'))
     fireEvent.click(getByText('Alice'))
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ value: 'alice' }))
     expect(onChange).toHaveBeenCalledWith('hello @alice ')
     expect(document.activeElement).toBe(textarea)
+  })
+
+  it('filters a controlled input only after the parent accepts it', async () => {
+    const filterOption = vi.fn((query: string, option: { value: string }) =>
+      option.value.startsWith(query)
+    )
+    const events: unknown[][] = []
+    const props = {
+      options: defaultOptions,
+      filterOption,
+      onChange: (text: string) => events.push(['change', text]),
+      onSearch: (query: string, prefix: string) => events.push(['search', query, prefix]),
+      onOpenChange: (open: boolean) => events.push(['open', open])
+    }
+    const { getByRole, rerender } = render(<Mentions {...props} value="" />)
+    const textarea = getByRole('textbox') as HTMLTextAreaElement
+    filterOption.mockClear()
+    await openMention(textarea, '@b')
+    expect(textarea).toHaveValue('')
+    expect(textarea).not.toHaveAttribute('aria-controls')
+    expect(filterOption).not.toHaveBeenCalled()
+    expect(events).toEqual([
+      ['change', '@b'],
+      ['search', 'b', '@'],
+      ['open', true]
+    ])
+
+    rerender(<Mentions {...props} value="@b" />)
+    const bob = await screen.findByRole('option', { name: 'Bob' })
+    expect(textarea).toHaveAttribute('aria-activedescendant', bob.id)
+    expect(filterOption.mock.calls).toEqual(defaultOptions.map((option) => ['b', option]))
+    expect(events).toHaveLength(3)
   })
 
   it('does not eat Enter when the list is closed', async () => {
@@ -325,6 +409,83 @@ describe('Mentions', () => {
 })
 
 describe('Mentions controlled wrapper', () => {
+  it('restores the mention caret after a controlled parent accepts synchronously', async () => {
+    const events: string[] = []
+    function Bound() {
+      const [value, setValue] = useState('hello @a tail')
+      return (
+        <Mentions
+          aria-label="Members"
+          value={value}
+          options={betaOptions}
+          onChange={(next) => {
+            events.push('change:' + next)
+            setValue(next)
+          }}
+          onSelect={(option) => events.push('select:' + option.value)}
+        />
+      )
+    }
+    const { getByLabelText, getByText } = render(<Bound />)
+    const textarea = getByLabelText('Members') as HTMLTextAreaElement
+    const selectionSpy = vi.spyOn(textarea, 'setSelectionRange')
+    textarea.focus()
+    textarea.setSelectionRange(8, 8)
+    fireEvent.click(textarea)
+    await screen.findByRole('option', { name: 'Beta' })
+    selectionSpy.mockClear()
+
+    fireEvent.keyDown(textarea, { key: 'ArrowDown' })
+    expect(textarea).toHaveAttribute(
+      'aria-activedescendant',
+      getByText('Beta').closest('[role="option"]')!.id
+    )
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+
+    expect(textarea.value).toBe('hello @beta  tail')
+    expect(textarea.selectionStart).toBe(12)
+    expect(textarea.selectionEnd).toBe(12)
+    expect(selectionSpy).toHaveBeenLastCalledWith(12, 12)
+    expect(document.activeElement).toBe(textarea)
+    expect(events).toEqual(['change:hello @beta  tail', 'select:beta'])
+  })
+
+  it('does not restore a pending caret when controlled acceptance is rejected, delayed or external', async () => {
+    const onChange = vi.fn()
+    const onSelect = vi.fn()
+    const props = {
+      options: betaOptions,
+      onChange,
+      onSelect,
+      'aria-label': 'Members'
+    }
+    const { getByLabelText, getByText, rerender } = render(
+      <Mentions {...props} value="hello @a tail" />
+    )
+    const textarea = getByLabelText('Members') as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(8, 8)
+    fireEvent.click(textarea)
+    await screen.findByRole('option', { name: 'Beta' })
+    const selectionSpy = vi.spyOn(textarea, 'setSelectionRange')
+
+    fireEvent.click(getByText('Beta'))
+    rerender(<Mentions {...props} value="hello @a tail" />)
+    expect(textarea.value).toBe('hello @a tail')
+    expect(selectionSpy).not.toHaveBeenCalled()
+
+    // Delayed acceptance on a later render must not replay the rejected edit's caret.
+    rerender(<Mentions {...props} value="hello @beta  tail" />)
+    expect(textarea.value).toBe('hello @beta  tail')
+    expect(selectionSpy).not.toHaveBeenCalled()
+
+    textarea.setSelectionRange(2, 2)
+    selectionSpy.mockClear()
+    rerender(<Mentions {...props} value="other @b tail" />)
+    expect(textarea.value).toBe('other @b tail')
+    expect(selectionSpy).not.toHaveBeenCalled()
+  })
+
   it('keeps bound value when the parent writes onChange', async () => {
     function Bound() {
       const [value, setValue] = useState('')

@@ -278,6 +278,73 @@ describe('FloatButtonGroup (React)', () => {
     hostRoot.remove()
   })
 
+  it('portals the group into the document of its mount position', () => {
+    // The component sits in a same-origin iframe document: the panel follows it there, so
+    // fixed insets use that viewport, instead of staying in the module document.
+    const iframe = document.createElement('iframe')
+    document.body.appendChild(iframe)
+    const childDocument = iframe.contentDocument!
+    const container = childDocument.createElement('div')
+    childDocument.body.appendChild(container)
+    const { unmount } = render(
+      <FloatButtonGroup
+        className="iframe-mount-group"
+        defaultOpen
+        triggerNode={<FloatButton ariaLabel="Open" />}>
+        <FloatButton ariaLabel="Child" />
+      </FloatButtonGroup>,
+      { container }
+    )
+    try {
+      const group = childDocument.querySelector('.iframe-mount-group') as HTMLElement
+      expect(group).toBeTruthy()
+      expect(group.className).toContain('fixed')
+      expect(group.ownerDocument).toBe(childDocument)
+      expect(group.querySelector('[role="group"]')?.ownerDocument).toBe(childDocument)
+      expect(container.querySelector('.iframe-mount-group')).toBeNull()
+      expect(document.querySelector('.iframe-mount-group')).toBeNull()
+      expect(document.querySelector('[role="group"]')).toBeNull()
+    } finally {
+      unmount()
+      container.remove()
+      expect(document.querySelector('.iframe-mount-group')).toBeNull()
+      expect(childDocument.querySelector('.iframe-mount-group')).toBeNull()
+      iframe.remove()
+    }
+  })
+
+  it('keeps the group in place in another document when portal is false', () => {
+    const iframe = document.createElement('iframe')
+    document.body.appendChild(iframe)
+    const childDocument = iframe.contentDocument!
+    const container = childDocument.createElement('div')
+    childDocument.body.appendChild(container)
+    const { unmount } = render(
+      <FloatButtonGroup
+        className="iframe-inline-group"
+        portal={false}
+        defaultOpen
+        triggerNode={<FloatButton ariaLabel="Open" />}>
+        <FloatButton ariaLabel="Child" />
+      </FloatButtonGroup>,
+      { container }
+    )
+    try {
+      const group = container.querySelector('.iframe-inline-group') as HTMLElement
+      expect(group).toBeTruthy()
+      expect(group.className).not.toContain('fixed')
+      expect(group.ownerDocument).toBe(childDocument)
+      const panel = group.querySelector('[role="group"]')
+      expect(panel?.ownerDocument).toBe(childDocument)
+      expect(childDocument.querySelector('[data-tiger-overlay-layer]')).toBeNull()
+      expect(document.querySelector('.iframe-inline-group')).toBeNull()
+    } finally {
+      unmount()
+      container.remove()
+      iframe.remove()
+    }
+  })
+
   it('grows downward from a top corner so the trigger stays put', () => {
     render(
       <FloatButtonGroup

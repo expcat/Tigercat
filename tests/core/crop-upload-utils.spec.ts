@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createCropUploadSession } from '@expcat/tigercat-core'
 import {
-  createCropUploadSession,
   validateUploadFile,
   readFileAsDataUrl
-} from '@expcat/tigercat-core'
+} from '../../packages/core/src/utils/crop-upload-utils'
 
 const fakeFile = (size: number, name = 'a.png'): File => {
   const blob = new Blob([new Uint8Array(size)], { type: 'image/png' })

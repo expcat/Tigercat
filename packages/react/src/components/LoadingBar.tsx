@@ -9,9 +9,11 @@ import {
   readDocumentOwnerLocale,
   type LoadingBarApi,
   type LoadingBarOptions,
-  type LoadingBarRuntimeState
+  type LoadingBarRuntimeState,
+  type TigerLocale
 } from '@expcat/tigercat-core'
 import { LoadingBarContainer } from './LoadingBarContainer'
+import { TigerConfigContext } from './tiger-config'
 
 export { LoadingBarContainer } from './LoadingBarContainer'
 export type { LoadingBarContainerProps } from './LoadingBarContainer'
@@ -34,7 +36,7 @@ const host = createImperativeHost<Root>({
   mount(element) {
     const root = createRoot(element)
     flushSync(() => {
-      root.render(<LoadingBarHost />)
+      root.render(<LoadingBarHost hostElement={element} />)
     })
     return root
   },
@@ -51,14 +53,24 @@ function getLoadingBarSnapshot(): LoadingBarRuntimeState {
   return getController().getState()
 }
 
-function LoadingBarHost() {
+function readHostLocale(hostElement: HTMLElement): Partial<TigerLocale> | undefined {
+  const doc = hostElement.ownerDocument
+  if (doc !== document) {
+    const targetLocale = readDocumentOwnerLocale(doc.documentElement)
+    if (targetLocale) return targetLocale
+  }
+  return readDocumentOwnerLocale()
+}
+
+function LoadingBarHost({ hostElement }: { hostElement: HTMLElement }) {
   const state = useSyncExternalStore(
     subscribeLoadingBar,
     getLoadingBarSnapshot,
     getLoadingBarSnapshot
   )
+  const locale = readHostLocale(hostElement)
 
-  const notice = getLoadingBarNoticeText(state.notice, readDocumentOwnerLocale() ?? undefined)
+  const notice = getLoadingBarNoticeText(state.notice, locale)
   if (!state.visible) {
     return notice ? (
       <span className="sr-only" role="status">
@@ -68,24 +80,28 @@ function LoadingBarHost() {
   }
 
   return (
-    <LoadingBarContainer
-      percentage={state.percentage}
-      status={state.status}
-      color={state.color}
-      height={state.height}
-      className={state.className}
-      style={state.style}
-      ariaLabel={state.ariaLabel}
-      minimumDisplayMs={state.minimumDisplayMs}
-      notice={notice}
-      noticeToken={state.noticeToken}
-    />
+    <TigerConfigContext.Provider value={{ locale }}>
+      <LoadingBarContainer
+        percentage={state.percentage}
+        status={state.status}
+        color={state.color}
+        height={state.height}
+        className={state.className}
+        style={state.style}
+        ariaLabel={state.ariaLabel}
+        minimumDisplayMs={state.minimumDisplayMs}
+        notice={notice}
+        noticeToken={state.noticeToken}
+      />
+    </TigerConfigContext.Provider>
   )
 }
 
-function syncHost(container?: string | HTMLElement): void {
+function syncHost(container?: string | HTMLElement, preserveExisting = false): void {
   if (!isBrowser()) return
-  if (!getController().getState().visible) return
+  const state = getController().getState()
+  if (!state.visible && !state.notice) return
+  if (preserveExisting && host.isMounted()) return
   host.ensure(container)
 }
 
@@ -108,16 +124,12 @@ export const LoadingBar: LoadingBarApi = {
   finish(): void {
     if (!isBrowser()) return
     getController().finish()
-    if (getController().getState().visible) {
-      syncHost(getController().getState().container)
-    }
+    syncHost(getController().getState().container, true)
   },
   error(): void {
     if (!isBrowser()) return
     getController().error()
-    if (getController().getState().visible) {
-      syncHost(getController().getState().container)
-    }
+    syncHost(getController().getState().container, true)
   },
   clear(): void {
     if (!isBrowser()) return

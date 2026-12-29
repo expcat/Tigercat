@@ -1,4 +1,12 @@
-import React, { forwardRef, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import React, {
+  forwardRef,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   SHAKE_CLASS,
   TIGER_CHROME_ATTR,
@@ -107,7 +115,8 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
   const chromeRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const isComposing = useRef(false)
-  const pendingCaret = useRef<number | null>(null)
+  const pendingCaret = useRef<{ caret: number; maskedValue: string } | null>(null)
+  const [, setCaretCheck] = useState<object | null>(null)
   const mountedRef = useRef(false)
   const reactId = useId()
   const errorMsgId = `tiger-mask-input-error-${reactId}`
@@ -140,10 +149,11 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
   }, [status, shakeTrigger])
 
   useLayoutEffect(() => {
-    if (pendingCaret.current !== null && inputRef.current) {
-      const caret = pendingCaret.current
-      inputRef.current.setSelectionRange(caret, caret)
-      pendingCaret.current = null
+    const pending = pendingCaret.current
+    if (!pending || !inputRef.current) return
+    pendingCaret.current = null
+    if (inputRef.current.value === pending.maskedValue) {
+      inputRef.current.setSelectionRange(pending.caret, pending.caret)
     }
   })
 
@@ -161,7 +171,8 @@ export const MaskInput = forwardRef<HTMLInputElement, MaskInputProps>(function M
     if (inputRef.current) {
       inputRef.current.value = controlled ? maskedValue : result.maskedValue
     }
-    pendingCaret.current = controlled ? null : result.caret
+    pendingCaret.current = { caret: result.caret, maskedValue: result.maskedValue }
+    if (controlled) setCaretCheck(pendingCaret.current)
     commit(
       result.rawValue,
       { maskedValue: result.maskedValue, completed: result.completed },

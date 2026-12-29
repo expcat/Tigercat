@@ -38,6 +38,7 @@ import {
   type ResponsiveBreakpoint,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 type HChildren = Parameters<typeof h>[2]
@@ -172,7 +173,7 @@ export const Descriptions = defineComponent({
                         getDescriptionsLabelClasses(props.bordered, props.size, 'horizontal'),
                         item.labelClassName
                       ),
-                      style: props.labelStyle
+                      ...styleProp(props.labelStyle)
                     },
                     labelText(item)
                   ),
@@ -183,7 +184,7 @@ export const Descriptions = defineComponent({
                         getDescriptionsContentClasses(props.bordered, props.size, 'horizontal'),
                         item.contentClassName
                       ),
-                      style: props.contentStyle,
+                      ...styleProp(props.contentStyle),
                       colspan: getDescriptionsHorizontalColSpan(item.span || 1)
                     },
                     item.content as HChildren
@@ -231,7 +232,7 @@ export const Descriptions = defineComponent({
                               getDescriptionsLabelClasses(true, props.size, 'vertical'),
                               item.labelClassName
                             ),
-                            style: props.labelStyle
+                            ...styleProp(props.labelStyle)
                           },
                           labelText(item)
                         ),
@@ -242,7 +243,7 @@ export const Descriptions = defineComponent({
                               getDescriptionsContentClasses(true, props.size, 'vertical'),
                               item.contentClassName
                             ),
-                            style: props.contentStyle
+                            ...styleProp(props.contentStyle)
                           },
                           item.content as HChildren
                         )
@@ -279,7 +280,7 @@ export const Descriptions = defineComponent({
                       getDescriptionsLabelClasses(false, props.size, 'vertical'),
                       item.labelClassName
                     ),
-                    style: props.labelStyle
+                    ...styleProp(props.labelStyle)
                   },
                   labelText(item)
                 ),
@@ -290,7 +291,7 @@ export const Descriptions = defineComponent({
                       getDescriptionsContentClasses(false, props.size, 'vertical'),
                       item.contentClassName
                     ),
-                    style: props.contentStyle
+                    ...styleProp(props.contentStyle)
                   },
                   item.content as HChildren
                 )
@@ -316,7 +317,7 @@ export const Descriptions = defineComponent({
           props.className,
           coerceClassValue(attrs.class)
         ),
-        style: mergeStyleValues(props.style, attrs.style)
+        ...styleProp(mergeStyleValues(props.style, attrs.style))
       }
       if (slots.default) {
         return h(

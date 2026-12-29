@@ -6,6 +6,7 @@ import { classNames } from './class-names'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
 import { RESPONSIVE_BREAKPOINT_FALLBACK_PX } from './responsive'
+import { getTableColumnDataKey } from './table-column-field'
 import { treeKeyId } from './tree-utils'
 import type {
   TableSize,
@@ -23,11 +24,6 @@ import type {
 import { calculateVirtualRange } from './virtual-list-utils'
 
 /**
- * Base table container classes
- */
-export const tableContainerClasses = 'relative w-full overflow-auto'
-
-/**
  * Base table classes.
  *
  * Uses `border-separate` + `border-spacing-0` (not `border-collapse`) on purpose:
@@ -39,10 +35,6 @@ export const tableContainerClasses = 'relative w-full overflow-auto'
  * `getExpandedRowClasses`, `tableSummaryRowClasses` and `tableGroupHeaderClasses`.
  */
 export const tableBaseClasses = 'w-full border-separate border-spacing-0'
-
-export const tableResponsiveTableClasses = 'max-sm:min-w-max'
-
-export const tableResponsiveCardListClasses = 'hidden max-sm:grid max-sm:gap-3 max-sm:p-3'
 
 /**
  * Static breakpoint → class maps for responsive card mode.
@@ -60,12 +52,6 @@ const CARD_MINW_CLASSES: Record<TableCardBreakpoint, string> = {
   sm: 'max-sm:min-w-max',
   md: 'max-md:min-w-max',
   lg: 'max-lg:min-w-max'
-}
-
-const CARD_LIST_CLASSES: Record<TableCardBreakpoint, string> = {
-  sm: 'hidden max-sm:grid max-sm:gap-3 max-sm:p-3',
-  md: 'hidden max-md:grid max-md:gap-3 max-md:p-3',
-  lg: 'hidden max-lg:grid max-lg:gap-3 max-lg:p-3'
 }
 
 export const tableResponsiveCardClasses =
@@ -120,13 +106,6 @@ export function getTableResponsiveTableClasses(
   breakpoint: TableCardBreakpoint = 'sm'
 ): string {
   return mode === 'card' ? CARD_HIDE_CLASSES[breakpoint] : CARD_MINW_CLASSES[breakpoint]
-}
-
-/**
- * Resolve the card-list container classes for the configured breakpoint.
- */
-export function getTableResponsiveCardListClasses(breakpoint: TableCardBreakpoint = 'sm'): string {
-  return CARD_LIST_CLASSES[breakpoint]
 }
 
 /**
@@ -284,28 +263,40 @@ export function filterHiddenColumns<T = Record<string, unknown>>(
   return visible.length === columns.length ? columns : visible
 }
 
+/** Columns grouped by their logical fixed edge. Order inside each bucket is kept. */
+export interface PinnedColumnSlice<T> {
+  start: TableColumn<T>[]
+  middle: TableColumn<T>[]
+  end: TableColumn<T>[]
+}
+
+/**
+ * Stable split by `fixed`. Only `start` and `end` pin a column; `false` and
+ * unset values go to `middle`.
+ */
+export function splitPinnedColumns<T>(columns: readonly TableColumn<T>[]): PinnedColumnSlice<T> {
+  const start: TableColumn<T>[] = []
+  const middle: TableColumn<T>[] = []
+  const end: TableColumn<T>[] = []
+  for (const column of columns) {
+    if (column.fixed === 'start') start.push(column)
+    else if (column.fixed === 'end') end.push(column)
+    else middle.push(column)
+  }
+  return { start, middle, end }
+}
+
 /**
  * Keep fixed columns visually contiguous so sticky offsets never leave gaps.
+ * Returns the given array when no column is fixed, so memoized consumers keep
+ * referential stability.
  */
 export function orderTableFixedColumns<T = Record<string, unknown>>(
   columns: TableColumn<T>[]
 ): TableColumn<T>[] {
-  const start: TableColumn<T>[] = []
-  const normal: TableColumn<T>[] = []
-  const end: TableColumn<T>[] = []
-
-  for (const column of columns) {
-    if (column.fixed === 'start') {
-      start.push(column)
-    } else if (column.fixed === 'end') {
-      end.push(column)
-    } else {
-      normal.push(column)
-    }
-  }
-
+  const { start, middle, end } = splitPinnedColumns(columns)
   if (start.length === 0 && end.length === 0) return columns
-  return [...start, ...normal, ...end]
+  return [...start, ...middle, ...end]
 }
 
 /**
@@ -357,23 +348,30 @@ const TABLE_ACTION_COLUMN_WIDTH: Record<TableSize, string> = {
   lg: '3rem'
 }
 
+function controlledColumnWidth(key: string, widths?: Record<string, number>): number | undefined {
+  const width = widths?.[key]
+  return typeof width === 'number' && Number.isFinite(width) && width >= 0 ? width : undefined
+}
+
 /**
- * Resolve a single column's pinned `<col>` width.
+ * Resolve the CSS width shared by col, th, td and the horizontal window.
  *
- * - Declared `width` wins (number → `"Npx"`, string passed through).
+ * - Controlled pixels win, then declared `width` (number → `"Npx"`, string passed through).
  * - Otherwise the frozen (first-measured) width is used.
  * - Returns `undefined` when neither is available so the column stays auto-sized
  *   until its first measurement is captured.
  */
 export function resolveTableColumnWidth<T = Record<string, unknown>>(
   column: Pick<TableColumn<T>, 'key' | 'width'>,
-  frozenWidths: Record<string, number> = {}
+  frozenWidths: Record<string, number> | undefined = undefined,
+  columnWidths?: Record<string, number>
 ): string | undefined {
-  if (column.width !== undefined) {
-    return typeof column.width === 'number' ? `${column.width}px` : column.width
+  const width = controlledColumnWidth(column.key, columnWidths) ?? column.width
+  if (width !== undefined) {
+    return typeof width === 'number' ? `${width}px` : width
   }
 
-  const frozen = frozenWidths[column.key]
+  const frozen = frozenWidths?.[column.key]
   return frozen && frozen > 0 ? `${frozen}px` : undefined
 }
 
@@ -385,6 +383,7 @@ export interface TableColgroupEntry {
 export interface TableColgroupOptions<T = Record<string, unknown>> {
   columns: TableColumn<T>[]
   frozenWidths?: Record<string, number>
+  columnWidths?: Record<string, number>
   size: TableSize
   hasSelectionColumn: boolean
   expand: 'start' | 'end' | false
@@ -413,7 +412,10 @@ export function getTableColgroup<T = Record<string, unknown>>(
     entries.push({ key: '__selection__', width: actionWidth })
   }
   for (const column of columns) {
-    entries.push({ key: column.key, width: resolveTableColumnWidth(column, frozenWidths) })
+    entries.push({
+      key: column.key,
+      width: resolveTableColumnWidth(column, frozenWidths, options.columnWidths)
+    })
   }
   if (expand === 'end') {
     entries.push({ key: '__expand__', width: actionWidth })
@@ -485,7 +487,7 @@ export function getNextTableSelectAllKeys(
 /**
  * Freeze the first measured width of each auto-sized column.
  *
- * Columns with a declared `width` are skipped (they pin to the declared value).
+ * Columns with a controlled or declared width already have a layout input.
  * Existing frozen entries are preserved; removed columns are pruned. When the
  * result is identical to `previousFrozen` the **same reference** is returned so
  * reactive consumers do not re-render — this is what keeps the ResizeObserver
@@ -494,12 +496,16 @@ export function getNextTableSelectAllKeys(
 export function freezeTableColumnWidths<T = Record<string, unknown>>(
   columns: Pick<TableColumn<T>, 'key' | 'width'>[],
   measuredWidths: Record<string, number> = {},
-  previousFrozen: Record<string, number> = {}
+  previousFrozen: Record<string, number> = {},
+  columnWidths?: Record<string, number>
 ): Record<string, number> {
   const next: Record<string, number> = {}
 
   for (const column of columns) {
-    if (column.width !== undefined) {
+    if (
+      column.width !== undefined ||
+      controlledColumnWidth(column.key, columnWidths) !== undefined
+    ) {
       continue
     }
     const existing = previousFrozen[column.key]
@@ -522,21 +528,14 @@ export function freezeTableColumnWidths<T = Record<string, unknown>>(
   return unchanged ? previousFrozen : next
 }
 
-function getColumnWidthForOffset<T = Record<string, unknown>>(
-  column: Pick<TableColumn<T>, 'key' | 'width'>,
-  measuredColumnWidths: Record<string, number>,
-  containerWidth?: number
-): number {
-  return measuredColumnWidths[column.key] || parseWidthToPx(column.width, containerWidth)
-}
-
 /**
  * Calculate sticky offsets for fixed columns.
  */
 export function getFixedColumnOffsets<T = Record<string, unknown>>(
   columns: TableColumn<T>[],
   measuredColumnWidths: Record<string, number> = {},
-  containerWidth?: number
+  containerWidth?: number,
+  columnWidths?: Record<string, number>
 ): {
   startOffsets: Record<string, number>
   endOffsets: Record<string, number>
@@ -548,10 +547,21 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
   let hasStartFixedColumns = false
   let hasEndFixedColumns = false
 
+  // Sticky cells follow browser redistribution. Before this layout has a
+  // positive measurement (including SSR), use the requested width.
+  function offsetWidth(column: TableColumn<T>): number {
+    const measured = measuredColumnWidths[column.key]
+    if (measured > 0) return measured
+    return (
+      controlledColumnWidth(column.key, columnWidths) ??
+      parseWidthToPx(column.width, containerWidth)
+    )
+  }
+
   let start = 0
   for (const column of columns) {
     if (column.fixed !== 'start') continue
-    const width = getColumnWidthForOffset(column, measuredColumnWidths, containerWidth)
+    const width = offsetWidth(column)
     if (!(width > 0)) {
       devWarn(
         'Table.fixed.unmeasured',
@@ -568,7 +578,7 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
   for (let i = columns.length - 1; i >= 0; i--) {
     const column = columns[i]
     if (column.fixed !== 'end') continue
-    const width = getColumnWidthForOffset(column, measuredColumnWidths, containerWidth)
+    const width = offsetWidth(column)
     if (!(width > 0)) {
       devWarn(
         'Table.fixed.unmeasured',
@@ -581,10 +591,7 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
     end += width
   }
 
-  const minTableWidth = columns.reduce(
-    (sum, col) => sum + getColumnWidthForOffset(col, measuredColumnWidths, containerWidth),
-    0
-  )
+  const minTableWidth = columns.reduce((sum, col) => sum + offsetWidth(col), 0)
   const hasFixedColumns = hasStartFixedColumns || hasEndFixedColumns
 
   return { startOffsets, endOffsets, minTableWidth, hasFixedColumns }
@@ -592,8 +599,6 @@ export function getFixedColumnOffsets<T = Record<string, unknown>>(
 
 /** Fixed body cell. Above ordinary cells, below the sticky header. */
 export const TABLE_FIXED_CELL_Z_INDEX = 10
-/** Sticky header row. Above fixed body cells. */
-export const TABLE_STICKY_HEADER_Z_INDEX = 20
 /** Fixed column inside the sticky header. Above the header row and fixed body cells. */
 export const TABLE_FIXED_HEADER_Z_INDEX = 30
 
@@ -945,14 +950,12 @@ export function defaultSortFn(a: unknown, b: unknown, locale?: string): number {
   return String(a).localeCompare(String(b), locale)
 }
 
+// Defined in `./table-column-field` so the CSV and DataExport subpaths reach it without
+// this module. Re-exported here because the Core root publishes the name from this bucket.
 /**
  * Record field used by cells, sort, filter, and export: `dataKey` if set, else `key`.
  */
-export function getTableColumnDataKey<T = Record<string, unknown>>(
-  column: Pick<TableColumn<T>, 'key' | 'dataKey'>
-): string {
-  return column.dataKey || column.key
-}
+export { getTableColumnDataKey }
 
 /**
  * Sort data array by column.

@@ -2,6 +2,7 @@ import type { ComponentSize } from '../types/base'
 import type { InputStatus } from '../types/input'
 import type { TreeCheckStrategy, TreeFilterFn, TreeNode } from '../types/tree'
 import type { TreeSelectValue } from '../types/tree-select'
+import { resolveTreeSelectSearch } from '../internal/tree-select-search'
 import { classNames } from './class-names'
 import { getPopupListOptionActiveClasses, popupListOptionActiveClasses } from './interaction-styles'
 import {
@@ -13,10 +14,7 @@ import {
   selectDropdownBaseClasses,
   selectEmptyStateClasses,
   selectInGroupClasses,
-  selectSearchInputClasses,
-  selectSearchWrapClasses,
   selectStandaloneClasses,
-  selectTrailingSlotClasses,
   POPUP_LIST_INLINE_PADDING
 } from './select-utils'
 import {
@@ -45,12 +43,9 @@ export function resolveTreeSelectListHeight(listHeight?: number): number {
 
 export const treeSelectBaseClasses = selectBaseClasses
 export const treeSelectDropdownClasses = classNames(selectDropdownBaseClasses, 'min-w-0')
-export const treeSelectSearchClasses = selectSearchInputClasses
-export const treeSelectSearchWrapClasses = selectSearchWrapClasses
 export const treeSelectEmptyClasses = selectEmptyStateClasses
 export const treeSelectDoneActionClasses = selectDoneActionClasses
 export const treeSelectDoneButtonClasses = selectDoneButtonClasses
-export const treeSelectTrailingSlotClasses = selectTrailingSlotClasses
 
 export const treeSelectTreeClasses = 'overflow-auto min-h-0 flex-1 max-sm:max-h-none'
 export const treeSelectExpandButtonClasses = classNames(
@@ -81,10 +76,6 @@ export function getTreeSelectRootClasses(inGroup: boolean, className?: string): 
     inGroup ? selectInGroupClasses : selectStandaloneClasses,
     className
   )
-}
-
-export function getTreeSelectDropdownClasses(_virtual = false): string {
-  return treeSelectDropdownClasses
 }
 
 export function getTreeSelectTriggerClasses(options: {
@@ -302,9 +293,28 @@ export function getTreeSelectDisplayLabel(
 ): string {
   if (isTreeSelectValueEmpty(value, Array.isArray(value))) return ''
   if (Array.isArray(value)) {
+    const pending = new Set<string | null | undefined>()
+    for (const key of value) pending.add(key == null ? key : treeKeyId(key))
+    const found = new Map<string | null | undefined, TreeNode>()
+    const visit = (nodes: TreeNode[]): boolean => {
+      for (const node of nodes) {
+        const key = node.key
+        const id = key == null ? key : treeKeyId(key)
+        if (pending.delete(id)) {
+          found.set(id, node)
+          if (pending.size === 0) return true
+        }
+        if (node.children && node.children.length > 0 && visit(node.children)) return true
+      }
+      return false
+    }
+    if (pending.size > 0) visit(data)
     return value
       .map(
-        (key) => findNode(data, key)?.label ?? readTreeSelectCachedLabel(cache, key) ?? String(key)
+        (key) =>
+          found.get(key == null ? key : treeKeyId(key))?.label ??
+          readTreeSelectCachedLabel(cache, key) ??
+          String(key)
       )
       .join(', ')
   }
@@ -325,21 +335,21 @@ export function getTreeSelectVisibleIndex(
   return items.findIndex((item) => sameTreeKey(item.key, value))
 }
 
+const treeSearchUtils = { filterTreeNodes, getAutoExpandKeys, getVisibleTreeItems }
+
 export function resolveTreeSelectVisibleItems(options: {
   treeData: TreeNode[]
   expandedKeys: Iterable<string | number>
   searchQuery: string
   filterFn?: TreeFilterFn
 }): VisibleTreeItem[] {
-  if (!options.searchQuery) {
-    return getVisibleTreeItems(options.treeData, options.expandedKeys, undefined)
-  }
-  const matched = filterTreeNodes(options.treeData, options.searchQuery, options.filterFn)
-  const expanded = new Set<string | number>([
-    ...options.expandedKeys,
-    ...getAutoExpandKeys(options.treeData, matched)
-  ])
-  return getVisibleTreeItems(options.treeData, expanded, matched)
+  const getItems = resolveTreeSelectSearch(
+    treeSearchUtils,
+    options.treeData,
+    options.searchQuery,
+    options.filterFn
+  )
+  return getItems(options.expandedKeys)
 }
 
 export function countTreeNodes(treeData: TreeNode[]): number {
@@ -501,8 +511,3 @@ export function getTreeSelectTreeItemAria(options: {
     'aria-expanded': reportsExpanded ? opened : undefined
   }
 }
-
-export {
-  getTreeVirtualAlignScrollTop as getTreeSelectVirtualAlignScrollTop,
-  alignTreeVirtualScroll as alignTreeSelectVirtualScroll
-} from './tree-utils'

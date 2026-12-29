@@ -5,6 +5,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   findNearestOverflowAncestor,
+  getScrollRootEventTarget,
+  isSameScrollRoot,
   querySelectorAllSafe,
   querySelectorSafe,
   resolveScrollRoot,
@@ -132,5 +134,43 @@ describe('resolveScrollRoot', () => {
     expect(resolveScrollRoot(null, { from: child }).isWindow).toBe(true)
 
     scroller.remove()
+  })
+})
+
+describe('resolveScrollRoot across realms', () => {
+  it('resolves another document Window, Element and Document to that realm and window root', () => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    try {
+      const fwin = frame.contentWindow!
+      const fdoc = frame.contentDocument!
+      expect(fwin).not.toBe(window)
+      Object.defineProperty(fwin, 'innerWidth', { configurable: true, value: 421 })
+      Object.defineProperty(fwin, 'innerHeight', { configurable: true, value: 267 })
+      const scroller = fdoc.createElement('div')
+      scroller.style.overflowY = 'auto'
+      const child = fdoc.createElement('span')
+      scroller.appendChild(child)
+      fdoc.body.appendChild(scroller)
+
+      const byWin = resolveScrollRoot(fwin)
+      const byDoc = resolveScrollRoot(fdoc)
+      const byGetter = resolveScrollRoot(() => fwin)
+      expect(byWin.target).toBe(fwin)
+      expect(byDoc.target).toBe(fwin)
+      expect(byGetter.target).toBe(fwin)
+      expect(byWin.getRect()).toMatchObject({ width: 421, height: 267 })
+      expect(resolveScrollRoot(scroller).target).toBe(scroller)
+      expect(resolveScrollRoot(undefined, { from: child }).target).toBe(scroller)
+      const plain = fdoc.createElement('p')
+      fdoc.body.appendChild(plain)
+      expect(resolveScrollRoot(undefined, { from: plain }).target).toBe(fwin)
+
+      expect(getScrollRootEventTarget(byWin)).toBe(fwin)
+      expect(isSameScrollRoot(byWin, resolveScrollRoot(window))).toBe(false)
+      expect(isSameScrollRoot(byWin, byDoc)).toBe(true)
+    } finally {
+      frame.remove()
+    }
   })
 })

@@ -15,8 +15,9 @@ import {
   getSelectRootClasses,
   getSelectSelectedValues,
   getSelectTriggerKeyIntent,
-  getSelectVirtualRange,
+  getSelectVirtualRowHeight,
   isSelectValueEmpty,
+  normalizeSelectOptions,
   normalizeSelectValue,
   pruneCreatedSelectOptions,
   rememberSelectOptions,
@@ -25,8 +26,11 @@ import {
   resolveSelectDisplayText,
   resolveSelectFilteredOptions,
   serializeSelectFormValues,
+  selectGroupLabelClasses,
   shouldShowSelectClear,
-  type SelectOptions
+  type SelectModelValue,
+  type SelectOptions,
+  type SelectValue
 } from '@expcat/tigercat-core'
 
 const options: SelectOptions = [
@@ -35,6 +39,56 @@ const options: SelectOptions = [
 ]
 
 describe('select-utils', () => {
+  it('retains string IDs only on mapped options and uses the existing list keys', () => {
+    const raw = [
+      { title: 'First', code: 'same', id: 'first', customId: 'ignored' },
+      {
+        title: 'Group',
+        id: 'group-id',
+        items: [
+          { title: 'Second', code: 'same', id: 'second' },
+          { title: 'Duplicate', code: 'duplicate', id: 'first' },
+          { title: 'Empty ID', code: 'empty', id: '' },
+          { title: 'Numeric ID', code: 1, id: 8 },
+          { title: 'Object ID', code: 2, id: { name: 'invalid' } },
+          { title: 'Null ID', code: 3, id: null },
+          { title: 'No ID', code: 4, customId: 'ignored' },
+          { title: 'Invalid value', id: 'invalid' },
+          { title: 'Nested group', items: [{ title: 'Dropped child', code: 5, id: 'child' }] }
+        ]
+      }
+    ]
+    const mapped = normalizeSelectOptions(raw, { label: 'title', value: 'code', options: 'items' })
+
+    expect(normalizeSelectOptions(raw)).toBe(raw)
+    expect(mapped).toStrictEqual([
+      { label: 'First', value: 'same', id: 'first' },
+      {
+        label: 'Group',
+        options: [
+          { label: 'Second', value: 'same', id: 'second' },
+          { label: 'Duplicate', value: 'duplicate', id: 'first' },
+          { label: 'Empty ID', value: 'empty', id: '' },
+          { label: 'Numeric ID', value: 1 },
+          { label: 'Object ID', value: 2 },
+          { label: 'Null ID', value: 3 },
+          { label: 'No ID', value: 4 }
+        ]
+      }
+    ])
+    expect(buildSelectListRows(mapped, null).map((row) => row.key)).toEqual([
+      'first',
+      'group-1-Group',
+      'second',
+      'first',
+      '3-empty',
+      '4-1',
+      '5-2',
+      '6-3',
+      '7-4'
+    ])
+  })
+
   describe('filter and creatable', () => {
     it('skips local filtering for remote search', () => {
       expect(
@@ -183,10 +237,36 @@ describe('select-utils', () => {
       expect(clearSelectValue(true)).toEqual([])
     })
 
-    it('serializes hidden form values', () => {
-      expect(serializeSelectFormValues('a', false)).toEqual(['a'])
+    it('excludes controlled single null from selected and serialized values', () => {
+      expect(normalizeSelectValue(null, false)).toBeNull()
+      expect({
+        selected: getSelectSelectedValues(null, false),
+        serialized: serializeSelectFormValues(null, false)
+      }).toEqual({ selected: [], serialized: [] })
+    })
+
+    it('selects and serializes values without losing falsy options', () => {
+      const singleCases: [SelectModelValue, SelectValue[], string[]][] = [
+        ['a', ['a'], ['a']],
+        [undefined, [], []],
+        ['', [''], ['']],
+        [0, [0], ['0']],
+        ['null', ['null'], ['null']],
+        [[], [], []],
+        [['', 'x'], [''], ['']],
+        [[0, 1], [0], ['0']]
+      ]
+      for (const [value, selected, serialized] of singleCases) {
+        expect(normalizeSelectValue(value, false)).toBe(selected[0])
+        expect(getSelectSelectedValues(value, false)).toEqual(selected)
+        expect(serializeSelectFormValues(value, false)).toEqual(serialized)
+      }
+
+      const values = [0, '', 'null']
+      expect(normalizeSelectValue(values, true)).toBe(values)
+      expect(getSelectSelectedValues(values, true)).toBe(values)
+      expect(serializeSelectFormValues(values, true)).toEqual(['0', '', 'null'])
       expect(serializeSelectFormValues(['a', 'b'], true)).toEqual(['a', 'b'])
-      expect(serializeSelectFormValues(undefined, false)).toEqual([])
     })
   })
 
@@ -282,6 +362,21 @@ describe('select-utils', () => {
   })
 
   describe('virtual rows and chrome', () => {
+    it('keeps virtual group row height aligned with selectGroupLabelClasses', () => {
+      // selectGroupLabelClasses is py-2 (16px) + text-xs (16px line-height) = 32px for every size.
+      expect(selectGroupLabelClasses).toContain('py-2')
+      expect(selectGroupLabelClasses).toContain('text-xs')
+      const sizes = [
+        { size: 'sm' as const, optionHeight: 32 },
+        { size: 'md' as const, optionHeight: 40 },
+        { size: 'lg' as const, optionHeight: 48 }
+      ]
+      for (const { size, optionHeight } of sizes) {
+        expect(getSelectVirtualRowHeight(size, 'group')).toBe(32)
+        expect(getSelectVirtualRowHeight(size, 'option')).toBe(optionHeight)
+      }
+    })
+
     it('flattens groups and creatable into one window', () => {
       const rows = buildSelectListRows([{ label: 'G', options: [{ label: 'A', value: 'a' }] }], {
         label: 'new',
@@ -289,8 +384,6 @@ describe('select-utils', () => {
       })
       expect(rows.map((row) => row.kind)).toEqual(['group', 'option', 'option'])
       expect(rows[2]).toMatchObject({ kind: 'option', isCreate: true, optionIndex: 1 })
-      const range = getSelectVirtualRange(0, 80, rows.length, 40, 0)
-      expect(range.totalHeight).toBe(120)
       expect(
         getSelectActiveAlignScrollTop({ scrollTop: 0, listHeight: 40, rowIndex: 2, itemHeight: 40 })
       ).toBe(80)

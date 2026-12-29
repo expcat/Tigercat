@@ -33,7 +33,7 @@ describe('Segmented', () => {
   // --- Selection ---
   it('selects value on click', async () => {
     const onChange = vi.fn()
-    const { container } = render(Segmented, {
+    render(Segmented, {
       props: { options: defaultOptions, modelValue: 'a', 'onUpdate:modelValue': onChange }
     })
     await fireEvent.click(screen.getByText('Option B'))

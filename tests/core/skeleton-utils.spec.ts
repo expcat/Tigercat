@@ -7,11 +7,13 @@ import {
   getSkeletonClasses,
   getSkeletonInlineStyle,
   resolveSkeletonAriaHidden,
+  skeletonBaseStyles
+} from '@expcat/tigercat-core'
+import {
   skeletonAnimationClasses,
   skeletonBaseClasses,
-  skeletonBaseStyles,
   skeletonVariantSizeClasses
-} from '@expcat/tigercat-core'
+} from '../../packages/core/src/utils/skeleton-utils'
 
 const OLD_LOCKED_SKELETON_BG = '--tiger-skeleton-bg,#e5e7eb'
 const OLD_LOCKED_SKELETON_BG_ALT = '--tiger-skeleton-bg-alt,#d1d5db'

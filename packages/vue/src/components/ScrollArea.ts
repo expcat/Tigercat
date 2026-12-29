@@ -39,6 +39,7 @@ import {
   prefersReducedMotion,
   scrollAreaMotionBehavior,
   mergeTigerLocale,
+  logicalInlineScrollPosition,
   observeScrollAreaSize,
   physicalInlineScrollFromLogical,
   readInlineDirection,
@@ -48,7 +49,9 @@ import {
   scrollAreaViewportMeasuredClasses,
   shouldRenderScrollAreaScrollbar,
   SCROLL_AREA_MIN_THUMB_SIZE,
+  isHTMLElement,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type ScrollAreaAxis,
   type ScrollAreaDirection,
   type ScrollAreaInstance,
@@ -58,8 +61,10 @@ import {
   type ScrollAreaScrollToOptions,
   type RtlScrollLeftModel,
   type ScrollAreaState,
-  type TigerLocale
+  type TigerLocale,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueScrollAreaProps extends CoreScrollAreaProps {}
@@ -75,6 +80,21 @@ function readScrollAreaTabIndex(value: unknown): number | undefined {
     if (Number.isFinite(parsed)) return parsed
   }
   return undefined
+}
+
+function isSameAxisState(a: ScrollAreaState['x'], b: ScrollAreaState['x']): boolean {
+  return (
+    a.scrollable === b.scrollable &&
+    Object.is(a.thumbSize, b.thumbSize) &&
+    Object.is(a.thumbOffset, b.thumbOffset) &&
+    Object.is(a.progress, b.progress) &&
+    a.atStart === b.atStart &&
+    a.atEnd === b.atEnd
+  )
+}
+
+function isSameScrollAreaState(a: ScrollAreaState, b: ScrollAreaState): boolean {
+  return isSameAxisState(a.x, b.x) && isSameAxisState(a.y, b.y)
 }
 
 export const ScrollArea = defineComponent({
@@ -142,7 +162,7 @@ export const ScrollArea = defineComponent({
       const visibleX =
         !props.nativeBars &&
         shouldRenderScrollAreaScrollbar(props.scrollbar, props.axis, 'x', base.x)
-      scrollState.value =
+      const next =
         visibleX && visibleY
           ? computeScrollAreaState(metrics, props.minThumbSize, inlineDirection, inlineModel, {
               size: props.scrollbarSize,
@@ -150,13 +170,13 @@ export const ScrollArea = defineComponent({
               y: true
             })
           : base
+      if (!isSameScrollAreaState(scrollState.value, next)) {
+        scrollState.value = next
+      }
       measured.value = true
     }
 
-    function axisTrackLength(axis: ScrollAreaAxis): number {
-      const viewport = viewportRef.value
-      if (!viewport) return 0
-      const client = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
+    function axisTrackLength(axis: ScrollAreaAxis, client: number): number {
       const other = axis === 'y' ? scrollState.value.x : scrollState.value.y
       const otherVisible =
         !props.nativeBars &&
@@ -185,7 +205,7 @@ export const ScrollArea = defineComponent({
       })
     }
 
-    function applyScroll(axis: ScrollAreaAxis, logical: number): void {
+    function applyScroll(axis: ScrollAreaAxis, logical: number, ending = false): void {
       const viewport = viewportRef.value
       if (!viewport) return
       if (axis === 'y') viewport.scrollTop = logical
@@ -199,7 +219,9 @@ export const ScrollArea = defineComponent({
           readInlineScrollModel(viewport)
         )
       }
-      handleScroll()
+      // The native scroll event reports the final write once.
+      if (ending) syncState()
+      else handleScroll()
     }
 
     function startThumbDrag(axis: ScrollAreaAxis, event: PointerEvent): void {
@@ -207,12 +229,28 @@ export const ScrollArea = defineComponent({
       if (!viewport || event.button !== 0) return
       event.preventDefault()
       event.stopPropagation()
-      const axisState = axis === 'y' ? scrollState.value.y : scrollState.value.x
-      const startOffset = axisState.thumbOffset
+      const axisState = scrollState.value[axis]
       const rtl = axis === 'x' && readInlineDirection(viewport) === 'rtl'
-      const startPoint = axis === 'y' ? event.clientY : event.clientX
       dragSession?.dispose()
       draggingAxis.value = axis
+      let lastDelta = 0
+      const updateThumb = ({ deltaX, deltaY }: DocumentDragSessionEvent, ending = false) => {
+        const delta = axis === 'y' ? deltaY : rtl ? -deltaX : deltaX
+        if (ending && delta === lastDelta) return
+        lastDelta = delta
+        const clientSize = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
+        applyScroll(
+          axis,
+          computeScrollFromThumbOffset(
+            axisState.thumbOffset + delta,
+            axisTrackLength(axis, clientSize),
+            axisState.thumbSize,
+            axis === 'y' ? viewport.scrollHeight : viewport.scrollWidth,
+            clientSize
+          ),
+          ending
+        )
+      }
       dragSession = createDocumentDragSession({
         startX: event.clientX,
         startY: event.clientY,
@@ -220,22 +258,9 @@ export const ScrollArea = defineComponent({
         pointerId: event.pointerId,
         pointerTarget: event.currentTarget instanceof Element ? event.currentTarget : null,
         lockAxis: axis,
-        onMove: ({ currentX, currentY }) => {
-          const current = axis === 'y' ? currentY : currentX
-          const delta = rtl ? startPoint - current : current - startPoint
-          const clientSize = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
-          applyScroll(
-            axis,
-            computeScrollFromThumbOffset(
-              startOffset + delta,
-              axisTrackLength(axis),
-              axisState.thumbSize,
-              axis === 'y' ? viewport.scrollHeight : viewport.scrollWidth,
-              clientSize
-            )
-          )
-        },
-        onEnd: () => {
+        onMove: updateThumb,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateThumb(payload, true)
           draggingAxis.value = null
           dragSession = null
         }
@@ -259,13 +284,13 @@ export const ScrollArea = defineComponent({
           : rtl
             ? rect.right - event.clientX
             : event.clientX - rect.left
-      const axisState = axis === 'y' ? scrollState.value.y : scrollState.value.x
+      const axisState = scrollState.value[axis]
       const clientSize = axis === 'y' ? viewport.clientHeight : viewport.clientWidth
       applyScroll(
         axis,
         computeScrollFromTrackPoint(
           point,
-          axisTrackLength(axis),
+          axisTrackLength(axis, clientSize),
           axisState.thumbSize,
           axis === 'y' ? viewport.scrollHeight : viewport.scrollWidth,
           clientSize
@@ -312,7 +337,7 @@ export const ScrollArea = defineComponent({
       const viewport = viewportRef.value
       if (!viewport) return
       const marker = viewport.querySelector(`[id="${CSS.escape(id)}"]`)
-      if (!(marker instanceof HTMLElement)) return
+      if (!isHTMLElement(marker)) return
       // offsetTop measures against the offsetParent, not the viewport — a
       // relatively-positioned wrapper breaks it. Rect math is parent-proof.
       const top =
@@ -337,7 +362,7 @@ export const ScrollArea = defineComponent({
     } satisfies ScrollAreaInstance)
 
     function renderScrollbar(axis: ScrollAreaAxis) {
-      const axisState = axis === 'y' ? scrollState.value.y : scrollState.value.x
+      const axisState = scrollState.value[axis]
       if (
         props.nativeBars ||
         !shouldRenderScrollAreaScrollbar(props.scrollbar, props.axis, axis, axisState)
@@ -415,7 +440,7 @@ export const ScrollArea = defineComponent({
         {
           ...restRoot,
           class: classNames(scrollAreaRootClasses, props.className, coerceClassValue(attrClass)),
-          style: attrStyle,
+          ...styleProp(attrStyle as StyleValue | undefined),
           'data-scroll-area': '',
           'data-native-bars': props.nativeBars ? '' : undefined,
           ref: (el: unknown) => {
@@ -438,10 +463,10 @@ export const ScrollArea = defineComponent({
                   ? scrollAreaViewportMeasuredClasses
                   : undefined
               ),
-              style: {
+              ...styleProp({
                 ...getScrollAreaBoxStyle(props),
                 ...getScrollAreaGutterStyle(props.scrollbarSize, visibleX, visibleY)
-              },
+              }),
               ...restA11y,
               tabindex: tabIndex,
               role: viewportName ? 'region' : undefined,
@@ -474,9 +499,13 @@ export const ScrollArea = defineComponent({
                 if (delta.axis === 'y') applyScroll('y', viewport.scrollTop + delta.delta)
                 else {
                   const logical =
-                    scrollState.value.x.progress *
-                      Math.max(viewport.scrollWidth - viewport.clientWidth, 0) +
-                    delta.delta
+                    logicalInlineScrollPosition(
+                      viewport.scrollLeft,
+                      viewport.scrollWidth,
+                      viewport.clientWidth,
+                      readInlineDirection(viewport),
+                      readInlineScrollModel(viewport)
+                    ) + delta.delta
                   applyScroll('x', logical)
                 }
               }

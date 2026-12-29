@@ -4,8 +4,8 @@
 
 import type { ComponentSize } from './base'
 import type { WeekStartsOn } from './calendar'
+import type { FloatingPlacement } from './floating-placement'
 import type { InputStatus } from './input'
-import type { FloatingPlacement } from '../utils/floating'
 import type { TigerLocale } from './locale'
 
 export type DatePickerInputDate = Date | string
@@ -97,6 +97,7 @@ export interface DatePickerProps {
   maxDate?: DatePickerInputDate | null
   disabledDate?: (date: Date) => boolean
   weekStartsOn?: WeekStartsOn
+  /** Clock snapshot for the embedded Calendar and the Today action. */
   now?: Date
   /**
    * @default true

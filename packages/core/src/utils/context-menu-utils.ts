@@ -9,12 +9,6 @@ import type { FloatingPlacement } from './floating'
 import { DEFAULT_FLOATING_HOVER_HIDE_DELAY_MS } from './floating-popup-utils'
 
 /**
- * Origin-size of the cursor virtual reference used with anchored-overlay.
- * 1px keeps getBoundingClientRect stable across browsers.
- */
-export const CONTEXT_MENU_POINT_SIZE = 1
-
-/**
  * CSS class for context menu entrance animation (reuses dropdown motion)
  */
 export const CONTEXT_MENU_ENTER_CLASS = DROPDOWN_ENTER_CLASS
@@ -134,27 +128,9 @@ export function getContextMenuSubChevronClasses(): string {
 }
 
 /**
- * Inline style for the 1×1 cursor virtual reference.
- * SSR-safe: numbers only, no window access.
- */
-export function getContextMenuPointStyle(point: ContextMenuPoint): Record<string, string> {
-  return {
-    position: 'fixed',
-    left: `${point.x}px`,
-    top: `${point.y}px`,
-    width: `${CONTEXT_MENU_POINT_SIZE}px`,
-    height: `${CONTEXT_MENU_POINT_SIZE}px`,
-    margin: '0px',
-    padding: '0px',
-    border: '0px',
-    pointerEvents: 'none'
-  }
-}
-
-/**
  * Read a viewport point from a mouse/pointer event.
  */
-export function getContextMenuPointFromEvent(event: {
+function getContextMenuPointFromEvent(event: {
   clientX: number
   clientY: number
 }): ContextMenuPoint {
@@ -165,7 +141,7 @@ export function getContextMenuPointFromEvent(event: {
  * Fall back to an element's top-left when no pointer event is available
  * (controlled `open` / `defaultOpen` without a contextmenu event).
  */
-export function getContextMenuPointFromElement(element: {
+function getContextMenuPointFromElement(element: {
   getBoundingClientRect: () => { left: number; top: number }
 }): ContextMenuPoint {
   const rect = element.getBoundingClientRect()

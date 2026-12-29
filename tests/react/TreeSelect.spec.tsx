@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React, { useRef } from 'react'
+import * as core from '@expcat/tigercat-core'
 import type { TreeNode } from '@expcat/tigercat-core'
 import { TreeSelect, type TreeSelectRef } from '@expcat/tigercat-react/TreeSelect'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -95,6 +96,36 @@ describe('TreeSelect', () => {
     expect(getByRole('combobox')).toHaveAttribute('aria-expanded', 'true')
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onChange).toHaveBeenCalledWith('a')
+  })
+
+  it('shares one search across typeahead, selected expansion and reopening', () => {
+    const filterFn = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    const onSearch = vi.fn()
+    const onExpand = vi.fn()
+    const { getByRole } = render(
+      <TreeSelect
+        treeData={treeData}
+        defaultValue="apple"
+        searchable
+        filterFn={filterFn}
+        onSearch={onSearch}
+        onExpand={onExpand}
+      />
+    )
+    fireEvent.keyDown(getByRole('combobox'), { key: 'F' })
+    const input = getByRole('combobox')
+    expect(input).toHaveFocus()
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Apple' }).id
+    )
+    expect(filterFn).toHaveBeenCalledTimes(4)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    fireEvent.click(getByRole('combobox'))
+    expect(getByRole('combobox')).toHaveValue('F')
+    expect(filterFn).toHaveBeenCalledTimes(4)
+    expect(onSearch.mock.calls).toEqual([['F']])
+    expect(onExpand.mock.calls).toEqual([[['fruits']], [['fruits']]])
   })
 
   it('keeps an active visible node after narrowing the search', () => {
@@ -226,8 +257,12 @@ describe('TreeSelect', () => {
     const { getByRole } = render(
       <TreeSelect treeData={treeData} defaultValue="apple" aria-label="Open" />
     )
-    await user.click(getByRole('combobox'))
-    expect(getByRole('treeitem', { name: /Apple/ })).toBeInTheDocument()
+    const trigger = getByRole('combobox')
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('treeitem', { name: 'Apple' }).id
+    )
   })
 
   it('applies listHeight as the overlay height', async () => {
@@ -357,5 +392,214 @@ describe('TreeSelect', () => {
     )
     fireEvent.click(getByRole('combobox'))
     await expectNoA11yViolations(container)
+  })
+
+  it('does not count tree nodes on mount, expand toggle or selection updates', () => {
+    const countSpy = vi.spyOn(core, 'countTreeNodes')
+    const openKeysSpy = vi.spyOn(core, 'getTreeSelectOpenExpandedKeys')
+    const { getByRole, rerender } = render(
+      <TreeSelect treeData={treeData} defaultOpen aria-label="Uncontrolled" />
+    )
+    rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen aria-label="Uncontrolled" />
+    )
+    rerender(
+      <TreeSelect
+        treeData={treeData}
+        defaultExpandAll
+        defaultOpen
+        multiple
+        value="apple"
+        aria-label="Uncontrolled"
+      />
+    )
+    rerender(
+      <TreeSelect
+        treeData={treeData}
+        defaultExpandAll
+        defaultOpen
+        multiple
+        value="banana"
+        aria-label="Uncontrolled"
+      />
+    )
+    expect(countSpy).not.toHaveBeenCalled()
+    expect(openKeysSpy).toHaveBeenCalled()
+    expect(getByRole('combobox')).toBeInTheDocument()
+    countSpy.mockRestore()
+    openKeysSpy.mockRestore()
+  })
+
+  it('applies defaultExpandAll only when root data turns non-empty and uncontrolled', () => {
+    const fruitRow = () =>
+      Array.from(document.querySelectorAll('[role="treeitem"]')).find((row) =>
+        row.textContent?.includes('Fruits')
+      ) ?? null
+    const view = render(
+      <TreeSelect treeData={[]} defaultExpandAll defaultOpen aria-label="Async" />
+    )
+    expect(fruitRow()).toBeNull()
+
+    view.rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen aria-label="Async" />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'true')
+    expect(document.body.textContent).toContain('Apple')
+
+    fireEvent.click(document.querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')!)
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    view.rerender(
+      <TreeSelect
+        treeData={treeData.map((node) => ({ ...node }))}
+        defaultExpandAll
+        defaultOpen
+        aria-label="Async"
+      />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+
+    view.rerender(<TreeSelect treeData={[]} defaultExpandAll defaultOpen aria-label="Async" />)
+    view.rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen aria-label="Async" />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'true')
+    view.unmount()
+
+    const controlled = render(
+      <TreeSelect
+        treeData={[]}
+        defaultExpandAll
+        defaultOpen
+        expandedKeys={[]}
+        aria-label="Controlled"
+      />
+    )
+    controlled.rerender(
+      <TreeSelect treeData={treeData} defaultExpandAll defaultOpen expandedKeys={[]} />
+    )
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    controlled.unmount()
+
+    const lateToggle = render(
+      <TreeSelect treeData={treeData} defaultExpandAll={false} defaultOpen />
+    )
+    lateToggle.rerender(<TreeSelect treeData={treeData} defaultExpandAll defaultOpen />)
+    expect(fruitRow()).toHaveAttribute('aria-expanded', 'false')
+    lateToggle.unmount()
+  })
+  it('deduplicates same-task lazy load triggers across row, expand icon and keyboard', async () => {
+    const pending = new Map<string, (children: TreeNode[]) => void>()
+    const loadData = vi.fn(
+      (node: TreeNode) =>
+        new Promise<TreeNode[]>((resolve) => {
+          pending.set(String(node.key), resolve)
+        })
+    )
+    const { getByRole, getByText, queryByText } = render(
+      <TreeSelect
+        treeData={[
+          { key: 1, label: 'First lazy', isLeaf: false },
+          { key: 'second', label: 'Second lazy', isLeaf: false }
+        ]}
+        defaultOpen
+        loadData={loadData}
+      />
+    )
+    const firstRow = getByRole('treeitem', { name: 'First lazy' })
+    const firstExpand = firstRow.querySelector('button')!
+    const combobox = getByRole('combobox')
+
+    act(() => {
+      fireEvent.click(firstRow)
+      fireEvent.click(firstExpand)
+      fireEvent.keyDown(combobox, { key: 'ArrowRight' })
+      fireEvent.keyDown(combobox, { key: 'ArrowRight' })
+      firstRow.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+    expect(firstRow).toHaveAttribute('aria-busy', 'true')
+    expect(getByText('Loading...')).toBeInTheDocument()
+
+    const secondExpand = getByRole('treeitem', { name: 'Second lazy' }).querySelector('button')!
+    act(() => {
+      fireEvent.click(secondExpand)
+      fireEvent.click(secondExpand)
+    })
+    expect(loadData).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      pending.get('1')?.([{ key: 'child-1', label: 'Loaded child one', isLeaf: true }])
+    })
+    expect(getByRole('treeitem', { name: 'Loaded child one' })).toBeInTheDocument()
+    expect(firstRow).not.toHaveAttribute('aria-busy')
+    expect(queryByText('Loading...')).toBeInTheDocument()
+
+    await act(async () => {
+      pending.get('second')?.([{ key: 'child-2', label: 'Loaded child two', isLeaf: true }])
+    })
+    expect(getByRole('treeitem', { name: 'Loaded child two' })).toBeInTheDocument()
+    expect(queryByText('Loading...')).toBeNull()
+
+    fireEvent.click(getByRole('treeitem', { name: 'Loaded child one' }))
+    expect(loadData).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears rejected in-flight loads and ignores stale results after treeData replacement or unmount', async () => {
+    const pending: Array<{
+      resolve: (children: TreeNode[]) => void
+      reject: (reason?: unknown) => void
+    }> = []
+    const loadData = vi.fn(
+      () =>
+        new Promise<TreeNode[]>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        })
+    )
+    const initialData = [{ key: 'p', label: 'Original lazy', isLeaf: false }]
+    const { getByRole, rerender, queryByText, unmount } = render(
+      <TreeSelect treeData={initialData} defaultOpen loadData={loadData} />
+    )
+    const row = getByRole('treeitem', { name: 'Original lazy' })
+    act(() => {
+      row.click()
+      row.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+    expect(row).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => pending[0].reject(new Error('network')))
+    expect(row).not.toHaveAttribute('aria-busy')
+    expect(queryByText('Loading...')).toBeNull()
+
+    fireEvent.click(row)
+    expect(loadData).toHaveBeenCalledTimes(2)
+    expect(row).toHaveAttribute('aria-busy', 'true')
+
+    rerender(
+      <TreeSelect
+        treeData={[{ key: 'p', label: 'Fresh lazy', isLeaf: false }]}
+        defaultOpen
+        loadData={loadData}
+      />
+    )
+    const freshRow = getByRole('treeitem', { name: 'Fresh lazy' })
+    expect(freshRow).not.toHaveAttribute('aria-busy')
+    fireEvent.click(freshRow)
+    expect(loadData).toHaveBeenCalledTimes(3)
+    expect(freshRow).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => pending[1].resolve([{ key: 'stale', label: 'Stale child' }]))
+    expect(queryByText('Stale child')).toBeNull()
+    expect(freshRow).toHaveAttribute('aria-busy', 'true')
+
+    await act(async () =>
+      pending[2].resolve([{ key: 'fresh', label: 'Fresh child', isLeaf: true }])
+    )
+    expect(getByRole('treeitem', { name: 'Fresh child' })).toBeInTheDocument()
+    expect(freshRow).not.toHaveAttribute('aria-busy')
+
+    unmount()
+    await act(async () => pending[1].reject(new Error('after unmount')))
+    expect(loadData).toHaveBeenCalledTimes(3)
   })
 })

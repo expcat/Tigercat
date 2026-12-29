@@ -21,6 +21,7 @@ import {
   type HighlightRange,
   type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueHighlightProps {
   text?: string
@@ -66,7 +67,7 @@ function renderMark(text: string, markClasses: string, markStyle: StyleValue | u
     'mark',
     {
       class: markClasses,
-      style: markStyle,
+      ...styleProp(markStyle),
       'data-highlight-mark': ''
     },
     text
@@ -268,7 +269,7 @@ export const Highlight = defineComponent({
             getHighlightRootClasses(props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           'data-highlight': '',
           'data-highlight-case-sensitive': props.caseSensitive ? 'true' : 'false',
           'data-highlight-global': props.global ? 'true' : 'false'

@@ -308,15 +308,7 @@ function lockAxisForDirection(axis: DragConfig['axis']): DragConfig['lockAxis'] 
  * Default drag config. Vertical lists lock to Y; `axis: 'both'` does not lock.
  */
 export function getDefaultDragConfig(): ResolvedDragConfig {
-  return {
-    axis: 'vertical',
-    handleSelector: '',
-    dragClass: 'tiger-drag-active',
-    disabled: false,
-    crossContainer: false,
-    lockAxis: 'y',
-    dragThreshold: 5
-  }
+  return resolveDragConfig()
 }
 
 /**
@@ -498,8 +490,13 @@ export function createDocumentDragSession(
 
   const finish = (event: Event, clientX: number, clientY: number, cancelled: boolean) => {
     if (disposed) return
-    options.onEnd?.(createPayload(event, clientX, clientY, cancelled))
-    dispose()
+    try {
+      options.onEnd?.(createPayload(event, clientX, clientY, cancelled))
+    } finally {
+      // A throwing onEnd must not leave listeners, the user-select lock or
+      // the pointer capture behind.
+      dispose()
+    }
   }
 
   const handlePointerMove = (event: PointerEvent) => {

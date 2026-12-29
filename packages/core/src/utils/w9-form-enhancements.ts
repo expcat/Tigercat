@@ -1,5 +1,5 @@
 import type { SignaturePoint, SignatureStroke } from '../types/signature'
-import { parseMentions, type ParsedMention } from './mentions-utils'
+import { parseMentions } from './mentions-utils'
 import { moveTransferItems, type TransferMoveResult } from './transfer-utils'
 
 export interface TextFragment {
@@ -24,18 +24,6 @@ export function highlightMatchFragments(text: string, query: string): TextFragme
   }
   if (cursor < text.length) fragments.push({ text: text.slice(cursor), match: false })
   return fragments.length > 0 ? fragments : [{ text, match: false }]
-}
-
-export function paginateItems<T>(items: readonly T[], page: number, pageSize: number): T[] {
-  const size = Number.isFinite(pageSize) && pageSize > 0 ? Math.floor(pageSize) : items.length
-  const index = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1
-  const start = (index - 1) * size
-  return items.slice(start, start + size)
-}
-
-export function pageCount(total: number, pageSize: number): number {
-  const size = Number.isFinite(pageSize) && pageSize > 0 ? Math.floor(pageSize) : 1
-  return Math.max(1, Math.ceil(total / size))
 }
 
 /** One-way transfer ignores the opposite direction. */
@@ -75,17 +63,6 @@ export function shuffleInPlace<T>(items: readonly T[], random: () => number = Ma
   return next
 }
 
-export function mentionAtCaret(
-  text: string,
-  caret: number,
-  prefix: string | string[] = '@'
-): ParsedMention | null {
-  return (
-    parseMentions(text, prefix).find((mention) => caret > mention.start && caret <= mention.end) ??
-    null
-  )
-}
-
 /** Backspace on an inserted mention removes the whole token. */
 export function deleteMentionBeforeCaret(
   text: string,
@@ -104,32 +81,6 @@ export function deleteMentionBeforeCaret(
 export interface CaretAnchor {
   left: number
   top: number
-}
-
-/** Popup origin is the caret, not the textarea box. */
-export function caretAnchorFromMirror(mirror: {
-  left: number
-  top: number
-  lineHeight: number
-}): CaretAnchor {
-  return { left: mirror.left, top: mirror.top + mirror.lineHeight }
-}
-
-export function readOptionRecord(
-  record: Record<string, unknown>,
-  fields: { label?: string; value?: string; children?: string; disabled?: string }
-): { label: string; value: string | number; children?: unknown; disabled?: boolean } | null {
-  const value = record[fields.value || 'value']
-  if (typeof value !== 'string' && typeof value !== 'number') return null
-  const label = record[fields.label || 'label']
-  const children = record[fields.children || 'children']
-  const disabled = record[fields.disabled || 'disabled']
-  return {
-    label: label == null ? String(value) : String(label),
-    value,
-    children,
-    disabled: disabled === true
-  }
 }
 
 export type CheckedStrategy = 'all' | 'parent' | 'child'
@@ -157,30 +108,6 @@ export function filterCheckedPaths(
   )
 }
 
-export function pushRecentColor(colors: readonly string[], next: string, limit = 8): string[] {
-  const rest = colors.filter((color) => color.toLowerCase() !== next.toLowerCase())
-  return [next, ...rest].slice(0, limit)
-}
-
-export function cycleColorFormat(format: 'hex' | 'rgb' | 'hsl'): 'hex' | 'rgb' | 'hsl' {
-  if (format === 'hex') return 'rgb'
-  if (format === 'rgb') return 'hsl'
-  return 'hex'
-}
-
-export function eyeDropperAvailable(scope: { EyeDropper?: unknown } | undefined): boolean {
-  return typeof scope?.EyeDropper === 'function'
-}
-
-export function reorderList<T>(items: readonly T[], from: number, to: number): T[] {
-  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length)
-    return items.slice()
-  const next = items.slice()
-  const [item] = next.splice(from, 1)
-  next.splice(to, 0, item)
-  return next
-}
-
 /** Keep real files. A placeholder named `directory` with no size is not a file. */
 export function filesFromDirectoryList(files: readonly File[]): File[] {
   return files.filter((file) => {
@@ -189,29 +116,10 @@ export function filesFromDirectoryList(files: readonly File[]): File[] {
   })
 }
 
-export function filesFromClipboard(items: DataTransferItemList | null | undefined): File[] {
-  if (!items) return []
-  const files: File[] = []
-  for (const item of Array.from(items)) {
-    if (item.kind !== 'file') continue
-    const file = item.getAsFile()
-    if (file) files.push(file)
-  }
-  return files
-}
-
 export function pressureLineWidth(base: number, pressure: number | undefined): number {
   const force =
     pressure === undefined || !Number.isFinite(pressure) ? 0.5 : Math.min(1, Math.max(0, pressure))
   return Math.max(0.5, base * (0.4 + force * 1.2))
-}
-
-export function limitSignatureStrokes(
-  strokes: readonly SignatureStroke[],
-  max?: number
-): SignatureStroke[] {
-  if (max === undefined || max < 0 || strokes.length <= max) return strokes.slice()
-  return strokes.slice(strokes.length - max)
 }
 
 export interface SignatureHistory<T> {

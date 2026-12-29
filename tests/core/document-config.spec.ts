@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDocumentConfigHandle, readDocumentOwnerLocale } from '@expcat/tigercat-core'
+import { trackThemeStyleWrites } from '../utils/theme-helpers'
 
 function resetDocument(): void {
   document.documentElement.removeAttribute('dir')
@@ -27,17 +28,20 @@ describe('document config ownership', () => {
 
   it('restores theme and dir when the last owner disposes', () => {
     document.documentElement.setAttribute('dir', 'ltr')
+    const writes = trackThemeStyleWrites()
 
     const handle = createDocumentConfigHandle()
     handle.apply({ theme: 'minimal', direction: 'rtl' })
 
     expect(handle.themeScope.getCurrentTheme()).toBe('minimal')
     expect(document.documentElement.getAttribute('dir')).toBe('rtl')
+    expect(writes()).toEqual([document.documentElement.getAttribute('data-tiger-theme-scope')])
 
     handle.dispose()
 
     expect(document.documentElement.getAttribute('data-tiger-theme')).toBeNull()
     expect(document.documentElement.getAttribute('dir')).toBe('ltr')
+    expect(writes()).toEqual([])
   })
 
   it.each([null, 'modern'])(
@@ -77,23 +81,126 @@ describe('document config ownership', () => {
   })
 
   it('re-applies the remaining sibling instead of restoring the baseline', () => {
+    const writes = trackThemeStyleWrites()
     const first = createDocumentConfigHandle()
     first.apply({ direction: 'rtl', theme: 'vibrant' })
+    const firstScopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
     const second = createDocumentConfigHandle()
     second.apply({ direction: 'ltr', theme: 'minimal' })
+    const secondScopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
 
     expect(document.documentElement.getAttribute('dir')).toBe('ltr')
     expect(second.themeScope.getCurrentTheme()).toBe('minimal')
+    expect(writes()).toEqual([firstScopeId, secondScopeId])
 
     second.dispose()
 
     expect(document.documentElement.getAttribute('dir')).toBe('rtl')
     expect(first.themeScope.getCurrentTheme()).toBe('vibrant')
+    expect(writes()).toEqual([firstScopeId])
 
     first.dispose()
 
     expect(document.documentElement.getAttribute('dir')).toBeNull()
+    expect(writes()).toEqual([])
   })
+
+  it.each(['AB', 'BA'])(
+    'restores html markup byte-for-byte when sibling owners dispose %s',
+    (order) => {
+      const root = document.documentElement
+      const before = root.outerHTML
+      const first = createDocumentConfigHandle(root)
+      first.apply({ theme: 'vibrant', colorScheme: 'dark' })
+      const scopeA = root.getAttribute('data-tiger-theme-scope')
+      const second = createDocumentConfigHandle(root)
+      second.apply({ theme: 'modern', colorScheme: 'dark' })
+
+      if (order === 'AB') {
+        first.dispose()
+        second.dispose()
+      } else {
+        second.dispose()
+        first.dispose()
+      }
+
+      expect(root.outerHTML).toBe(before)
+      expect(root.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(scopeA).not.toBe(root.getAttribute('data-tiger-theme-scope'))
+      expect(readDocumentOwnerLocale()).toBeUndefined()
+      expect(document.querySelectorAll('style[data-tiger-theme-style]')).toHaveLength(0)
+    }
+  )
+
+  it('keeps an external light scheme when a non-current owner disposes', () => {
+    const root = document.documentElement
+    const first = createDocumentConfigHandle(root)
+    first.apply({ theme: 'vibrant', colorScheme: 'light' })
+    first.apply({ theme: 'vibrant', colorScheme: 'dark' })
+    const second = createDocumentConfigHandle(root)
+    second.apply({ theme: 'modern', colorScheme: 'dark' })
+    try {
+      root.setAttribute('data-tiger-color-scheme', 'light')
+      root.style.colorScheme = 'light'
+      root.classList.remove('dark')
+      first.dispose()
+      expect(root.getAttribute('data-tiger-color-scheme')).toBe('light')
+      expect(root.style.colorScheme).toBe('light')
+      expect(root.classList.contains('dark')).toBe(false)
+    } finally {
+      first.dispose()
+      second.dispose()
+    }
+  })
+
+  it('keeps an external light scheme when a non-current owner with the same stamp disposes', () => {
+    const root = document.documentElement
+    const first = createDocumentConfigHandle(root)
+    first.apply({ theme: 'vibrant', colorScheme: 'light' })
+    const second = createDocumentConfigHandle(root)
+    second.apply({ theme: 'modern', colorScheme: 'dark' })
+    try {
+      root.setAttribute('data-tiger-color-scheme', 'light')
+      root.style.colorScheme = 'light'
+      root.classList.remove('dark')
+      first.dispose()
+      expect(root.getAttribute('data-tiger-color-scheme')).toBe('light')
+      expect(root.style.colorScheme).toBe('light')
+      expect(root.classList.contains('dark')).toBe(false)
+    } finally {
+      first.dispose()
+      second.dispose()
+    }
+  })
+
+  it.each(['colorSchemeStyle', 'darkAndStyle'] as const)(
+    'keeps partial external edits (%s) when a non-current owner disposes',
+    (edit) => {
+      const root = document.documentElement
+      const first = createDocumentConfigHandle(root)
+      first.apply({ theme: 'vibrant', colorScheme: 'light' })
+      const second = createDocumentConfigHandle(root)
+      second.apply({ theme: 'modern', colorScheme: 'dark' })
+      try {
+        root.style.colorScheme = 'light'
+        if (edit === 'darkAndStyle') root.classList.remove('dark')
+        const afterEdit = {
+          dark: root.classList.contains('dark'),
+          style: root.style.colorScheme,
+          attr: root.getAttribute('data-tiger-color-scheme')
+        }
+        first.dispose()
+        expect({
+          dark: root.classList.contains('dark'),
+          style: root.style.colorScheme,
+          attr: root.getAttribute('data-tiger-color-scheme')
+        }).toEqual(afterEdit)
+      } finally {
+        first.dispose()
+        second.dispose()
+      }
+    }
+  )
 
   it('does not write dir when the owner never set a direction', () => {
     document.documentElement.setAttribute('dir', 'rtl')
@@ -139,13 +246,16 @@ describe('document config ownership', () => {
 
     it('auto does not stamp .dark and dispose restores the previous class', () => {
       const handle = createDocumentConfigHandle()
+      const writes = trackThemeStyleWrites()
       handle.apply({ colorScheme: 'auto' })
 
       expect(document.documentElement.classList.contains('dark')).toBe(false)
       expect(handle.themeScope.getColorScheme()).toBe('auto')
+      expect(writes()).toEqual([document.documentElement.getAttribute('data-tiger-theme-scope')])
 
       handle.dispose()
       expect(document.documentElement.classList.contains('dark')).toBe(false)
+      expect(writes()).toEqual([])
       expect(mediaListeners).toEqual([])
     })
   })

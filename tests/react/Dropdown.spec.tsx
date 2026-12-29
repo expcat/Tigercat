@@ -110,21 +110,6 @@ describe('Dropdown', () => {
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
-  it('is hidden by default (hover trigger)', () => {
-    render(
-      <Dropdown>
-        <button>Trigger</button>
-        <DropdownMenu>
-          <DropdownItem>Item 1</DropdownItem>
-        </DropdownMenu>
-      </Dropdown>
-    )
-
-    // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
-    expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
-  })
-
   it('opens a hover menu on focus and stays closed after Escape restores focus', async () => {
     render(
       <Dropdown trigger="hover" portal={false} items={[{ key: 'a', label: 'Action' }]}>
@@ -162,7 +147,7 @@ describe('Dropdown', () => {
   })
 
   it('respects disabled prop (prevents opening)', async () => {
-    const { container } = render(
+    render(
       <Dropdown disabled trigger="click">
         <button>Trigger</button>
         <DropdownMenu>
@@ -176,7 +161,7 @@ describe('Dropdown', () => {
 
     await fireEvent.click(trigger)
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
@@ -193,7 +178,7 @@ describe('Dropdown', () => {
     )
 
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
 
     await fireEvent.click(screen.getByText('Trigger'))
@@ -216,7 +201,7 @@ describe('Dropdown', () => {
     )
 
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
     await fireEvent.click(screen.getByText('Trigger'))
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -236,7 +221,7 @@ describe('Dropdown', () => {
     )
 
     // Floating UI uses `hidden` attribute now
-    const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+    const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
 
     await fireEvent.click(screen.getByText('Trigger'))
     expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
@@ -395,23 +380,6 @@ describe('Dropdown', () => {
     })
   })
 
-  describe('disabled', () => {
-    it('does not open when disabled', async () => {
-      render(
-        <Dropdown trigger="click" disabled>
-          <button>Trigger</button>
-          <DropdownMenu>
-            <DropdownItem>Item 1</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      await fireEvent.click(screen.getByText('Trigger'))
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
-      expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
-    })
-  })
-
   describe('className', () => {
     it('merges custom className', () => {
       const { container } = render(
@@ -439,7 +407,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
     })
   })
@@ -542,7 +510,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -594,7 +562,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -616,7 +584,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -640,7 +608,7 @@ describe('Dropdown', () => {
         </Dropdown>
       )
 
-      const wrapper = document.querySelector('[data-tiger-dropdown-menu]')
+      const _wrapper = document.querySelector('[data-tiger-dropdown-menu]')
       await fireEvent.click(screen.getByText('Trigger'))
       expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeTruthy()
 
@@ -716,10 +684,12 @@ describe('Dropdown', () => {
   })
 
   it('keeps schema submenu keyboard navigation in its own layer', () => {
+    const onKeyDown = vi.fn()
     render(
       <Dropdown
         defaultOpen
         portal={false}
+        onKeyDown={onKeyDown}
         items={[
           { key: 'first', label: 'First' },
           {
@@ -742,6 +712,17 @@ describe('Dropdown', () => {
     const mail = screen.getByRole('menuitem', { name: 'Mail' })
     const link = screen.getByRole('menuitem', { name: 'Link' })
     expect(mail).toHaveFocus()
+
+    fireEvent.keyDown(mail, { key: 'f' })
+    expect(mail).toHaveFocus()
+    expect(onKeyDown).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'f', defaultPrevented: false })
+    )
+    const first = screen.getByRole('menuitem', { name: 'First' })
+    first.focus()
+    fireEvent.keyDown(first, { key: 'l' })
+    expect(screen.getByRole('menuitem', { name: 'Last' })).toHaveFocus()
+    mail.focus()
 
     fireEvent.keyDown(mail, { key: 'ArrowDown' })
     expect(link).toHaveFocus()

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { FileManager } from '@expcat/tigercat-vue/FileManager'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import type { FileItem } from '@expcat/tigercat-core'
@@ -20,33 +20,22 @@ const files: FileItem[] = [
 ]
 
 describe('FileManager (Vue)', () => {
-  it('renders file list', () => {
+  it('shows file list and hidden files when showHidden', () => {
     const { getByText } = render(FileManager, {
       props: { files, showHidden: true }
     })
     expect(getByText('src')).toBeTruthy()
     expect(getByText('README.md')).toBeTruthy()
-  })
-
-  it('hides hidden files by default', () => {
-    const { queryByText } = render(FileManager, {
-      props: { files }
-    })
-    expect(queryByText('.env')).toBeNull()
-  })
-
-  it('shows hidden files when showHidden', () => {
-    const { getByText } = render(FileManager, {
-      props: { files, showHidden: true }
-    })
     expect(getByText('.env')).toBeTruthy()
   })
 
-  it('shows breadcrumb with Root', () => {
-    const { getByText } = render(FileManager, {
+  it('renders default file list with listbox role, breadcrumb root, and hidden files omitted', () => {
+    const { getByText, getByRole, queryByText } = render(FileManager, {
       props: { files }
     })
+    expect(queryByText('.env')).toBeNull()
     expect(getByText('Root')).toBeTruthy()
+    expect(getByRole('listbox')).toBeTruthy()
   })
 
   it('shows breadcrumb path segments', () => {
@@ -179,13 +168,6 @@ describe('FileManager (Vue)', () => {
     expect(getByRole('navigation').getAttribute('aria-label')).not.toBe('File path')
   })
 
-  it('has listbox role on content area', () => {
-    const { getByRole } = render(FileManager, {
-      props: { files }
-    })
-    expect(getByRole('listbox')).toBeTruthy()
-  })
-
   it('applies custom className', () => {
     const { container } = render(FileManager, {
       props: { files, className: 'my-fm' }
@@ -297,6 +279,61 @@ describe('FileManager (Vue)', () => {
       props: { files: deepFiles, currentPath: ['a', 'b'] }
     })
     expect(getByText('c.txt')).toBeTruthy()
+  })
+
+  it('enters numeric key folders from controlled currentPath with mixed segments', () => {
+    const numericTree: FileItem[] = [
+      {
+        key: 'dir',
+        name: 'dir',
+        type: 'folder',
+        children: [
+          {
+            key: 2,
+            name: 'two-number',
+            type: 'folder',
+            children: [{ key: 'num-file', name: 'numeric-key.txt', type: 'file' }]
+          },
+          {
+            key: '2',
+            name: 'two-string',
+            type: 'folder',
+            children: [{ key: 'str-file', name: 'string-key.txt', type: 'file' }]
+          }
+        ]
+      }
+    ]
+    const { getByText, queryByText } = render(FileManager, {
+      props: { files: numericTree, currentPath: ['dir', 2] }
+    })
+    expect(getByText('numeric-key.txt')).toBeTruthy()
+    expect(queryByText('string-key.txt')).toBeNull()
+  })
+
+  it('enters numeric key folders from defaultCurrentPath and navigates from there', async () => {
+    const numericTree: FileItem[] = [
+      {
+        key: 2,
+        name: 'two-number',
+        type: 'folder',
+        children: [{ key: 'num-file', name: 'default-numeric.txt', type: 'file' }]
+      },
+      {
+        key: '2',
+        name: 'two-string',
+        type: 'folder',
+        children: [{ key: 'str-file', name: 'default-string.txt', type: 'file' }]
+      }
+    ]
+    const { getByText, queryByText } = render(FileManager, {
+      props: { files: numericTree, defaultCurrentPath: [2] }
+    })
+    expect(getByText('default-numeric.txt')).toBeTruthy()
+    expect(queryByText('default-string.txt')).toBeNull()
+
+    await fireEvent.click(getByText('Root'))
+    expect(getByText('two-number')).toBeTruthy()
+    expect(getByText('two-string')).toBeTruthy()
   })
 
   it('enters a folder without a parent path handler', async () => {
@@ -429,11 +466,357 @@ describe('FileManager (Vue)', () => {
     expect(next[1]?.name).toBe('README.md')
   })
 
+  it('binds virtual window items to processedItems indices after filter and sort', async () => {
+    const items: FileItem[] = Array.from({ length: 120 }, (_, i) => ({
+      key: `src-${i}`,
+      name: `${i % 3 === 0 ? 'Misc' : 'Doc'} ${String(i).padStart(3, '0')}`,
+      type: 'file',
+      size: i
+    }))
+    const processed = items
+      .filter((item) => item.name.toLowerCase().includes('doc'))
+      .sort((a, b) => b.name.localeCompare(a.name, undefined, { sensitivity: 'base' }))
+    const spy = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.getAttribute('role') === 'listbox' ? 240 : 0
+    })
+    try {
+      const wrapper = render(FileManager, {
+        props: {
+          files: items,
+          searchText: 'doc',
+          sortField: 'name',
+          sortOrder: 'desc',
+          draggable: true,
+          style: 'height: 240px'
+        }
+      })
+      await nextTick()
+      const container = wrapper.container
+      const host = container.querySelector('[role="listbox"]') as HTMLElement
+      host.scrollTop = 600
+      await fireEvent.scroll(host)
+      const opts = Array.from(container.querySelectorAll('[role="option"]')) as HTMLElement[]
+      expect(opts.length).toBeGreaterThan(2)
+      expect(opts.length).toBeLessThan(processed.length)
+      const start = Number(opts[0].getAttribute('data-option-index'))
+      expect(start).toBeGreaterThan(0)
+      opts.forEach((opt, localIndex) => {
+        const index = start + localIndex
+        expect(opt.getAttribute('data-option-index')).toBe(String(index))
+        expect(opt.getAttribute('data-drag-index')).toBe(String(index))
+        expect(opt.textContent).toContain(processed[index].name)
+      })
+
+      await fireEvent.focus(opts[0])
+      await fireEvent.keyDown(opts[0], { key: 'ArrowDown' })
+      await waitFor(() => {
+        expect((document.activeElement as HTMLElement)?.getAttribute('data-option-index')).toBe(
+          String(start + 1)
+        )
+      })
+
+      const source = opts[2]
+      const target = opts[0]
+      const fromIndex = Number(source.getAttribute('data-option-index'))
+      const toIndex = Number(target.getAttribute('data-option-index'))
+      const original = document.elementFromPoint.bind(document)
+      document.elementFromPoint = () => target
+      await fireEvent.pointerDown(source, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+      await fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      await fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      document.elementFromPoint = original
+      const reorderEvents = wrapper.emitted('reorder')!
+      expect(reorderEvents).toHaveLength(1)
+      const sourceFrom = items.findIndex((item) => item.key === processed[fromIndex].key)
+      const sourceTo = items.findIndex((item) => item.key === processed[toIndex].key)
+      expect(reorderEvents[0].slice(1)).toEqual([sourceFrom, sourceTo])
+      const itemsArg = reorderEvents[0][0] as FileItem[]
+      expect(itemsArg).toHaveLength(items.length)
+      expect(itemsArg[sourceTo]?.key).toBe(processed[fromIndex].key)
+      const expectedKeys = items.map((item) => item.key)
+      const [moved] = expectedKeys.splice(sourceFrom, 1)
+      expectedKeys.splice(sourceTo, 0, moved)
+      expect(itemsArg.map((item) => item.key)).toEqual(expectedKeys)
+      expect(
+        (wrapper.emitted('update:files')![0][0] as FileItem[]).map((item) => item.key)
+      ).toEqual(expectedKeys)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it.each([
+    {
+      label: 'filtered+sorted sourceFrom<sourceTo',
+      searchText: 'doc',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k1',
+      toKey: 'k5'
+    },
+    {
+      label: 'filtered+sorted sourceFrom>sourceTo',
+      searchText: 'doc',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k5',
+      toKey: 'k2'
+    },
+    {
+      label: 'search only',
+      searchText: 'doc',
+      sortField: 'none',
+      sortOrder: 'asc',
+      fromKey: 'k1',
+      toKey: 'k5'
+    },
+    {
+      label: 'sort only',
+      searchText: '',
+      sortField: 'name',
+      sortOrder: 'asc',
+      fromKey: 'k4',
+      toKey: 'k1'
+    },
+    {
+      label: 'unfiltered and unsorted matches baseline',
+      searchText: '',
+      sortField: 'none',
+      sortOrder: 'asc',
+      fromKey: 'k2',
+      toKey: 'k4'
+    }
+  ] as const)(
+    'reports pre-move source indices on reorder: $label',
+    async ({ searchText, sortField, sortOrder, fromKey, toKey }) => {
+      const layer: FileItem[] = [
+        { key: 'k0', name: 'notes.md', type: 'file' },
+        { key: 'k1', name: 'doc-d.txt', type: 'file' },
+        { key: 'k2', name: 'doc-b.txt', type: 'file' },
+        { key: 'k3', name: 'readme.md', type: 'file' },
+        { key: 'k4', name: 'doc-a.txt', type: 'file' },
+        { key: 'k5', name: 'doc-c.txt', type: 'file' }
+      ]
+      const wrapper = render(FileManager, {
+        props: { files: layer, searchText, sortField, sortOrder, draggable: true }
+      })
+      const nameOf = (key: string) => layer.find((item) => item.key === key)!.name
+      const sourceOpt = wrapper.getByText(nameOf(fromKey)).closest('[role="option"]') as HTMLElement
+      const targetOpt = wrapper.getByText(nameOf(toKey)).closest('[role="option"]') as HTMLElement
+      const original = document.elementFromPoint.bind(document)
+      document.elementFromPoint = () => targetOpt
+      try {
+        await fireEvent.pointerDown(sourceOpt, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+        await fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+        await fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+
+      const sourceFrom = layer.findIndex((item) => item.key === fromKey)
+      const sourceTo = layer.findIndex((item) => item.key === toKey)
+      const expectedKeys = layer.map((item) => item.key)
+      const [movedKey] = expectedKeys.splice(sourceFrom, 1)
+      expectedKeys.splice(sourceTo, 0, movedKey)
+
+      const events = wrapper.emitted('reorder')!
+      expect(events).toHaveLength(1)
+      const itemsArg = events[0][0] as FileItem[]
+      expect(events[0].slice(1)).toEqual([sourceFrom, sourceTo])
+      expect(itemsArg.map((item) => item.key)).toEqual(expectedKeys)
+      expect(itemsArg[sourceTo]?.key).toBe(fromKey)
+      const nextTree = wrapper.emitted('update:files')?.[0]?.[0] as FileItem[]
+      expect(nextTree.map((item) => item.key)).toEqual(expectedKeys)
+    }
+  )
+
+  it('uses folder source indices under nested currentPath and ignores disabled or cross-container drops', async () => {
+    const nested: FileItem[] = [
+      { key: 'n3', name: 'doc-c.txt', type: 'file' },
+      { key: 'n0', name: 'misc.md', type: 'file' },
+      { key: 'n1', name: 'doc-a.txt', type: 'file', disabled: true },
+      { key: 'n2', name: 'doc-b.txt', type: 'file' },
+      { key: 'n4', name: 'doc-e.txt', type: 'file' }
+    ]
+    const tree: FileItem[] = [
+      {
+        key: 'parent',
+        name: 'parent',
+        type: 'folder',
+        children: [
+          { key: 'child', name: 'child', type: 'folder', children: nested },
+          { key: 'sibling', name: 'sibling', type: 'folder', children: [] }
+        ]
+      }
+    ]
+    const wrapper = render(FileManager, {
+      props: {
+        files: tree,
+        currentPath: ['parent', 'child'],
+        searchText: 'doc',
+        sortField: 'name',
+        sortOrder: 'asc',
+        draggable: true
+      }
+    })
+    const option = (name: string) =>
+      wrapper.getByText(name).closest('[role="option"]') as HTMLElement
+    const original = document.elementFromPoint.bind(document)
+    const dragBetween = async (source: HTMLElement, target: HTMLElement | null) => {
+      document.elementFromPoint = () => target
+      try {
+        await fireEvent.pointerDown(source, { clientX: 0, clientY: 0, button: 0, pointerId: 1 })
+        await fireEvent.pointerMove(document, { clientX: 24, clientY: 0, pointerId: 1 })
+        await fireEvent.pointerUp(document, { clientX: 24, clientY: 0, pointerId: 1 })
+      } finally {
+        document.elementFromPoint = original
+      }
+    }
+
+    await dragBetween(option('doc-e.txt'), option('doc-b.txt'))
+    const events = wrapper.emitted('reorder')!
+    expect(events).toHaveLength(1)
+    const itemsArg = events[0][0] as FileItem[]
+    expect(events[0].slice(1)).toEqual([4, 3])
+    expect(itemsArg.map((item) => item.key)).toEqual(['n3', 'n0', 'n1', 'n4', 'n2'])
+    expect(itemsArg[3]?.key).toBe('n4')
+    const next = wrapper.emitted('update:files')?.[0]?.[0] as FileItem[]
+    expect(next[0]?.children?.[0]?.children?.map((item) => item.key)).toEqual([
+      'n3',
+      'n0',
+      'n1',
+      'n4',
+      'n2'
+    ])
+    expect(next[0]?.children?.[1]?.key).toBe('sibling')
+
+    const other = render(FileManager, {
+      props: { files: [{ key: 'other', name: 'other.txt', type: 'file' }], draggable: true }
+    })
+    const otherOpt = other.getByText('other.txt').closest('[role="option"]') as HTMLElement
+    await dragBetween(option('doc-b.txt'), option('doc-a.txt'))
+    await dragBetween(option('doc-b.txt'), otherOpt)
+    other.unmount()
+    expect(wrapper.emitted('reorder')).toHaveLength(1)
+    expect(wrapper.emitted('update:files')).toHaveLength(1)
+  })
+
   it('lays out grid items with a public column count', () => {
     const { getByRole } = render(FileManager, {
       props: { files, viewMode: 'grid', gridColumns: 2 }
     })
     expect(getByRole('listbox')).toHaveStyle({ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' })
+  })
+
+  it('reads grid row gap once per measurement batch and keeps item rows valid after invalidation', async () => {
+    const makeLayer = (prefix: string): FileItem[] =>
+      Array.from({ length: 48 }, (_, i) => ({
+        key: prefix + i,
+        name: 'Item ' + String(i).padStart(3, '0'),
+        type: 'file'
+      }))
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'listbox' ? 240 : 0
+      })
+    const scrollHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'listbox') return 0
+        const spacer = this.firstElementChild as HTMLElement | null
+        return spacer ? parseInt(spacer.style.height, 10) || 0 : 0
+      })
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'option') return new DOMRect(0, 0, 120, 240)
+        const index = Number(this.dataset.optionIndex)
+        return new DOMRect(0, 0, 120, index >= 20 && index < 24 ? 60 : 72)
+      })
+    let rowGapReads = 0
+    const origGetComputedStyle = globalThis.getComputedStyle.bind(globalThis)
+    vi.stubGlobal('getComputedStyle', (el: Element) => {
+      const style = origGetComputedStyle(el)
+      if (!(el instanceof HTMLElement) || !el.classList.contains('grid')) return style
+      return new Proxy(style, {
+        get(target, prop) {
+          if (prop === 'rowGap') {
+            rowGapReads += 1
+            return '12px'
+          }
+          const value = Reflect.get(target, prop, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        }
+      })
+    })
+    try {
+      const wrapper = render(FileManager, {
+        props: {
+          files: makeLayer('a:'),
+          viewMode: 'grid',
+          gridColumns: 4,
+          sortField: 'none',
+          showHidden: true
+        }
+      })
+      await nextTick()
+      const host = wrapper.container.querySelector('[role="listbox"]') as HTMLElement
+      for (const top of [240, 480, 0, 480]) {
+        host.scrollTop = top
+        await fireEvent.scroll(host)
+        await nextTick()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await nextTick()
+      }
+      expect(rowGapReads).toBeGreaterThan(0)
+      const spacer = host.firstElementChild as HTMLElement
+      const totalHeight = parseInt(spacer.style.height, 10)
+      expect(totalHeight).toBe(11 * 84 + 72)
+      host.scrollTop = 0
+      await fireEvent.scroll(host)
+      await nextTick()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await nextTick()
+      rowGapReads = 0
+      host.scrollTop = 120
+      await fireEvent.scroll(host)
+      await nextTick()
+      expect(rowGapReads).toBe(1)
+      expect(parseInt(spacer.style.height, 10)).toBe(totalHeight)
+
+      await wrapper.rerender({
+        files: makeLayer('b:'),
+        viewMode: 'grid',
+        gridColumns: 5,
+        sortField: 'none',
+        showHidden: true
+      })
+      await nextTick()
+      host.scrollTop = 240
+      await fireEvent.scroll(host)
+      await nextTick()
+      await waitFor(() => {
+        const first = Number(
+          host.querySelector('[data-option-index]')?.getAttribute('data-option-index')
+        )
+        expect(first % 5).toBe(0)
+      })
+      const opts = Array.from(host.querySelectorAll<HTMLElement>('[data-option-index]'))
+      const start = Number(opts[0].dataset.optionIndex)
+      expect(opts.length).toBeGreaterThan(5)
+      opts.forEach((node, i) => {
+        expect(Number(node.dataset.optionIndex)).toBe(start + i)
+        expect(node.textContent).toContain('Item ' + String(start + i).padStart(3, '0'))
+      })
+    } finally {
+      vi.unstubAllGlobals()
+      rectSpy.mockRestore()
+      scrollHeightSpy.mockRestore()
+      clientHeightSpy.mockRestore()
+    }
   })
 
   it('breadcrumb shows all segments for deep path', () => {

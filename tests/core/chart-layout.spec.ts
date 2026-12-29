@@ -10,7 +10,6 @@ import {
   isNumericChartDomain,
   mapPointerToPlotPoint,
   resolveCartesianSeriesScales,
-  DEFAULT_DONUT_INNER_RADIUS_RATIO,
   PIE_OUTSIDE_RADIUS_RATIO,
   layoutAreaSeries,
   layoutBarRects,
@@ -274,6 +273,68 @@ describe('layoutAreaSeries', () => {
     expect(laidOut[1].points[1].datum).toBe(series[1].data[1])
     expect(laidOut[1].points.map((point) => point.pointIndex)).toEqual([0, 1])
   })
+
+  it('makes mixed-type x datums interactive at the shared stacked column', () => {
+    const xScale = createPointScale(['1'], [0, 100], { padding: 0 })
+    const yScale = createLinearScale([0, 10], [100, 0])
+    const series = [{ data: [{ x: 1, y: 2 }] }, { data: [{ x: '1', y: 3 }] }]
+    const stacked = stackSeriesData(series.map((item) => item.data))
+    const laidOut = layoutAreaSeries(series, xScale, yScale, {
+      curve: 'linear',
+      palette: ['#111', '#222'],
+      activeIndex: null,
+      showArea: true,
+      areaOpacity: 0.2,
+      strokeWidth: 2,
+      showPoints: true,
+      pointSize: 4,
+      pointHollow: false,
+      stacked: true,
+      fillOpacity: 0.2,
+      stackedData: stacked
+    })
+
+    expect(laidOut[1].points).toHaveLength(1)
+    expect(laidOut[1].points[0].datum).toBe(series[1].data[0])
+    expect(laidOut[1].points[0].pointIndex).toBe(0)
+    expect(laidOut[1].points[0].x).toBe(laidOut[0].points[0].x)
+  })
+
+  it('closes a plain area with the same top edge as its line', () => {
+    const xScale = createPointScale(['A', 'B', 'C'], [0, 100], { padding: 0 })
+    const yScale = createLinearScale([0, 20], [100, 0])
+    const [series] = layoutAreaSeries(
+      [
+        {
+          data: [
+            { x: 'A', y: 4 },
+            { x: 'B', y: 8 },
+            { x: 'C', y: 3 }
+          ]
+        }
+      ],
+      xScale,
+      yScale,
+      {
+        curve: 'monotone',
+        palette: ['#111'],
+        activeIndex: null,
+        showArea: true,
+        areaOpacity: 0.2,
+        strokeWidth: 2,
+        showPoints: false,
+        pointSize: 4,
+        pointHollow: false,
+        fillOpacity: 0.2
+      }
+    )
+
+    const baseline = yScale.map(0)
+    const first = series.points[0]
+    const last = series.points[series.points.length - 1]
+    const closed = `${series.linePath} L ${last.x} ${baseline} L ${first.x} ${baseline} Z`
+    expect(series.areaPath).toBe(closed)
+  })
 })
 
 describe('stackSeriesData', () => {
@@ -340,6 +401,30 @@ describe('layoutScatterPoints', () => {
     expect(points[0].fill).toBe('url(#tiger-scatter-grad-1-0)')
     expect(points[0].color).toBe('#abc')
     expect(points[0].d).toBe(getScatterPointPath('diamond', 6))
+  })
+
+  it('computes a finite size domain for 1,000,000 sized points', () => {
+    const count = 1_000_000
+    const data = Array.from({ length: count }, (_, i) => ({
+      x: i % 10,
+      y: (i * 3) % 10,
+      size: i === 0 ? 2 : i === count - 1 ? 80 : 10
+    }))
+
+    const points = layoutScatterPoints(data, xScale, yScale, {
+      pointSize: 6,
+      pointStyle: 'circle',
+      palette: ['#000'],
+      activeIndex: null,
+      hoveredIndex: null,
+      sizeScale: { minRadius: 3, maxRadius: 15 }
+    })
+
+    expect(points).toHaveLength(count)
+    expect(points[0].r).toBe(3)
+    expect(points[count - 1].r).toBe(15)
+    expect(points[Math.floor(count / 2)].r).toBeCloseTo(3 + (8 / 78) * 12, 10)
+    expect(points.every((point) => Number.isFinite(point.r))).toBe(true)
   })
 })
 
@@ -513,10 +598,10 @@ describe('layoutPieSlices', () => {
       innerWidth: 200,
       innerHeight: 200,
       labelPosition: 'outside',
-      innerRadiusRatio: DEFAULT_DONUT_INNER_RADIUS_RATIO
+      innerRadiusRatio: 0.6
     })
     expect(radii.outerRadius).toBeCloseTo(100 * PIE_OUTSIDE_RADIUS_RATIO, 5)
-    expect(radii.innerRadius).toBeCloseTo(radii.outerRadius * DEFAULT_DONUT_INNER_RADIUS_RATIO, 5)
+    expect(radii.innerRadius).toBeCloseTo(radii.outerRadius * 0.6, 5)
     expect(radii.innerRadius).toBeLessThan(radii.outerRadius * 0.72)
   })
 })
@@ -575,5 +660,105 @@ describe('layoutRadar', () => {
     expect(laid.series[0].points).toHaveLength(4)
     expect(laid.series[0].path).not.toContain('NaN')
     warn.mockRestore()
+  })
+})
+
+describe('categorical domain lookup per layout', () => {
+  it('indexes a non-linear domain once per layout while keeping mixed, duplicate and unknown keys aligned', () => {
+    const domain = Array.from({ length: 1000 }, (_, i) => String(i))
+    const xScale = createPointScale(domain, [0, 1000], { padding: 0 })
+    const yScale = createLinearScale([0, 100], [100, 0])
+    const someSpy = vi.spyOn(xScale.domain, 'some')
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    const series = [
+      {
+        data: [
+          ...domain.map((x, i) => ({ x, y: i % 100 })),
+          { x: domain[10], y: 99 },
+          { x: 'missing', y: 50 }
+        ]
+      },
+      {
+        data: [
+          ...domain.slice(0, 500).map((x, i) => ({ x: i % 2 === 0 ? i : x, y: i % 50 })),
+          { x: 'missing', y: 10 }
+        ]
+      }
+    ]
+    const lineOpts = {
+      curve: 'linear' as const,
+      palette: ['#111', '#222'],
+      activeIndex: null,
+      showArea: false,
+      areaOpacity: 0.2,
+      strokeWidth: 2,
+      showPoints: true,
+      pointSize: 4,
+      pointHollow: false
+    }
+    const line = layoutLineSeries(series, xScale, yScale, lineOpts)
+    const area = layoutAreaSeries(series, xScale, yScale, { ...lineOpts, fillOpacity: 0.2 })
+
+    expect(line[0].points).toHaveLength(1000)
+    expect(line[0].points[10].pointIndex).toBe(10)
+    expect(line[1].points).toHaveLength(500)
+    expect(line[1].points.map((point) => point.datum.y)).toEqual(
+      series[1].data.slice(0, 500).map((d) => d.y)
+    )
+    expect(area[0].points).toHaveLength(1000)
+    expect(area[1].points.map((point) => point.pointIndex)).toEqual(
+      line[1].points.map((point) => point.pointIndex)
+    )
+
+    const iterations = someSpy.mock.calls.length * xScale.domain.length
+    someSpy.mockRestore()
+
+    const barScale = createBandScale(domain, [0, 1000], { paddingInner: 0.1, paddingOuter: 0.1 })
+    const bars = layoutBarRects(
+      [
+        { x: 10, y: 5 },
+        { x: '10', y: 6 },
+        { x: 'unknown', y: 7 }
+      ],
+      barScale,
+      yScale,
+      { palette: ['#111'], innerWidth: 1000 }
+    )
+    expect(bars).toHaveLength(2)
+    expect(bars[0].index).toBe(0)
+    expect(bars[1].index).toBe(1)
+    expect(bars[1].x - bars[0].x).toBeCloseTo(bars[0].width, 6)
+
+    // Caller mutates scale.domain in place: the next layout must build a fresh index.
+    domain.push('LATE')
+    const customScale = {
+      type: 'point' as const,
+      domain,
+      range: [0, 1000] as [number, number],
+      map: (value: string | number) => (String(value) === 'LATE' ? 777 : 12)
+    }
+    const afterMutate = layoutLineSeries(
+      [
+        {
+          data: [
+            { x: 'LATE', y: 8 },
+            { x: 'still-unknown', y: 9 }
+          ]
+        }
+      ],
+      customScale,
+      yScale,
+      lineOpts
+    )
+    expect(afterMutate[0].points).toHaveLength(1)
+    expect(afterMutate[0].points[0].datum.x).toBe('LATE')
+    expect(afterMutate[0].points[0].x).toBe(777)
+    expect(
+      warnSpy.mock.calls.some((args) => String(args[0]).includes('not in the scale domain'))
+    ).toBe(true)
+    warnSpy.mockRestore()
+
+    expect(iterations).toBeLessThan(20000)
   })
 })

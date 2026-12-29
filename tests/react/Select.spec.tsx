@@ -5,12 +5,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import { Select, type SelectRef } from '@expcat/tigercat-react/Select'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
 import { Modal } from '@expcat/tigercat-react/Modal'
+import {
+  getSelectVirtualRowHeight,
+  scrollTopForVirtualAlign,
+  variableSizeStrategy,
+  type SelectOptionSlotContext
+} from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils/react'
@@ -182,6 +188,52 @@ describe('Select', () => {
     vi.useRealTimers()
   })
 
+  it.each([false, true])(
+    'keeps the mapped option instance when others disappear (remote=%s)',
+    (remote) => {
+      let mounts = 0
+      function OptionContent({ label }: { label: string }) {
+        const [instance] = useState(() => ++mounts)
+        return <span data-instance={instance}>{label}</span>
+      }
+
+      const beta = { label: 'Beta', value: 'same', id: 'beta' }
+      const options = [
+        { label: 'Letters', options: [{ label: 'Alpha', value: 'same', id: 'alpha' }, beta] }
+      ]
+      const props = {
+        searchable: true,
+        remote,
+        optionFields: { label: 'label' },
+        renderOption: ({ label }: SelectOptionSlotContext) => <OptionContent label={label} />
+      }
+      const { getByRole, queryByRole, rerender } = render(<Select {...props} options={options} />)
+      fireEvent.click(getByRole('combobox'))
+      const original = getByRole('option', { name: 'Beta' })
+      const content = original.firstElementChild
+      const instance = content?.getAttribute('data-instance')
+      expect(instance).toBeTruthy()
+
+      fireEvent.change(getByRole('combobox'), { target: { value: 'Beta' } })
+      if (remote) {
+        expect(getByRole('option', { name: 'Alpha' })).toBeInTheDocument()
+        rerender(
+          <Select
+            {...props}
+            options={[{ label: 'Letters', options: [{ ...beta, label: 'Beta updated' }] }]}
+          />
+        )
+      }
+
+      expect(queryByRole('option', { name: 'Alpha' })).toBeNull()
+      const surviving = getByRole('option', { name: remote ? 'Beta updated' : 'Beta' })
+      expect(getByRole('group', { name: 'Letters' })).toContainElement(surviving)
+      expect(surviving).toBe(original)
+      expect(surviving.firstElementChild).toBe(content)
+      expect(surviving.firstElementChild).toHaveAttribute('data-instance', instance)
+    }
+  )
+
   it('clears multiple search after selecting by default', async () => {
     const user = userEvent.setup()
     const { getByRole, queryByRole } = render(
@@ -248,6 +300,68 @@ describe('Select', () => {
     expect(
       last === 42 || last?.value === 42 || validator.mock.calls.some((call) => call.includes(42))
     ).toBe(true)
+  })
+
+  it('distinguishes null and empty string field values in a named FormItem', async () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    function Harness() {
+      const [form, setForm] = useState<Record<string, unknown>>({ choice: null })
+      return (
+        <>
+          <button type="button" onClick={() => setForm({ choice: '' })}>
+            Set empty string
+          </button>
+          <Form value={form} onChange={setForm}>
+            <FormItem name="choice" label="City">
+              <Select options={emptyOptions} placeholder="Choose a value" />
+            </FormItem>
+          </Form>
+        </>
+      )
+    }
+    const { container, getByRole, getByText } = render(<Harness />)
+    const trigger = getByRole('combobox')
+    const hidden = () => container.querySelector('input[type="hidden"]') as HTMLInputElement
+    expect(trigger).toHaveTextContent('Choose a value')
+    expect(hidden().value).toBe('')
+    fireEvent.click(trigger)
+    expect(container.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(0)
+    fireEvent.click(getByText('Set empty string'))
+    expect(trigger).toHaveTextContent('Empty choice')
+    expect(getByRole('option', { name: 'Empty choice' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(getByRole('option', { name: 'Option 1' }))
+    expect(trigger).toHaveTextContent('Option 1')
+    expect(hidden().value).toBe('1')
+  })
+
+  it('keeps unset undefined fields and explicit Select props aligned with FormItem', () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    const { getByRole, rerender } = render(
+      <Form value={{}}>
+        <FormItem name="choice" label="City">
+          <Select options={emptyOptions} defaultValue="1" placeholder="Choose a value" />
+        </FormItem>
+      </Form>
+    )
+    expect(getByRole('combobox')).toHaveTextContent('Empty choice')
+
+    rerender(
+      <Form value={{ choice: '' }}>
+        <FormItem name="choice" label="City">
+          <Select options={emptyOptions} value={null} placeholder="Choose a value" />
+        </FormItem>
+      </Form>
+    )
+    expect(getByRole('combobox')).toHaveTextContent('Choose a value')
+
+    rerender(
+      <Form value={{ choice: '2' }}>
+        <FormItem name="choice" label="City">
+          <Select options={emptyOptions} value="" placeholder="Choose a value" />
+        </FormItem>
+      </Form>
+    )
+    expect(getByRole('combobox')).toHaveTextContent('Empty choice')
   })
 
   it('serializes the current value through a hidden input', () => {
@@ -436,5 +550,136 @@ describe('Select', () => {
     await user.click(getByRole('combobox'))
     const reopened = document.body.querySelector('input[role="combobox"]') as HTMLInputElement
     expect(reopened.value).toBe('')
+  })
+
+  it('mounts only viewport rows plus a detached active row when active is far offscreen', async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ label: `Option ${i}`, value: `${i}` }))
+    const { getByRole, getAllByRole } = render(
+      <Select options={many} virtual listHeight={256} aria-label="Far active" />
+    )
+    fireEvent.click(getByRole('combobox'))
+    const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+    await waitFor(() => {
+      expect(getAllByRole('option').length).toBeGreaterThan(0)
+      expect(
+        list.closest('[data-positioned="true"]') !== null || list.style.visibility !== 'hidden'
+      ).toBe(true)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    list.scrollTop = 39000
+    fireEvent.scroll(list)
+    await waitFor(() => {
+      expect(getAllByRole('option')).toHaveLength(18)
+    })
+    const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
+    const matches = getAllByRole('option').filter((node) => node.id === activeId)
+    expect(activeId).toBeTruthy()
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toHaveTextContent('Option 0')
+    expect(matches[0]).toHaveAttribute('data-active')
+  })
+
+  it('aligns End in grouped virtual list using variable row offsets', async () => {
+    const groups = Array.from({ length: 60 }, (_, i) => ({
+      label: `Group ${i}`,
+      options: [{ label: `Option ${i}`, value: `v${i}` }]
+    }))
+    const { getByRole } = render(
+      <Select options={groups} virtual listHeight={256} size="md" aria-label="Grouped virtual" />
+    )
+    const trigger = getByRole('combobox')
+    fireEvent.click(trigger)
+    await waitFor(() => expect(getByRole('listbox')).toBeInTheDocument())
+    const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+    list.scrollTop = 0
+    fireEvent.keyDown(trigger, { key: 'End' })
+    const rows = groups.flatMap((_group) => [
+      { kind: 'group' as const },
+      { kind: 'option' as const }
+    ])
+    const strategy = variableSizeStrategy(
+      (index) => getSelectVirtualRowHeight('md', rows[index]?.kind),
+      rows.length
+    )
+    const lastRowIndex = rows.length - 1
+    const expected = scrollTopForVirtualAlign({
+      scrollTop: 0,
+      viewport: 256,
+      offset: strategy.getItemOffset(lastRowIndex),
+      size: strategy.getItemHeight(lastRowIndex),
+      align: 'auto'
+    })
+    expect(expected).toBe(4064)
+    expect(list.scrollTop).toBe(expected)
+    expect(getByRole('option', { name: 'Option 59' })).toHaveAttribute('data-active')
+  })
+
+  it('does not render a detached active row when active is inside the window', () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ label: `Option ${i}`, value: `${i}` }))
+    const { getByRole, getAllByRole } = render(
+      <Select options={many} virtual listHeight={256} aria-label="Near active" />
+    )
+    fireEvent.click(getByRole('combobox'))
+    const options = getAllByRole('option')
+    expect(options).toHaveLength(12)
+    expect(options.filter((node) => node.hasAttribute('data-active'))).toHaveLength(1)
+    const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
+    expect(options[0].id).toBe(activeId)
+  })
+
+  it('keeps mixed ungrouped options and creatable rows outside role=group', () => {
+    const options = [
+      {
+        label: 'G1',
+        options: [
+          { label: 'a', value: 'a' },
+          { label: 'b', value: 'b' }
+        ]
+      },
+      { label: 'c', value: 'c' },
+      { label: 'd', value: 'd' }
+    ]
+    const { getByRole } = render(
+      <Select
+        options={options}
+        searchable
+        creatable
+        filterOption={() => true}
+        listHeight={1000}
+        aria-label="Mixed"
+      />
+    )
+    fireEvent.click(getByRole('combobox'))
+    const listbox = getByRole('listbox')
+    expect(getByRole('group', { name: 'G1' })).toContainElement(getByRole('option', { name: 'a' }))
+    expect(getByRole('group', { name: 'G1' })).toContainElement(getByRole('option', { name: 'b' }))
+    expect(getByRole('option', { name: 'c' }).parentElement).toBe(listbox)
+    expect(getByRole('option', { name: 'd' }).parentElement).toBe(listbox)
+
+    fireEvent.change(getByRole('combobox'), { target: { value: 'zz' } })
+    expect(getByRole('group', { name: 'G1' })).toContainElement(getByRole('option', { name: 'a' }))
+    expect(getByRole('option', { name: 'Create "zz"' }).parentElement).toBe(listbox)
+
+    fireEvent.change(getByRole('combobox'), { target: { value: '' } })
+    expect(getByRole('option', { name: 'c' }).parentElement).toBe(listbox)
+  })
+
+  it('keeps groups with the same label as separate role=group containers', () => {
+    const options = [
+      { label: 'G', options: [{ label: 'x1', value: 'x1' }] },
+      { label: 'solo', value: 'solo' },
+      { label: 'G', options: [{ label: 'x2', value: 'x2' }] }
+    ]
+    const { getByRole, getAllByRole } = render(
+      <Select options={options} listHeight={1000} aria-label="Same name" />
+    )
+    fireEvent.click(getByRole('combobox'))
+    const groups = getAllByRole('group')
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toContainElement(getByRole('option', { name: 'x1' }))
+    expect(groups[0]).not.toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).not.toContainElement(getByRole('option', { name: 'x1' }))
+    expect(getByRole('option', { name: 'solo' }).parentElement).toBe(getByRole('listbox'))
   })
 })

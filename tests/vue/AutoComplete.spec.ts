@@ -31,8 +31,6 @@ const cityOptions = [
   { label: '深圳 Shenzhen', value: 'shenzhen' }
 ]
 
-const jumpOptions = [{ label: 'Apple', value: 'app' }]
-
 describe('AutoComplete', () => {
   it('renders a combobox input', () => {
     const { getByRole } = render(AutoComplete, {
@@ -70,28 +68,6 @@ describe('AutoComplete', () => {
     expect(getByRole('listbox')).toBeInTheDocument()
   })
 
-  it('does not rewrite the query to a matching option label while typing', async () => {
-    const Wrapper = defineComponent({
-      setup() {
-        const value = ref<string | number | undefined>()
-        return () =>
-          h(AutoComplete, {
-            modelValue: value.value,
-            options: jumpOptions,
-            'aria-label': 'Fruit',
-            'onUpdate:modelValue': (next: string | number | undefined) => {
-              value.value = next
-            }
-          })
-      }
-    })
-    const { getByRole } = render(Wrapper)
-    const input = getByRole('combobox')
-    await fireEvent.focus(input)
-    await fireEvent.update(input, 'app')
-    expect(input).toHaveValue('app')
-  })
-
   it('commits the option value and shows its label on click', async () => {
     const { getByRole, emitted } = render(AutoComplete, {
       props: { options: cityOptions, 'aria-label': 'City' }
@@ -105,6 +81,7 @@ describe('AutoComplete', () => {
   })
 
   it('keeps typing beijing as beijing until an option is chosen', async () => {
+    const onModelValue = vi.fn()
     const Wrapper = defineComponent({
       setup() {
         const value = ref<string | number | undefined>()
@@ -114,18 +91,23 @@ describe('AutoComplete', () => {
             options: cityOptions,
             'aria-label': 'City',
             'onUpdate:modelValue': (next: string | number | undefined) => {
+              onModelValue(next)
               value.value = next
             }
           })
       }
     })
-    const { getByRole } = render(Wrapper)
+    const { getByRole, queryByRole } = render(Wrapper)
     const input = getByRole('combobox')
     await fireEvent.focus(input)
     await fireEvent.update(input, 'beijing')
     expect(input).toHaveValue('beijing')
+    expect(onModelValue).not.toHaveBeenCalled()
     await fireEvent.click(getByRole('option', { name: '北京 Beijing' }))
     expect(input).toHaveValue('北京 Beijing')
+    expect(onModelValue).toHaveBeenCalledWith('beijing')
+    expect(queryByRole('listbox')).not.toBeInTheDocument()
+    expect(input).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('uses defaultValue and defaultSearchValue when modelValue is omitted', async () => {
@@ -314,16 +296,121 @@ describe('AutoComplete', () => {
     expect(getByRole('option', { name: 'Apple' })).toHaveAttribute('data-active', 'true')
   })
 
+  it('selects the hovered option by id after the results are reordered', async () => {
+    const first = { id: 'first', label: 'Apple', value: 'fruit' }
+    const second = { id: 'second', label: 'Banana', value: 'fruit' }
+    const refreshed = { ...second, label: 'Banana refreshed' }
+    const onChange = vi.fn()
+    const onSelect = vi.fn()
+    const props = {
+      'aria-label': 'Fruit',
+      'onUpdate:modelValue': onChange,
+      onSelect,
+      defaultActiveFirstOption: false
+    }
+    const { getByRole, rerender } = render(AutoComplete, {
+      props: { ...props, options: [first, second] }
+    })
+    const input = getByRole('combobox')
+    await fireEvent.focus(input)
+    await fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Apple' }).id
+    )
+    const banana = getByRole('option', { name: 'Banana' })
+    await fireEvent.mouseEnter(banana)
+    expect(input).toHaveAttribute('aria-activedescendant', banana.id)
+
+    await rerender({ options: [refreshed, first] })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: refreshed.label }).id
+    )
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onChange.mock.calls).toEqual([['fruit']])
+    expect(onSelect.mock.calls).toEqual([['fruit', refreshed]])
+    expect(onChange.mock.invocationCallOrder[0]).toBeLessThan(onSelect.mock.invocationCallOrder[0])
+  })
+
+  it('uses the keyboard identity when an external query replaces the hovered query', async () => {
+    const first = { id: 'a', label: 'Pear Alpha', value: 'a' }
+    const second = { id: 'b', label: 'Pear Beta', value: 'b' }
+    const onSelect = vi.fn()
+    const { getByRole, rerender } = render(AutoComplete, {
+      props: { 'aria-label': 'Fruit', options: [first, second], onSelect, searchValue: 'pea' }
+    })
+    const input = getByRole('combobox')
+    await fireEvent.focus(input)
+    await fireEvent.keyDown(input, { key: 'Home' })
+    const beta = getByRole('option', { name: second.label })
+    await fireEvent.mouseEnter(beta)
+    expect(input).toHaveAttribute('aria-activedescendant', beta.id)
+    await fireEvent.mouseLeave(getByRole('listbox'))
+
+    await rerender({ searchValue: 'pear' })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: first.label }).id
+    )
+    await rerender({ searchValue: 'pea', options: [second, first] })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: first.label }).id
+    )
+    expect(onSelect).not.toHaveBeenCalled()
+    await fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect.mock.calls).toEqual([['a', first]])
+  })
+
   it('honors a controlled searchValue', async () => {
-    const { getByRole, emitted } = render(AutoComplete, {
-      props: { options, searchValue: 'Ban', 'aria-label': 'Fruit' }
+    const candidates = [...options, { label: 'Banana Split', value: 'split' }]
+    const predicate = vi.fn((query: string, option: { label: string }) =>
+      option.label.startsWith(query)
+    )
+    const { getByRole, emitted, rerender } = render(AutoComplete, {
+      props: {
+        options: candidates,
+        searchValue: 'Ban',
+        filterOption: predicate,
+        'aria-label': 'Fruit'
+      }
     })
     const input = getByRole('combobox')
     expect(input).toHaveValue('Ban')
     await fireEvent.focus(input)
+    await fireEvent.keyDown(input, { key: 'End' })
+    predicate.mockClear()
+
     await fireEvent.update(input, 'Bana')
+    expect(input).toHaveValue('Ban')
     expect(emitted()['update:searchValue']?.at(-1)).toEqual(['Bana'])
     expect(emitted()['search-change']).toBeUndefined()
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Banana Split' }).id
+    )
+    expect(predicate).not.toHaveBeenCalled()
+
+    await rerender({ searchValue: 'Bana' })
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Banana', exact: true }).id
+    )
+    expect(predicate.mock.calls).toEqual(candidates.map((candidate) => ['Bana', candidate]))
+
+    await fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    predicate.mockClear()
+    await fireEvent.update(input, 'Banaz')
+    expect(input).toHaveValue('Bana')
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      getByRole('option', { name: 'Banana', exact: true }).id
+    )
+    expect(predicate).not.toHaveBeenCalled()
   })
 
   it('shows loading instead of empty when filterOption is false', async () => {
@@ -461,14 +548,16 @@ describe('AutoComplete', () => {
   })
 
   it('uses a custom filter and keeps all options when filterOption is false', async () => {
-    const customFilter = (input: string, option: { label: string }) =>
+    const customFilter = vi.fn((input: string, option: { label: string }) =>
       option.label.startsWith(input)
+    )
     const { getByRole, getByText, queryByText, rerender } = render(AutoComplete, {
       props: { options, filterOption: customFilter, 'aria-label': 'Fruit' }
     })
     const input = getByRole('combobox')
     await fireEvent.focus(input)
     await fireEvent.update(input, 'Ch')
+    expect(customFilter.mock.calls).toEqual(options.map((option) => ['Ch', option]))
     expect(getByText('Cherry')).toBeInTheDocument()
     expect(queryByText('Apple')).not.toBeInTheDocument()
     await rerender({ options, filterOption: false, 'aria-label': 'Fruit' })

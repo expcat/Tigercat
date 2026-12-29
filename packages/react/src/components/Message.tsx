@@ -7,7 +7,6 @@ import {
   type MessagePromisePhases
 } from '@expcat/tigercat-core'
 
-export { MessageContainer } from './MessageContainer'
 export type { MessageContainerProps } from './MessageContainer'
 
 function open(type: 'info' | 'success' | 'warning' | 'error' | 'loading', options: MessageOptions) {

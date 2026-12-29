@@ -6,7 +6,7 @@ import type { UploadFile, UploadFileStatus, UploadRejectedFile } from '../types/
 import { classNames } from './class-names'
 import { isBrowser } from './env'
 import { formatBytes, getFileExtensionName } from './file-utils'
-import { resolveButtonClasses } from './button-utils'
+import { isNodeOfAnyRealm } from './node-realm'
 
 export type UploadStatusIconSize = 'sm' | 'lg'
 
@@ -173,7 +173,7 @@ function isNodeInside(
   node: EventTarget | null | undefined
 ): boolean {
   if (!root || !node) return false
-  if (!(root instanceof Node) || !(node instanceof Node)) return false
+  if (!isNodeOfAnyRealm(root) || !isNodeOfAnyRealm(node)) return false
   return root.contains(node)
 }
 
@@ -313,15 +313,6 @@ export function validateFileSize(file: File, maxSize?: number): boolean {
  */
 export function formatFileSize(bytes: number): string {
   return formatBytes(bytes, { precision: 2 })
-}
-
-/**
- * Get upload button classes
- * @param disabled - Whether the button is disabled
- * @returns Complete button class string
- */
-export function getUploadButtonClasses(disabled: boolean): string {
-  return resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })
 }
 
 /**
@@ -528,34 +519,77 @@ export interface UploadPreviewUrlCache {
   get(file: UploadFile): string | undefined
   sync(files: UploadFile[]): void
   dispose(): void
+  /** Keep a cached URL alive while used outside the list (such as an open preview). */
+  retain?(url: string): void
+  /** Release a previously retained URL; retired URLs are revoked once unretained. */
+  release?(url: string): void
 }
 
 export function createUploadPreviewUrlCache(): UploadPreviewUrlCache {
-  const urls = new Map<string, string>()
+  const urls = new Map<string, { file: File; url: string }>()
+  const retiredUrls = new Set<string>()
+  const retainedCounts = new Map<string, number>()
+
+  const revokeUrl = (url: string) => {
+    if (isBrowser()) URL.revokeObjectURL(url)
+  }
+
+  const removeUrl = (uid: string) => {
+    const entry = urls.get(uid)
+    if (!entry) return
+    urls.delete(uid)
+    if ((retainedCounts.get(entry.url) ?? 0) > 0) {
+      retiredUrls.add(entry.url)
+    } else {
+      revokeUrl(entry.url)
+    }
+  }
 
   return {
     get(file) {
-      return urls.get(file.uid) ?? file.url
+      return file.url ?? urls.get(file.uid)?.url
     },
     sync(files) {
       const active = new Set(files.map((file) => file.uid))
-      urls.forEach((url, uid) => {
+      urls.forEach((_entry, uid) => {
         if (!active.has(uid)) {
-          if (isBrowser()) URL.revokeObjectURL(url)
-          urls.delete(uid)
+          removeUrl(uid)
         }
       })
       if (!isBrowser()) return
       for (const file of files) {
-        if (file.url || !file.file || urls.has(file.uid) || !isImageUploadFile(file)) continue
-        urls.set(file.uid, URL.createObjectURL(file.file))
+        if (file.url || !file.file) {
+          removeUrl(file.uid)
+          continue
+        }
+        if (urls.get(file.uid)?.file === file.file) continue
+        removeUrl(file.uid)
+        if (isImageUploadFile(file)) {
+          urls.set(file.uid, { file: file.file, url: URL.createObjectURL(file.file) })
+        }
       }
     },
     dispose() {
       if (isBrowser()) {
-        urls.forEach((url) => URL.revokeObjectURL(url))
+        const all = new Set<string>(retiredUrls)
+        urls.forEach((entry) => all.add(entry.url))
+        all.forEach((url) => URL.revokeObjectURL(url))
       }
       urls.clear()
+      retiredUrls.clear()
+      retainedCounts.clear()
+    },
+    retain(url) {
+      retainedCounts.set(url, (retainedCounts.get(url) ?? 0) + 1)
+    },
+    release(url) {
+      const next = (retainedCounts.get(url) ?? 0) - 1
+      if (next > 0) {
+        retainedCounts.set(url, next)
+        return
+      }
+      retainedCounts.delete(url)
+      if (retiredUrls.delete(url)) revokeUrl(url)
     }
   }
 }

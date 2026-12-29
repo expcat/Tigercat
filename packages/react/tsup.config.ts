@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsup'
 import {
   buildFrameworkTsupEntries,
+  createLazyLoadingBarHostPlugin,
   loadPublicComponentExports
 } from '../../scripts/lib/public-components.mjs'
 
@@ -31,5 +32,6 @@ export default defineConfig({
     )
   },
   splitting: true,
+  esbuildPlugins: [createLazyLoadingBarHostPlugin()],
   external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime']
 })

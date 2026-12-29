@@ -187,15 +187,40 @@ export const MarkdownEditor = forwardRef<HTMLTextAreaElement, MarkdownEditorProp
       textareaRef.current.focus()
     })
 
-    const [previewHtml, setPreviewHtml] = useState(() =>
-      renderMarkdownToHtml(currentValue, renderer)
-    )
+    const [previewState, setPreviewState] = useState(() => ({
+      html: showPreview ? renderMarkdownToHtml(currentValue, renderer) : '',
+      value: currentValue,
+      renderer,
+      showPreview
+    }))
+    if (showPreview !== previewState.showPreview) {
+      setPreviewState({
+        html: showPreview ? renderMarkdownToHtml(currentValue, renderer) : '',
+        value: currentValue,
+        renderer,
+        showPreview
+      })
+    }
+    const previewHtml = previewState.html
     useEffect(() => {
+      if (!showPreview) return
+      if (
+        previewState.value === currentValue &&
+        previewState.renderer === renderer &&
+        previewState.showPreview === showPreview
+      ) {
+        return
+      }
       const handle = window.setTimeout(() => {
-        setPreviewHtml(renderMarkdownToHtml(currentValue, renderer))
+        setPreviewState({
+          html: renderMarkdownToHtml(currentValue, renderer),
+          value: currentValue,
+          renderer,
+          showPreview: true
+        })
       }, 200)
       return () => window.clearTimeout(handle)
-    }, [currentValue, renderer])
+    }, [currentValue, previewState, renderer, showPreview])
 
     const containerStyle = useMemo<React.CSSProperties>(() => {
       const parsedHeight = parseMarkdownHeight(height)

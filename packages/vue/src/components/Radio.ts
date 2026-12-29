@@ -26,8 +26,10 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { RadioGroupKey, type RadioGroupContext } from './RadioGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { isEventOfAnyRealm } from '../utils/event-realm'
 
 export interface VueRadioProps {
   value: string | number
@@ -77,7 +79,8 @@ export const Radio = defineComponent({
     }
   },
   emits: {
-    change: (value: boolean, event: Event) => typeof value === 'boolean' && event instanceof Event,
+    change: (value: boolean, event: Event) =>
+      typeof value === 'boolean' && isEventOfAnyRealm(event),
     'update:modelValue': (value: boolean) => typeof value === 'boolean'
   },
   setup(props, { slots, emit, attrs, expose }) {
@@ -213,6 +216,7 @@ export const Radio = defineComponent({
         'input[type="radio"][name="' + CSS.escape(name) + '"]'
       )
       nodes.forEach((input) => {
+        if (input.form !== target.form) return
         input.checked = expected !== undefined && input.value === String(expected)
       })
     }
@@ -272,10 +276,13 @@ export const Radio = defineComponent({
       const children = slots.default?.()
 
       if (!children) {
-        return h('span', { ref: rootRef, class: rootClass, style: rootStyle }, [input, visual])
+        return h('span', { ref: rootRef, class: rootClass, ...styleProp(rootStyle) }, [
+          input,
+          visual
+        ])
       }
 
-      return h('label', { ref: rootRef, class: rootClass, style: rootStyle }, [
+      return h('label', { ref: rootRef, class: rootClass, ...styleProp(rootStyle) }, [
         input,
         visual,
         h('span', { class: labelClasses.value }, children)

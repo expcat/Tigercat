@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import {
   captureActiveElement,
   focusElement,
@@ -15,6 +15,8 @@ import {
   focusFirstMenuItem,
   focusFirstMenuItemWhenVisible
 } from '@expcat/tigercat-core'
+import { restoreDropdownFocus } from '../../packages/core/src/internal/dropdown-focus'
+import { createAdoptedElement } from '../utils/foreign-node'
 
 describe('focus-utils', () => {
   let cleanup: HTMLElement[] = []
@@ -27,6 +29,7 @@ describe('focus-utils', () => {
   }
 
   afterEach(() => {
+    vi.restoreAllMocks()
     cleanup.forEach((el) => el.remove())
     cleanup = []
   })
@@ -45,23 +48,22 @@ describe('focus-utils', () => {
       expect(captureActiveElement(iframe.contentDocument!)).toBe(button)
     })
 
-    it('returns false for null', () => {
+    it('returns true for an element adopted from another document', () => {
+      // Created by another document and moved into this one: its prototypes stay in
+      // the other realm, so every instanceof here fails while ownerDocument is ours.
+      const adopted = createAdoptedElement('button')
+      document.body.appendChild(adopted)
+      cleanup.push(adopted)
+      expect(adopted instanceof Element).toBe(false)
+      expect(adopted.ownerDocument).toBe(document)
+      expect(isHTMLElement(adopted)).toBe(true)
+    })
+
+    it('returns false for null, undefined, plain objects, strings, and numbers', () => {
       expect(isHTMLElement(null)).toBe(false)
-    })
-
-    it('returns false for undefined', () => {
       expect(isHTMLElement(undefined)).toBe(false)
-    })
-
-    it('returns false for plain objects', () => {
       expect(isHTMLElement({})).toBe(false)
-    })
-
-    it('returns false for strings', () => {
       expect(isHTMLElement('div')).toBe(false)
-    })
-
-    it('returns false for numbers', () => {
       expect(isHTMLElement(123)).toBe(false)
     })
   })
@@ -109,19 +111,18 @@ describe('focus-utils', () => {
       expect(document.activeElement).toBe(btn)
     })
 
-    it('returns false for null', () => {
+    it('returns false for null and undefined', () => {
       expect(focusElement(null)).toBe(false)
-    })
-
-    it('returns false for undefined', () => {
       expect(focusElement(undefined)).toBe(false)
     })
 
     it('supports preventScroll option', () => {
       const btn = createElement('button')
+      const focusSpy = vi.spyOn(btn, 'focus')
       const result = focusElement(btn, { preventScroll: true })
       expect(result).toBe(true)
       expect(document.activeElement).toBe(btn)
+      expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
     })
 
     it('returns false for element without focus method', () => {
@@ -140,40 +141,35 @@ describe('focus-utils', () => {
   })
 
   describe('focusFirst', () => {
-    it('focuses the first non-null candidate', () => {
-      const btn = createElement('button')
-      const focused = focusFirst([null, undefined, btn])
-      expect(focused).toBe(btn)
-      expect(document.activeElement).toBe(btn)
+    it('focuses and returns the first valid candidate', () => {
+      const first = createElement('button')
+      const second = createElement('button')
+
+      second.focus()
+      expect(focusFirst([first, second])).toBe(first)
+      expect(document.activeElement).toBe(first)
+
+      second.focus()
+      expect(focusFirst([null, undefined, first, second])).toBe(first)
+      expect(document.activeElement).toBe(first)
+
+      second.focus()
+      expect(focusFirst([null, null, undefined, first])).toBe(first)
+      expect(document.activeElement).toBe(first)
     })
 
-    it('returns the focused element', () => {
-      const btn1 = createElement('button')
-      const btn2 = createElement('button')
-      const focused = focusFirst([btn1, btn2])
-      expect(focused).toBe(btn1)
-    })
-
-    it('skips null and undefined candidates', () => {
-      const btn = createElement('button')
-      const focused = focusFirst([null, null, undefined, btn])
-      expect(focused).toBe(btn)
-    })
-
-    it('returns null when no candidates can be focused', () => {
-      const focused = focusFirst([null, undefined])
-      expect(focused).toBe(null)
-    })
-
-    it('returns null for empty array', () => {
-      const focused = focusFirst([])
-      expect(focused).toBe(null)
+    it('returns null for empty or all-nullish candidates', () => {
+      expect(focusFirst([])).toBe(null)
+      expect(focusFirst([null, undefined])).toBe(null)
     })
 
     it('supports preventScroll option', () => {
       const btn = createElement('button')
+      const focusSpy = vi.spyOn(btn, 'focus')
       const focused = focusFirst([btn], { preventScroll: true })
       expect(focused).toBe(btn)
+      expect(document.activeElement).toBe(btn)
+      expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
     })
   })
 
@@ -193,11 +189,8 @@ describe('focus-utils', () => {
       expect(document.activeElement).toBe(a)
     })
 
-    it('returns false when previous is null', () => {
+    it('returns false when previous is null or undefined', () => {
       expect(restoreFocus(null)).toBe(false)
-    })
-
-    it('returns false when previous is undefined', () => {
       expect(restoreFocus(undefined)).toBe(false)
     })
 
@@ -208,46 +201,24 @@ describe('focus-utils', () => {
 
       createElement('button').focus()
 
+      const focusSpy = vi.spyOn(btn, 'focus')
       const restored = restoreFocus(captured, { preventScroll: true })
       expect(restored).toBe(true)
       expect(document.activeElement).toBe(btn)
+      expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
     })
   })
 
   describe('integration scenarios', () => {
-    it('handles modal focus trap pattern', () => {
-      // Simulate: save focus → open modal → close modal → restore focus
-      const trigger = createElement('button')
-      trigger.focus()
+    it('leaves outside focus in place when Escape dismisses an initially open dropdown', () => {
+      const trigger = createElement()
+      const menu = createElement('div')
+      const outside = createElement()
+      outside.focus()
 
-      // Save focus before opening modal
-      const savedFocus = captureActiveElement(document)
-      expect(savedFocus).toBe(trigger)
+      restoreDropdownFocus(restoreFocus, null, menu, trigger)
 
-      // Modal opens, focus moves to modal content
-      const modalButton = createElement('button')
-      focusElement(modalButton)
-      expect(document.activeElement).toBe(modalButton)
-
-      // Modal closes, restore focus
-      const restored = restoreFocus(savedFocus)
-      expect(restored).toBe(true)
-      expect(document.activeElement).toBe(trigger)
-    })
-
-    it('handles dropdown focus pattern', () => {
-      const trigger = createElement('button')
-      const option1 = createElement('button')
-      const option2 = createElement('button')
-      const option3 = createElement('button')
-
-      // Focus trigger
-      focusElement(trigger)
-      expect(document.activeElement).toBe(trigger)
-
-      // Open dropdown, focus first option
-      const focused = focusFirst([option1, option2, option3])
-      expect(focused).toBe(option1)
+      expect(document.activeElement).toBe(outside)
     })
   })
 

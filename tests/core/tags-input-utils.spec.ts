@@ -5,6 +5,7 @@ import {
   extractTagCandidates,
   formatRemoveTagLabel,
   getTagsArrowDelta,
+  moveTag,
   removeTagAt,
   resolveTagsPaste,
   splitTagInput
@@ -63,13 +64,16 @@ describe('tags-input-utils', () => {
       })
     })
 
-    it('rejects duplicates by default and allows them when configured', () => {
+    it('rejects duplicates with or without max and allows them when configured', () => {
       expect(addTags(['a'], ['a', 'b'])).toEqual({
         tags: ['a', 'b'],
         added: ['b'],
         rejected: ['a'],
         rejections: [{ tag: 'a', reason: 'duplicate' }]
       })
+      expect(addTags(['a'], ['a', 'b'], { max: 2 }).rejections).toEqual([
+        { tag: 'a', reason: 'duplicate' }
+      ])
       expect(addTags(['a'], ['a'], { allowDuplicates: true })).toEqual({
         tags: ['a', 'a'],
         added: ['a'],
@@ -104,10 +108,11 @@ describe('tags-input-utils', () => {
   })
 
   describe('removeTagAt', () => {
-    it('removes by index and ignores out-of-range indices', () => {
+    it('removes and moves tags by index and ignores out-of-range indices', () => {
       expect(removeTagAt(['a', 'b', 'c'], 1)).toEqual(['a', 'c'])
       expect(removeTagAt(['a'], 5)).toEqual(['a'])
       expect(removeTagAt(['a'], -1)).toEqual(['a'])
+      expect(moveTag(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
     })
   })
 

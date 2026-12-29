@@ -1,7 +1,6 @@
 import React, {
   useRef,
   useEffect,
-  useLayoutEffect,
   useCallback,
   useMemo,
   useId,
@@ -27,8 +26,6 @@ import {
   sliderValuesEqual,
   sliderApplyThumbValue,
   sliderPickRangeThumb,
-  sliderThumbInsetStyle,
-  sliderRangeFillStyle,
   sliderSortRange,
   sliderDisplayValue,
   sliderNormalizeValue,
@@ -58,6 +55,16 @@ export interface SliderProps
   onChange?: (value: number | [number, number]) => void
   name?: string
   onPointerDown?: React.PointerEventHandler<Element>
+}
+
+function sliderInlineInsets(start: number, end: number): string {
+  return `${start}% ${100 - end}%`
+}
+
+function sliderCenteredInsets(percentage: number): string {
+  // Auto margins center the item in a box that extends equally on both sides of its value.
+  const half = 'max(50%, 1rem)'
+  return `calc(${percentage}% - ${half}) calc(${100 - percentage}% - ${half})`
 }
 
 function displaySliderValue(
@@ -97,7 +104,6 @@ interface ThumbProps {
   id?: string
   thumbClasses: string
   tooltipClasses: string
-  rtl: boolean
   thumbRef?: React.Ref<HTMLDivElement>
   onPointerDown: (event: React.PointerEvent, thumb: 'min' | 'max' | null) => void
   onKeyDown: (e: React.KeyboardEvent, value: number, thumbType: 'min' | 'max' | null) => void
@@ -129,7 +135,6 @@ const Thumb = memo<ThumbProps>(
     id,
     thumbClasses,
     tooltipClasses,
-    rtl,
     thumbRef,
     onPointerDown,
     onKeyDown,
@@ -157,8 +162,8 @@ const Thumb = memo<ThumbProps>(
       <div
         ref={thumbRef}
         id={id}
-        className={thumbClasses}
-        style={{ ...sliderThumbInsetStyle(pct, rtl), zIndex }}
+        className={`${thumbClasses} mx-auto`}
+        style={{ insetInline: sliderCenteredInsets(pct), translate: '0 -50%', zIndex }}
         tabIndex={disabled ? -1 : 0}
         role="slider"
         aria-valuenow={value}
@@ -264,8 +269,6 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
   valueRef.current = displayed
   const modelRef = useRef(modelDisplayed)
   modelRef.current = modelDisplayed
-  const [elementDir, setElementDir] = useState<'ltr' | 'rtl' | null>(null)
-
   const [isDragging, setIsDragging] = useState(false)
   const [activeThumb, setActiveThumb] = useState<'min' | 'max' | null>(null)
   const [showTooltip, setShowTooltip] = useState(false)
@@ -295,13 +298,6 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
       else if (ref) ref.current = node
     }
   }
-
-  useLayoutEffect(() => {
-    const closest = rootRef.current?.closest('[dir]')
-    const attr = closest?.getAttribute('dir')
-    setElementDir(attr === 'rtl' || attr === 'ltr' ? attr : null)
-  }, [config.direction])
-  const rtl = (elementDir ?? (config.direction === 'rtl' ? 'rtl' : 'ltr')) === 'rtl'
 
   const getPercentage = useCallback(
     (val: number): number => sliderGetPercentage(val, min, max),
@@ -385,8 +381,8 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
           applyThumbProposal(previewRef.current ?? valueRef.current, moved, activeThumbRef.current)
         )
       },
-      onEnd: () => {
-        if (previewRef.current !== null) commit(previewRef.current)
+      onEnd: ({ cancelled }) => {
+        if (!cancelled && previewRef.current !== null) commit(previewRef.current)
         rememberPreview(null)
         dragSessionRef.current = null
         setIsDragging(false)
@@ -427,11 +423,13 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
   )
   const rangeStyles = useMemo(() => {
     if (range && Array.isArray(displayed)) {
-      return sliderRangeFillStyle(getPercentage(displayed[0]), getPercentage(displayed[1]), rtl)
+      return {
+        insetInline: sliderInlineInsets(getPercentage(displayed[0]), getPercentage(displayed[1]))
+      }
     }
     const val = typeof displayed === 'number' ? displayed : displayed[0]
-    return sliderRangeFillStyle(0, getPercentage(val), rtl)
-  }, [range, displayed, getPercentage, rtl])
+    return { insetInline: sliderInlineInsets(0, getPercentage(val)) }
+  }, [range, displayed, getPercentage])
 
   const thumbClasses = useMemo(
     () => getSliderThumbClasses(size, effectiveDisabled, isDragging, status),
@@ -468,7 +466,8 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
     <div
       {...divProps}
       ref={setRootRef}
-      className={getSliderRootClasses(effectiveDisabled, className, status)}
+      className={`${getSliderRootClasses(effectiveDisabled, className, status)} [writing-mode:horizontal-tb]`}
+      data-tiger-slider-provider-dir={config.direction}
       data-status={status === 'default' ? undefined : status}
       data-show-range={showRange || undefined}
       data-push-apart={pushApart || undefined}
@@ -479,7 +478,11 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
         if (next && event.currentTarget.contains(next as Node)) return
         formItemControl?.onBlur?.()
       }}>
-      <div className={sliderHitAreaClasses} onPointerDown={handleTrackPointerDown}>
+      <div
+        className={sliderHitAreaClasses}
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) handlePointerDown(event, null)
+        }}>
         <div ref={trackRef} className={trackClasses} onPointerDown={handleTrackPointerDown}>
           {showRange ? <div className={sliderRangeClasses} style={rangeStyles} /> : null}
           {range && Array.isArray(displayed) ? (
@@ -503,7 +506,6 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
                 id={effectiveId ?? `${reactId}-min`}
                 thumbClasses={thumbClasses}
                 tooltipClasses={tooltipClasses}
-                rtl={rtl}
                 onPointerDown={handlePointerDown}
                 onKeyDown={handleKeyDown}
                 onHoverChange={(hover) => {
@@ -536,7 +538,6 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
                 id={effectiveId ? `${effectiveId}-max` : `${reactId}-max`}
                 thumbClasses={thumbClasses}
                 tooltipClasses={tooltipClasses}
-                rtl={rtl}
                 onPointerDown={handlePointerDown}
                 onKeyDown={handleKeyDown}
                 onHoverChange={(hover) => {
@@ -569,7 +570,6 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
               id={effectiveId}
               thumbClasses={thumbClasses}
               tooltipClasses={tooltipClasses}
-              rtl={rtl}
               thumbRef={setSingleThumbRef}
               onPointerDown={handlePointerDown}
               onKeyDown={handleKeyDown}
@@ -595,8 +595,8 @@ export const Slider = forwardRef<HTMLElement, SliderProps>(function Slider(
               <button
                 key={key}
                 type="button"
-                className="absolute text-xs text-[var(--tiger-text-secondary)] -translate-x-1/2"
-                style={sliderThumbInsetStyle(getPercentage(markValue), rtl)}
+                className="absolute mx-auto w-max max-w-full text-xs text-[var(--tiger-text-secondary)]"
+                style={{ insetInline: sliderCenteredInsets(getPercentage(markValue)) }}
                 disabled={effectiveDisabled || readOnly}
                 onClick={() => {
                   if (effectiveDisabled || readOnly) return

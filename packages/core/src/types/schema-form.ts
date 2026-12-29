@@ -81,7 +81,7 @@ export interface SchemaFormField {
    */
   disabled?: boolean
   /**
-   * Read-only fields render as text and are not validated.
+   * Read-only fields follow visibility conditions, render as text, and skip field validation.
    */
   readOnly?: boolean
   /**
@@ -254,7 +254,7 @@ export interface SchemaFormProps extends Pick<
    */
   rules?: FormRules
   /**
-   * Extra conditions merged over schema-derived conditions.
+   * Conditions by field name. An entry replaces the entire schema field condition.
    */
   conditions?: FormConditions
   /**

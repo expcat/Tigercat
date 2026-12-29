@@ -6,7 +6,8 @@ import {
   ref,
   watch,
   onMounted,
-  onBeforeUnmount
+  onBeforeUnmount,
+  useId
 } from 'vue'
 import {
   classNames,
@@ -22,6 +23,7 @@ import {
   registerEscapeDismiss,
   resolveChartTooltipPosition
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { renderVueOverlayTeleport, useVueOverlayPortalTarget } from '../utils/overlay'
 import { hasEmitHandler } from '../utils/emit-with-return'
 
@@ -65,6 +67,7 @@ export const ChartTooltip = defineComponent({
   setup(props, { slots, attrs, emit }) {
     const instance = getCurrentInstance()
     const tooltipRef = ref<HTMLDivElement | null>(null)
+    const generatedId = useId()
     const { anchorRef, target } = useVueOverlayPortalTarget()
     const adjustedPosition = ref({ x: props.x, y: props.y })
     const mounted = ref(false)
@@ -173,11 +176,13 @@ export const ChartTooltip = defineComponent({
               {
                 ...attrs,
                 ref: tooltipRef,
-                id: props.id,
+                id: props.id ?? generatedId,
                 class: tooltipClasses.value,
-                style: mergeStyleValues(
-                  { transform: getChartTooltipTransform(adjustedPosition.value) },
-                  attrs.style
+                ...styleProp(
+                  mergeStyleValues(
+                    { transform: getChartTooltipTransform(adjustedPosition.value) },
+                    attrs.style
+                  )
                 ),
                 role: 'tooltip',
                 'data-chart-tooltip': 'true'

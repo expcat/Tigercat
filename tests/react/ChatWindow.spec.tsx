@@ -166,6 +166,50 @@ describe('ChatWindow (React)', () => {
     view.rerender(<ChatWindow virtual messages={[{ id: 1, content: 'hello world' }]} />)
     expect(screen.getByRole('log')).toHaveTextContent('hello world')
   })
+
+  it('switches virtual conversations with shorter new-id lists and appends after clear', () => {
+    const makeMessages = (session: string, count: number): ChatMessage[] =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${session}-${i}`,
+        content: `${session} message ${i}`,
+        direction: i % 2 === 0 ? 'incoming' : 'outgoing'
+      }))
+    const renderChat = (messages: ChatMessage[], autoScrollToBottom: boolean) => (
+      <ChatWindow
+        virtual
+        virtualHeight={200}
+        autoScrollToBottom={autoScrollToBottom}
+        messages={messages}
+      />
+    )
+    const bubbles = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('[data-tiger-chat-bubble]')).map((el) => el.textContent)
+
+    for (const autoScrollToBottom of [true, false]) {
+      for (const [from, to] of [
+        [3, 1],
+        [3, 2],
+        [5, 2]
+      ]) {
+        const { container, rerender, unmount } = render(
+          renderChat(makeMessages('s1', from), autoScrollToBottom)
+        )
+        expect(container.querySelectorAll('[data-tiger-chat-bubble]')).toHaveLength(from)
+
+        rerender(renderChat(makeMessages('s2', to), autoScrollToBottom))
+        expect(container.querySelectorAll('[data-tiger-chat-bubble]')).toHaveLength(to)
+        expect(bubbles(container)).toEqual(
+          makeMessages('s2', to).map((m) => expect.stringContaining(String(m.content)))
+        )
+
+        rerender(renderChat([], autoScrollToBottom))
+        expect(container.querySelectorAll('[data-tiger-chat-bubble]')).toHaveLength(0)
+        rerender(renderChat(makeMessages('s3', 2), autoScrollToBottom))
+        expect(container.querySelectorAll('[data-tiger-chat-bubble]')).toHaveLength(2)
+        unmount()
+      }
+    }
+  })
   describe('locale', () => {
     it('uses ConfigProvider zh-CN for empty, send, placeholder, and failed status', () => {
       render(

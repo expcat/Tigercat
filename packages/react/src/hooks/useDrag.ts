@@ -71,20 +71,23 @@ export function useDrag(options: UseDragOptions = {}): UseDragReturn {
   const [, rerender] = useReducer((count: number) => count + 1, 0)
 
   useEffect(() => {
+    // The first run subscribes the render-time instance. A replay after the
+    // cleanup below (StrictMode, Activity reveal) finds the ref cleared and
+    // rebuilds the controller.
+    if (controllerRef.current === null) {
+      controllerRef.current = createController()
+    }
     const controller = controllerRef.current
-    if (!controller) return undefined
     const unsubscribe = controller.subscribe(rerender)
-    // Align the render snapshot with the live controller: StrictMode replays
-    // this effect after the cleanup replaced the disposed render-time instance,
-    // and the next render must read the replacement.
+    // Align the render snapshot with the live controller: the next render must
+    // read the instance this effect subscribed.
     rerender()
     return () => {
       unsubscribe()
       controller.dispose()
-      // Never leave a disposed instance behind: a replayed effect (StrictMode)
-      // or a later render must find a live controller. The replacement stays
-      // inert until the next effect subscribes it.
-      controllerRef.current = createController()
+      // Saved handlers read this ref. A real unmount leaves nothing behind, so
+      // they stay inert; a replayed effect or a later render rebuilds.
+      controllerRef.current = null
     }
   }, [])
 

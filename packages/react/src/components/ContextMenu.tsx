@@ -42,6 +42,8 @@ import {
   type PopupMenuCheckChange,
   type PopupMenuItem
 } from '@expcat/tigercat-core'
+import { captureContextMenuFocus } from '../../../core/src/internal/context-menu-focus'
+import { isPanelWithinClippingBounds } from '../../../core/src/internal/inline-submenu'
 import { PopupMenuList } from './popup-menu-items'
 import { useAnchoredOverlay } from '../utils/overlay'
 import { OverlayPortal } from '../utils/overlay-outlet'
@@ -166,6 +168,7 @@ export const ContextMenuSub: React.FC<ContextMenuSubProps> = ({
 
   const isExpanded = isHovered || isOpenByKeyboard
   const portalEnabled = Boolean(context?.portal)
+  const [panelInBounds, setPanelInBounds] = useState(false)
 
   const overlay = useAnchoredOverlay({
     referenceRef: titleRef,
@@ -183,6 +186,20 @@ export const ContextMenuSub: React.FC<ContextMenuSubProps> = ({
       setIsHovered(false)
     }
   })
+
+  useLayoutEffect(() => {
+    if (
+      portalEnabled ||
+      !isExpanded ||
+      !overlay.positioned ||
+      overlay.floatingStyles.visibility !== 'hidden'
+    ) {
+      if (panelInBounds) setPanelInBounds(false)
+      return
+    }
+    const next = popupRef.current ? isPanelWithinClippingBounds(popupRef.current) : false
+    if (next !== panelInBounds) setPanelInBounds(next)
+  }, [portalEnabled, isExpanded, overlay.positioned, overlay.floatingStyles, panelInBounds])
 
   useEffect(() => {
     if (!context?.open) {
@@ -292,12 +309,19 @@ export const ContextMenuSub: React.FC<ContextMenuSubProps> = ({
 
   const triggerClasses = classNames(getContextMenuSubTriggerClasses(disabled), className)
   const popupClasses = classNames(overlay.floatingClasses, CONTEXT_MENU_ENTER_CLASS)
+  const menuPopupStyle =
+    !portalEnabled &&
+    overlay.positioned &&
+    overlay.floatingStyles.visibility === 'hidden' &&
+    panelInBounds
+      ? { ...overlay.floatingStyles, visibility: 'visible' as const }
+      : overlay.floatingStyles
 
   const popup = (
     <div
       ref={popupRef}
       className={popupClasses}
-      style={overlay.floatingStyles}
+      style={menuPopupStyle}
       data-positioned={overlay.positioned}
       data-tiger-context-menu-sub=""
       onMouseEnter={handleMouseEnter}
@@ -416,22 +440,14 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
   const explicitPointRef = useRef(false)
   const [point, setPoint] = useState<ContextMenuPoint>({ x: 0, y: 0 })
-  const virtualReferenceRef = useRef<ContextMenuVirtualReference | null>(null)
-  if (virtualReferenceRef.current == null) {
-    virtualReferenceRef.current = createContextMenuVirtualReference(
-      point,
-      typeof document === 'undefined' ? null : document.documentElement
-    )
-  }
-  virtualReferenceRef.current.setPoint(point)
-  const positionReferenceRef = useMemo(
-    () => ({
-      get current() {
-        return virtualReferenceRef.current
-      }
-    }),
-    []
-  )
+  const positionReferenceRef = useRef<ContextMenuVirtualReference | null>(null)
+  // Bind the point to the trigger's viewport before useAnchoredOverlay subscribes.
+  useLayoutEffect(() => {
+    const reference = (positionReferenceRef.current ??= createContextMenuVirtualReference(point))
+    const doc = triggerRef.current?.ownerDocument ?? containerRef.current?.ownerDocument
+    reference.setPoint(point)
+    reference.contextElement = doc?.documentElement
+  })
 
   const reactId = useId()
   const menuId = useMemo(() => `tiger-context-menu-${reactId}`, [reactId])
@@ -457,7 +473,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
   useLayoutEffect(() => {
     if (!visible) return
-    previousActiveElementRef.current = captureActiveElement()
+    previousActiveElementRef.current = captureContextMenuFocus(
+      captureActiveElement,
+      triggerRef.current
+    )
     if (!explicitPointRef.current && triggerRef.current) {
       setPoint(getContextMenuOpenPoint(null, triggerRef.current))
     }

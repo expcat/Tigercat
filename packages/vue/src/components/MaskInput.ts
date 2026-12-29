@@ -37,6 +37,7 @@ import {
   type MaskInputChangeDetail,
   type MaskToken
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
@@ -266,7 +267,7 @@ export const MaskInput = defineComponent({
             !hasExtras ? props.className : undefined,
             !hasExtras ? coerceClassValue(attrClass) : undefined
           ),
-          style: !hasExtras ? mergeStyleValues(props.style, attrStyle) : undefined,
+          ...(!hasExtras ? styleProp(mergeStyleValues(props.style, attrStyle)) : undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => chromeRef.value?.classList.remove(SHAKE_CLASS)
         },
@@ -320,7 +321,7 @@ export const MaskInput = defineComponent({
           props.className,
           coerceClassValue(attrClass)
         ),
-        style: mergeStyleValues(props.style, attrStyle)
+        ...styleProp(mergeStyleValues(props.style, attrStyle))
       }
       if (!inGroup.value) return h('div', hostProps, [chrome, activeError ? errorNode : null])
 

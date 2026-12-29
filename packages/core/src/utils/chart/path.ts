@@ -7,6 +7,7 @@
  */
 
 import type { ChartCurveType } from '../../types/chart'
+import { closeAreaPath } from './area-close'
 import { scanFiniteExtent } from './scale'
 
 // ============================================================================
@@ -475,16 +476,7 @@ export function createAreaPath(
   baseline: number,
   curve: ChartCurveType = 'linear'
 ): string {
-  if (points.length === 0) return ''
-
-  const linePath = createLinePath(points, curve)
-  if (!linePath) return ''
-
-  // Close the area by going to baseline and back
-  const lastPoint = points[points.length - 1]
-  const firstPoint = points[0]
-
-  return `${linePath} L ${lastPoint.x} ${baseline} L ${firstPoint.x} ${baseline} Z`
+  return closeAreaPath(points, baseline, createLinePath(points, curve))
 }
 
 /**

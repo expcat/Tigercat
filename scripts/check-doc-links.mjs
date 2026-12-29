@@ -10,7 +10,7 @@
  */
 
 import { existsSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { collectFiles, readText } from './utils/files.mjs'
@@ -22,6 +22,7 @@ const jsonMode = process.argv.includes('--json')
 const SKIP_DIRS = [
   'node_modules',
   '.git',
+  '.local',
   'dist',
   '.nuxt',
   '.next',

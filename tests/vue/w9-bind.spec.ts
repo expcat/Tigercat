@@ -2,11 +2,9 @@
  * @vitest-environment happy-dom
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { fireEvent, render, waitFor } from '@testing-library/vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { Table } from '../../packages/vue/src/components/Table'
-import { TableW9Panel } from '../../packages/vue/src/components/Table/w9-panel'
-import { nextMultiSort } from '../../packages/core/src/utils/w9-data'
 import { Timeline } from '../../packages/vue/src/components/Timeline'
 import { Collapse } from '../../packages/vue/src/components/Collapse'
 import { CollapsePanel } from '../../packages/vue/src/components/CollapsePanel'
@@ -28,10 +26,24 @@ import { ImageAnnotation } from '../../packages/vue/src/components/ImageAnnotati
 import { Drag } from '../../packages/vue/src/components/Drag'
 import { PrintLayout } from '../../packages/vue/src/components/PrintLayout'
 import { ActivityFeed } from '../../packages/vue/src/components/ActivityFeed'
+import { MockResizeObserver } from '../utils/mock-observers'
+import { installFrameScheduler } from '../utils/frame-scheduler'
+
+const bindLayoutCalls = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    layoutGroupedOrStackedBars: (...args: Parameters<typeof actual.layoutGroupedOrStackedBars>) => {
+      bindLayoutCalls.count += 1
+      return actual.layoutGroupedOrStackedBars(...args)
+    }
+  }
+})
 import { CommentThread } from '../../packages/vue/src/components/CommentThread'
 
 const columns = [
-  { key: 'name', title: 'Name', sortable: true },
+  { key: 'name', title: 'Name', sortable: true, filter: { type: 'text' } },
   {
     key: 'qty',
     title: 'Qty',
@@ -42,135 +54,123 @@ const columns = [
   }
 ]
 
-const W9MenuFixture = defineComponent({
-  name: 'W9MenuFixture',
-  props: {
-    dataSource: { type: Array, required: true },
-    rowSelection: { type: Object, default: undefined }
-  },
-  emits: ['selection-change'],
-  setup(props, { emit }) {
-    const filters = ref<Record<string, unknown>>({})
-    const sorts = ref<{ key: string; direction: 'asc' | 'desc' }[]>([])
-    const hidden = ref<string[]>([])
-    const widths = ref<Record<string, number>>({})
-    return () => {
-      const dataSource = props.dataSource as { id: number; name: string; qty: number }[]
-      const keys = dataSource.map((row) => row.id)
-      const rowSelection = props.rowSelection as
-        { getCheckboxProps?: (record: { id: number }) => { disabled?: boolean } } | undefined
-      const disabledKeys = dataSource.flatMap((row) =>
-        rowSelection?.getCheckboxProps?.(row)?.disabled ? [row.id] : []
-      )
-      const visibleColumns = columns.filter((column) => !hidden.value.includes(column.key))
-      return h('div', [
-        h(TableW9Panel, {
-          active: true,
-          columns: visibleColumns,
-          sorts: sorts.value,
-          pageKeys: keys,
-          loadedKeys: keys,
-          disabledKeys,
-          pageRecords: dataSource,
-          processedRecords: dataSource,
-          processedKeys: keys,
-          selectedKeys: [],
-          onSort: (key: string) => {
-            sorts.value = nextMultiSort(sorts.value, key)
-          },
-          onFilter: (key: string, value: string) => {
-            filters.value = { ...filters.value, [key]: value }
-          },
-          onHide: (key: string) => {
-            hidden.value = hidden.value.includes(key)
-              ? hidden.value.filter((item) => item !== key)
-              : [...hidden.value, key]
-          },
-          onResize: (key: string, width: number) => {
-            widths.value = { ...widths.value, [key]: width }
-          },
-          onSelection: (next: (string | number)[]) => {
-            emit('selection-change', next)
-          }
-        }),
-        h(Table, {
-          columns,
-          dataSource,
-          rowKey: 'id',
-          pagination: false,
-          filters: filters.value,
-          hiddenColumnKeys: hidden.value,
-          columnWidths: widths.value,
-          rowSelection
-        })
-      ])
-    }
-  }
-})
+function nameCells(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll('tbody tr')).map(
+    (row) => row.querySelectorAll('td')[0]?.textContent ?? ''
+  )
+}
 
 describe('W9 view bindings', () => {
-  it('filters, sorts, hides, and resizes from the header menu', async () => {
-    const { container } = render(W9MenuFixture, {
+  it('filters, sorts, hides, and resizes from real Table header and props', async () => {
+    const onFilterChange = vi.fn()
+    const { container, getByLabelText, rerender } = render(Table, {
       props: {
+        columns,
         dataSource: [
           { id: 1, name: 'b', qty: 2 },
-          { id: 2, name: 'a', qty: 1 }
-        ]
+          { id: 2, name: 'a', qty: 1 },
+          { id: 3, name: 'ba', qty: 3 }
+        ],
+        rowKey: 'id',
+        pagination: false,
+        onFilterChange
       }
     })
-    const menu = container.querySelector('[data-tiger-header-menu]')
-    expect(menu).toBeTruthy()
-    expect(container.textContent).toContain('b')
-    await fireEvent.update(container.querySelector('[data-tiger-filter-menu] input')!, 'a')
-    expect(container.textContent).toContain('b')
-    await fireEvent.submit(container.querySelector('[data-tiger-filter-menu]')!)
-    expect(container.textContent).not.toContain('b')
-    await fireEvent.click(container.querySelector('[data-tiger-sort="name"]')!)
-    expect(
-      container.querySelector('[data-tiger-sort="name"]')?.getAttribute('data-sort-direction')
-    ).toBe('asc')
-    await fireEvent.click(container.querySelector('[data-tiger-hide="qty"]')!)
-    expect(container.querySelector('[data-tiger-table-column-key="qty"]')).toBeNull()
-    await fireEvent.change(container.querySelector('[data-tiger-resize="name"]')!, {
-      target: { value: '80' }
+    await nextTick()
+    expect(nameCells(container)).toEqual(['b', 'a', 'ba'])
+    const filterRegion = container.querySelector('thead [data-tiger-table-filter]')!
+    const filterInput = getByLabelText('Filter Name')
+    expect(filterRegion.contains(filterInput)).toBe(true)
+    await fireEvent.update(filterInput, 'ba')
+    await waitFor(() => expect(onFilterChange).toHaveBeenCalledWith({ name: 'ba' }))
+    await waitFor(() => expect(nameCells(container)).toEqual(['ba']))
+
+    await fireEvent.update(filterInput, '')
+    await waitFor(() => expect(nameCells(container)).toEqual(['b', 'a', 'ba']))
+
+    const nameTh = container.querySelector('[data-tiger-table-column-key="name"]')!
+    expect(nameTh.getAttribute('aria-sort')).toBe('none')
+    await fireEvent.click(nameTh.querySelector('[data-tiger-table-sort]')!)
+    expect(nameTh.getAttribute('aria-sort')).toBe('ascending')
+    expect(nameCells(container)).toEqual(['a', 'b', 'ba'])
+    await fireEvent.click(nameTh.querySelector('[data-tiger-table-sort]')!)
+    expect(nameTh.getAttribute('aria-sort')).toBe('descending')
+    expect(nameCells(container)).toEqual(['ba', 'b', 'a'])
+
+    await rerender({
+      columns,
+      dataSource: [
+        { id: 1, name: 'b', qty: 2 },
+        { id: 2, name: 'a', qty: 1 }
+      ],
+      rowKey: 'id',
+      pagination: false,
+      hiddenColumnKeys: ['qty'],
+      columnWidths: { name: 80 }
     })
-    expect(container.querySelector('[data-tiger-col-width="80"]')).toBeTruthy()
+    await nextTick()
+    expect(container.querySelector('[data-tiger-table-column-key="qty"]')).toBeNull()
+    const resizedTh = container.querySelector('[data-tiger-table-column-key="name"]') as HTMLElement
+    expect(resizedTh.getAttribute('data-tiger-col-width')).toBe('80')
+    expect(resizedTh.style.width).toBe('80px')
   })
 
-  it('selects the page, a shift range, and announces once', async () => {
-    const { container, emitted } = render(W9MenuFixture, {
+  it('selects the page across pages on real checkboxes and announces count changes', async () => {
+    const onSelectionChange = vi.fn()
+    const { getByRole } = render(Table, {
       props: {
+        columns,
         dataSource: [
           { id: 1, name: 'a', qty: 1 },
           { id: 2, name: 'b', qty: 2 },
           { id: 3, name: 'c', qty: 3 }
         ],
+        rowKey: 'id',
+        pagination: { pageSize: 2 },
         rowSelection: {
           getCheckboxProps: (record: { id: number }) => ({ disabled: record.id === 2 })
-        }
+        },
+        onSelectionChange
       }
     })
-    await fireEvent.click(container.querySelector('[data-tiger-select-page]')!)
-    const announced = container.querySelector('[data-tiger-selection-live]')?.textContent
-    expect(announced).toContain('2')
-    await fireEvent.click(container.querySelector('[data-tiger-select-page]')!)
-    expect(container.querySelector('[data-tiger-selection-live]')?.textContent).toBe(announced)
-    await fireEvent.click(container.querySelector('[data-tiger-shift-key="1"]')!)
-    await fireEvent.click(container.querySelector('[data-tiger-shift-key="3"]')!, {
-      shiftKey: true
-    })
-    const keys = emitted()['selection-change'].at(-1)?.[0] as number[]
-    expect(keys).toEqual([1, 3])
+    await nextTick()
+    const selectAll = getByRole('checkbox', { name: 'Select all on this page' })
+    await fireEvent.click(selectAll)
+    expect(onSelectionChange).toHaveBeenLastCalledWith([1])
+    const liveRegion = document.querySelector('[data-tiger-live-region="polite"]')!
+
+    await fireEvent.click(getByRole('button', { name: 'Next page' }))
+    await fireEvent.click(getByRole('checkbox', { name: 'Select row 1' }))
+    expect(onSelectionChange).toHaveBeenLastCalledWith([1, 3])
+    await waitFor(() => expect(liveRegion.textContent).toBe('2 selected'))
+
+    await fireEvent.click(getByRole('button', { name: 'Previous page' }))
+    onSelectionChange.mockClear()
+    await fireEvent.click(getByRole('checkbox', { name: 'Select row 2' }))
+    expect(onSelectionChange).not.toHaveBeenCalled()
+    await fireEvent.click(selectAll)
+    expect(onSelectionChange).toHaveBeenLastCalledWith([3])
   })
 
   it('exports the current page with formatted cells', async () => {
-    const { container } = render(W9MenuFixture, {
+    const onExport = vi.fn()
+    const { getByText } = render(Table, {
       props: {
-        dataSource: [{ id: 1, name: 'a', qty: 4 }]
+        columns,
+        dataSource: [
+          { id: 1, name: 'a', qty: 4 },
+          { id: 2, name: 'b', qty: 5 }
+        ],
+        rowKey: 'id',
+        pagination: { pageSize: 1 },
+        exportScope: 'page',
+        exportable: true,
+        onExport
       }
     })
-    await fireEvent.click(container.querySelector('[data-tiger-export-scope="page"]')!)
-    expect(container.querySelector('[data-tiger-export-text]')?.textContent).toContain('n:4')
+    await nextTick()
+    await fireEvent.click(getByText('Export CSV'))
+    expect(onExport).toHaveBeenCalledExactlyOnceWith('\uFEFFName,Qty\r\na,n:4')
   })
 
   it('moves grid cells, validates editors, spans groups, and sums', async () => {
@@ -690,5 +690,87 @@ describe('W9 view bindings', () => {
     expect(comments.emitted().edit?.[0]?.[0]).toMatchObject({ id: 'c1' })
     await fireEvent.click(comments.container.querySelector('[data-comment-delete="c1"]')!)
     expect(comments.emitted().delete?.[0]?.[0]).toBe('c1')
+  })
+
+  it('reuses Bar bind layout on main data, hover and resize rerenders until series or mode changes', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    try {
+      const series = [
+        {
+          key: 's',
+          data: [
+            { x: 'a', y: 2 },
+            { x: 'b', y: 4 }
+          ]
+        },
+        {
+          key: 't',
+          data: [
+            { x: 'a', y: 3 },
+            { x: 'b', y: 5 }
+          ]
+        }
+      ]
+      const baseProps = {
+        width: 200,
+        height: 120,
+        responsive: true,
+        hoverable: true,
+        data: [
+          { x: 'a', y: 1 },
+          { x: 'b', y: 2 }
+        ],
+        bind: { mode: 'stacked' as const, series, line: [{ y: 7 }] }
+      }
+      const layoutSpanCount = (container: HTMLElement) =>
+        container.querySelectorAll('[data-tiger-bar-layout] > span[data-bar-series]').length
+      bindLayoutCalls.count = 0
+      const { container, rerender } = render(BarChart, { props: baseProps })
+      await waitFor(() => expect(MockResizeObserver.instances.length).toBeGreaterThan(0))
+      expect(layoutSpanCount(container)).toBe(4)
+      expect(container.querySelector('[data-combo-line]')?.getAttribute('data-combo-line')).toBe(
+        '7'
+      )
+
+      bindLayoutCalls.count = 0
+      await rerender({
+        ...baseProps,
+        data: [
+          { x: 'a', y: 9 },
+          { x: 'b', y: 10 }
+        ],
+        title: 'After'
+      })
+      await fireEvent.mouseEnter(container.querySelectorAll('rect[data-bar-index]')[0])
+      MockResizeObserver.instances[0].trigger(320, 180)
+      frames.flush()
+      await nextTick()
+      await nextTick()
+      expect(container.querySelector('svg')).toHaveAttribute('width', '320')
+      expect(layoutSpanCount(container)).toBe(4)
+      expect(bindLayoutCalls.count).toBe(0)
+
+      await rerender({
+        ...baseProps,
+        bind: {
+          mode: 'grouped',
+          series: [
+            { key: 's', data: [{ x: 'a', y: 8 }] },
+            { key: 't', data: [{ x: 'a', y: 6 }] }
+          ],
+          line: [{ y: 7 }]
+        }
+      })
+      expect(bindLayoutCalls.count).toBeGreaterThan(0)
+      expect(
+        Array.from(container.querySelectorAll('[data-bar-series]')).map((el) =>
+          el.getAttribute('data-bar-y1')
+        )
+      ).toEqual(['8', '6'])
+    } finally {
+      MockResizeObserver.reset()
+      vi.unstubAllGlobals()
+    }
   })
 })

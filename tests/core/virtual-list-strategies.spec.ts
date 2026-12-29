@@ -2,15 +2,71 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   calculateVirtualRange,
-  exclusiveRangeToInclusive,
   fixedSizeStrategy,
   getFixedVirtualRange,
   variableSizeStrategy,
   dynamicSizeStrategy
 } from '@expcat/tigercat-core'
+import { createVirtualListMeasure } from '../../packages/core/src/internal/virtual-list-measure'
+import { exclusiveRangeToInclusive } from '../../packages/core/src/utils/virtual-list-utils'
+
+describe('VirtualList row measurements', () => {
+  it('does not forget a write when a later row temporarily matches its height', () => {
+    const cache = createVirtualListMeasure()
+    const rows = new Map([
+      [0, 70],
+      [1, 60],
+      [2, 50]
+    ])
+    let height = 50
+    const strategy = {
+      ...fixedSizeStrategy(50),
+      getItemHeight: () => height,
+      updateItemHeight: () => {
+        height = height === 70 ? 50 : height + 10
+      }
+    }
+    const measure = () => {
+      let changed = false
+      rows.forEach((value, index) => {
+        if (cache.commit(strategy, index, value, index)) changed = true
+      })
+      cache.finishBatch(rows)
+      return changed
+    }
+    expect(measure()).toBe(true)
+    measure()
+    expect(measure()).toBe(false)
+  })
+
+  it('deduplicates rounded values until the stored height or row identity changes', () => {
+    const cache = createVirtualListMeasure()
+    const rows = new Map([[0, true]])
+    let height = 40
+    const updateItemHeight = vi.fn((_index: number, measured: number) => {
+      height = Math.floor(measured / 5) * 5
+    })
+    const strategy = { ...fixedSizeStrategy(40), getItemHeight: () => height, updateItemHeight }
+    const measure = (key: string) => {
+      const changed = cache.commit(strategy, 0, 61, key)
+      cache.finishBatch(rows)
+      return changed
+    }
+
+    expect(measure('a')).toBe(true)
+    expect(height).toBe(60)
+    expect(measure('a')).toBe(false)
+    expect(updateItemHeight).toHaveBeenCalledTimes(1)
+    height = 40
+    expect(measure('a')).toBe(true)
+    expect(height).toBe(60)
+    expect(measure('b')).toBe(false)
+    expect(updateItemHeight).toHaveBeenCalledTimes(3)
+  })
+})
 
 describe('calculateVirtualRange', () => {
   it('matches exclusive [start, end) with symmetric overscan at scroll 0', () => {
@@ -28,6 +84,7 @@ describe('calculateVirtualRange', () => {
     const exclusive = calculateVirtualRange(2000, 400, 1000, 40, 5)
     expect(exclusive.start).toBe(45)
     expect(exclusive.end).toBe(65)
+    expect(exclusive.offsetTop).toBe(45 * 40)
     expect(getFixedVirtualRange(2000, 400, 40, 1000, 5)).toEqual({
       startIndex: 45,
       endIndex: 64,
@@ -129,6 +186,29 @@ describe('variableSizeStrategy', () => {
     // scroll past item 0 (20px) and item 1 (40px) → should start at item 2
     const range = strategy.getRange(60, 100, 5, 0)
     expect(range.startIndex).toBe(2)
+  })
+
+  it('keeps offsets of unchanged rows and rewrites from the first changed row', () => {
+    let heights = [20, 40]
+    const read = (index: number) => heights[index] ?? 0
+    const synced = variableSizeStrategy(read, heights.length)
+
+    heights = [80, 40, 30]
+    synced.syncHeights!(read, heights.length)
+    expect([0, 1, 2, 3].map((i) => synced.getItemOffset(i))).toEqual([0, 80, 120, 150])
+
+    heights = [20, 40]
+    synced.syncHeights!(read, heights.length)
+    expect([0, 1, 2].map((i) => synced.getItemOffset(i))).toEqual([0, 20, 60])
+  })
+
+  it('rejects an invalid height on a kept row when the count changes', () => {
+    let heights = [20, 40]
+    const read = (index: number) => heights[index] ?? 0
+    const synced = variableSizeStrategy(read, heights.length)
+
+    heights = [20, 0, 30]
+    expect(() => synced.syncHeights!(read, heights.length)).toThrow(RangeError)
   })
 })
 

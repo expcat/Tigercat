@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   shouldLoadMore,
   getInfiniteScrollContainerClasses,
-  infiniteScrollContainerClasses,
   infiniteScrollSentinelClasses,
   createInfiniteScrollObserver
 } from '@expcat/tigercat-core'
+import { infiniteScrollContainerClasses } from '../../packages/core/src/utils/infinite-scroll-utils'
 
 describe('infinite-scroll-utils', () => {
   // ─── shouldLoadMore ───────────────────────────────────────

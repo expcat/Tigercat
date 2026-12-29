@@ -30,7 +30,6 @@ import {
   describeTaskBoardGrabAnnouncement,
   isTaskBoardNestedControl,
   nextTaskBoardRovingCardId,
-  taskBoardRovingTabIndex,
   appendDefaultTaskBoardCard,
   appendDefaultTaskBoardColumn,
   createTaskBoardDragController,
@@ -48,20 +47,11 @@ import { createTaskBoardMoveGuard } from '../../../core/src/internal/task-board-
 import { useTigerConfig } from './tiger-config'
 import { useControlledState } from '../hooks/useControlledState'
 
-function cardMatchesFilter(card: TaskBoardCard, filterText: string): boolean {
-  if (!filterText.trim()) return false
-  const lower = filterText.toLowerCase()
-  return (
-    (card.title ?? '').toLowerCase().includes(lower) ||
-    (card.description ?? '').toLowerCase().includes(lower)
-  )
-}
-
 interface CardItemProps {
   card: TaskBoardCard
   column: TaskBoardColumn
   visibleCards: readonly TaskBoardCard[]
-  rovingId: string | number | null
+  tabIndex: 0 | -1
   onRovingChange: (cardId: string | number) => void
   isDragging: boolean
   isKbGrabbed: boolean
@@ -80,7 +70,7 @@ const CardItem: React.FC<CardItemProps> = ({
   card,
   column,
   visibleCards,
-  rovingId,
+  tabIndex,
   onRovingChange,
   isDragging,
   isKbGrabbed,
@@ -102,11 +92,12 @@ const CardItem: React.FC<CardItemProps> = ({
     <div
       className={cardClasses}
       draggable={draggable}
-      tabIndex={draggable ? taskBoardRovingTabIndex(visibleCards, card.id, rovingId) : -1}
+      tabIndex={tabIndex}
       role="listitem"
       title={dragHintText}
       data-tiger-taskboard-card=""
       data-tiger-taskboard-card-id={String(card.id)}
+      data-tiger-taskboard-card-key={treeKeyId(card.id)}
       onDragStart={(e) => {
         if (e.dataTransfer) dragCtrl.cardDragStart(e.dataTransfer, card, column)
       }}
@@ -132,15 +123,14 @@ const CardItem: React.FC<CardItemProps> = ({
         if (nextId == null || nextId === card.id) return
         onRovingChange(nextId)
         e.preventDefault()
-        const list = e.currentTarget.closest('[role="list"]')
-        const escaped =
-          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-            ? CSS.escape(String(nextId))
-            : String(nextId)
+        const nextKey = treeKeyId(nextId)
+        const list =
+          e.currentTarget.closest('[data-tiger-taskboard-column-body]') ??
+          e.currentTarget.closest('[role="list"]')
         queueMicrotask(() => {
-          const target = list?.querySelector(
-            `[data-tiger-taskboard-card-id="${escaped}"]`
-          ) as HTMLElement | null
+          const target = Array.from(
+            list?.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]') ?? []
+          ).find((el) => el.getAttribute('data-tiger-taskboard-card-key') === nextKey)
           target?.focus()
         })
       }}>
@@ -150,7 +140,12 @@ const CardItem: React.FC<CardItemProps> = ({
         <>
           <div className="font-medium text-sm text-[var(--tiger-text)]">{card.title}</div>
           {card.description && (
-            <div className="mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2">
+            <div
+              className={
+                filterHit
+                  ? 'mt-1 text-xs text-[var(--tiger-text)] line-clamp-2'
+                  : 'mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2'
+              }>
               {card.description}
             </div>
           )}
@@ -168,7 +163,7 @@ interface ColumnItemProps {
   draggable: boolean
   columnDraggable: boolean
   labels: ReturnType<typeof getTaskBoardLabels>
-  filterText: string
+  hasFilterText: boolean
   renderCardProp?: (ctx: {
     card: TaskBoardCard
     column: TaskBoardColumn
@@ -197,7 +192,7 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
   draggable,
   columnDraggable,
   labels,
-  filterText,
+  hasFilterText,
   renderCardProp,
   renderColumnHeader,
   renderColumnFooter,
@@ -216,6 +211,9 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
   const column = viewColumn.source
   const wipOver = isWipExceeded(column)
   const cardCount = getColumnCardCount(column)
+  const rovingActive =
+    rovingId == null ? undefined : viewColumn.visibleCards.find((card) => card.id === rovingId)
+  const dockId = rovingActive?.id ?? viewColumn.visibleCards[0]?.id
 
   const colClasses = classNames(
     taskBoardColumnClasses,
@@ -230,17 +228,17 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
     }
     nodes.push(
       <CardItem
-        key={String(card.id)}
+        key={treeKeyId(card.id)}
         card={card}
         column={column}
         visibleCards={viewColumn.visibleCards}
-        rovingId={rovingId}
+        tabIndex={draggable && card.id === dockId ? 0 : -1}
         onRovingChange={onRovingChange}
         isDragging={dragStateId === card.id}
         isKbGrabbed={kbDragStateId === card.id}
         draggable={draggable}
         dragHintText={labels.dragHintText}
-        filterHit={cardMatchesFilter(card, filterText)}
+        filterHit={hasFilterText}
         renderCard={renderCardProp}
         dragCtrl={dragCtrl}
       />
@@ -249,7 +247,9 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
   }
 
   let cardsContent: React.ReactNode
+  let hasSwimlanes = false
   if (viewColumn.groups && viewColumn.groups.length > 0) {
+    hasSwimlanes = true
     let offset = 0
     const nodes: React.ReactNode[] = viewColumn.groups.map((group) => {
       const prefix = offset
@@ -276,8 +276,11 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
               {group.cards.length}
             </span>
           </button>
-          {!group.swimlane.collapsed &&
-            group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))}
+          {!group.swimlane.collapsed && group.cards.length > 0 && (
+            <div role="list">
+              {group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))}
+            </div>
+          )}
         </div>
       )
     })
@@ -293,13 +296,22 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
       nodes.push(<div key="drop-end" className={taskBoardDropIndicatorClasses} />)
     }
     cardsContent = nodes
+  } else if (isDropTarget) {
+    cardsContent = <div key="drop-empty" className={taskBoardDropIndicatorClasses} />
+  } else if (renderEmptyColumn) {
+    const emptyNode = renderEmptyColumn(column)
+    cardsContent =
+      React.isValidElement(emptyNode) &&
+      (emptyNode.props as { role?: string }).role === 'listitem' ? (
+        emptyNode
+      ) : (
+        <div role="listitem">{emptyNode}</div>
+      )
   } else {
-    cardsContent = isDropTarget ? (
-      <div key="drop-empty" className={taskBoardDropIndicatorClasses} />
-    ) : renderEmptyColumn ? (
-      renderEmptyColumn(column)
-    ) : (
-      <div className={taskBoardEmptyClasses}>{resolveLocaleText(labels.emptyColumnText)}</div>
+    cardsContent = (
+      <div role="listitem" className={taskBoardEmptyClasses}>
+        {resolveLocaleText(labels.emptyColumnText)}
+      </div>
     )
   }
 
@@ -395,9 +407,10 @@ const ColumnItem: React.FC<ColumnItemProps> = ({
 
       <div
         className={taskBoardColumnBodyClasses}
-        role="list"
+        role={hasSwimlanes ? 'group' : 'list'}
         aria-label={column.title}
         tabIndex={viewColumn.visibleCards.length === 0 ? 0 : undefined}
+        data-tiger-taskboard-column-body=""
         onDragOver={(e) => {
           e.preventDefault()
           dragCtrl.cardDragOver(e.clientY, e.currentTarget as HTMLElement, column)
@@ -521,6 +534,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
       labels.unassignedSwimlaneText
     ]
   )
+  const hasFilterText = Boolean(filterText.trim())
 
   const columnsRef = useRef(currentColumns)
   columnsRef.current = currentColumns
@@ -713,7 +727,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
 
         return (
           <ColumnItem
-            key={String(col.id)}
+            key={treeKeyId(col.id)}
             viewColumn={viewColumn}
             isDropTarget={Boolean(isDropTarget)}
             isColDragging={isColDragging}
@@ -721,7 +735,7 @@ export const TaskBoard: React.FC<TaskBoardProps> = ({
             draggable={draggable}
             columnDraggable={columnDraggable}
             labels={labels}
-            filterText={filterText}
+            hasFilterText={hasFilterText}
             renderCardProp={renderCardProp}
             renderColumnHeader={renderColumnHeader}
             renderColumnFooter={renderColumnFooter}

@@ -18,11 +18,12 @@ import type {
 } from '../types/table'
 import { devWarn } from './dev-warn'
 import { filterDataAdvanced } from './table-filter-utils'
+import { buildTableGroupBlocks, type TableGroupBlock } from './table-group-utils'
 import {
-  buildTableGroupBlocks,
-  resolveGroupCellValue,
-  type TableGroupBlock
-} from './table-group-utils'
+  prepareTableData,
+  projectTableData,
+  type TablePipelineOps
+} from '../internal/table-pipeline'
 import {
   calculatePagination,
   filterHiddenColumns,
@@ -238,17 +239,6 @@ export function getTableCellValue<T>(
   return (record as Record<string, unknown>)[getTableColumnDataKey(column)]
 }
 
-export function isTableCellEditable(
-  editable: boolean,
-  editableCells: Record<string, number[]> | undefined,
-  columnKey: string,
-  sourceIndex: number
-): boolean {
-  if (!editable) return false
-  if (!editableCells) return true
-  return editableCells[columnKey]?.includes(sourceIndex) === true
-}
-
 export function commitTableCellEdit<T extends Record<string, unknown>>(
   dataSource: T[],
   sourceIndex: number,
@@ -378,6 +368,7 @@ export interface TableViewInput<T = Record<string, unknown>> {
   rowSelection?: RowSelectionConfig<T>
   expandable?: ExpandableConfig<T>
   selectedRowKeys?: TableKeyList
+  columnWidths?: Record<string, number>
   measuredColumnWidths?: Record<string, number>
   containerWidth?: number
   sortLocale?: string
@@ -460,138 +451,195 @@ export function resolveTableProcessedRows<T>(options: {
     )
   }
 
-  return toIndexedRows(dataSource, records)
+  // Nothing filtered or sorted leaves `records` as `dataSource` itself, so each
+  // position already is its source index and the per-record lookup is skipped.
+  return records === dataSource
+    ? indexTableDataSource(dataSource)
+    : toIndexedRows(dataSource, records)
+}
+
+const tablePipelineOps: TablePipelineOps = {
+  indexTableDataSource,
+  resolveTableProcessedRows,
+  resolveTableDisplayColumns,
+  resolveTableRowKeys,
+  paginateData,
+  buildTableGroupBlocks,
+  resolveTablePaginationTotal,
+  calculatePagination,
+  getTableSelectionState,
+  hasTableSelectionColumn,
+  getFixedColumnOffsets
 }
 
 export function resolveTableView<T>(input: TableViewInput<T>): TableView<T> {
-  const columns = input.columns
-  const dataSource = input.dataSource
   const pagination = mergeTablePagination(input.pagination)
-  const paginationConfig = pagination === false ? null : pagination
   const skipLocal = shouldSkipTableLocalProcessing(pagination)
-  const filters = input.filters ?? EMPTY_TABLE_FILTERS
-  const sort = input.sort ?? DEFAULT_TABLE_SORT
-  const filterMode = input.filterMode ?? 'basic'
-  const advancedFilterRules = input.advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES
-  const rowKey = input.rowKey ?? 'id'
-  const selectedRowKeys = input.selectedRowKeys ?? EMPTY_TABLE_SELECTED_KEYS
-
-  const displayColumns = resolveTableDisplayColumns({
-    columns,
-    columnOrder: input.columnOrder,
+  const prepared = prepareTableData(tablePipelineOps, {
+    columns: input.columns,
+    dataSource: input.dataSource,
     hiddenColumnKeys: input.hiddenColumnKeys,
-    fixedOverrides: input.fixedOverrides
-  })
-
-  let processedRows = resolveTableProcessedRows({
-    dataSource,
-    columns,
-    filters,
-    sort,
-    filterMode,
-    advancedFilterRules,
+    columnOrder: input.columnOrder,
+    fixedOverrides: input.fixedOverrides,
+    filters: input.filters,
+    sort: input.sort,
+    filterMode: input.filterMode,
+    advancedFilterRules: input.advancedFilterRules,
+    groupBy: input.groupBy,
     skipLocalProcessing: skipLocal,
+    rowKey: input.rowKey,
+    getRowKey: input.getRowKey,
+    sourceRowKeys: input.sourceRowKeys,
     sortLocale: input.sortLocale,
     sorts: input.sorts
   })
-
-  if (input.groupBy && !skipLocal) {
-    const grouped = new Map<string, TableIndexedRow<T>[]>()
-    for (const row of processedRows) {
-      const key = resolveGroupCellValue(row.record, input.groupBy, columns)
-      const groupRows = grouped.get(key)
-      if (groupRows) groupRows.push(row)
-      else grouped.set(key, [row])
-    }
-    processedRows = [...grouped.values()].flat()
-  }
-
-  const processedData = processedRows.map((row) => row.record)
-  const sourceKeys =
-    input.sourceRowKeys && input.sourceRowKeys.length === dataSource.length
-      ? input.sourceRowKeys
-      : resolveTableRowKeys(dataSource, rowKey, input.getRowKey)
-  const processedRowKeys = processedRows.map(
-    (row) => sourceKeys[row.sourceIndex] ?? row.sourceIndex
-  )
-
-  let pageStart = 0
-  let pageRows = processedRows
-  if (pagination !== false && !pagination.remote) {
-    const size = Math.max(1, input.currentPageSize)
-    const page = Math.max(1, input.currentPage)
-    pageStart = (page - 1) * size
-    pageRows = paginateData(processedRows, input.currentPage, input.currentPageSize)
-  }
-
-  const paginatedData = pageRows.map((row) => row.record)
-  const pageSourceIndices = pageRows.map((row) => row.sourceIndex)
-  const pageRowKeys = pageRows.map((row) => sourceKeys[row.sourceIndex] ?? row.sourceIndex)
-
-  const groupBlocks =
-    input.groupBy && !skipLocal
-      ? buildTableGroupBlocks({
-          rows: processedData,
-          groupKeys: processedData.map((record) =>
-            resolveGroupCellValue(record, input.groupBy as string, columns)
-          ),
-          pageStart,
-          pageEnd: pageStart + pageRows.length
-        })
-      : null
-
-  const total = resolveTablePaginationTotal(pagination, processedData.length)
-  const paginationInfo =
-    pagination === false
-      ? null
-      : calculatePagination(total, input.currentPage, input.currentPageSize)
-
-  const selectionState = getTableSelectionState({
-    records: paginatedData,
-    rowKeys: pageRowKeys,
-    selectedRowKeys,
-    getCheckboxProps: input.rowSelection?.getCheckboxProps
+  return projectTableData(tablePipelineOps, {
+    prepared,
+    pagination,
+    currentPage: input.currentPage,
+    currentPageSize: input.currentPageSize,
+    rowSelection: input.rowSelection,
+    expandable: input.expandable,
+    selectedRowKeys: input.selectedRowKeys ?? EMPTY_TABLE_SELECTED_KEYS,
+    columnWidths: input.columnWidths,
+    measuredColumnWidths: input.measuredColumnWidths,
+    containerWidth: input.containerWidth,
+    rowDraggable: input.rowDraggable
   })
-
-  let totalColumnCount = displayColumns.length
-  if (hasTableSelectionColumn(input.rowSelection)) totalColumnCount += 1
-  if (input.expandable) totalColumnCount += 1
-  if (input.rowDraggable) totalColumnCount += 1
-
-  return {
-    displayColumns,
-    processedData,
-    paginatedData,
-    pageRowKeys,
-    processedRowKeys,
-    pageSourceIndices,
-    groupBlocks,
-    paginationInfo,
-    paginationConfig,
-    allSelected: selectionState.allSelected,
-    someSelected: selectionState.someSelected,
-    selectableRowKeys: selectionState.selectableRowKeys,
-    totalColumnCount,
-    fixedColumnsInfo: getFixedColumnOffsets(
-      displayColumns,
-      input.measuredColumnWidths,
-      input.containerWidth
-    )
-  }
 }
 
-export * from './w9-data'
-
-export function resolveTablePageRow<T>(
-  pageSourceIndices: number[],
-  paginatedData: T[],
-  pageRowKeys: TableKeyList,
-  sourceIndex: number
-): { pageIndex: number; record: T; key: string | number; sourceIndex: number } | null {
-  const pageIndex = pageSourceIndices.indexOf(sourceIndex)
-  if (pageIndex < 0) return null
-  const record = paginatedData[pageIndex]
-  const key = pageRowKeys[pageIndex]
-  if (!record || key === undefined) return null
-  return { pageIndex, record, key, sourceIndex }
-}
+export {
+  formatW9Label,
+  getW9DataLabels,
+  nextMultiSort,
+  columnHasSpan,
+  tableHasSpannedColumns,
+  resolveCellSpan,
+  virtualizeMiddleColumns,
+  getTableColumnRenderEntries,
+  getTableColumnSpacerStyle,
+  shiftSelectTableKeys,
+  selectionAnnouncement,
+  toggleCollapsedKey,
+  resolveTableKeyboardMode,
+  nextGridCell,
+  commitValidatedCellEdit,
+  formatExportCell,
+  resolveFormattedExportRows,
+  sumNumericColumn,
+  buildSummaryCells,
+  cardVirtualWindow,
+  reorderByHandle,
+  toggleLegendHidden,
+  isLegendHidden,
+  layoutGroupedOrStackedBars,
+  formatChartTimeTick,
+  chartReferenceInDomain,
+  brushDomain,
+  structuredTooltipRows,
+  separatePieLabels,
+  pieOuterRadius,
+  radarRatio,
+  gaugeShowsPointer,
+  heatColorBand,
+  heatBandLabel,
+  funnelLayerRatios,
+  drillInto,
+  drillBreadcrumb,
+  drillBack,
+  drillVisibleNodes,
+  layoutWaterfall,
+  layoutSankey,
+  registerCodeEditorLanguage,
+  registeredCodeEditorLanguage,
+  findCodeMatches,
+  replaceCodeMatches,
+  matchBrackets,
+  codeEditorLineWindow,
+  markdownHeadings,
+  lockedPaneScroll,
+  htmlToMarkdown,
+  slashInsertBlock,
+  serializeRichText,
+  applyMarkdownShortcut,
+  setRichTextImageWidth,
+  canEmitFileOpen,
+  canEmitFileRename,
+  canEmitFileDelete,
+  searchFileTree,
+  nudgeAnnotationBox,
+  scaleAnnotationBox,
+  movePolygonVertex,
+  pushAnnotationHistory,
+  undoAnnotation,
+  virtualGridWindow,
+  stickyIndexesInWindow,
+  scrollOffsetForId,
+  appendInfiniteIds,
+  dragMoveAnnouncement,
+  paginatePrintPreview,
+  groupActivityByDate,
+  latestActivityAnnouncement,
+  commentEditRequest,
+  commentDisplayHtml,
+  filterAssignees,
+  toggleAssignee,
+  nextListboxIndex,
+  narrowWidgetParams,
+  schemaFieldIsReadOnly,
+  stableModelSnapshot,
+  wizardStepIsDirty,
+  ganttDependencyAnchors,
+  isGanttMilestone,
+  countdownRemainingRatio,
+  calendarWeekNumber,
+  timelineLabelSide,
+  collapseLevelKeys,
+  orgVisibleIds,
+  findOrgMatch,
+  ganttVisibleWindow,
+  ganttRowWindow,
+  devWarnUnknown
+} from './w9-data'
+export type {
+  W9DataLabels,
+  TableVirtualStrategy,
+  TableSortLevel,
+  PinnedVirtualColumns,
+  TableColumnRenderEntry,
+  TableKeyboardMode,
+  GridCellMove,
+  TableEditKind,
+  TableEditResult,
+  TableEditFailure,
+  TableExportScopeName,
+  BarSeriesInput,
+  LaidOutGroupedBar,
+  ChartReferenceMark,
+  StructuredTooltipRow,
+  PieLabelBox,
+  PieRadiusMode,
+  RadarIndicatorScale,
+  GaugeDisplay,
+  HeatColorStop,
+  FunnelRatio,
+  DrillNode,
+  LaidOutWaterfallBar,
+  SankeyNodeInput,
+  SankeyLinkInput,
+  LaidOutSankeyNode,
+  LaidOutSankeyLink,
+  LaidOutSankey,
+  CodeLanguageDefinition,
+  CodeMatch,
+  BracketPair,
+  MarkdownHeading,
+  RichTextBlockType,
+  RichTextBlock,
+  FilePermission,
+  FileSearchHit,
+  AnnotationHistoryEntry,
+  PrintPreviewPage,
+  CommentEditRequest,
+  GanttDependencyKind
+} from './w9-data'

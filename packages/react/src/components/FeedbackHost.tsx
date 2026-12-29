@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import React, { useInsertionEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import {
   activateFeedbackScope,
   createFeedbackScope,
+  destroyAllConfirmModals,
   dismissConfirmModal,
   isBrowser,
   settleConfirmModalOk,
@@ -31,6 +32,34 @@ const NOTIFICATION_POSITIONS: NotificationPosition[] = [
   'bottom-right'
 ]
 
+interface AcceptedOkState {
+  microtaskStarted: boolean
+  hostDestroyAfterOk: boolean
+  outerRoot?: HTMLElement | null
+}
+
+const acceptedOkStates = new WeakMap<ImperativeModalRecord, AcceptedOkState>()
+
+function isThenable(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { then?: unknown }).then === 'function'
+  )
+}
+
+function findOuterConfigRoot(host: HTMLElement | null): HTMLElement | null {
+  let node = host?.parentElement ?? null
+  // Skip the root of this host's own provider; find an enclosing provider.
+  while (node && !node.hasAttribute('data-tiger-config-root')) node = node.parentElement
+  node = node?.parentElement ?? null
+  while (node) {
+    if (node.hasAttribute('data-tiger-config-root')) return node
+    node = node.parentElement
+  }
+  return null
+}
+
 export const FeedbackDepthContext = React.createContext(0)
 
 /** Renders the active ConfigProvider's message and notification queues. */
@@ -39,11 +68,61 @@ export function FeedbackHost() {
   const scopeRef = useRef<FeedbackScope | null>(null)
   if (scopeRef.current === null) scopeRef.current = createFeedbackScope(depth)
   const scope = scopeRef.current
+  const deactivateRef = useRef<(() => void) | null>(null)
+  const hostRef = useRef<HTMLDivElement | null>(null)
+
+  useInsertionEffect(() => {
+    if (!isBrowser()) return
+    return activateFeedbackScope(document, scope)
+  }, [scope])
 
   useLayoutEffect(() => {
     if (!isBrowser()) return
     scope.depth = depth
-    return activateFeedbackScope(document, scope)
+    const deactivate = activateFeedbackScope(document, scope)
+    deactivateRef.current = deactivate
+    const hostNode = hostRef.current
+    return () => {
+      deactivateRef.current = null
+      // A cleanup running before the first post-onOk microtask means the host
+      // unmounted synchronously after onOk returned (e.g. flushSync), whereas
+      // onOk-triggered updates clean up inside the queued render microtask.
+      let outerRoot: HTMLElement | null = null
+      for (const modal of scope.modals.getSnapshot()) {
+        const accepted = acceptedOkStates.get(modal)
+        if (accepted && !accepted.microtaskStarted && !modal.settled) {
+          outerRoot ??= findOuterConfigRoot(hostNode)
+          accepted.outerRoot = outerRoot
+          accepted.hostDestroyAfterOk = true
+        }
+      }
+      // Strict Mode replay and depth changes re-run layout setup before this
+      // microtask; Offscreen hides and real unmounts leave it inactive.
+      queueMicrotask(() => {
+        if (!deactivateRef.current) {
+          deactivate()
+          // Settle synchronous OKs already accepted before this inner host
+          // unmounted, matching Vue's close-before-unmount result.
+          for (const modal of scope.modals.getSnapshot()) {
+            const accepted = acceptedOkStates.get(modal)
+            if (!modal.settled && accepted?.hostDestroyAfterOk && accepted.outerRoot?.isConnected) {
+              settleConfirmModalOk(modal, modal.okResult)
+              scope.modals.remove(modal.id)
+            }
+          }
+          destroyAllConfirmModals(scope)
+          scope.messages.clear()
+          scope.notifications.clear()
+          return
+        }
+        // Re-activated (Strict Mode replay or depth change): keep the modals
+        // pending and drop the tentative destroy-settlement marks.
+        for (const modal of scope.modals.getSnapshot()) {
+          const accepted = acceptedOkStates.get(modal)
+          if (accepted) accepted.hostDestroyAfterOk = false
+        }
+      })
+    }
   }, [scope, depth])
 
   const messages = useSyncExternalStore(
@@ -63,7 +142,7 @@ export function FeedbackHost() {
   )
 
   return (
-    <div className="contents" data-tiger-toast="" data-tiger-feedback-host="">
+    <div ref={hostRef} className="contents" data-tiger-toast="" data-tiger-feedback-host="">
       {MESSAGE_POSITIONS.map((position) => {
         const positioned = messages.filter((message) => message.position === position)
         if (positioned.length === 0) return null
@@ -112,17 +191,22 @@ function ImperativeModal({ modal, scope }: { modal: ImperativeModalRecord; scope
       cancelText={modal.cancelText}
       data-tiger-confirm-kind={modal.kind}
       onOk={(event): void | Promise<void> => {
-        let defaultPrevented = false
-        const dismissEvent: DismissActionEvent = {
-          preventDefault() {
-            defaultPrevented = true
-            event.preventDefault()
-          },
-          get defaultPrevented() {
-            return defaultPrevented
-          }
-        }
+        const dismissEvent = event as DismissActionEvent
+        const accepted: AcceptedOkState = { microtaskStarted: false, hostDestroyAfterOk: false }
+        acceptedOkStates.delete(modal)
+        queueMicrotask(() => {
+          accepted.microtaskStarted = true
+        })
         modal.okResult = modal.onOk?.(dismissEvent)
+        if (
+          !dismissEvent.defaultPrevented &&
+          modal.okResult !== false &&
+          !isThenable(modal.okResult)
+        ) {
+          acceptedOkStates.set(modal, accepted)
+        } else {
+          acceptedOkStates.delete(modal)
+        }
         return modal.okResult as void | Promise<void>
       }}
       onCancel={() => {

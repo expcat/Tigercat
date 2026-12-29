@@ -3,11 +3,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import {
-  groupDataByColumn,
-  tableGroupHeaderClasses,
-  getGroupHeaderCellClasses
-} from '@expcat/tigercat-core'
+import { tableGroupHeaderClasses, getGroupHeaderCellClasses } from '@expcat/tigercat-core'
+import { groupDataByColumn } from '../../packages/core/src/utils/table-group-utils'
 
 const data = [
   { id: 1, name: 'Alice', dept: 'Engineering' },

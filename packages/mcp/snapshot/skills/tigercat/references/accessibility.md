@@ -22,7 +22,8 @@ Keyboard helpers read `event.key` only. Space is the `' '` key.
 
 ## Focus scope and live regions
 
-- Modal, Drawer, and other traps share one stacked scope, `createFocusScope`. Tab cycles in sequential focus order (positive `tabindex` first), focus that leaves is pulled back, Escape reaches only the topmost scope, lower modals are `inert`, and closing restores focus and scroll. Toast layers use `data-tiger-toast` and stay interactive.
+- Modal, Drawer, and other traps share one stacked scope, `createFocusScope`. It owns `Tab` and `Shift+Tab`. Tab cycles in sequential focus order (positive `tabindex` first), focus that leaves is pulled back, lower modals are `inert`, and closing restores focus and scroll. Toast layers use `data-tiger-toast` and stay interactive.
+- `Esc` is owned by the shared dismiss stack, `registerEscapeDismiss`. Each press goes to the top entry only, so a deeper menu such as Select closes before the layer under it. Modal, Drawer, and Tour stay registered while open even with `keyboard={false}`. They consume the key and stay open, and the layers below them do not close either.
 - Announcements are caller-owned. `manageLiveRegion()` creates one region per caller; `destroy` removes that node and cancels a pending frame. `polite` is `role="status"`. `assertive` is `aria-live="assertive"` only. Components that are not live regions stay quiet until the caller sets `role` / `aria-live`.
 - Arrow keys: move within composite widgets.
 - `Home` / `End`: move to the first or last item in a composite widget.
@@ -33,8 +34,10 @@ Keyboard helpers read `event.key` only. Space is the `' '` key.
 - Forms: labels must be associated with controls; required, disabled, readonly, invalid, and error states must be announced.
 - Overlays: Modal, Drawer, Tour, Spotlight, and fullscreen Loading share one focus stack. They trap focus while open, restore it on close, inert the rest of the document, and still `preventDefault` Tab when the trap has no focusable nodes. Fullscreen Loading sits above modals. Popover and Popconfirm leave focus on the trigger and close when Tab leaves; a Popconfirm promise in progress cannot be dismissed. Nested Select/Dropdown portal into the current overlay-host so Tab cannot leave. Esc dismisses the topmost layer and restores trigger focus. Toast hosts carry `data-tiger-toast` so inert skips them without treating them as a modal.
 - Navigation: current, selected, expanded, and disabled states must be exposed through ARIA or semantic markup.
+- Calendar and DatePicker make one attempt to focus the target day after a keyboard move across months. The grid derives its Tab stop from the enabled days. Later paging follows the browser's button focus behavior.
 - Tables and data views: headers, sorting, filtering, expanded rows, loading, and empty states must be perceivable.
-- Charts: provide a concise accessible name and keyboard access for interactive legends, tooltips, data points, export, zoom, or brush controls; color must not be the only information channel.
+- Table selection labels count data rows from 1 on each page after filtering, sorting, and grouping. Group headers do not count. Switching to cards or moving the virtual window keeps the same number for the same page position. Use row keys for selection and expansion. `renderCard` receives the zero-based `dataSource` index.
+- Charts: provide a concise accessible name and keyboard access for interactive legends, tooltips, data points, export, zoom, or brush controls; color must not be the only information channel. On Line and Area, a keyboard-focused point references its open tooltip via `aria-describedby` (removed on blur or Esc, and omitted when the tooltip portals to another document); mouse hover alone does not set it. Series or points hidden by the legend (Line, Area, Bar, Scatter) get `aria-hidden="true"`, no `button` role, label, or `tabindex`, and Bar value labels of hidden bars are also `aria-hidden`; Line and Area hidden points also omit `focus`/`blur` listeners so Tab skips them, and toggling the legend item back restores them.
 - Advanced widgets: drag-and-drop, virtual scrolling, editors, and chat surfaces need keyboard paths or documented limitations.
 
 ## Screen Reader Sampling

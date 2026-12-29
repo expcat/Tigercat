@@ -94,6 +94,34 @@ describe('Divider (React)', () => {
     expect(divider.querySelectorAll('[aria-hidden="true"]').length).toBe(2)
   })
 
+  it('keeps a decorative line for empty fragments and blank children', () => {
+    const { container } = render(
+      <Divider>
+        <></>
+        <>{[null, false, true, '   ']}</>
+      </Divider>
+    )
+    const divider = getRoot(container)
+    expect(divider).toHaveAttribute('aria-hidden', 'true')
+    expect(divider).not.toHaveAttribute('role')
+    expect(divider).not.toHaveAttribute('aria-orientation')
+    expect(divider).toBeEmptyDOMElement()
+  })
+
+  it('keeps zero as a label inside nested fragments', () => {
+    const { getByRole } = render(
+      <Divider orientation="vertical">
+        <>
+          {false}
+          <>{0}</>
+        </>
+      </Divider>
+    )
+    const divider = getByRole('separator')
+    expect(divider).toHaveAttribute('aria-orientation', 'vertical')
+    expect(divider).toHaveTextContent('0')
+  })
+
   it('merges custom className', () => {
     const { container } = renderWithProps(Divider, { className: 'custom-divider-class' })
     expect(getRoot(container)).toHaveClass('custom-divider-class')

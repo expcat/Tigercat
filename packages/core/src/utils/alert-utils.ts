@@ -4,6 +4,7 @@
  */
 
 import { classNames } from './class-names'
+import { isHTMLElement } from './focus-utils'
 import { getFocusableElements } from './overlay-utils'
 import { closeIconPathD } from './icons/common'
 import {
@@ -312,7 +313,7 @@ export function createAlertCountdown(options: {
 export function focusAfterElement(root: HTMLElement | null | undefined): void {
   if (!root?.ownerDocument?.body) return
   const active = root.ownerDocument.activeElement
-  if (!(active instanceof HTMLElement) || !root.contains(active)) return
+  if (!isHTMLElement(active) || !root.contains(active)) return
   const next = getFocusableElements(root.ownerDocument.body).find(
     (element) =>
       !root.contains(element) &&

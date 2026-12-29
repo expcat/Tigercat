@@ -7,6 +7,7 @@ import type { ScrollRootInput } from '../types/scroll-root'
 import { isBrowser } from './env'
 import { observeSize } from './responsive'
 import { getScrollRootEventTarget, resolveScrollRoot, type ResolvedScrollRoot } from './scroll-root'
+import { getAccessibleWindowDocument } from './node-realm'
 
 export interface AffixLayoutRect {
   top: number
@@ -150,6 +151,8 @@ export interface AffixObserverOptions {
   offsetBottom?: number
   /** Scroll root. `null` = viewport. */
   root?: Element | null
+  /** Window that owns the sentinel when the scroll root is a window. */
+  rootWindow?: Window | null
   /** Called whenever the affixed state toggles. */
   onToggle: (affixed: boolean) => void
 }
@@ -162,17 +165,27 @@ export interface AffixObserverOptions {
  * — callers should use scroll/resize + `calculateAffixState`.
  */
 export function createAffixObserver(sentinel: Element, options: AffixObserverOptions): () => void {
-  if (typeof IntersectionObserver === 'undefined') return () => {}
-
   const { offsetTop = 0, offsetBottom, root = null, onToggle } = options
+  const win =
+    options.rootWindow ??
+    root?.ownerDocument?.defaultView ??
+    sentinel.ownerDocument?.defaultView ??
+    (isBrowser() ? window : null)
+  const doc = win?.document ?? sentinel.ownerDocument
+  const IO =
+    (win as (Window & typeof globalThis) | null)?.IntersectionObserver ??
+    (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : undefined)
+  if (typeof IO === 'undefined' || !IO) return () => {}
+
+  const ioRoot = root ?? (win && win !== globalThis.window ? doc : null)
   const rootMargin = buildAffixRootMargin(offsetTop, offsetBottom)
 
-  const observer = new IntersectionObserver(
-    (entries) => {
+  const observer = new IO(
+    (entries: IntersectionObserverEntry[]) => {
       const entry = entries[entries.length - 1]
       if (!entry) return
       const rootBoundsTop = entry.rootBounds?.top ?? 0
-      const rootBoundsBottom = entry.rootBounds?.bottom ?? (isBrowser() ? window.innerHeight : 0)
+      const rootBoundsBottom = entry.rootBounds?.bottom ?? win?.innerHeight ?? 0
       let affixed: boolean
       if (offsetBottom !== undefined) {
         affixed = !entry.isIntersecting && entry.boundingClientRect.bottom > rootBoundsBottom
@@ -181,7 +194,7 @@ export function createAffixObserver(sentinel: Element, options: AffixObserverOpt
       }
       onToggle(affixed)
     },
-    { root, rootMargin, threshold: [0, 1] }
+    { root: ioRoot as Element | null, rootMargin, threshold: [0, 1] }
   )
 
   observer.observe(sentinel)
@@ -278,12 +291,16 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
       resolveScrollRoot(options.getTarget(), {
         from: options.getContent() ?? options.getSentinel()
       })
+    const rootWindow = root.isWindow
+      ? ((root.target as Window | null) ?? (isBrowser() ? window : null))
+      : ((root.target as Element | null)?.ownerDocument?.defaultView ?? null)
     const style = buildAffixStyle(
       flow,
       root.getRect(),
       options.getOffsetTop(),
       options.getOffsetBottom(),
-      options.getZIndex()
+      options.getZIndex(),
+      rootWindow?.innerHeight
     )
     emitState(
       {
@@ -342,9 +359,6 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
       scrollTarget.removeEventListener('scroll', onLayoutWhilePinned)
       scrollTarget = null
     }
-    if (isBrowser()) {
-      window.removeEventListener('resize', onLayoutWhilePinned)
-    }
     resolved = null
   }
 
@@ -357,9 +371,23 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
     resolved = resolveScrollRoot(options.getTarget(), {
       from: options.getContent() ?? options.getSentinel()
     })
-    const root = resolved.isWindow ? null : (resolved.target as Element | null)
+    const rootWindow =
+      (resolved.isWindow ? (resolved.target as Window | null) : null) ??
+      (resolved.target as Element | null)?.ownerDocument?.defaultView ??
+      sentinel.ownerDocument?.defaultView ??
+      window
+    const rootDoc = resolved.isWindow
+      ? (getAccessibleWindowDocument(rootWindow) ?? null)
+      : ((resolved.target as Element | null)?.ownerDocument ?? null)
+    const canUseIO = rootDoc === null || rootDoc === sentinel.ownerDocument
+    const hasIO =
+      canUseIO &&
+      typeof (
+        (rootWindow as Window & typeof globalThis).IntersectionObserver ??
+        (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : undefined)
+      ) === 'function'
 
-    if (typeof IntersectionObserver === 'undefined') {
+    if (!hasIO) {
       const onScrollLayout = (): void => {
         const flow = getFlowRect()
         if (!flow || !resolved) return
@@ -368,31 +396,38 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
           resolved.getRect(),
           options.getOffsetTop(),
           options.getOffsetBottom(),
-          options.getZIndex()
+          options.getZIndex(),
+          rootWindow.innerHeight
         )
-        if (next.affixed) pinFromFlow(true)
-        else unpin(true)
+        emitState(next, true)
       }
       const eventTarget = getScrollRootEventTarget(resolved)
+      const resizeNode = rootWindow
       eventTarget?.addEventListener('scroll', onScrollLayout, { passive: true })
-      window.addEventListener('resize', onScrollLayout, { passive: true })
-      onScrollLayout()
+      resizeNode.addEventListener('resize', onScrollLayout, { passive: true })
       stopObserver = () => {
         eventTarget?.removeEventListener('scroll', onScrollLayout)
-        window.removeEventListener('resize', onScrollLayout)
+        resizeNode.removeEventListener('resize', onScrollLayout)
       }
     } else {
       stopObserver = createAffixObserver(sentinel, {
         offsetTop: options.getOffsetTop(),
         offsetBottom: options.getOffsetBottom(),
-        root,
+        root: resolved.isWindow ? null : (resolved.target as Element | null),
+        rootWindow,
         onToggle: applyToggle
       })
+      scrollTarget = getScrollRootEventTarget(resolved)
+      scrollTarget?.addEventListener('scroll', onLayoutWhilePinned, { passive: true })
+      const resizeNode = rootWindow
+      resizeNode.addEventListener('resize', onLayoutWhilePinned, { passive: true })
+      const stopIO = stopObserver
+      stopObserver = () => {
+        stopIO()
+        resizeNode.removeEventListener('resize', onLayoutWhilePinned)
+      }
     }
 
-    scrollTarget = getScrollRootEventTarget(resolved)
-    scrollTarget?.addEventListener('scroll', onLayoutWhilePinned, { passive: true })
-    window.addEventListener('resize', onLayoutWhilePinned, { passive: true })
     observeFlow()
     const flow = getFlowRect()
     if (flow && resolved) {
@@ -401,10 +436,10 @@ export function createAffixController(options: AffixControllerOptions): AffixCon
         resolved.getRect(),
         options.getOffsetTop(),
         options.getOffsetBottom(),
-        options.getZIndex()
+        options.getZIndex(),
+        rootWindow.innerHeight
       )
-      if (next.affixed) pinFromFlow(true)
-      else unpin(true)
+      emitState(next, true)
     }
   }
 

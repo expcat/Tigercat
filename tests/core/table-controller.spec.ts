@@ -7,16 +7,19 @@ import {
   mergeTablePagination,
   paginateData,
   calculatePagination,
-  reorderTableColumnsByKey,
-  reorderTableRowsByKey,
   resolveTableKeyList,
   resolveTablePaginationTotal,
-  resolveTableRecordKey,
+  resolveTableExportRecords,
   resolveTableView,
   shouldSkipTableLocalProcessing,
   DEFAULT_TABLE_PAGINATION,
   type TableColumn
 } from '@expcat/tigercat-core'
+import {
+  reorderTableColumnsByKey,
+  reorderTableRowsByKey,
+  resolveTableRecordKey
+} from '../../packages/core/src/utils/table-controller'
 
 const columns: TableColumn[] = [
   { key: 'nameCol', title: 'Name', dataKey: 'name', sortable: true },
@@ -29,6 +32,16 @@ const rows = [
   { id: 2, name: 'Alice', department: 'Design', age: 29 },
   { id: 3, name: 'Bob', department: 'Engineering', age: 35 },
   { id: 4, name: 'Dora', department: 'Design', age: 27 }
+]
+
+// Row ids differ from source indexes, so a key and a position stay distinguishable.
+const positionedRows = [
+  { id: 10, name: 'Ann', department: 'Design', age: 5 },
+  { id: 11, name: 'Ben', department: 'Engineering', age: 3 },
+  { id: 12, name: 'Cal', department: 'Design', age: 9 },
+  { id: 13, name: 'Dan', department: 'Engineering', age: 1 },
+  { id: 14, name: 'Eve', department: 'Design', age: 7 },
+  { id: 15, name: 'Fay', department: 'Engineering', age: 2 }
 ]
 
 describe('table controller', () => {
@@ -119,6 +132,67 @@ describe('table controller', () => {
     }
   )
 
+  it.each([
+    { situation: 'no filter or sort', query: {}, page: [2, 3], all: [0, 1, 2, 3, 4, 5] },
+    {
+      situation: 'a filter',
+      query: { filters: { nameCol: 'a' } },
+      page: [3, 5],
+      all: [0, 2, 3, 5]
+    },
+    {
+      situation: 'a sort',
+      query: { sort: { key: 'age', direction: 'desc' as const } },
+      page: [0, 1],
+      all: [2, 4, 0, 1, 5, 3]
+    }
+  ])(
+    'keeps selection, edits and exports on source rows with $situation',
+    ({ query, page, all }) => {
+      const view = resolveTableView({
+        columns,
+        dataSource: positionedRows,
+        pagination: { current: 2, pageSize: 2 },
+        currentPage: 2,
+        currentPageSize: 2,
+        rowKey: 'id',
+        ...query
+      })
+      const sourceRows = (indexes: number[]) => indexes.map((index) => positionedRows[index])
+      const sourceKeys = (indexes: number[]) => sourceRows(indexes).map((row) => row.id)
+
+      // Selection emits these keys, and each belongs to its page row's source record.
+      expect(view.pageSourceIndices).toEqual(page)
+      expect(view.pageRowKeys).toEqual(sourceKeys(page))
+      expect(view.processedRowKeys).toEqual(sourceKeys(all))
+
+      // Both frameworks pick export rows from the view's records and keys.
+      const exportRows = (scope: 'page' | 'selected' | 'all') =>
+        resolveTableExportRecords({
+          scope,
+          pageRecords: view.paginatedData,
+          processedRecords: view.processedData,
+          processedKeys: view.processedRowKeys,
+          selectedKeys: sourceKeys(page).slice(1)
+        })
+      expect(exportRows('all')).toEqual(sourceRows(all))
+      expect(exportRows('page')).toEqual(sourceRows(page))
+      expect(exportRows('selected')).toEqual(sourceRows(page).slice(1))
+
+      // An edit of the second page row changes that source row only.
+      const [editedRow] = sourceRows(page).slice(1)
+      const next = commitTableCellEdit(
+        positionedRows,
+        view.pageSourceIndices[1],
+        columns[0],
+        'Edited'
+      )
+      expect(next.filter((row, index) => row !== positionedRows[index])).toEqual([
+        { ...editedRow, name: 'Edited' }
+      ])
+    }
+  )
+
   it('groups the full processed set before paginating', () => {
     const data = Array.from({ length: 15 }, (_, index) => ({
       id: index + 1,
@@ -139,6 +213,66 @@ describe('table controller', () => {
       ['Engineering', 15, true]
     ])
     expect(view.groupBlocks?.[0]?.records).toHaveLength(5)
+  })
+
+  it('reads each grouped row value once per view', () => {
+    let reads = 0
+    const data = Array.from({ length: 20 }, (_, index) => {
+      const row = { id: index + 1, name: `E${index}`, department: '', age: index }
+      // The getter counts how often the controller reads the grouped field.
+      Object.defineProperty(row, 'department', {
+        enumerable: true,
+        get: () => {
+          reads += 1
+          return index % 2 ? 'Design' : 'Engineering'
+        }
+      })
+      return row
+    })
+    const view = resolveTableView({
+      columns,
+      dataSource: data,
+      groupBy: 'dept',
+      pagination: { current: 2, pageSize: 8 },
+      currentPage: 2,
+      currentPageSize: 8,
+      rowKey: 'id'
+    })
+
+    // Grouping reads each value. The page blocks reuse them instead of reading again.
+    expect(reads).toBe(20)
+    expect(view.groupBlocks?.map((block) => [block.key, block.count, block.continued])).toEqual([
+      ['Engineering', 10, true],
+      ['Design', 10, false]
+    ])
+    expect(view.groupBlocks?.map((block) => block.records.map((row) => row.id))).toEqual([
+      [17, 19],
+      [2, 4, 6, 8, 10, 12]
+    ])
+  })
+
+  it('reads the record field named by groupBy when no column has that key', () => {
+    const view = resolveTableView({
+      columns,
+      // Null and missing values are blank and share the empty-string group.
+      dataSource: [
+        { id: 1, name: 'a', region: 'east' },
+        { id: 2, name: 'b', region: null },
+        { id: 3, name: 'c' },
+        { id: 4, name: 'd', region: '' }
+      ],
+      groupBy: 'region',
+      pagination: false,
+      currentPage: 1,
+      currentPageSize: 10,
+      rowKey: 'id'
+    })
+    expect(
+      view.groupBlocks?.map((block) => [block.key, block.records.map((row) => row.id)])
+    ).toEqual([
+      ['east', [1]],
+      ['', [2, 3, 4]]
+    ])
   })
 
   it('reads advanced filters and groups through dataKey', () => {

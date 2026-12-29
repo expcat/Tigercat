@@ -34,6 +34,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { DrillHost } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface TreeMapChartProps
   extends
@@ -205,7 +206,7 @@ export const TreeMapChart: React.FC<TreeMapChartProps> = ({
       const node = event.currentTarget.parentElement?.querySelector(
         `[data-treemap-node][data-index="${next}"]`
       )
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }
@@ -237,11 +238,13 @@ export const TreeMapChart: React.FC<TreeMapChartProps> = ({
               <stop offset="100%" stopColor={node.color} stopOpacity={0.7} />
             </linearGradient>
           ))}
-        {nodes.map((node) => (
-          <clipPath key={`clip-${node.index}`} id={`${gradientPrefix}-clip-${node.index}`}>
-            <rect x={node.x} y={node.y} width={node.w} height={node.h} />
-          </clipPath>
-        ))}
+        {nodes
+          .filter((node) => showLabels && node.showLabel)
+          .map((node) => (
+            <clipPath key={`clip-${node.index}`} id={`${gradientPrefix}-clip-${node.index}`}>
+              <rect x={node.x} y={node.y} width={node.w} height={node.h} />
+            </clipPath>
+          ))}
       </defs>
       <g data-series-type="treemap">
         {nodes.map((node) => {

@@ -3,14 +3,15 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, ref } from 'vue'
+import { render, screen, fireEvent, waitFor, createEvent } from '@testing-library/vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { TabPane, Tabs } from '@expcat/tigercat-vue/Tabs'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '../../packages/core/src/utils/i18n/locales/zh-CN'
 import { zhTW } from '../../packages/core/src/utils/i18n/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
 import EditableTabsDemo from '../../examples/example/vue3/src/examples/tabs/02/App.vue'
+import { MockResizeObserver } from '../utils/mock-observers'
 
 describe('Tabs', () => {
   it('keeps the next tab selected when the editable demo closes the middle tab', async () => {
@@ -55,6 +56,266 @@ describe('Tabs', () => {
     } finally {
       rect.mockRestore()
       width.mockRestore()
+    }
+  })
+
+  it('only emits selection events for enabled overflow items, in order', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    try {
+      const events: string[] = []
+      render(Tabs, {
+        props: {
+          defaultActiveKey: 'a',
+          'onTab-click': (key: string | number) => events.push(`click:${key}`),
+          'onUpdate:activeKey': (key: string | number) => events.push(`update:${key}`),
+          onChange: (key: string | number) => events.push(`change:${key}`)
+        },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma', disabled: true }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ]
+        }
+      })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Gamma' }))
+      expect(events).toEqual([])
+      expect(screen.getByRole('tab', { name: 'Alpha' })).toHaveAttribute('tabindex', '0')
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      expect(events).toEqual(['click:d', 'update:d', 'change:d'])
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+    }
+  })
+
+  it('focuses a controlled overflow tab only after the parent accepts it', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    const slots = {
+      default: () => [
+        h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+        h(TabPane, { tabKey: 'b', label: 'Beta' }),
+        h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+        h(TabPane, { tabKey: 'd', label: 'Delta' })
+      ]
+    }
+    try {
+      const { rerender } = render(Tabs, { props: { activeKey: 'a' }, slots })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      expect(screen.getByRole('button', { name: 'More' })).toHaveFocus()
+
+      await rerender({ activeKey: 'd' })
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+    }
+  })
+
+  it('focuses an accepted overflow tab when focus stays within navigation', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    const slots = {
+      default: () => [
+        h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+        h(TabPane, { tabKey: 'b', label: 'Beta' }),
+        h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+        h(TabPane, { tabKey: 'd', label: 'Delta' })
+      ]
+    }
+    try {
+      const { rerender } = render(Tabs, { props: { activeKey: 'a' }, slots })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      screen.getByRole('tab', { name: 'Alpha' }).focus()
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await rerender({ activeKey: 'd' })
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+    }
+  })
+
+  it('keeps external focus when a controlled overflow selection is accepted', async () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    let portWidth = 200
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(() => portWidth)
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+    const Fixture = defineComponent({
+      props: { activeKey: { type: String, required: true } },
+      setup: (props) => () =>
+        h('div', [
+          h('button', { type: 'button' }, 'Outside'),
+          h(Tabs, { activeKey: props.activeKey }, () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ])
+        ])
+    })
+    try {
+      const { rerender } = render(Fixture, { props: { activeKey: 'a' } })
+      await fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await fireEvent.click(screen.getByRole('menuitem', { name: 'Delta' }))
+      const outside = screen.getByRole('button', { name: 'Outside' })
+      outside.focus()
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await rerender({ activeKey: 'd' })
+      expect(screen.getByRole('tab', { name: 'Delta' })).toHaveAttribute('aria-selected', 'true')
+      expect(outside).toHaveFocus()
+
+      const more = screen.getByRole('button', { name: 'More' })
+      more.focus()
+      portWidth = 300
+      MockResizeObserver.instances[0].trigger(300, 32, [screen.getByRole('tablist')])
+      await nextTick()
+      await nextTick()
+      expect(screen.getByRole('tab', { name: 'Beta' })).toBeVisible()
+      expect(more).toHaveFocus()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+      vi.unstubAllGlobals()
+      MockResizeObserver.reset()
+    }
+  })
+
+  it('restores overflow from the More-free capacity without resize hysteresis', async () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    let outerWidth = 405
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'tablist') return outerWidth
+        return outerWidth - (this.nextElementSibling ? 40 : 0)
+      })
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const inlineSize = this.getAttribute('role') === 'tab' ? 100 : 40
+        return DOMRect.fromRect({ width: inlineSize, height: 32 })
+      })
+    const visibleLabels = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+
+    try {
+      render(Tabs, {
+        props: { type: 'pills' },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ]
+        }
+      })
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+      expect(MockResizeObserver.instances).toHaveLength(1)
+      const observer = MockResizeObserver.instances[0]
+      const resize = async (nextWidth: number) => {
+        outerWidth = nextWidth
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+      }
+
+      await resize(270)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      await resize(330)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      await resize(405)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+
+      await resize(330)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+      vi.unstubAllGlobals()
+      MockResizeObserver.reset()
+    }
+  })
+
+  it('finds More by marker with a non-adjacent zero-size sibling', async () => {
+    MockResizeObserver.reset()
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    let outerWidth = 405
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('role') !== 'tablist') return outerWidth
+        const more = this.parentElement?.querySelector('.tiger-dropdown-container')
+        return outerWidth - (more ? 40 : 0)
+      })
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const inlineSize = this.getAttribute('role') === 'tab' ? 100 : 40
+        return DOMRect.fromRect({ width: inlineSize, height: 32 })
+      })
+    const visibleLabels = () => screen.getAllByRole('tab').map((tab) => tab.textContent)
+
+    try {
+      render(Tabs, {
+        props: { type: 'pills' },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+            h(TabPane, { tabKey: 'b', label: 'Beta' }),
+            h(TabPane, { tabKey: 'c', label: 'Gamma' }),
+            h(TabPane, { tabKey: 'd', label: 'Delta' })
+          ]
+        }
+      })
+      const observer = MockResizeObserver.instances[0]
+      const resize = async (nextWidth: number) => {
+        outerWidth = nextWidth
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+        observer.trigger(nextWidth, 32, [screen.getByRole('tablist')])
+        await nextTick()
+      }
+
+      await resize(270)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta'])
+      expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('data-tiger-tabs-more')
+      const spacer = document.createElement('span')
+      spacer.style.cssText = 'position:absolute;width:0;height:0'
+      screen.getByRole('tablist').after(spacer)
+
+      await resize(405)
+      expect(visibleLabels()).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta'])
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+    } finally {
+      rect.mockRestore()
+      width.mockRestore()
+      vi.unstubAllGlobals()
+      MockResizeObserver.reset()
     }
   })
 
@@ -159,6 +420,104 @@ describe('Tabs', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Add tab' }))
       expect(screen.getByRole('tab', { name: 'New 4' })).toBeInTheDocument()
     })
+
+    it('skips stable overflow measurements and keeps observed tab nodes in sync', async () => {
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+      const items = ref([
+        { key: 'a', label: 'Alpha' },
+        { key: 'b', label: 'Beta' }
+      ])
+      const rootClass = ref('probe-even')
+      const Wrapper = defineComponent({
+        setup: () => () =>
+          h(Tabs, { className: rootClass.value, type: 'pills' }, () =>
+            items.value.map((item) =>
+              h(TabPane, { key: item.key, tabKey: item.key, label: item.label })
+            )
+          )
+      })
+
+      try {
+        render(Wrapper)
+        await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+        const observer = MockResizeObserver.instances[0]
+        rect.mockClear()
+
+        rootClass.value = 'probe-odd'
+        await nextTick()
+        expect(rect).not.toHaveBeenCalled()
+
+        items.value = [...items.value, { key: 'c', label: 'Gamma' }]
+        await nextTick()
+        const gamma = screen.getByRole('tab', { name: 'Gamma' })
+        expect(observer.observe).toHaveBeenCalledWith(gamma)
+        expect(rect).toHaveBeenCalledTimes(3)
+
+        const beta = screen.getByRole('tab', { name: 'Beta' })
+        rect.mockClear()
+        items.value = items.value.filter((item) => item.key !== 'b')
+        await nextTick()
+        expect(observer.unobserve).toHaveBeenCalledWith(beta)
+        expect(rect).toHaveBeenCalledTimes(2)
+
+        rect.mockClear()
+        items.value = [items.value[1], items.value[0]]
+        await nextTick()
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Gamma', 'Alpha'])
+        expect(rect).toHaveBeenCalledTimes(2)
+
+        rect.mockClear()
+        observer.trigger(1000, 32, [screen.getByRole('tablist')])
+        await nextTick()
+        expect(rect).toHaveBeenCalledTimes(2)
+      } finally {
+        rect.mockRestore()
+        width.mockRestore()
+        vi.unstubAllGlobals()
+        MockResizeObserver.reset()
+      }
+    })
+
+    it('measures initially and after updates without ResizeObserver', async () => {
+      let listWidth = 100
+      vi.stubGlobal('ResizeObserver', undefined)
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockImplementation(() => listWidth)
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(DOMRect.fromRect({ width: 100, height: 32 }))
+
+      try {
+        const { rerender } = render(Tabs, {
+          props: { className: 'probe-before', type: 'pills' },
+          slots: {
+            default: () => [
+              h(TabPane, { tabKey: 'a', label: 'Alpha' }),
+              h(TabPane, { tabKey: 'b', label: 'Beta' })
+            ]
+          }
+        })
+        expect(await screen.findByRole('button', { name: 'More' })).toBeInTheDocument()
+
+        rect.mockClear()
+        listWidth = 1000
+        await rerender({ className: 'probe-after', type: 'pills' })
+        await waitFor(() =>
+          expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
+        )
+        expect(rect).toHaveBeenCalled()
+      } finally {
+        rect.mockRestore()
+        width.mockRestore()
+        vi.unstubAllGlobals()
+      }
+    })
   })
 
   describe('Props', () => {
@@ -222,6 +581,84 @@ describe('Tabs', () => {
       )
     })
 
+    it('keeps typed overflow identities and preserves keyed panes when reordered', async () => {
+      let clientWidth = 150
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockImplementation(() => clientWidth)
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const inlineSize = this.getAttribute('data-tiger-tab-key') === 's:1' ? 144 : 100
+          return DOMRect.fromRect({ width: inlineSize, height: 32 })
+        })
+      const originalItems = [
+        { key: 1 as string | number, label: 'Number' },
+        { key: '1' as string | number, label: 'String' },
+        { key: 'third: panel' as string | number, label: 'Third' }
+      ]
+      const items = ref([...originalItems])
+      const activeKey = ref<string | number>(1)
+      const onChange = vi.fn()
+      const App = defineComponent({
+        setup: () => () =>
+          h(Tabs, { activeKey: activeKey.value, onChange }, () =>
+            items.value.map((item) =>
+              h(TabPane, { key: item.key, tabKey: item.key, label: item.label }, () =>
+                h('input', { 'data-testid': `input-${item.label}` })
+              )
+            )
+          )
+      })
+
+      try {
+        const first = render(App)
+        await screen.findByRole('button', { name: 'More' })
+        expect(screen.getByText('Number').closest('[role="tab"]')).toBeVisible()
+        expect(screen.getByText('String').closest('[role="tab"]')).not.toBeVisible()
+        await fireEvent.click(screen.getByRole('button', { name: 'More' }))
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+          'String',
+          'Third'
+        ])
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'String' }))
+        expect(onChange).toHaveBeenLastCalledWith('1')
+
+        activeKey.value = '1'
+        await nextTick()
+        await waitFor(() =>
+          expect(screen.getByText('String').closest('[role="tab"]')).toBeVisible()
+        )
+        expect(screen.getByText('Number').closest('[role="tab"]')).not.toBeVisible()
+        await fireEvent.click(screen.getByRole('button', { name: 'More' }))
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+          'Number',
+          'Third'
+        ])
+        await fireEvent.click(screen.getByRole('menuitem', { name: 'Number' }))
+        expect(onChange).toHaveBeenLastCalledWith(1)
+        first.unmount()
+
+        clientWidth = 600
+        activeKey.value = 1
+        items.value = [...originalItems]
+        render(App)
+        const input = screen.getByTestId('input-Number')
+        const panel = input.closest('[role="tabpanel"]')
+        ;(input as HTMLInputElement).value = 'typed-value'
+        input.focus()
+        items.value = [originalItems[1], originalItems[2], originalItems[0]]
+        await nextTick()
+        expect(screen.getByTestId('input-Number').closest('[role="tabpanel"]')).toBe(panel)
+        expect(screen.getByTestId('input-Number')).toBe(input)
+        expect(screen.getByTestId('input-Number')).toHaveValue('typed-value')
+        expect(input).toHaveFocus()
+      } finally {
+        rect.mockRestore()
+        width.mockRestore()
+      }
+    })
+
     it('defaults to the first enabled tab when the first pane is disabled', () => {
       render(Tabs, {
         slots: {
@@ -255,7 +692,7 @@ describe('Tabs', () => {
     })
 
     it('should render centered tabs', () => {
-      const { container } = render(Tabs, {
+      render(Tabs, {
         props: { centered: true },
         slots: {
           default: () => [h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1')]
@@ -545,6 +982,70 @@ describe('Tabs', () => {
       await fireEvent.keyDown(tab1, { key: 'ArrowRight' })
       expect(tab3).toHaveFocus()
       expect(screen.getByText('Content 3')).toBeVisible()
+    })
+
+    it('leaves modified navigation keys to the browser', () => {
+      const onChange = vi.fn()
+      const onTabClick = vi.fn()
+      render(Tabs, {
+        props: { defaultActiveKey: '1', onChange, onTabClick },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
+            h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2'),
+            h(TabPane, { tabKey: '3', label: 'Tab 3' }, () => 'Content 3')
+          ]
+        }
+      })
+
+      const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
+      tab1.focus()
+      for (const init of [
+        { key: 'End', ctrlKey: true },
+        { key: 'ArrowLeft', altKey: true },
+        { key: 'ArrowRight', metaKey: true }
+      ]) {
+        const event = createEvent.keyDown(tab1, init)
+        fireEvent(tab1, event)
+        expect(event.defaultPrevented).toBe(false)
+      }
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onTabClick).not.toHaveBeenCalled()
+      expect(tab1).toHaveFocus()
+      expect(tab1).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('moves focus without selecting when activation is manual', async () => {
+      const onChange = vi.fn()
+      render(Tabs, {
+        props: { activation: 'manual', defaultActiveKey: '1', onChange },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
+            h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2')
+          ]
+        }
+      })
+
+      const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
+      const tab2 = screen.getByRole('tab', { name: 'Tab 2' })
+
+      tab1.focus()
+      await fireEvent.keyDown(tab1, { key: 'ArrowRight', ctrlKey: true })
+      expect(tab1).toHaveFocus()
+
+      await fireEvent.keyDown(tab1, { key: 'ArrowRight' })
+      expect(tab2).toHaveFocus()
+      expect(tab1).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByText('Content 2').closest('[role="tabpanel"]')).toHaveAttribute(
+        'aria-hidden',
+        'true'
+      )
+      expect(onChange).not.toHaveBeenCalled()
+
+      await fireEvent.keyDown(tab2, { key: 'Enter' })
+      expect(tab2).toHaveAttribute('aria-selected', 'true')
+      expect(onChange).toHaveBeenCalledWith('2')
     })
 
     it('should link tabs and panels with aria attributes', () => {
@@ -920,21 +1421,6 @@ describe('Tabs', () => {
 
   // v0.6.0 — lazy rendering
   describe('Lazy rendering (v0.6.0)', () => {
-    it('does not render inactive tab pane content when lazy is true', () => {
-      render(Tabs, {
-        props: { defaultActiveKey: '1', lazy: true },
-        slots: {
-          default: () => [
-            h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
-            h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2')
-          ]
-        }
-      })
-
-      expect(screen.getByText('Content 1')).toBeTruthy()
-      expect(screen.queryByText('Content 2')).toBeFalsy()
-    })
-
     it('renders tab pane content after activation and keeps it mounted', async () => {
       render(Tabs, {
         props: { defaultActiveKey: '1', lazy: true },
@@ -946,6 +1432,7 @@ describe('Tabs', () => {
         }
       })
 
+      expect(screen.getByText('Content 1')).toBeTruthy()
       // Tab 2 content not yet rendered
       expect(screen.queryByText('Content 2')).toBeFalsy()
 

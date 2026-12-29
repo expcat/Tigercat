@@ -112,6 +112,7 @@ import {
   type WorkflowDesignerInspectorTab,
   type WorkflowDesignerNode
 } from '@expcat/tigercat-core/workflow-designer'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Tag } from './Tag'
 
@@ -1183,7 +1184,7 @@ export const WorkflowDesigner = defineComponent({
         {
           ...restAttrs,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           role: 'region',
           'aria-label':
             props.ariaLabel ??

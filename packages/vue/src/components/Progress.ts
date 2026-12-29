@@ -24,6 +24,7 @@ import {
   type ProgressType,
   type ProgressVariant
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueProgressProps extends ProgressProps {
@@ -123,11 +124,11 @@ export const Progress = defineComponent({
             coerceClassValue(attrs.class),
             props.className
           ),
-          style: {
+          ...styleProp({
             ...(attrs.style as Record<string, unknown> | undefined),
             ...(props.style ?? {}),
             ...containerStyle
-          },
+          }),
           ...ariaProps.value
         },
         [
@@ -159,9 +160,9 @@ export const Progress = defineComponent({
                       getProgressFillClasses(view.value),
                       view.value.indeterminate && 'tiger-progress-indeterminate'
                     ),
-                    style: view.value.indeterminate
-                      ? undefined
-                      : { width: `${view.value.percentage}%` },
+                    ...styleProp(
+                      view.value.indeterminate ? undefined : { width: `${view.value.percentage}%` }
+                    ),
                     'data-tiger-progress-success': view.value.successMark ? '' : undefined
                   })
                 ]

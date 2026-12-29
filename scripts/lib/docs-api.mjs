@@ -1217,10 +1217,6 @@ export const REQUIRED_USAGE_SNIPPETS = {
   }
 }
 
-export function isCommandApiComponent(component) {
-  return Object.hasOwn(COMMAND_API_USAGE, component)
-}
-
 function vuePropBinding(name) {
   const stem = propStem(name)
   return `:${pascalToKebab(stem)}="${stem}"`

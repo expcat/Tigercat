@@ -38,6 +38,7 @@ import {
   imageViewerIcons,
   isBrowser,
   LIGHTBOX_SCALE_STEP,
+  LIGHTBOX_SWIPE_THRESHOLD,
   lightboxShouldClose,
   mergeTigerLocale,
   nextIconPath,
@@ -56,8 +57,10 @@ import {
   type ImageLightboxItem,
   type ImagePreviewToolbarItemContext,
   type ImagePreviewProps as CoreImagePreviewProps,
-  type TigerLocale
+  type TigerLocale,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import {
   renderVueBodyTeleport,
@@ -104,7 +107,7 @@ export const ImagePreview = defineComponent({
     minScale: { type: Number, default: undefined },
     maxScale: { type: Number, default: undefined },
     touchSwipeable: { type: Boolean, default: true },
-    touchSwipeThreshold: { type: Number, default: 48 },
+    touchSwipeThreshold: { type: Number, default: LIGHTBOX_SWIPE_THRESHOLD },
     zoomable: { type: Boolean, default: true },
     rotatable: { type: Boolean, default: true },
     showNav: { type: Boolean, default: true },
@@ -157,17 +160,20 @@ export const ImagePreview = defineComponent({
       () => [isOpen.value, props.currentIndex, resolved.value.length] as const,
       ([open, current, length]) => {
         if (!open) return
-        index.value = clampLightboxIndex(
-          typeof current === 'number' && Number.isFinite(current) ? current : 0,
-          length
-        )
+        index.value = clampLightboxIndex(current ?? 0, length)
         resetTransform()
       },
       { immediate: true }
     )
 
     useVueBodyScrollLock(shouldRender)
-    useVueFocusTrap({ enabled: shouldRender, containerRef: rootRef, inert: true, autoFocus: true })
+    useVueFocusTrap({
+      enabled: shouldRender,
+      containerRef: rootRef,
+      inert: true,
+      autoFocus: true,
+      sharedScrollLock: true
+    })
 
     const handleClose = () => {
       emit('update:open', false)
@@ -571,7 +577,7 @@ export const ImagePreview = defineComponent({
               coerceClassValue(attrClass),
               coerceClassValue(attrClassName)
             ),
-            style: rootStyle,
+            ...styleProp(rootStyle as StyleValue | undefined),
             role: 'dialog',
             'aria-modal': 'true',
             'aria-label': labels.value.previewDialogAriaLabel,

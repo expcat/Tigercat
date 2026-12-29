@@ -32,6 +32,7 @@ import {
   imagePreviewWrapperClasses,
   imageViewerIcons,
   LIGHTBOX_SCALE_STEP,
+  LIGHTBOX_SWIPE_THRESHOLD,
   lightboxShouldClose,
   mergeTigerLocale,
   nextIconPath,
@@ -90,7 +91,7 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({
   minScale,
   maxScale,
   touchSwipeable = true,
-  touchSwipeThreshold = 48,
+  touchSwipeThreshold = LIGHTBOX_SWIPE_THRESHOLD,
   zoomable = true,
   rotatable = true,
   showNav = true,
@@ -123,7 +124,7 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({
     restLightboxTransform(scaleRange)
   )
   const [internalIndex, setIndex] = useState(() =>
-    resolved.length ? Math.min(Math.max(0, currentIndex ?? 0), resolved.length - 1) : 0
+    clampLightboxIndex(currentIndex ?? 0, resolved.length)
   )
   const index = currentIndex ?? internalIndex
   const [dragging, setDragging] = useState(false)
@@ -157,17 +158,18 @@ export const ImagePreview: React.FC<ImagePreviewProps> = ({
 
   useEffect(() => {
     if (!isOpen) return
-    const sourceIndex = currentIndex ?? 0
-    const nextIndex =
-      resolved.length === 0
-        ? 0
-        : Math.min(Math.max(0, Math.floor(sourceIndex)), resolved.length - 1)
-    setIndex(nextIndex)
+    setIndex(clampLightboxIndex(currentIndex ?? 0, resolved.length))
     resetTransform()
   }, [isOpen, currentIndex, resolved.length, resetTransform])
 
   useBodyScrollLock({ enabled: shouldRender })
-  useFocusTrap({ enabled: shouldRender, containerRef: rootRef, inert: true, autoFocus: true })
+  useFocusTrap({
+    enabled: shouldRender,
+    containerRef: rootRef,
+    inert: true,
+    autoFocus: true,
+    sharedScrollLock: true
+  })
 
   const handleClose = useCallback(() => {
     onOpenChange?.(false)

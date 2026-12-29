@@ -1,20 +1,30 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AutoComplete } from '@expcat/tigercat-react/AutoComplete'
 
-const options = [
-  { label: 'React', value: 'react' },
-  { label: 'Vue', value: 'vue' },
-  { label: 'Svelte', value: 'svelte' }
+const initialOptions = [
+  { id: 'framework-react', label: 'React', value: 'react' },
+  { id: 'framework-vue', label: 'Vue', value: 'vue' },
+  { id: 'framework-svelte', label: 'Svelte', value: 'svelte' }
 ]
+const rankedOptions = [...initialOptions].sort((a, b) => b.label.localeCompare(a.label))
 
 export default function App() {
   const [value, setValue] = useState<string | number | undefined>()
   const [searchValue, setSearchValue] = useState('')
+  const [options, setOptions] = useState(initialOptions)
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setOptions(searchValue ? rankedOptions : initialOptions),
+      1200
+    )
+    return () => window.clearTimeout(timer)
+  }, [searchValue])
 
   return (
     <div className="space-y-2">
       <p className="text-sm text-[var(--tiger-text-secondary)]">
-        打字只改 searchValue；选择、Enter 或失焦/关层按规则提交或还原。
+        输入 e，悬停 Vue。指针停在原处，等候选重新排序，再按 Enter 提交 Vue。
       </p>
       <AutoComplete
         value={value}

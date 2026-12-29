@@ -7,12 +7,7 @@ import { render, screen, fireEvent } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { Input } from '@expcat/tigercat-vue/Input'
 import type { InputType } from '@expcat/tigercat-core'
-import {
-  renderWithProps,
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils'
+import { renderWithProps, expectNoA11yViolationsIsolated } from '../utils'
 
 describe('Input', () => {
   it('preserves the input, value and focus when error and count appear or disappear', async () => {
@@ -611,29 +606,18 @@ describe('Input', () => {
   })
 
   describe('Shake Animation', () => {
-    it('should trigger shake animation when status changes to error', async () => {
+    it('should trigger shake animation on error status and remove it after animation ends', async () => {
       const { container, rerender } = render(Input, {
         props: { status: 'default' }
       })
 
+      const wrapper = container.querySelector('[data-tiger-chrome]') as HTMLElement
+      expect(wrapper.className).not.toContain('tiger-animate-shake')
+
       await rerender({ status: 'error' })
-
-      const wrapper = container.querySelector('[data-tiger-chrome]') as HTMLElement
-      // The shake class should be applied
       expect(wrapper.className).toContain('tiger-animate-shake')
-    })
 
-    it('should remove shake class after animation ends', async () => {
-      const { container } = render(Input, {
-        props: { status: 'error' }
-      })
-
-      const wrapper = container.querySelector('[data-tiger-chrome]') as HTMLElement
-
-      // Simulate animation end
       await fireEvent.animationEnd(wrapper)
-
-      // After animation ends, the shake class should be removed
       expect(wrapper.className).not.toContain('tiger-animate-shake')
     })
   })

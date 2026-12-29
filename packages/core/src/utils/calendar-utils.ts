@@ -43,8 +43,6 @@ export const calendarWeekdayClasses = classNames(
   'text-[var(--tiger-text-secondary)]'
 )
 
-export const calendarGridClasses = 'grid grid-cols-7'
-
 /**
  * Week number is its own track. Equal `grid-cols-8` inside the card width
  * let the week label collide with the first date.

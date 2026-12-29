@@ -207,10 +207,6 @@ export function chartLabelFill(fill: string): string {
   return luminance > 0.55 ? '#111827' : '#f9fafb'
 }
 
-export function heatmapLabelFill(fill: string): string {
-  return chartLabelFill(fill)
-}
-
 export function resolveHeatmapRenderMode(
   cellCount: number,
   options: {
@@ -474,14 +470,6 @@ export function layoutHeatmap(
   }
 }
 
-/** Cells projection of `layoutHeatmap`. */
-export function computeHeatmapCells(
-  data: HeatmapChartDatum[],
-  opts: LayoutHeatmapOptions
-): HeatmapCell[] {
-  return layoutHeatmap(data, opts).cells
-}
-
 export interface PaintHeatmapCanvasOptions {
   width: number
   height: number
@@ -521,7 +509,7 @@ export function paintHeatmapCanvas(
   cells: readonly HeatmapCell[],
   options: PaintHeatmapCanvasOptions
 ): void {
-  const paintColor = (fill: string): string => {
+  const resolvePaintColor = (fill: string): string => {
     const variable = readCssVar(fill)
     if (!variable) return fill
     if (isBrowser() && typeof getComputedStyle === 'function') {
@@ -532,6 +520,16 @@ export function paintHeatmapCanvas(
     }
     if (variable.fallback) return resolveChartColorHex(variable.fallback) ?? variable.fallback
     return '#f3f4f6'
+  }
+  const reuseColors = !(options.showValues && options.valueFormatter)
+  const colorCache = reuseColors ? new Map<string, string>() : null
+  const paintColor = (fill: string): string => {
+    if (!colorCache) return resolvePaintColor(fill)
+    const cached = colorCache.get(fill)
+    if (cached !== undefined) return cached
+    const resolved = resolvePaintColor(fill)
+    colorCache.set(fill, resolved)
+    return resolved
   }
   const dpr = isFiniteNumber(options.dpr) && options.dpr > 0 ? options.dpr : 1
   const width = Math.max(0, options.width)

@@ -94,13 +94,15 @@ import {
   type InputStatus,
   type TigerLocale,
   type TigerLocaleCascader,
-  type TigerLocaleSelect
+  type TigerLocaleSelect,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import {
   chevronDownSolidIcon20PathD,
   chevronRightSolidIcon20PathD,
   closeSolidIcon20PathD
 } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
@@ -267,9 +269,10 @@ export const Cascader = defineComponent({
     const columns = computed(() =>
       getCascaderColumns(options.value, activePath.value, hasLoadData.value)
     )
-    const isSearchMode = computed(() => Boolean(props.searchable) && searchQuery.value.length > 0)
+    const searchEnabled = computed(() => Boolean(props.searchable))
+    const isSearchMode = computed(() => searchEnabled.value && searchQuery.value.length > 0)
     const flattened = computed(() =>
-      props.searchable
+      searchEnabled.value
         ? flattenCascaderOptions(options.value, [], [], props.changeOnSelect, props.separator)
         : []
     )
@@ -1089,7 +1092,7 @@ export const Cascader = defineComponent({
             inputGroup != null,
             classNames(props.className, coerceClassValue(attrClass))
           ),
-          style: (attrStyle as CSSProperties) ?? undefined,
+          ...styleProp(attrStyle as StyleValue | undefined),
           'data-testid': 'cascader',
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS)

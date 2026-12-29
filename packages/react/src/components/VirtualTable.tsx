@@ -15,11 +15,13 @@ function VirtualTableInner<T extends Record<string, unknown>>(
   ref: React.ForwardedRef<VirtualTableHandle>
 ): React.ReactElement {
   const [scrollIndex, setScrollIndex] = useState<number | undefined>(undefined)
+  const [scrollCommand, setScrollCommand] = useState<{ seq: number; index: number }>()
   useImperativeHandle(
     ref,
     () => ({
       scrollToIndex(index: number) {
         setScrollIndex(index)
+        setScrollCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, index }))
       }
     }),
     []
@@ -33,20 +35,29 @@ function VirtualTableInner<T extends Record<string, unknown>>(
   const testId = (props as { 'data-testid'?: string })['data-testid']
   // The wrapper contract only virtualizes plain numeric-width columns;
   // fixed columns or unresolved widths fall back to full rendering.
-  const columnGuard = resolveVirtualTableColumnVirtualization({
-    virtualizeColumns: props.virtualizeColumns,
-    hasFixedColumns: (props.columns ?? []).some((column) => !!column.fixed),
-    widths: getVirtualTableColumnWidths([...(props.columns ?? [])]),
-    viewportWidth: typeof props.width === 'number' ? props.width : 0
-  })
+  const forwarded = props as unknown as TableProps<T>
+  const columns = props.columns
+  const hasFixedColumns =
+    !!props.virtualizeColumns && (columns?.some((column) => !!column.fixed) ?? false)
+  const columnGuard = props.virtualizeColumns
+    ? resolveVirtualTableColumnVirtualization({
+        virtualizeColumns: props.virtualizeColumns,
+        hasFixedColumns,
+        widths: hasFixedColumns
+          ? []
+          : getVirtualTableColumnWidths(columns ?? [], forwarded.columnWidths),
+        viewportWidth: typeof props.width === 'number' ? props.width : 0
+      })
+    : { active: false, viewportWidth: 0 }
   const tableProps = {
-    ...(props as unknown as TableProps<T>),
+    ...forwarded,
     virtual: true,
     virtualizeColumns: columnGuard.active,
     overscan: props.overscan ?? 2,
     pagination: props.pagination === undefined ? false : props.pagination,
     rowSelection,
-    scrollToIndex: scrollIndex
+    scrollToIndex: scrollIndex,
+    _scrollCommand: scrollCommand
   }
   delete (tableProps as { 'data-testid'?: string })['data-testid']
   return (

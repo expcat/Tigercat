@@ -3,16 +3,15 @@
  * Virtual windows, xlsx bytes, and the upload queue stay in their existing modules.
  */
 
-import type { TableColumn, TableFixedPosition } from '../types/table'
+import type { TableColumn } from '../types/table'
 import type { ExclusiveVirtualRange } from '../types/virtual-list'
 import type { WaterfallDatum, WaterfallKind } from '../types/chart-visualization'
 import type { AssigneePickerOption } from '../types/assignee-picker'
 import { calculateVirtualColumnRange, type VirtualColumnRange } from './virtual-table-utils'
 import { calculateVirtualRange } from './virtual-list-utils'
-import { tableRowKeyId } from './table-utils'
+import { splitPinnedColumns, tableRowKeyId } from './table-utils'
 import { dateInTimeZone, formatMonthYear } from './date-utils'
 import { resolveCallerTimeZone } from './caller-clock'
-import { downsampleSeriesData } from './chart-shared'
 import { devWarn } from './dev-warn'
 import { formatW9Label, getW9DataLabels } from './i18n/w9/data-labels'
 
@@ -68,24 +67,6 @@ export function resolveCellSpan(
   const value = typeof span === 'function' ? span(record, index) : span
   if (typeof value !== 'number' || !Number.isFinite(value)) return 1
   return Math.max(0, Math.floor(value))
-}
-
-export interface PinnedColumnSlice<T> {
-  start: TableColumn<T>[]
-  middle: TableColumn<T>[]
-  end: TableColumn<T>[]
-}
-
-export function splitPinnedColumns<T>(columns: readonly TableColumn<T>[]): PinnedColumnSlice<T> {
-  const start: TableColumn<T>[] = []
-  const middle: TableColumn<T>[] = []
-  const end: TableColumn<T>[] = []
-  for (const column of columns) {
-    if (column.fixed === 'start') start.push(column)
-    else if (column.fixed === 'end') end.push(column)
-    else middle.push(column)
-  }
-  return { start, middle, end }
 }
 
 export interface PinnedVirtualColumns<T> {
@@ -412,26 +393,12 @@ export function reorderByHandle<T>(items: readonly T[], from: number, to: number
   return next
 }
 
-export function logicalEdge(fixed: TableFixedPosition): 'inline-start' | 'inline-end' {
-  return fixed === 'start' ? 'inline-start' : 'inline-end'
-}
-
 export function toggleLegendHidden(hiddenKeys: readonly string[], key: string): string[] {
   return hiddenKeys.includes(key) ? hiddenKeys.filter((item) => item !== key) : [...hiddenKeys, key]
 }
 
 export function isLegendHidden(hiddenKeys: readonly string[], key: string): boolean {
   return hiddenKeys.includes(key)
-}
-
-/** Domain stays on the full series. Hidden keys only affect drawing. */
-export function domainExtentIncludingHidden(values: readonly number[]): {
-  min: number
-  max: number
-} {
-  const finite = values.filter((value) => Number.isFinite(value))
-  if (finite.length === 0) return { min: 0, max: 0 }
-  return { min: Math.min(...finite), max: Math.max(...finite) }
 }
 
 export interface BarSeriesInput {
@@ -472,11 +439,20 @@ export function layoutGroupedOrStackedBars(
     }
   }
   const slots = mode === 'grouped' ? Math.max(1, visible.length) : 1
+  const indexes = visible.map((item) => {
+    const byX = new Map<string, (typeof item.data)[number]>()
+    for (const point of item.data) {
+      const id = String(point.x)
+      if (!byX.has(id)) byX.set(id, point)
+    }
+    return byX
+  })
   const bars: LaidOutGroupedBar[] = []
   categories.forEach((x) => {
+    const id = String(x)
     let stack = 0
     visible.forEach((item, slot) => {
-      const point = item.data.find((entry) => String(entry.x) === String(x))
+      const point = indexes[slot].get(id)
       if (!point || !Number.isFinite(point.y)) return
       if (mode === 'stacked') {
         const y0 = stack
@@ -539,14 +515,6 @@ export function brushDomain(
   const max = Math.max(next.min, next.max)
   if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) return current
   return { min, max }
-}
-
-export function chartSeriesForHitTest<T>(
-  data: readonly T[],
-  threshold: number,
-  getValue: (item: T, index: number) => number
-): T[] {
-  return downsampleSeriesData(data, threshold, getValue).map((point) => point.item)
 }
 
 export interface StructuredTooltipRow {
@@ -813,8 +781,9 @@ export function layoutSankey(
       pending.push(node.id)
     }
   }
-  while (pending.length > 0) {
-    const id = pending.shift() as string
+  let head = 0
+  while (head < pending.length) {
+    const id = pending[head++] as string
     const nextColumn = (column.get(id) ?? 0) + 1
     for (const target of bySource.get(id) ?? []) {
       const existing = column.get(target)
@@ -852,6 +821,10 @@ export function layoutSankey(
   const innerHeight = Math.max(0, height - gap)
   const laidNodes: LaidOutSankeyNode[] = []
   const nodeBox = new Map<string, LaidOutSankeyNode>()
+  const nodeById = new Map<string, (typeof nodes)[number]>()
+  for (const node of nodes) {
+    if (!nodeById.has(node.id)) nodeById.set(node.id, node)
+  }
   columns.forEach((ids, columnIndex) => {
     const magnitude = ids.map((id) => Math.max(incoming.get(id) ?? 0, outgoing.get(id) ?? 0, 1))
     const total = magnitude.reduce((sum, value) => sum + value, 0)
@@ -864,7 +837,7 @@ export function layoutSankey(
           ? (width - nodeWidth) / 2
           : (columnIndex / maxColumn) * Math.max(0, width - nodeWidth)
       const x = direction === 'rtl' ? width - nodeWidth - logicalX : logicalX
-      const node = nodes.find((item) => item.id === id)
+      const node = nodeById.get(id)
       const laid: LaidOutSankeyNode = {
         id,
         label: node?.label ?? id,

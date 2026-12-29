@@ -163,7 +163,7 @@ export const orgChartNodeSubtitleClasses =
 
 export const orgChartLinkClasses = 'fill-none stroke-[var(--tiger-border)] stroke-2'
 
-export function normalizeOrgChartData(data: OrgChartNode | OrgChartNode[]): OrgChartNode[] {
+function normalizeOrgChartData(data: OrgChartNode | OrgChartNode[]): OrgChartNode[] {
   return Array.isArray(data) ? data : [data]
 }
 
@@ -180,7 +180,7 @@ export function getOrgChartNodeAriaLabel(node: OrgChartNode): string {
   return parts.join(', ')
 }
 
-export function getOrgChartLinkPath(
+function getOrgChartLinkPath(
   link: Omit<OrgChartLayoutLink, 'path'>,
   orientation: OrgChartDirection = 'vertical'
 ): string {
@@ -278,10 +278,14 @@ export function computeOrgChartLayout(
 
   if (orientation === 'horizontal' && direction === 'rtl' && nodes.length > 0) {
     const maxX = nodes.reduce((max, node) => Math.max(max, node.x + node.width), 0)
-    for (const node of nodes) node.x = maxX - node.x - node.width
+    const nodeById = new Map<string | number, OrgChartLayoutNode>()
+    for (const node of nodes) {
+      node.x = maxX - node.x - node.width
+      if (typeof node.id !== 'number' || !Number.isNaN(node.id)) nodeById.set(node.id, node)
+    }
     for (const link of links) {
-      const source = nodes.find((node) => node.id === link.sourceId)
-      const target = nodes.find((node) => node.id === link.targetId)
+      const source = nodeById.get(link.sourceId)
+      const target = nodeById.get(link.targetId)
       if (!source || !target) continue
       link.sourceX = source.x
       link.sourceY = source.y + nodeHeight / 2
@@ -303,8 +307,6 @@ export function computeOrgChartLayout(
     depth: maxDepth + 1
   }
 }
-
-export const layoutOrgChart = computeOrgChartLayout
 
 export function nextOrgChartNodeIndex<
   T extends Pick<OrgChartLayoutNode, 'id' | 'parentId' | 'depth' | 'x' | 'y'>

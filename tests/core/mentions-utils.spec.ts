@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   defaultMentionFilter,
   extractMentionQuery,
   filterMentionOptions,
   getInitialMentionsActiveIndex,
-  getMentionsActiveIndex,
   getMentionsKeyIntent,
+  getPickerNavigationIndex,
   insertMention,
   isMentionSeparator,
   mentionInsertSeparator,
@@ -37,6 +37,24 @@ describe('mentions-utils', () => {
         prefix: '#'
       })
     })
+
+    it('prefers longest prefix without sorting or mutating the input array', () => {
+      const input = ['@', '@@', '#', '@@@']
+      const frozen = Object.freeze(input.slice())
+      expect(extractMentionQuery('hi @@@ali', 9, input)).toEqual({
+        query: 'ali',
+        startPos: 3,
+        prefix: '@@@'
+      })
+      expect(extractMentionQuery('@@x', 3, frozen)?.prefix).toBe('@@')
+      expect(parseMentions('@@a @@@b #c', frozen)).toEqual([
+        { prefix: '@@', value: 'a', start: 0, end: 3 },
+        { prefix: '@@@', value: 'b', start: 4, end: 8 },
+        { prefix: '#', value: 'c', start: 9, end: 11 }
+      ])
+      expect(input).toEqual(['@', '@@', '#', '@@@'])
+      expect(frozen).toEqual(['@', '@@', '#', '@@@'])
+    })
   })
 
   describe('filterMentionOptions', () => {
@@ -60,7 +78,12 @@ describe('mentions-utils', () => {
           (item) => item.value
         )
       ).toEqual(['alice'])
-      expect(filterMentionOptions(options, 'zzzz', false)).toHaveLength(3)
+      const unfiltered = filterMentionOptions(options, 'zzzz', false)
+      expect(unfiltered).toEqual(options)
+      expect(unfiltered).not.toBe(options)
+      const predicate = vi.fn(() => false)
+      expect(filterMentionOptions(options, '', predicate)).toEqual([])
+      expect(predicate.mock.calls).toEqual(options.map((option) => ['', option]))
       expect(defaultMentionFilter('', options[0])).toBe(true)
     })
   })
@@ -103,7 +126,7 @@ describe('mentions-utils', () => {
   })
 
   describe('open and keyboard', () => {
-    it('opens only when a query exists and there are matches or loading', () => {
+    it('opens for a query regardless of the legacy filteredCount and loading options', () => {
       const query = { query: 'z', startPos: 0, prefix: '@' }
       expect(shouldOpenMentions({ query, filteredCount: 0 })).toBe(true)
       expect(shouldOpenMentions({ query, filteredCount: 0, loading: true })).toBe(true)
@@ -124,8 +147,8 @@ describe('mentions-utils', () => {
 
     it('skips disabled options when navigating', () => {
       expect(getInitialMentionsActiveIndex(options)).toBe(0)
-      expect(getMentionsActiveIndex(options, 0, 'ArrowDown')).toBe(1)
-      expect(getMentionsActiveIndex(options, 1, 'ArrowDown')).toBe(1)
+      expect(getPickerNavigationIndex(options, 0, 'ArrowDown')).toBe(1)
+      expect(getPickerNavigationIndex(options, 1, 'ArrowDown')).toBe(1)
     })
   })
 })

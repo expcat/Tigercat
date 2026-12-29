@@ -328,6 +328,9 @@ export interface DataTableWithToolbarProps<T = Record<string, unknown>> extends 
   /**
    * Collapsible query above the toolbar. Submit and reset are explicit.
    * Object values are emitted to the parent and skipped by local matching.
+   * Local rows apply submitted scalars only for keys still present in
+   * `fields`. Removing a field or the whole `query` stops that condition.
+   * Collapsing keeps the conditions.
    */
   query?: TableQueryConfig
 }

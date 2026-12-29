@@ -15,7 +15,7 @@ description: Compact Tigercat Feedback Vue and React usage routes
 
 Runnable modules: `examples/example/vue3/src/examples/popconfirm/01/`, `examples/example/vue3/src/examples/popconfirm/02/`, `examples/example/react/src/examples/popconfirm/01/`, `examples/example/react/src/examples/popconfirm/02/`.
 
-Note: 打开后聚焦确定按钮，Enter 确认；Shift+Tab 与 Tab 可在取消、确定之间移动。确认返回的 Promise 在进行中时，Escape、点外面和再点触发器都关不掉；拒绝则留下。Vue 读返回值，不只看 `preventDefault`。
+Note: 打开后聚焦确定按钮，Enter 确认；Shift+Tab 与 Tab 可在取消、确定之间移动。确认返回的 Promise 在进行中时，Escape、点外面和再点触发器都关不掉；拒绝则留下。Vue 读返回值，也支持 `preventDefault()`。关闭或卸载后，旧请求不会关闭重开的面板、解除新请求的忙碌状态或移走焦点。
 
 Vue: `<Popconfirm @confirm="onConfirm"><button>Delete</button></Popconfirm>`
 

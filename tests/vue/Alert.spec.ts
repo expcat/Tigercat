@@ -28,7 +28,11 @@ describe('Alert', () => {
     expect(screen.getByText('Alert description')).toBeInTheDocument()
   })
 
-  it('announces info inserted after the document has painted', () => {
+  it('sets status only when an info alert becomes visible after paint', async () => {
+    const closed = renderWithProps(Alert, { open: false, title: 'Saved' })
+    const visible = renderWithProps(Alert, { title: 'Initial' })
+    expect(closed.container.firstElementChild).toBeNull()
+
     const performanceRef = document.defaultView?.performance
     if (!performanceRef) throw new Error('missing performance')
     const original = performanceRef.getEntriesByType
@@ -48,10 +52,18 @@ describe('Alert', () => {
     }
 
     try {
-      renderWithProps(Alert, { type: 'info', title: 'Inserted' })
-      const root = screen.getByText('Inserted').closest('.relative')
-      expect(root).toHaveAttribute('role', 'status')
-      expect(root).toHaveAttribute('aria-live', 'polite')
+      const mounted = renderWithProps(Alert, { type: 'info', title: 'Inserted' })
+      await closed.rerender({ open: true })
+      await visible.rerender({ title: 'Updated' })
+      expect(visible.container.firstElementChild).not.toHaveAttribute('role')
+      expect(visible.container.firstElementChild).not.toHaveAttribute('aria-live')
+
+      await visible.rerender({ open: false })
+      await visible.rerender({ open: true })
+      for (const { container } of [mounted, closed, visible]) {
+        expect(container.firstElementChild).toHaveAttribute('role', 'status')
+        expect(container.firstElementChild).toHaveAttribute('aria-live', 'polite')
+      }
     } finally {
       performanceRef.getEntriesByType = original
     }

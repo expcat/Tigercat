@@ -12,13 +12,18 @@ import { tableEmits, tableProps } from './Table/props'
  */
 export const VirtualTable = defineComponent({
   name: 'TigerVirtualTable',
-  props: tableProps,
+  props: {
+    ...tableProps,
+    overscan: { ...tableProps.overscan, default: 2 }
+  } as const,
   emits: tableEmits as unknown as string[],
   setup(props, { attrs, slots, emit, expose }) {
     const scrollIndex = ref<number | undefined>(undefined)
+    const scrollCommand = ref<{ seq: number; index: number } | undefined>(undefined)
     expose({
       scrollToIndex(index: number) {
         scrollIndex.value = index
+        scrollCommand.value = { seq: (scrollCommand.value?.seq ?? 0) + 1, index }
       }
     } satisfies VirtualTableHandle)
 
@@ -40,12 +45,19 @@ export const VirtualTable = defineComponent({
         : undefined
       // The wrapper contract only virtualizes plain numeric-width columns;
       // fixed columns or unresolved widths fall back to full rendering.
-      const columnGuard = resolveVirtualTableColumnVirtualization({
-        virtualizeColumns: props.virtualizeColumns,
-        hasFixedColumns: (props.columns ?? []).some((column) => !!column.fixed),
-        widths: getVirtualTableColumnWidths([...(props.columns ?? [])]),
-        viewportWidth: typeof props.width === 'number' ? props.width : 0
-      })
+      const columns = props.columns
+      const hasFixedColumns =
+        !!props.virtualizeColumns && (columns?.some((column) => !!column.fixed) ?? false)
+      const columnGuard = props.virtualizeColumns
+        ? resolveVirtualTableColumnVirtualization({
+            virtualizeColumns: props.virtualizeColumns,
+            hasFixedColumns,
+            widths: hasFixedColumns
+              ? []
+              : getVirtualTableColumnWidths(columns ?? [], props.columnWidths),
+            viewportWidth: typeof props.width === 'number' ? props.width : 0
+          })
+        : { active: false, viewportWidth: 0 }
       return h(
         Table,
         {
@@ -57,6 +69,7 @@ export const VirtualTable = defineComponent({
           pagination: props.pagination === undefined ? false : props.pagination,
           rowSelection,
           scrollToIndex: scrollIndex.value,
+          _scrollCommand: scrollCommand.value,
           ...forwardedEmits
         },
         slots

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { computeTreeMapNodes, layoutTreeMap } from '@expcat/tigercat-core'
+import { layoutTreeMap } from '@expcat/tigercat-core'
 import type { TreeMapChartDatum } from '@expcat/tigercat-core'
 
 const baseOpts = { width: 400, height: 300 }
@@ -101,11 +101,14 @@ describe('layoutTreeMap', () => {
     expect(nodes[0].color).toBe('#abc')
   })
 
-  it('computeTreeMapNodes is the same layout', () => {
+  it('preserves datum references and proportional areas for sibling nodes', () => {
     const data = [
       { label: 'A', value: 40 },
       { label: 'B', value: 60 }
     ]
-    expect(computeTreeMapNodes(data, baseOpts)).toEqual(layoutTreeMap(data, baseOpts))
+    const nodes = layoutTreeMap(data, baseOpts)
+    expect(nodes.map((node) => node.w * node.h)).toEqual([48000, 72000])
+    expect(nodes[0].datum).toBe(data[0])
+    expect(nodes[1].datum).toBe(data[1])
   })
 })

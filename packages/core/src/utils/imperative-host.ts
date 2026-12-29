@@ -9,6 +9,8 @@ import { resolveAnchoredOverlayTarget } from './anchored-overlay'
 import { createInstanceCounter } from './imperative-api'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
+import { isHTMLElement } from './focus-utils'
+import { isElementOfAnyRealm } from './node-realm'
 
 export type ImperativeTimeoutId = ReturnType<typeof setTimeout>
 
@@ -46,7 +48,7 @@ export function resolveImperativeMountTarget(
 ): HTMLElement | null {
   if (!isBrowser()) return null
 
-  if (container instanceof HTMLElement) return container
+  if (isHTMLElement(container)) return container
 
   if (typeof container === 'string') {
     let found: Element | null = null
@@ -107,7 +109,7 @@ export function createImperativeHost<THandle>(
 
     if (handle) return handle
 
-    const hostElement = document.createElement('div')
+    const hostElement = target.ownerDocument.createElement('div')
     hostElement.setAttribute('data-tiger-imperative-host', '')
     target.appendChild(hostElement)
     element = hostElement
@@ -341,7 +343,7 @@ export function shouldHandleToastSurfaceEvent(event: {
   currentTarget: EventTarget | null
 }): boolean {
   const target = event.target
-  if (!(target instanceof Element)) return event.target === event.currentTarget
+  if (!isElementOfAnyRealm(target)) return event.target === event.currentTarget
   return target.closest('button, a, input, textarea, select, [role="button"]') === null
 }
 

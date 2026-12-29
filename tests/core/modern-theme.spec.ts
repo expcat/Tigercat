@@ -57,18 +57,21 @@ describe('createTigercatPlugin presets', () => {
   })
 
   it('default plugin writes the default preset and no second style layer', () => {
-    const rules = captureRules(tigercatPlugin as PluginInstance)
-    expect(rules[':root']?.['--tiger-radius-md']).toBe(defaultTheme.light.radius?.md)
-    expect(rules[':root']?.['--tiger-primary']).toBe(defaultTheme.light.colors?.primary)
-    expect(rules['.dark']?.['--tiger-radius-md']).toBe(defaultTheme.dark.radius?.md)
-    expect(rules['[data-tiger-style="modern"]']).toBeUndefined()
-    expect(rules['@media (prefers-reduced-motion: reduce)']).toBeDefined()
+    for (const plugin of [tigercatPlugin, createTigercatPlugin()]) {
+      const rules = captureRules(plugin as PluginInstance)
+      expect(rules[':root']?.['--tiger-radius-md']).toBe(defaultTheme.light.radius?.md)
+      expect(rules[':root']?.['--tiger-primary']).toBe(defaultTheme.light.colors?.primary)
+      expect(rules['.dark']?.['--tiger-radius-md']).toBe(defaultTheme.dark.radius?.md)
+      expect(rules['[data-tiger-style="modern"]']).toBeUndefined()
+      expect(rules['@media (prefers-reduced-motion: reduce)']).toBeDefined()
+    }
   })
 
   it('createTigercatPlugin({ preset: modernTheme }) writes that preset at :root and .dark', () => {
     const rules = captureRules(createTigercatPlugin({ preset: modernTheme }) as PluginInstance)
     expect(rules[':root']?.['--tiger-primary']).toBe(modernTheme.light.colors?.primary)
     expect(rules[':root']?.['--tiger-radius-md']).toBe(modernTheme.light.radius?.md)
+    expect(rules[':root']?.['--tiger-radius-lg']).toBe('16px')
     expect(rules[':root']?.['--tiger-transition-base']).toBe(
       themeTransitionValue('200ms', 'cubic-bezier(0.2, 0, 0, 1)')
     )

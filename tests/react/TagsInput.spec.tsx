@@ -154,6 +154,45 @@ describe('TagsInput', () => {
     })
   })
 
+  describe('Container click', () => {
+    // 另一 realm 创建的节点：原型链上没有本 realm 的 HTMLButtonElement，仍是 HTMLElement。
+    function appendForeignNode(tagName: 'button' | 'a'): HTMLElement {
+      const node = document.createElement(tagName)
+      Object.setPrototypeOf(node, HTMLElement.prototype)
+      return node
+    }
+
+    it("does not focus the input when a button fails this realm's instanceof", () => {
+      const { container, getByRole } = render(<TagsInput defaultValue={['a']} aria-label="Tags" />)
+      const input = getByRole('textbox', { name: 'Tags' })
+      const button = appendForeignNode('button')
+      container.firstElementChild!.appendChild(button)
+      try {
+        expect(button instanceof HTMLButtonElement).toBe(false)
+        fireEvent.click(button)
+        expect(input).not.toHaveFocus()
+      } finally {
+        button.remove()
+        Object.setPrototypeOf(button, HTMLButtonElement.prototype)
+      }
+    })
+
+    it("focuses the input when a link fails this realm's instanceof", () => {
+      const { container, getByRole } = render(<TagsInput defaultValue={['a']} aria-label="Tags" />)
+      const input = getByRole('textbox', { name: 'Tags' })
+      const link = appendForeignNode('a')
+      container.firstElementChild!.appendChild(link)
+      try {
+        expect(link instanceof HTMLButtonElement).toBe(false)
+        fireEvent.click(link)
+        expect(input).toHaveFocus()
+      } finally {
+        link.remove()
+        Object.setPrototypeOf(link, HTMLAnchorElement.prototype)
+      }
+    })
+  })
+
   describe('Sorting tags', () => {
     it('commits the reordered array when a tag is dropped on another tag', () => {
       const onChange = vi.fn()
@@ -307,6 +346,36 @@ describe('TagsInput', () => {
       await user.click(input)
       await user.keyboard('dup,')
       expect(input.value).toBe('dup')
+      expect(onAdd).not.toHaveBeenCalled()
+    })
+
+    it('keeps trailing pending text and caret after pasting complete tags', async () => {
+      const onAdd = vi.fn()
+      const { getByRole } = render(<TagsInput onAdd={onAdd} aria-label="Tags" />)
+      const input = getByRole('textbox') as HTMLInputElement
+      fireEvent.change(input, { target: { value: 'hello' } })
+      input.setSelectionRange(1, 5)
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', 'A,tail')
+      fireEvent.paste(input, { clipboardData: dataTransfer })
+      expect(onAdd).toHaveBeenCalledExactlyOnceWith('hA')
+      expect(input.value).toBe('tail')
+      expect(input.selectionStart).toBe(4)
+      expect(input.selectionEnd).toBe(4)
+    })
+
+    it('keeps the rejected candidate after pasting a duplicate with a trailing delimiter', () => {
+      const onChange = vi.fn()
+      const onAdd = vi.fn()
+      const { getByRole } = render(
+        <TagsInput defaultValue={['a']} onChange={onChange} onAdd={onAdd} aria-label="Tags" />
+      )
+      const input = getByRole('textbox') as HTMLInputElement
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', 'a,')
+      fireEvent.paste(input, { clipboardData: dataTransfer })
+      expect(input.value).toBe('a')
+      expect(onChange).not.toHaveBeenCalled()
       expect(onAdd).not.toHaveBeenCalled()
     })
   })

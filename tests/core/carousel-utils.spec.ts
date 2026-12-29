@@ -3,26 +3,28 @@ import {
   clampSlideIndex,
   createCarouselAutoplayController,
   getCarouselAxisTransform,
-  getCarouselDisplayIndex,
-  getCarouselLoopTarget,
-  getCarouselTouchPoint,
   getCarouselWindowStart,
   getNextSlideIndex,
   getPrevSlideIndex,
-  getScrollTransform,
   isCarouselAutoplayEnabled,
-  isCarouselHorizontalLock,
   isCarouselPaused,
   isCarouselSlideVisible,
   resolveCarouselKeyboardNavigation,
-  resolveCarouselLoopSnap,
   resolveCarouselRegion,
   resolveCarouselSwipeDirection,
   resolveCarouselSlideOrder,
   resolveCarouselWindowTransition,
-  shouldLoopCarousel,
-  type CarouselVisibilityDocument
+  shouldLoopCarousel
 } from '@expcat/tigercat-core'
+import {
+  getCarouselDisplayIndex,
+  getCarouselLoopTarget,
+  getCarouselTouchPoint,
+  getScrollTransform,
+  isCarouselHorizontalLock,
+  resolveCarouselLoopSnap,
+  type CarouselVisibilityDocument
+} from '../../packages/core/src/utils/carousel-utils'
 import { createFrameScheduler } from '../utils/frame-scheduler'
 
 function createVisibilityDocument(initialHidden = false) {

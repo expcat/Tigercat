@@ -20,6 +20,8 @@ function hasTypeExport(indexContent, typeName) {
 }
 
 function getExpectedTypeName(packageName, componentName) {
+  const override = PUBLIC_PROPS_TYPE_EXCEPTIONS.get(`${packageName}:${componentName}`)
+  if (override) return override
   return packageName === 'vue' ? `Vue${componentName}Props` : `${componentName}Props`
 }
 
@@ -30,9 +32,6 @@ async function checkPackage(packageName, indexFile, componentNames) {
   const missing = []
 
   for (const componentName of componentNames) {
-    const exceptionKey = `${packageName}:${componentName}`
-    if (PUBLIC_PROPS_TYPE_EXCEPTIONS.has(exceptionKey)) continue
-
     const typeName = getExpectedTypeName(packageName, componentName)
     if (!hasTypeExport(indexContent, typeName)) {
       missing.push(`${componentName} (${typeName})`)

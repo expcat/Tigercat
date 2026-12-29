@@ -59,7 +59,6 @@ import {
   mergeTigerLocale,
   nudgeColorPickerSv,
   parseColorToHsva,
-  resolveColorPickerDrag,
   selectDoneActionClasses,
   selectDoneButtonClasses,
   SHAKE_CLASS,
@@ -139,13 +138,13 @@ export const ColorPicker = defineComponent({
       }
     )
 
-    const committed = computed(() => {
+    const externalValue = computed(() => {
       if (props.modelValue !== undefined) return props.modelValue
-      if (formItemControl?.value.value !== undefined) {
-        return formItemControl.value.value as string | null | undefined
-      }
-      return innerValue.value
+      return formItemControl?.value.value as string | null | undefined
     })
+    const committed = computed(() =>
+      externalValue.value === undefined ? innerValue.value : externalValue.value
+    )
     const isOpen = computed(() => (props.open !== undefined ? props.open : innerOpen.value))
     const locked = computed(() => props.readOnly)
 
@@ -158,32 +157,21 @@ export const ColorPicker = defineComponent({
     const editingHsva = computed(
       () => previewHsva.value ?? baseHsva.value ?? { ...DEFAULT_COLOR_PICKER_HSVA }
     )
-    const paintableHsva = computed(() =>
-      isColorPickerEmpty(committed.value) ? null : baseHsva.value
-    )
+    const submittedValue = computed(() => submittedColorPickerValue(committed.value))
+    const paintableHsva = computed(() => (submittedValue.value ? baseHsva.value : null))
 
     watch(
       () => [committed.value, props.format, props.showAlpha] as const,
       () => {
-        if (previewHsva.value) return
         if (textDirty.value && isColorPickerEmpty(committed.value)) return
-        const next = describeColorPickerValue(committed.value, props.format, props.showAlpha)
-        baseHsva.value = next.hsva ? mergeHsvaHue(baseHsva.value, next.hsva) : null
-        if (next.hsva) {
-          inputValue.value = next.text
-          inputInvalid.value = false
-          textDirty.value = false
-          return
-        }
-        if (committed.value == null || String(committed.value).trim() === '') {
-          if (!textDirty.value) {
-            inputValue.value = ''
-            inputInvalid.value = false
-          }
-          return
-        }
-        inputValue.value = next.text
-        inputInvalid.value = true
+        const { hsva, text, invalid } = describeColorPickerValue(
+          committed.value,
+          props.format,
+          props.showAlpha
+        )
+        baseHsva.value = hsva ? mergeHsvaHue(baseHsva.value, hsva) : null
+        inputValue.value = text
+        inputInvalid.value = invalid
         textDirty.value = false
       }
     )
@@ -195,6 +183,7 @@ export const ColorPicker = defineComponent({
     const panelId = `tiger-colorpicker-${useId()}`
     const inputErrorId = `${panelId}-error`
     let dragDispose: (() => void) | undefined
+    let sliderDrag: { input: HTMLInputElement; pointerId: number; cancelled: boolean } | undefined
 
     const overlay = useVueAnchoredOverlay({
       enabled: isOpen,
@@ -209,11 +198,17 @@ export const ColorPicker = defineComponent({
       restoreFocusOnDismiss: true,
       getContainer: () => props.getPopupContainer?.() ?? null,
       onDismiss: () => {
+        cancelDrag()
         setOpenSafe(false)
-        window.setTimeout(() => triggerRef.value?.focus(), 0)
+        window.setTimeout(() => triggerRef.value?.focus({ preventScroll: true }), 0)
       }
     })
-    useVueFocusTrap({ enabled: isOpen, containerRef: panelRef, inert: true })
+    useVueFocusTrap({
+      enabled: isOpen,
+      containerRef: panelRef,
+      inert: true,
+      sharedScrollLock: true
+    })
     useVueBodyScrollLock(isOpen)
 
     watch(
@@ -228,7 +223,22 @@ export const ColorPicker = defineComponent({
       nextTick(() => svRef.value?.focus())
     })
 
+    watch(
+      [isOpen, effectiveDisabled, locked],
+      ([open, disabled, readOnly]) => {
+        if (!open || disabled || readOnly) cancelDrag()
+      },
+      { flush: 'sync' }
+    )
+
     onBeforeUnmount(() => dragDispose?.())
+
+    function cancelDrag() {
+      dragDispose?.()
+      dragDispose = undefined
+      if (sliderDrag) sliderDrag.cancelled = true
+      previewHsva.value = null
+    }
 
     function writeCommitted(next: string | null) {
       if (effectiveDisabled.value || locked.value) return
@@ -247,51 +257,35 @@ export const ColorPicker = defineComponent({
     }
 
     function previewHsvaValue(next: HsvaColor) {
-      if (effectiveDisabled.value || locked.value) return
-      previewHsva.value = resolveColorPickerDrag(
-        'preview',
-        next,
-        props.format,
-        props.showAlpha
-      ).hsva
+      if (!effectiveDisabled.value && !locked.value) previewHsva.value = next
     }
 
     function commitHsva(next: HsvaColor) {
       if (effectiveDisabled.value || locked.value) return
-      const resolved = resolveColorPickerDrag('commit', next, props.format, props.showAlpha)
+      const color = formatHsva(next, props.format, props.showAlpha)
       previewHsva.value = null
       inputInvalid.value = false
       textDirty.value = false
-      const controlled =
-        props.modelValue !== undefined || formItemControl?.value.value !== undefined
-      if (!controlled) {
-        baseHsva.value = resolved.hsva
-        inputValue.value = resolved.value ?? ''
+      if (externalValue.value === undefined) {
+        baseHsva.value = next
+        inputValue.value = color
       }
-      writeCommitted(resolved.value)
+      writeCommitted(color)
     }
 
     function commitTextDraft() {
       if (effectiveDisabled.value || locked.value) return
-      const raw = inputValue.value
-      if (raw.trim() === '') {
-        textDirty.value = false
-        inputInvalid.value = false
-        baseHsva.value = null
-        previewHsva.value = null
-        writeCommitted(null)
+      const parsed = parseColorToHsva(inputValue.value)
+      if (parsed) {
+        commitHsva(mergeHsvaHue(baseHsva.value, parsed))
         return
       }
-      const parsed = parseColorToHsva(raw)
-      if (!parsed) {
-        textDirty.value = true
-        inputInvalid.value = true
-        previewHsva.value = null
-        baseHsva.value = null
-        writeCommitted(null)
-        return
-      }
-      commitHsva(mergeHsvaHue(baseHsva.value, parsed))
+      const invalid = inputValue.value.trim() !== ''
+      textDirty.value = invalid
+      inputInvalid.value = invalid
+      previewHsva.value = null
+      baseHsva.value = null
+      writeCommitted(null)
     }
 
     const hasValue = computed(() => paintableHsva.value != null)
@@ -316,12 +310,7 @@ export const ColorPicker = defineComponent({
         setOpenSafe(false)
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && showClear.value) {
         event.preventDefault()
-        textDirty.value = false
-        inputInvalid.value = false
-        inputValue.value = ''
-        baseHsva.value = null
-        previewHsva.value = null
-        writeCommitted(null)
+        handleClear()
       }
     }
 
@@ -340,8 +329,8 @@ export const ColorPicker = defineComponent({
     function startSvDrag(event: PointerEvent) {
       if (effectiveDisabled.value || locked.value) return
       event.preventDefault()
-      const plane = svRef.value
-      if (!plane) return
+      const { clientX, clientY, pointerId } = event
+      const plane = event.currentTarget as HTMLElement
       const apply = (clientX: number, clientY: number) => {
         previewHsvaValue(
           hsvaFromSvPointer(
@@ -353,19 +342,19 @@ export const ColorPicker = defineComponent({
           )
         )
       }
-      apply(event.clientX, event.clientY)
+      apply(clientX, clientY)
       dragDispose?.()
       const session = createDocumentDragSession({
-        startX: event.clientX,
-        startY: event.clientY,
-        pointerId: event.pointerId,
+        startX: clientX,
+        startY: clientY,
+        pointerId,
         pointerTarget: plane,
         dragThreshold: 0,
         onMove: (payload) => apply(payload.currentX, payload.currentY),
-        onEnd: () => {
-          const pending = previewHsva.value
+        onEnd: ({ cancelled }) => {
           dragDispose = undefined
-          if (pending) commitHsva(pending)
+          if (cancelled) previewHsva.value = null
+          else if (previewHsva.value) commitHsva(previewHsva.value)
         }
       })
       dragDispose = session.dispose
@@ -385,11 +374,68 @@ export const ColorPicker = defineComponent({
       commitHsva(next)
     }
 
-    function sliderHsva(kind: 'hue' | 'alpha', raw: string): HsvaColor {
-      const current = editingHsva.value
-      return kind === 'hue'
-        ? applyColorPickerHue(current, Number(raw))
-        : applyColorPickerAlpha(current, Number(raw) / 100)
+    function renderSlider(kind: 'hue' | 'alpha') {
+      const hue = kind === 'hue'
+      const label = labels.value[kind]
+      const position = (color: HsvaColor) => Math.round(hue ? color.h : color.a * 100)
+
+      function edit(event: Event, commit: boolean) {
+        const input = event.currentTarget as HTMLInputElement
+        // A native range can still send input or change after cancellation.
+        if (sliderDrag?.input === input && sliderDrag.cancelled) {
+          input.value = String(position(baseHsva.value ?? DEFAULT_COLOR_PICKER_HSVA))
+          return
+        }
+        const current = editingHsva.value
+        const raw = Number(input.value)
+        const next = hue
+          ? applyColorPickerHue(current, raw)
+          : applyColorPickerAlpha(current, raw / 100)
+        if (commit) {
+          sliderDrag = undefined
+          commitHsva(next)
+        } else {
+          previewHsvaValue(next)
+        }
+      }
+
+      return h('div', { class: colorPickerFieldClasses }, [
+        h('label', { class: colorPickerChromeLabelClasses }, label),
+        h('input', {
+          type: 'range',
+          min: 0,
+          max: hue ? 360 : 100,
+          value: position(editingHsva.value),
+          class: colorPickerSliderTrackClasses,
+          style: hue ? colorPickerHueTrackStyle : getColorPickerAlphaTrackStyle(editingHsva.value),
+          'aria-label': label,
+          'aria-readonly': locked.value || undefined,
+          disabled: effectiveDisabled.value,
+          onPointerdown: (event: PointerEvent) => {
+            if (effectiveDisabled.value || locked.value) return
+            sliderDrag = {
+              input: event.currentTarget as HTMLInputElement,
+              pointerId: event.pointerId,
+              cancelled: false
+            }
+          },
+          onPointercancel: (event: PointerEvent) => {
+            if (sliderDrag?.pointerId === event.pointerId) cancelDrag()
+          },
+          onKeydown: (event: KeyboardEvent) => {
+            const { key } = event
+            if (key === 'Escape') cancelDrag()
+            else if (
+              key.startsWith('Arrow') ||
+              ['Home', 'End', 'PageUp', 'PageDown'].includes(key)
+            ) {
+              sliderDrag = undefined
+            }
+          },
+          onInput: (event: Event) => edit(event, false),
+          onChange: (event: Event) => edit(event, true)
+        })
+      ])
     }
 
     function handlePreset(color: string) {
@@ -402,6 +448,15 @@ export const ColorPicker = defineComponent({
       if (props.closeOnSelect) setOpenSafe(false)
     }
 
+    function handleClear() {
+      textDirty.value = false
+      inputInvalid.value = false
+      inputValue.value = ''
+      baseHsva.value = null
+      previewHsva.value = null
+      writeCommitted(null)
+    }
+
     expose({
       focus: () => triggerRef.value?.focus(),
       open: () => setOpenSafe(true),
@@ -410,6 +465,7 @@ export const ColorPicker = defineComponent({
 
     return () => {
       const attrRecord = attrs as Record<string, unknown>
+      const displayedHsva = previewHsva.value ?? paintableHsva.value
       const describedBy = mergeAriaDescribedBy(
         typeof attrRecord['aria-describedby'] === 'string'
           ? (attrRecord['aria-describedby'] as string)
@@ -463,14 +519,7 @@ export const ColorPicker = defineComponent({
                           type: 'button',
                           class: colorPickerClearButtonClasses,
                           'data-tiger-colorpicker-clear': '',
-                          onClick: () => {
-                            textDirty.value = false
-                            inputInvalid.value = false
-                            inputValue.value = ''
-                            baseHsva.value = null
-                            previewHsva.value = null
-                            writeCommitted(null)
-                          }
+                          onClick: handleClear
                         },
                         labels.value.clear
                       )
@@ -505,50 +554,8 @@ export const ColorPicker = defineComponent({
                     })
                   ]
                 ),
-                h('div', { class: colorPickerFieldClasses }, [
-                  h('label', { class: colorPickerChromeLabelClasses }, labels.value.hue),
-                  h('input', {
-                    type: 'range',
-                    min: 0,
-                    max: 360,
-                    value: Math.round(editingHsva.value.h),
-                    class: colorPickerSliderTrackClasses,
-                    style: colorPickerHueTrackStyle,
-                    'aria-label': labels.value.hue,
-                    'aria-readonly': locked.value || undefined,
-                    disabled: effectiveDisabled.value,
-                    onInput: (event: Event) => {
-                      previewHsvaValue(sliderHsva('hue', (event.target as HTMLInputElement).value))
-                    },
-                    onChange: (event: Event) => {
-                      commitHsva(sliderHsva('hue', (event.target as HTMLInputElement).value))
-                    }
-                  })
-                ]),
-                props.showAlpha
-                  ? h('div', { class: colorPickerFieldClasses }, [
-                      h('label', { class: colorPickerChromeLabelClasses }, labels.value.alpha),
-                      h('input', {
-                        type: 'range',
-                        min: 0,
-                        max: 100,
-                        value: Math.round(editingHsva.value.a * 100),
-                        class: colorPickerSliderTrackClasses,
-                        style: getColorPickerAlphaTrackStyle(editingHsva.value),
-                        'aria-label': labels.value.alpha,
-                        'aria-readonly': locked.value || undefined,
-                        disabled: effectiveDisabled.value,
-                        onInput: (event: Event) => {
-                          previewHsvaValue(
-                            sliderHsva('alpha', (event.target as HTMLInputElement).value)
-                          )
-                        },
-                        onChange: (event: Event) => {
-                          commitHsva(sliderHsva('alpha', (event.target as HTMLInputElement).value))
-                        }
-                      })
-                    ])
-                  : null,
+                renderSlider('hue'),
+                props.showAlpha ? renderSlider('alpha') : null,
                 h('div', { class: colorPickerFieldClasses }, [
                   h(
                     'label',
@@ -598,9 +605,9 @@ export const ColorPicker = defineComponent({
                     class: colorPickerPreviewClasses,
                     style: {
                       ...colorPickerCheckerboardStyle,
-                      ...(previewColor.value
-                        ? { boxShadow: `inset 0 0 0 999px ${previewColor.value}` }
-                        : null)
+                      boxShadow: previewColor.value
+                        ? `inset 0 0 0 999px ${previewColor.value}`
+                        : undefined
                     },
                     role: 'img',
                     'aria-hidden': 'true'
@@ -608,11 +615,7 @@ export const ColorPicker = defineComponent({
                   h(
                     'span',
                     { class: colorPickerValueClasses },
-                    previewHsva.value
-                      ? formatHsva(previewHsva.value, props.format, props.showAlpha)
-                      : hasValue.value
-                        ? formatHsva(paintableHsva.value!, props.format, props.showAlpha)
-                        : ''
+                    displayedHsva ? formatHsva(displayedHsva, props.format, props.showAlpha) : ''
                   )
                 ]),
                 props.presets && props.presets.length > 0
@@ -663,7 +666,7 @@ export const ColorPicker = defineComponent({
             ? h('input', {
                 type: 'hidden',
                 name: effectiveName.value,
-                value: submittedColorPickerValue(committed.value),
+                value: submittedValue.value,
                 disabled: effectiveDisabled.value || undefined
               })
             : null,

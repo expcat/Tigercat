@@ -13,14 +13,16 @@ description: Compact generated Tigercat Basic props reference
 
 `packages/core/src/types/config-provider.ts` · `ConfigProviderProps` · 4/6 compact props · [Complete props](#remaining-props-complete-public-api)
 
-| Prop           | Type                   | Default | Notes                                                                                                   |
-| -------------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `locale?`      | `TigerLocaleInput`     | `-`     | Locale object, Promise, or loader. Nested providers merge onto the parent.                              |
-| `dir?`         | `TigerLocaleDirection` | `-`     | Explicit text direction. Wins over locale.direction and language-id inference.                          |
-| `theme?`       | `string`               | `-`     | Theme name applied to the document by the outermost provider                                            |
-| `colorScheme?` | `ColorScheme`          | `-`     | Color scheme. 'auto' follows the class/attr already on <html>; light when neither is set (SSR default). |
+Note: 命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，已由同步返回值接受（未 `preventDefault`、未返回 `false` 且未返回 Promise）的确认按 `onOk` 返回值 `resolve` 一次，其余尚未结算的确认 Promise（含 `preventDefault`、返回 `false` 或延迟返回的 `onOk` 尚未完成）以 `Error: cancel` 拒绝一次；显式 `destroyAllModals()` 始终以 `Error: cancel` 拒绝。尚未关闭的 Message 与 notification 会立即触发一次 `onClose` 并清空；外层 `ConfigProvider` 的确认与 toast 不受影响。
+
+| Prop           | Type                   | Default | Notes                                                                                                                    |
+| -------------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `locale?`      | `TigerLocaleInput`     | `-`     | Locale object, Promise, or loader. Nested providers merge onto the parent.                                               |
+| `dir?`         | `TigerLocaleDirection` | `-`     | Explicit text direction. Wins over locale.direction and language-id inference.                                           |
+| `theme?`       | `string`               | `-`     | Theme name applied to the host document's <html> by the outermost provider (nested providers scope it to their own host) |
+| `colorScheme?` | `ColorScheme`          | `-`     | Color scheme. 'auto' follows the class/attr already on <html>; light when neither is set (SSR default).                  |
 
 ### Remaining props (complete public API)
 
-- `document?`: `boolean`; default `-`. When false, this provider only supplies context and does not write <html>.
+- `document?`: `boolean`; default `-`. When false, this provider only supplies context and does not write <html> of its host document.
 - `iconRegistry?`: `IconRegistry`; default `-`. App-owned icon registry. Wins over the parent registry.

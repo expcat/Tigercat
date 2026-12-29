@@ -164,7 +164,8 @@ export interface TourProps {
   maskClosable?: boolean
 
   /**
-   * Whether Escape closes the tour.
+   * Whether Escape closes the tour. `false` consumes Escape so layers below
+   * stay open.
    * @default true
    */
   keyboard?: boolean

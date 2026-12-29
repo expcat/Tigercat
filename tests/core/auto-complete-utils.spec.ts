@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   defaultAutoCompleteFilter,
   filterAutoCompleteOptions,
@@ -50,12 +50,14 @@ describe('filterAutoCompleteOptions', () => {
     ])
   })
 
-  it('returns all options when the query is empty', () => {
-    expect(filterAutoCompleteOptions(options, '')).toEqual(options)
+  it('returns the original options for an empty query without calling the predicate', () => {
+    const predicate = vi.fn(() => false)
+    expect(filterAutoCompleteOptions(options, '', predicate)).toBe(options)
+    expect(predicate).not.toHaveBeenCalled()
   })
 
   it('skips local filtering when filterOption is false', () => {
-    expect(filterAutoCompleteOptions(options, 'zzz', false)).toEqual(options)
+    expect(filterAutoCompleteOptions(options, 'zzz', false)).toBe(options)
   })
 
   it('uses a custom predicate', () => {

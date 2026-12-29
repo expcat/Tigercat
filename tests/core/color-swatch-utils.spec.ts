@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   flattenColorSwatchGroups,
   getColorSwatchCheckTone,
-  getColorSwatchOptionKey,
   getNextColorSwatchIndex,
   getColorSwatchPaint,
   isColorSwatchSelected,
-  normalizeColorSwatchGroups,
-  normalizeColorSwatchValue
+  normalizeColorSwatchGroups
 } from '@expcat/tigercat-core'
+import {
+  getColorSwatchOptionKey,
+  normalizeColorSwatchValue
+} from '../../packages/core/src/utils/color-swatch-utils'
 
 describe('color-swatch-utils', () => {
   it('normalizes flat string colors', () => {

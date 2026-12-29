@@ -27,6 +27,7 @@ import {
   type ResizeAxis,
   type ResizeHandlePosition
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueResizableProps {
@@ -320,7 +321,7 @@ export const Resizable = defineComponent({
             rootRef.value = el instanceof HTMLElement ? el : null
           },
           class: containerClasses.value,
-          style: mergeStyleValues(attrs.style, props.style, boxStyle),
+          ...styleProp(mergeStyleValues(attrs.style, props.style, boxStyle)),
           'data-resizable': ''
         },
         [

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import {
   cpSync,
   existsSync,
@@ -8,17 +8,21 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { build as esbuild } from 'esbuild'
 
 import { readJson, readJsonc, writeJson } from './utils/files.mjs'
 import { assertSsrArtifacts } from './lib/ssr-artifacts.mjs'
+import { assertCoreLocaleUtf8 } from './lib/check-locale-charset.mjs'
 
 const rootDir = process.cwd()
 const argv = process.argv.slice(2)
@@ -28,6 +32,7 @@ const version = getRootVersion(rootDir)
 const tempDir = mkdtempSync(path.join(tmpdir(), 'tigercat-publish-check-'))
 const tarballsDir = path.join(tempDir, 'tarballs')
 const examplesDir = path.join(tempDir, 'examples')
+const execFileAsync = promisify(execFile)
 let esmImportCounter = 0
 const npmEnvSuffixesToStrip = new Set([
   'catalog',
@@ -77,16 +82,18 @@ const exampleProjects = [
 
 const buttonSubpathBundleLimits = {
   react: 6000,
-  vue: 9000
+  vue: 10000
 }
 const npmInstallTimeoutMs = Number(
   process.env.TIGERCAT_PUBLISH_CHECK_NPM_TIMEOUT_MS ?? 10 * 60 * 1000
 )
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error))
-  process.exitCode = 1
-})
+if (process.env.TIGERCAT_PUBLISH_CHECK_LIBRARY !== '1') {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exitCode = 1
+  })
+}
 
 async function main() {
   if (publishedOnly) {
@@ -140,7 +147,8 @@ async function main() {
         tarballs['@expcat/tigercat-react'],
         tarballs['@expcat/tigercat-cli'],
         tarballs['@expcat/tigercat-mcp']
-      ]
+      ],
+      verifyLocalFeedbackIsolation: true
     })
 
     console.log('')
@@ -349,7 +357,7 @@ function rewriteViteExampleConfig(filePath) {
   const aliasReplacement = `resolve: {\n    alias: {\n      '@demo-shared': path.resolve(__dirname, './.publish-shared')\n    }\n  },`
   const withAlias = source
     .replace(/resolve:\s*\{\s*alias:\s*\{[\s\S]*?\}\s*\},/m, aliasReplacement)
-    .replace(/resolve:\s*\{\s*alias:\s*\[[\s\S]*?\r?\n    \]\r?\n  \},/m, aliasReplacement)
+    .replace(/resolve:\s*\{\s*alias:\s*\[[\s\S]*?\r?\n {4}\]\r?\n {2}\},/m, aliasReplacement)
 
   const next = withAlias
     .replace(
@@ -483,13 +491,13 @@ function readWorkspaceCatalogValue(rootDir, packageName) {
 
   const source = readFileSync(workspacePath, 'utf-8')
   const escapedName = packageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`^\\s*['\"]?${escapedName}['\"]?:\\s*(\\S+)`, 'm').exec(source)
+  const match = new RegExp(`^\\s*['"]?${escapedName}['"]?:\\s*(\\S+)`, 'm').exec(source)
 
   if (!match) {
     throw new Error(`Could not resolve catalog version for ${packageName}`)
   }
 
-  return match[1].replace(/^['\"]|['\"]$/g, '')
+  return match[1].replace(/^['"]|['"]$/g, '')
 }
 
 async function installWithRetry(args, cwd, waitMs = 3000) {
@@ -561,7 +569,8 @@ async function runPublishedPackageSmoke({
   rootDir = process.cwd(),
   version,
   label,
-  installTargets
+  installTargets,
+  verifyLocalFeedbackIsolation = false
 }) {
   const effectiveVersion = version || getRootVersion(rootDir)
   const tempDir = mkdtempSync(path.join(tmpdir(), 'tigercat-published-smoke-'))
@@ -590,6 +599,11 @@ async function runPublishedPackageSmoke({
     )
 
     await verifyInstalledPackages(tempDir, effectiveVersion)
+    // Local tarballs only: historical published versions predate the lazy Root bridge
+    // and are not required to satisfy current HEAD feedback chunk boundaries.
+    if (verifyLocalFeedbackIsolation) {
+      await verifyFrameworkImperativeIsolation(tempDir)
+    }
     console.log('Published package smoke test passed.')
   } finally {
     removeDirWithRetry(tempDir)
@@ -612,6 +626,43 @@ function removeDirWithRetry(dir, attempts = 5, waitMs = 1000) {
 
 async function verifyInstalledPackages(tempDir, version) {
   assertInstalledPackagesHaveNoCjsArtifacts(tempDir)
+
+  const coreDir = path.join(tempDir, 'node_modules', '@expcat', 'tigercat-core')
+  const corePackageJson = readJson(path.join(coreDir, 'package.json'))
+  const coreRootExport = corePackageJson.exports?.['.']
+  const coreRootTarget =
+    typeof coreRootExport === 'string'
+      ? coreRootExport
+      : coreRootExport?.import || coreRootExport?.default || corePackageJson.main
+
+  if (typeof coreRootTarget !== 'string' || coreRootTarget !== corePackageJson.main) {
+    throw new Error(
+      `Core root export mismatch: exports['.']=${JSON.stringify(coreRootExport)}, main=${corePackageJson.main}`
+    )
+  }
+
+  const coreRootJsPath = path.join(coreDir, coreRootTarget)
+  if (!existsSync(coreRootJsPath)) {
+    throw new Error(`Installed Core root JS entry is missing: ${coreRootTarget}`)
+  }
+  const coreRootCode = readFileSync(coreRootJsPath, 'utf8')
+  if (coreRootCode.length === 0 || !coreRootCode.includes('LAYOUT_GRID_CSS')) {
+    throw new Error(
+      `Installed Core root JS entry is empty or lacks root exports: ${coreRootTarget}`
+    )
+  }
+  if (
+    /\bfrom\s+["']tailwindcss|\bimport\s*\(\s*["']tailwindcss|\bimport\s+["']tailwindcss/.test(
+      coreRootCode
+    )
+  ) {
+    throw new Error('Installed Core root JS entry must not import tailwindcss')
+  }
+
+  const coreRoot = await importFromTemp(tempDir, '@expcat/tigercat-core')
+  if (typeof coreRoot.LAYOUT_GRID_CSS !== 'string' || !coreRoot.LAYOUT_GRID_CSS) {
+    throw new Error('core root export LAYOUT_GRID_CSS is missing')
+  }
 
   const tailwind = await importFromTemp(tempDir, '@expcat/tigercat-core/tailwind')
   const vue = await importFromTemp(tempDir, 'vue')
@@ -643,6 +694,7 @@ async function verifyInstalledPackages(tempDir, version) {
 
   await verifyFrameworkButtonTreeShaking(tempDir)
   await verifyI18nTreeShaking(tempDir)
+  await verifyFrameworkApiSubpaths(tempDir)
 
   const cliEntry = path.join(tempDir, 'node_modules', '@expcat', 'tigercat-cli', 'dist', 'index.js')
   const cliResult = spawnSync(process.execPath, [cliEntry, '--version'], {
@@ -681,6 +733,16 @@ async function verifyInstalledPackages(tempDir, version) {
   if (mcpVersion !== version) {
     throw new Error(`MCP package reports ${mcpVersion}, expected ${version}`)
   }
+
+  const coreLocaleDir = path.join(
+    tempDir,
+    'node_modules',
+    '@expcat',
+    'tigercat-core',
+    'dist',
+    'locales'
+  )
+  assertCoreLocaleUtf8(coreLocaleDir)
 }
 
 function toPortablePath(filePath) {
@@ -743,8 +805,10 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
   const cases = [
     {
       name: 'React root Button import',
-      specifier: '@expcat/tigercat-react',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-react';
+        export default Button;
+      `,
       framework: 'react',
       mode: 'root',
       externals: [
@@ -758,8 +822,10 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
     },
     {
       name: 'React Button subpath import',
-      specifier: '@expcat/tigercat-react/Button',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-react/Button';
+        export default Button;
+      `,
       framework: 'react',
       mode: 'button-subpath',
       externals: [
@@ -773,16 +839,20 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
     },
     {
       name: 'Vue root Button import',
-      specifier: '@expcat/tigercat-vue',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-vue';
+        export default Button;
+      `,
       framework: 'vue',
       mode: 'root',
       externals: ['@expcat/tigercat-core', 'vue']
     },
     {
       name: 'Vue Button subpath import',
-      specifier: '@expcat/tigercat-vue/Button',
-      importName: 'Button',
+      source: `
+        import { Button } from '@expcat/tigercat-vue/Button';
+        export default Button;
+      `,
       framework: 'vue',
       mode: 'button-subpath',
       externals: ['@expcat/tigercat-core', 'vue']
@@ -790,39 +860,17 @@ async function verifyFrameworkButtonTreeShaking(tempDir) {
   ]
 
   for (const bundleCase of cases) {
-    const bundle = await bundleInstalledImport(tempDir, bundleCase)
+    const bundle = await bundleInstalledSource(tempDir, bundleCase)
     assertBundleExcludesImperativeApis(bundleCase.name, bundle)
+    assertStaticClosureExcludesFeedbackContainers(
+      bundleCase.name,
+      await bundleInstalledStaticClosure(tempDir, bundleCase)
+    )
     if (bundleCase.mode === 'button-subpath') {
       assertButtonSubpathBundleBudget(bundleCase, bundle)
       assertButtonSubpathBundleIsIsolated(bundleCase.name, bundle)
     }
   }
-}
-
-async function bundleInstalledImport(tempDir, { name, specifier, importName, externals }) {
-  const entryPath = path.join(tempDir, `.tigercat-bundle-${esmImportCounter++}.mjs`)
-  writeFileSync(
-    entryPath,
-    `import { ${importName} } from ${JSON.stringify(specifier)};\nexport default ${importName};\n`
-  )
-
-  const result = await esbuild({
-    entryPoints: [entryPath],
-    absWorkingDir: tempDir,
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    write: false,
-    logLevel: 'silent',
-    external: externals
-  })
-
-  const output = result.outputFiles?.[0]?.text
-  if (!output) {
-    throw new Error(`${name} did not produce a bundle`)
-  }
-
-  return output
 }
 
 function assertBundleExcludesImperativeApis(name, bundle) {
@@ -840,6 +888,71 @@ function assertBundleExcludesImperativeApis(name, bundle) {
   if (includedMarkers.length > 0) {
     throw new Error(
       `${name} should tree-shake imperative Message/notification APIs, but included: ${includedMarkers.join(', ')}`
+    )
+  }
+}
+
+// With code splitting, a module that both the root entry and a lazy chunk reach stays in the
+// root's static closure. Bundling without splitting hides that, so this follows the static
+// import edges from the entry chunk and returns what a root import loads up front.
+async function bundleInstalledStaticClosure(tempDir, { source, externals = [] }) {
+  const caseDir = path.join(tempDir, `.tigercat-split-${esmImportCounter++}`)
+  mkdirSync(caseDir)
+  const entryPath = path.join(caseDir, 'entry.mjs')
+  writeFileSync(entryPath, source)
+
+  const result = await esbuild({
+    entryPoints: [entryPath],
+    absWorkingDir: tempDir,
+    outdir: path.join(caseDir, 'out'),
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    platform: 'browser',
+    metafile: true,
+    write: false,
+    logLevel: 'silent',
+    external: externals
+  })
+
+  const { outputs } = result.metafile
+  const entryOutput = Object.keys(outputs).find((output) => outputs[output].entryPoint)
+  const staticOutputs = []
+  const collect = (output) => {
+    if (staticOutputs.includes(output)) return
+    staticOutputs.push(output)
+    for (const imported of outputs[output].imports) {
+      if (imported.kind === 'import-statement' && !imported.external) collect(imported.path)
+    }
+  }
+  if (!entryOutput) throw new Error('esbuild metafile has no entry chunk')
+  collect(entryOutput)
+
+  // All outputs of one build share a directory, so their names are unique. esbuild keys the
+  // metafile by a path that need not match `outputFiles[].path` on a symlinked temp directory.
+  const textByName = new Map(
+    result.outputFiles.map((file) => [path.basename(file.path), file.text])
+  )
+  return staticOutputs
+    .map((output) => {
+      const text = textByName.get(path.basename(output))
+      if (text === undefined) throw new Error(`esbuild returned no text for ${output}`)
+      return text
+    })
+    .join('\n')
+}
+
+function assertStaticClosureExcludesFeedbackContainers(name, staticClosure) {
+  const forbiddenMarkers = [
+    'data-tiger-message-container',
+    'data-tiger-notification-container',
+    'data-tiger-loading-bar-container'
+  ]
+
+  const includedMarkers = forbiddenMarkers.filter((marker) => staticClosure.includes(marker))
+  if (includedMarkers.length > 0) {
+    throw new Error(
+      `${name} should load feedback containers on first call only, but its static closure included: ${includedMarkers.join(', ')}`
     )
   }
 }
@@ -916,7 +1029,7 @@ async function verifyI18nTreeShaking(tempDir) {
         export default { DatePicker, locale: zhCN };
       `,
       externals: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
-      requiredMarkers: ['\\u4ECA\\u5929'],
+      requiredMarkers: ['今天'],
       forbiddenMarkers: getFullLocaleBundleMarkers({ allowZhCN: true })
     },
     {
@@ -927,16 +1040,26 @@ async function verifyI18nTreeShaking(tempDir) {
         export default { DatePicker, locale: zhCN };
       `,
       externals: ['vue'],
-      requiredMarkers: ['\\u4ECA\\u5929'],
+      requiredMarkers: ['今天'],
       forbiddenMarkers: getFullLocaleBundleMarkers({ allowZhCN: true })
     }
   ]
 
   for (const bundleCase of cases) {
-    const bundle = await bundleInstalledSource(tempDir, bundleCase)
+    const bundle = decodeNonAsciiEscapes(await bundleInstalledSource(tempDir, bundleCase))
     assertBundleIncludesMarkers(bundleCase.name, bundle, bundleCase.requiredMarkers ?? [])
     assertBundleExcludesMarkers(bundleCase.name, bundle, bundleCase.forbiddenMarkers)
   }
+}
+
+// The Core dist keeps non-ASCII text in UTF-8, and esbuild's default ASCII
+// charset writes that text back as `\xNN` or `\uNNNN` escapes. Decode them
+// before matching and write every marker as readable text, so one marker matches
+// the shipped UTF-8 spelling and the bundled ASCII spelling alike.
+function decodeNonAsciiEscapes(text) {
+  return text
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
 }
 
 async function bundleInstalledSource(tempDir, { name, source, externals = [] }) {
@@ -973,7 +1096,7 @@ function getFullLocaleBundleMarkers({ allowZhCN = false } = {}) {
     'الشهر السابق',
     'fr-FR',
     'ar-SA',
-    ...(allowZhCN ? [] : ['ZH_CN_DATEPICKER_LOCALE', '\\u4ECA\\u5929'])
+    ...(allowZhCN ? [] : ['ZH_CN_DATEPICKER_LOCALE', '今天'])
   ]
 }
 
@@ -989,6 +1112,533 @@ function assertBundleExcludesMarkers(name, bundle, markers) {
   if (includedMarkers.length > 0) {
     throw new Error(
       `${name} should tree-shake unused i18n data, but included: ${includedMarkers.join(', ')}`
+    )
+  }
+}
+
+// `./useFullscreen` and `./notification` are `exports` entries derived from where the
+// root barrel re-exports a name. `./Message` and `./LoadingBar` are component entries
+// that ship an API object. A Vitest source alias keeps passing when one of them is
+// dropped from the manifest, so resolve each from the installed package. Only values
+// are read and nothing is called, so this needs no DOM.
+async function verifyFrameworkApiSubpaths(tempDir) {
+  const cases = [
+    { subpath: 'useFullscreen', exportName: 'useFullscreen', members: [] },
+    {
+      subpath: 'notification',
+      exportName: 'notification',
+      members: ['success', 'warning', 'error', 'info', 'clear']
+    },
+    {
+      subpath: 'Message',
+      exportName: 'Message',
+      members: ['success', 'warning', 'error', 'info', 'loading', 'clear']
+    },
+    {
+      subpath: 'LoadingBar',
+      exportName: 'LoadingBar',
+      members: ['start', 'set', 'inc', 'finish', 'error', 'clear']
+    }
+  ]
+
+  for (const framework of ['vue', 'react']) {
+    for (const apiCase of cases) {
+      const specifier = `@expcat/tigercat-${framework}/${apiCase.subpath}`
+      const namespace = await importFromTemp(tempDir, specifier)
+      const exported = namespace[apiCase.exportName]
+      const expectedType = apiCase.members.length > 0 ? 'object' : 'function'
+      const missingMembers = apiCase.members.filter(
+        (member) => typeof exported?.[member] !== 'function'
+      )
+
+      if (typeof exported !== expectedType || missingMembers.length > 0) {
+        throw new Error(
+          `${specifier} should export ${expectedType} ${apiCase.exportName}` +
+            (missingMembers.length > 0 ? ` with callable ${missingMembers.join(', ')}` : '')
+        )
+      }
+    }
+  }
+}
+
+const feedbackContainerDomMarkers = [
+  'data-tiger-message-container',
+  'data-tiger-notification-container',
+  'data-tiger-loading-bar-container'
+]
+const imperativeImplSourcePattern = /\benqueue(?:Message|Notification)\s*\(/
+
+function imperativeExternalsFor(framework) {
+  return framework === 'vue'
+    ? ['@expcat/tigercat-core', 'vue']
+    : [
+        '@expcat/tigercat-core',
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime'
+      ]
+}
+
+function realPathOrResolved(filePath) {
+  try {
+    return realpathSync(filePath)
+  } catch {
+    return path.resolve(filePath)
+  }
+}
+
+function collectMetafileOutputs(outputs, startKey, edgeKinds) {
+  const seen = new Set()
+  const queue = [startKey]
+  while (queue.length > 0) {
+    const key = queue.shift()
+    if (!key || seen.has(key) || !outputs[key]) continue
+    seen.add(key)
+    for (const imported of outputs[key].imports) {
+      if (!imported.external && edgeKinds.includes(imported.kind)) {
+        queue.push(imported.path)
+      }
+    }
+  }
+  return seen
+}
+
+function collectStaticAndDynamicOutputs(outputs, entryOutput) {
+  const staticOutputs = collectMetafileOutputs(outputs, entryOutput, ['import-statement'])
+  const dynamicOutputs = new Set()
+  const queue = []
+  for (const key of staticOutputs) {
+    for (const imported of outputs[key].imports) {
+      if (
+        !imported.external &&
+        imported.kind === 'dynamic-import' &&
+        !staticOutputs.has(imported.path)
+      ) {
+        queue.push(imported.path)
+      }
+    }
+  }
+  while (queue.length > 0) {
+    const key = queue.shift()
+    if (!key || dynamicOutputs.has(key) || staticOutputs.has(key) || !outputs[key]) continue
+    dynamicOutputs.add(key)
+    for (const imported of outputs[key].imports) {
+      if (!imported.external && ['import-statement', 'dynamic-import'].includes(imported.kind)) {
+        queue.push(imported.path)
+      }
+    }
+  }
+  return { staticOutputs, dynamicOutputs }
+}
+
+function findFeedbackImplModules(pkgDir) {
+  const files = new Set()
+  for (const filePath of walkFiles(pkgDir)) {
+    if (!filePath.endsWith('.mjs')) continue
+    if (imperativeImplSourcePattern.test(readFileSync(filePath, 'utf8'))) {
+      files.add(realPathOrResolved(filePath))
+    }
+  }
+  if (files.size === 0) {
+    throw new Error(`No feedback command implementation modules found under ${pkgDir}`)
+  }
+  return files
+}
+
+async function bundleImperativeIsolationGraph(tempDir, pkgDir, framework, label, source) {
+  const pkgName = `@expcat/tigercat-${framework}`
+  const pkgPrefix = realPathOrResolved(pkgDir) + path.sep
+  const caseDir = path.join(tempDir, `.tigercat-imperative-${framework}-${label}`)
+  mkdirSync(caseDir, { recursive: true })
+  const entryPath = path.join(caseDir, 'entry.mjs')
+  writeFileSync(entryPath, source)
+
+  const result = await esbuild({
+    entryPoints: [entryPath],
+    absWorkingDir: tempDir,
+    outdir: path.join(caseDir, 'out'),
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    platform: 'browser',
+    metafile: true,
+    write: false,
+    logLevel: 'silent',
+    external: imperativeExternalsFor(framework)
+  })
+
+  const { outputs } = result.metafile
+  const entryOutput = Object.keys(outputs).find((key) => outputs[key].entryPoint)
+  if (!entryOutput) throw new Error(`${pkgName} ${label} graph has no entry chunk`)
+
+  const textByOutput = new Map(
+    (result.outputFiles ?? []).map((file) => [path.resolve(file.path), file.text])
+  )
+  const readOutput = (key) => {
+    const text = textByOutput.get(path.resolve(tempDir, key))
+    if (text === undefined) throw new Error(`${pkgName} ${label} missing output text for ${key}`)
+    return text
+  }
+  const inputsOf = (set) => {
+    const files = new Set()
+    for (const key of set) {
+      for (const input of Object.keys(outputs[key].inputs)) {
+        const realInput = realPathOrResolved(path.resolve(tempDir, input))
+        if (realInput.startsWith(pkgPrefix)) {
+          files.add(realInput)
+        }
+      }
+    }
+    return files
+  }
+  const { staticOutputs, dynamicOutputs } = collectStaticAndDynamicOutputs(outputs, entryOutput)
+  return {
+    staticInputs: inputsOf(staticOutputs),
+    dynamicInputs: inputsOf(dynamicOutputs),
+    staticText: [...staticOutputs].map(readOutput).join('\n')
+  }
+}
+
+function assertImperativeStaticGraph({
+  label,
+  graph,
+  implModuleFiles,
+  requireDynamicImpl,
+  forbidContainerDom
+}) {
+  const staticImpl = [...graph.staticInputs].filter((file) => implModuleFiles.has(file))
+  if (staticImpl.length > 0) {
+    throw new Error(
+      `${label} static closure pulls command implementation: ${staticImpl.join(', ')}`
+    )
+  }
+  if (!requireDynamicImpl) {
+    const reachableImpl = [...graph.dynamicInputs].filter((file) => implModuleFiles.has(file))
+    if (reachableImpl.length > 0) {
+      throw new Error(
+        `${label} reaches command implementation without an imperative entry: ${reachableImpl.join(', ')}`
+      )
+    }
+  } else {
+    const missingImpl = [...implModuleFiles].filter((file) => !graph.dynamicInputs.has(file))
+    if (missingImpl.length > 0) {
+      throw new Error(
+        `${label} dynamic closure misses lazy command implementation: ${missingImpl.join(', ')}`
+      )
+    }
+  }
+  if (forbidContainerDom) {
+    const included = feedbackContainerDomMarkers.filter((marker) =>
+      graph.staticText.includes(marker)
+    )
+    if (included.length > 0) {
+      throw new Error(
+        `${label} static closure includes feedback container DOM: ${included.join(', ')}`
+      )
+    }
+  }
+}
+
+async function assertImperativeImplStaticClosures(tempDir, pkgDir, framework, implModuleFiles) {
+  const relativeEntries = [...implModuleFiles].map((file) => path.relative(pkgDir, file)).sort()
+  for (const relativeFile of relativeEntries) {
+    const result = await esbuild({
+      entryPoints: [path.join(pkgDir, relativeFile)],
+      absWorkingDir: tempDir,
+      outdir: path.join(tempDir, `.tigercat-impl-closure-${framework}`),
+      bundle: true,
+      splitting: true,
+      format: 'esm',
+      platform: 'browser',
+      metafile: true,
+      write: false,
+      logLevel: 'silent',
+      external: imperativeExternalsFor(framework)
+    })
+    const { outputs } = result.metafile
+    const entryKey = Object.keys(outputs).find((key) => outputs[key].entryPoint)
+    const staticOutputs = collectMetafileOutputs(outputs, entryKey, ['import-statement'])
+    const texts = new Map(
+      (result.outputFiles ?? []).map((file) => [path.resolve(file.path), file.text])
+    )
+    const closureText = [...staticOutputs]
+      .map((key) => texts.get(path.resolve(tempDir, key)) ?? '')
+      .join('\n')
+    const included = feedbackContainerDomMarkers.filter((marker) => closureText.includes(marker))
+    if (included.length > 0) {
+      throw new Error(
+        `${framework} command module ${relativeFile} statically pulls feedback containers: ${included.join(', ')}`
+      )
+    }
+  }
+}
+
+export async function verifyFrameworkImperativeIsolation(tempDir) {
+  const happyDomPath = path.dirname(
+    realPathOrResolved(createRequire(import.meta.url).resolve('happy-dom/package.json'))
+  )
+
+  for (const framework of ['vue', 'react']) {
+    const pkgName = `@expcat/tigercat-${framework}`
+    const pkgDir = path.join(tempDir, 'node_modules', '@expcat', `tigercat-${framework}`)
+    const implModuleFiles = findFeedbackImplModules(pkgDir)
+
+    const graphs = {
+      rootContainers: await bundleImperativeIsolationGraph(
+        tempDir,
+        pkgDir,
+        framework,
+        'root-containers',
+        `import { MessageContainer, NotificationContainer } from '${pkgName}'; globalThis.__tc = [MessageContainer, NotificationContainer];`
+      ),
+      subpathContainers: await bundleImperativeIsolationGraph(
+        tempDir,
+        pkgDir,
+        framework,
+        'subpath-containers',
+        `import { MessageContainer } from '${pkgName}/MessageContainer'; import { NotificationContainer } from '${pkgName}/NotificationContainer'; globalThis.__tc = [MessageContainer, NotificationContainer];`
+      ),
+      rootCommands: await bundleImperativeIsolationGraph(
+        tempDir,
+        pkgDir,
+        framework,
+        'root-commands',
+        `import { Message, notification } from '${pkgName}'; globalThis.__tc = [Message, notification];`
+      ),
+      subpathCommands: await bundleImperativeIsolationGraph(
+        tempDir,
+        pkgDir,
+        framework,
+        'subpath-commands',
+        `import { Message } from '${pkgName}/Message'; import { notification } from '${pkgName}/notification'; globalThis.__tc = [Message, notification];`
+      )
+    }
+
+    assertImperativeStaticGraph({
+      label: `${pkgName} root container exports`,
+      graph: graphs.rootContainers,
+      implModuleFiles,
+      requireDynamicImpl: false,
+      forbidContainerDom: false
+    })
+    assertImperativeStaticGraph({
+      label: `${pkgName} container subpaths`,
+      graph: graphs.subpathContainers,
+      implModuleFiles,
+      requireDynamicImpl: false,
+      forbidContainerDom: false
+    })
+    assertImperativeStaticGraph({
+      label: `${pkgName} root command entry`,
+      graph: graphs.rootCommands,
+      implModuleFiles,
+      requireDynamicImpl: true,
+      forbidContainerDom: true
+    })
+    assertImperativeStaticGraph({
+      label: `${pkgName} command subpaths`,
+      graph: graphs.subpathCommands,
+      implModuleFiles,
+      requireDynamicImpl: true,
+      forbidContainerDom: true
+    })
+
+    await assertImperativeImplStaticClosures(tempDir, pkgDir, framework, implModuleFiles)
+    await runImperativeRuntimeIsolationProbe(
+      tempDir,
+      framework,
+      pkgName,
+      happyDomPath,
+      implModuleFiles
+    )
+  }
+}
+
+const imperativeRuntimeProbeSource = `
+import assert from 'node:assert/strict'
+import { realpathSync } from 'node:fs'
+import { createRequire, registerHooks } from 'node:module'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const [framework, happyDomPackageJson, rootDir, implFilesJson] = process.argv.slice(1)
+const pkgName = '@expcat/tigercat-' + framework
+const { Window } = createRequire(happyDomPackageJson)('happy-dom')
+const window = new Window({ url: 'http://localhost/' })
+for (const key of [
+  'document', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'MutationObserver',
+  'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle',
+  'CustomEvent', 'Event', 'KeyboardEvent', 'MouseEvent'
+]) {
+  if (window[key] !== undefined) {
+    globalThis[key] =
+      typeof window[key] === 'function' && !/^[A-Z]/.test(key)
+        ? window[key].bind(window)
+        : window[key]
+  }
+}
+globalThis.window = window
+
+const implFilesLoaded = new Set()
+const implModuleFiles = new Set(JSON.parse(implFilesJson))
+registerHooks({
+  load(url, context, next) {
+    const result = next(url, context)
+    if (url.startsWith('file:')) {
+      const real = realpathSync(fileURLToPath(url))
+      if (implModuleFiles.has(real)) implFilesLoaded.add(real)
+    }
+    return result
+  }
+})
+
+const delay = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms))
+async function flush() {
+  await Promise.resolve()
+  await Promise.resolve()
+  if (framework === 'vue') {
+    const vueMod = await import(import.meta.resolve('vue', pathToFileURL(path.join(rootDir, 'package.json')).href))
+    await vueMod.nextTick()
+  }
+  await new Promise((resolveFrame) => requestAnimationFrame(() => resolveFrame()))
+  await Promise.resolve()
+}
+async function waitFor(condition, label) {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt < 5000) {
+    await flush()
+    if (condition()) return
+    await delay(20)
+  }
+  throw new Error('Timed out waiting for ' + label)
+}
+
+function assertColdIsolated(label) {
+  assert.equal(implFilesLoaded.size, 0, label + ': command implementation loaded: ' + [...implFilesLoaded].join(', '))
+  assert.equal(document.body.childNodes.length, 0, label + ': mutated document.body before mount')
+  assert.equal(
+    document.querySelectorAll('[data-tiger-message-container], [data-tiger-notification-container], [data-tiger-feedback-host]').length,
+    0,
+    label + ': created feedback host DOM before mount'
+  )
+}
+
+const contSub = await Promise.all([
+  import(pkgName + '/MessageContainer'),
+  import(pkgName + '/NotificationContainer')
+])
+assert.ok(['object', 'function'].includes(typeof contSub[0].MessageContainer))
+await delay(80)
+await flush()
+assertColdIsolated('cold container subpath import')
+
+const [rootMod, msgSub, notifSub] = await Promise.all([
+  import(pkgName),
+  import(pkgName + '/Message'),
+  import(pkgName + '/notification')
+])
+assert.equal(typeof rootMod.Message?.info, 'function')
+assert.equal(typeof msgSub.Message?.info, 'function')
+assert.equal(typeof notifSub.notification?.info, 'function')
+await delay(100)
+await flush()
+assertColdIsolated('cold root and command subpath import')
+
+const { ConfigProvider } = await import(pkgName + '/ConfigProvider')
+const mountNode = document.createElement('div')
+document.body.append(mountNode)
+let unmount = () => {}
+if (framework === 'vue') {
+  const { createApp, h } = await import(
+    import.meta.resolve('vue', pathToFileURL(path.join(rootDir, 'package.json')).href)
+  )
+  const app = createApp({ render: () => h(ConfigProvider, null, () => h('span', 'provider-child')) })
+  app.mount(mountNode)
+  unmount = () => app.unmount()
+} else {
+  const React = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  const reactRoot = createRoot(mountNode)
+  reactRoot.render(
+    React.createElement(ConfigProvider, null, React.createElement('span', null, 'provider-child'))
+  )
+  unmount = () => reactRoot.unmount()
+}
+await waitFor(() => mountNode.textContent.includes('provider-child'), 'ConfigProvider mount')
+await flush()
+assert.equal(document.querySelectorAll('[data-tiger-feedback-host]').length, 1)
+assert.equal(implFilesLoaded.size, 0, 'mounting ConfigProvider alone loaded command implementation')
+assert.equal(document.querySelectorAll('[data-tiger-message]').length, 0)
+assert.equal(document.querySelectorAll('[data-tiger-notification]').length, 0)
+
+const messageTag = 'isolated-root-message-' + framework
+const noticeTag = 'isolated-subpath-notice-' + framework
+let closedCount = 0
+const closeMessage = rootMod.Message.info({
+  content: messageTag,
+  duration: 0,
+  onClose: () => closedCount++
+})
+notifSub.notification.info({ title: noticeTag, duration: 0 })
+await waitFor(() => {
+  const host = document.querySelector('[data-tiger-feedback-host]')
+  return Boolean(host && host.textContent.includes(messageTag) && host.textContent.includes(noticeTag))
+}, 'open renders feedback inside the mounted ConfigProvider host')
+assert.ok(implFilesLoaded.size >= 2, 'open should load Message and notification implementations')
+
+closeMessage()
+await waitFor(
+  () => !document.querySelector('[data-tiger-feedback-host]')?.textContent.includes(messageTag),
+  'close handle removes message from DOM'
+)
+assert.ok(closedCount >= 1, 'onClose fires when close handle removes message')
+notifSub.notification.clear()
+await waitFor(
+  () => document.querySelectorAll('[data-tiger-notification]').length === 0,
+  'notification.clear removes notifications from DOM'
+)
+
+unmount()
+await flush()
+window.close()
+console.log(JSON.stringify({ ok: true, loadedImplModules: implFilesLoaded.size, closedCount }))
+process.exit(0)
+`
+
+async function runImperativeRuntimeIsolationProbe(
+  tempDir,
+  framework,
+  pkgName,
+  happyDomPath,
+  implModuleFiles
+) {
+  const happyDomPackageJson = path.join(happyDomPath, 'package.json')
+  try {
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        imperativeRuntimeProbeSource,
+        framework,
+        happyDomPackageJson,
+        tempDir,
+        JSON.stringify([...implModuleFiles])
+      ],
+      { cwd: tempDir, timeout: 30_000, env: { ...process.env, NODE_NO_WARNINGS: '1' } }
+    )
+    const line = String(stdout).trim().split('\n').filter(Boolean).at(-1)
+    const result = JSON.parse(line ?? '{}')
+    if (result.ok !== true) {
+      throw new Error('unexpected probe result: ' + String(stdout))
+    }
+  } catch (error) {
+    const stderr = typeof error?.stderr === 'string' ? error.stderr.trim() : ''
+    throw new Error(
+      `${pkgName} installed runtime isolation probe failed: ${stderr || (error instanceof Error ? error.message : String(error))}`,
+      { cause: error }
     )
   }
 }

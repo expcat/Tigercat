@@ -152,6 +152,82 @@ describe('NavigationMenu', () => {
     expect(products.tabIndex).toBe(-1)
   })
 
+  it('uses the committed panel mode when keyboard opening switches mega', async () => {
+    function ModeSwitchingDemo({ initialMega }: { initialMega: boolean }) {
+      const [mega, setMega] = React.useState(initialMega)
+      return (
+        <NavigationMenu
+          portal={false}
+          onValueChange={(value) => {
+            if (value != null) setMega((current) => !current)
+          }}>
+          <NavigationMenuItem value="mode">
+            <NavigationMenuTrigger>Mode</NavigationMenuTrigger>
+            <NavigationMenuContent mega={mega}>
+              <button type="button">Rich control</button>
+              <NavigationMenuLink href="#overview">Overview</NavigationMenuLink>
+            </NavigationMenuContent>
+          </NavigationMenuItem>
+        </NavigationMenu>
+      )
+    }
+
+    for (const initialMega of [false, true]) {
+      const view = render(<ModeSwitchingDemo initialMega={initialMega} />)
+      const trigger = screen.getByRole('menuitem', { name: 'Mode' })
+      trigger.focus()
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+      const expected = initialMega
+        ? screen.getByRole('menuitem', { name: 'Overview' })
+        : screen.getByRole('button', { name: 'Rich control' })
+      await waitFor(() => expect(expected).toHaveFocus())
+
+      fireEvent.keyDown(expected, { key: 'Escape' })
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(trigger).toHaveFocus()
+      view.unmount()
+    }
+  })
+
+  it('restores focus after repeatedly switching a shared viewport panel', async () => {
+    function SharedViewportModeSwitchingDemo() {
+      const [mega, setMega] = React.useState(true)
+      return (
+        <NavigationMenu
+          viewport
+          onValueChange={(value) => {
+            if (value != null) setMega((current) => !current)
+          }}>
+          <NavigationMenuItem value="mode">
+            <NavigationMenuTrigger>Mode</NavigationMenuTrigger>
+            <NavigationMenuContent mega={mega}>
+              <button type="button">Rich control</button>
+              <NavigationMenuLink href="#overview">Overview</NavigationMenuLink>
+            </NavigationMenuContent>
+          </NavigationMenuItem>
+        </NavigationMenu>
+      )
+    }
+
+    render(<SharedViewportModeSwitchingDemo />)
+    const trigger = screen.getByRole('menuitem', { name: 'Mode' })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+    const overview = screen.getByRole('menuitem', { name: 'Overview' })
+    await waitFor(() => expect(overview).toHaveFocus())
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+    const richControl = screen.getByRole('button', { name: 'Rich control' })
+    await waitFor(() => expect(richControl).toHaveFocus())
+    fireEvent.keyDown(richControl, { key: 'Escape' })
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger).toHaveFocus()
+  })
+
   it('moves Tab out of the panel to the control after the nav', async () => {
     render(
       <>
@@ -188,13 +264,23 @@ describe('NavigationMenu', () => {
     expect(document.activeElement).toHaveTextContent('About')
   })
 
-  it('moves focus and the tab stop when a trigger types a letter prefix', () => {
+  it('moves focus and the tab stop when top-level links and triggers type a letter prefix', () => {
     render(<Demo />)
     const products = screen.getByRole('menuitem', { name: 'Products' })
     const docs = screen.getByRole('menuitem', { name: 'Docs' })
-    products.focus()
-    fireEvent.keyDown(products, { key: 'd' })
-    expect(docs).toHaveFocus()
+    const about = screen.getByRole('menuitem', { name: 'About' })
+    for (const start of [products, about]) {
+      for (const modifiers of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+        start.focus()
+        expect(fireEvent.keyDown(start, { key: 'd', ...modifiers })).toBe(true)
+        expect(start).toHaveFocus()
+      }
+      expect(fireEvent.keyDown(start, { key: 'D', shiftKey: true })).toBe(false)
+      expect(docs).toHaveFocus()
+      start.focus()
+      fireEvent.keyDown(start, { key: 'd' })
+      expect(docs).toHaveFocus()
+    }
     expect(docs.tabIndex).toBe(0)
     expect(products.tabIndex).toBe(-1)
   })
@@ -305,31 +391,20 @@ describe('NavigationMenu', () => {
     expect(indicator?.style.insetInlineStart).toBe('40px')
   })
 
-  it('paints the current indicator with the same position, height, and color as Vue', () => {
+  it('styles and remeasures a quoted current indicator when geometry changes without rendering', () => {
     render(
-      <NavigationMenu delayDuration={0} skipDelayDuration={0} current="products">
+      <NavigationMenu delayDuration={0} skipDelayDuration={0} current={'team"blue'}>
         <NavigationMenuList>
-          <NavigationMenuItem value="products">
+          <NavigationMenuItem value={'team"blue'}>
             <NavigationMenuTrigger>Products</NavigationMenuTrigger>
           </NavigationMenuItem>
         </NavigationMenuList>
       </NavigationMenu>
     )
 
-    const indicator = document.querySelector('[data-tiger-navigation-indicator]')
+    const indicator = document.querySelector<HTMLElement>('[data-tiger-navigation-indicator]')
+    expect(indicator).not.toBeNull()
     expect(indicator).toHaveClass('absolute', 'bottom-0', 'h-0.5', 'bg-[var(--tiger-primary)]')
-  })
-
-  it('remeasures the current indicator when geometry changes without rendering', () => {
-    render(
-      <NavigationMenu delayDuration={0} skipDelayDuration={0} current="products">
-        <NavigationMenuList>
-          <NavigationMenuItem value="products">
-            <NavigationMenuTrigger>Products</NavigationMenuTrigger>
-          </NavigationMenuItem>
-        </NavigationMenuList>
-      </NavigationMenu>
-    )
 
     const item = screen.getByRole('menuitem', { name: 'Products' })
     const list = screen.getByRole('menubar')
@@ -339,7 +414,6 @@ describe('NavigationMenu', () => {
       window.dispatchEvent(new Event('resize'))
     })
 
-    const indicator = document.querySelector<HTMLElement>('[data-tiger-navigation-indicator]')
     expect(indicator?.style.insetInlineStart).toBe('12px')
     expect(indicator?.style.inlineSize).toBe('24px')
 

@@ -117,6 +117,61 @@ describe('OrgChart', () => {
     expect(availableChild).toHaveAttribute('tabindex', '0')
   })
 
+  it('resolves the tab stop once per render when leading nodes are disabled', async () => {
+    const totalNodes = 1000
+    let disabledReads = 0
+    const makeNode = (
+      id: string,
+      label: string,
+      isDisabled: boolean,
+      children?: OrgChartNode[]
+    ): OrgChartNode => {
+      const node: OrgChartNode = { id, label, children }
+      Object.defineProperty(node, 'disabled', {
+        enumerable: true,
+        get: () => {
+          disabledReads++
+          return isDisabled
+        }
+      })
+      return node
+    }
+    const buildData = (firstAvailableOffset: number) =>
+      makeNode(
+        'root',
+        'Root',
+        firstAvailableOffset > 0,
+        Array.from({ length: totalNodes - 1 }, (_, index) =>
+          makeNode('m' + index, 'Member ' + index, index < firstAvailableOffset - 1)
+        )
+      )
+
+    const initialData = buildData(500)
+    disabledReads = 0
+    const ssr = await renderToString(h(OrgChart, { data: initialData, selectable: true }))
+    expect(ssr.match(/tabindex="0"/g)).toHaveLength(1)
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+
+    const { container, getByRole, rerender } = render(OrgChart, {
+      props: { data: initialData, selectable: true }
+    })
+    const tabStops = () => container.querySelectorAll('[tabindex="0"]')
+    expect(tabStops()).toHaveLength(1)
+    expect(tabStops()[0]).toHaveAttribute('aria-label', 'Member 499')
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+
+    disabledReads = 0
+    await fireEvent.focus(getByRole('button', { name: 'Member 499' }))
+    expect(tabStops()[0]).toHaveAttribute('aria-label', 'Member 499')
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+
+    disabledReads = 0
+    await rerender({ data: buildData(600), selectable: true })
+    expect(tabStops()).toHaveLength(1)
+    expect(tabStops()[0]).toHaveAttribute('aria-label', 'Member 599')
+    expect(disabledReads).toBeLessThan(totalNodes * 5)
+  })
+
   it('lays horizontal nodes from right to left when ConfigProvider is rtl', () => {
     const nodeX = (container: HTMLElement, name: string) => {
       const node = [...container.querySelectorAll('[data-org-chart-nodes="true"] > g')].find(
@@ -140,6 +195,12 @@ describe('OrgChart', () => {
     expect(nodeX(rtl.container as HTMLElement, 'Ada, CEO, Platform')).toBeGreaterThan(
       nodeX(rtl.container as HTMLElement, 'Mira, Operations')
     )
+
+    const ltrContainer = ltr.container as HTMLElement
+    expect(ltrContainer.querySelector('[data-series-type="org-chart"]')).toBeInTheDocument()
+    const nodeRect = ltrContainer.querySelector('[data-org-chart-nodes="true"] > g > rect')
+    expect(nodeRect).toHaveAttribute('width', '160')
+    expect(nodeRect).toHaveAttribute('height', '72')
   })
 
   it.each([
@@ -169,7 +230,8 @@ describe('OrgChart', () => {
         expect(marker).toHaveAttribute('stroke', 'none')
         const clipRef = marker?.getAttribute('clip-path') ?? ''
         expect(clipRef).toMatch(/^url\(#tiger-org-node-.+\)$/)
-        const clip = node.querySelector(`#${clipRef.slice(5, -1)} rect`)
+        const svg = node.closest('svg')
+        const clip = svg?.querySelector(`[id="${clipRef.slice(5, -1)}"] rect`)
         expect(clip).toHaveAttribute('rx', String(geometry.clip.rx))
         expect(clip).toHaveAttribute('x', String(geometry.clip.x))
         expect(clip).toHaveAttribute('width', String(geometry.clip.width))
@@ -198,14 +260,6 @@ describe('OrgChart', () => {
     expect(strokes.filter((node) => node.getAttribute('stroke-width') === '1')).toHaveLength(2)
   })
 
-  it('supports horizontal direction', () => {
-    const { container } = render(OrgChart, { props: { data, orientation: 'horizontal' } })
-
-    expect(container.querySelector('[data-series-type="org-chart"]')).toBeInTheDocument()
-    const nodeRect = container.querySelector('[data-org-chart-nodes="true"] > g > rect')
-    expect(nodeRect).toHaveAttribute('width', '160')
-    expect(nodeRect).toHaveAttribute('height', '72')
-  })
   it('hides subtitles when disabled', () => {
     const { queryByText } = render(OrgChart, { props: { data, showSubtitles: false } })
 

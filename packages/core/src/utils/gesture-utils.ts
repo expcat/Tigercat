@@ -251,9 +251,3 @@ export function resolveSheetReducedMotion(
   if (!reducedMotion) return release
   return release === 'close' ? 'close' : 'stay'
 }
-
-export function sheetDragTransform(axis: 'x' | 'y', distance: number, sign: 1 | -1): string {
-  const offset = clampSheetDragDistance(distance) * sign
-  if (axis === 'x') return `translate3d(${offset}px, 0, 0)`
-  return `translate3d(0, ${offset}px, 0)`
-}

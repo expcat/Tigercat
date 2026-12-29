@@ -58,27 +58,24 @@ function assertRelativeTarget(specifier) {
 function createMessageRootExport() {
   wroteMessageRoot = true
 
-  return `let resolvedMessage = null;
+  return `import { messageBridge } from './internal/imperative-bridge.mjs';
 function loadMessage() {
-  return import('./components/MessageRoot.mjs').then((module) => {
-    resolvedMessage = module.Message;
-    return module.Message;
-  });
+  return import('./components/MessageRoot.mjs');
 }
 function forwardMessage(method, options) {
-  if (resolvedMessage) {
-    return resolvedMessage[method](options);
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => undefined;
   }
   let closeMessage = null;
   let requestedClose = false;
-  void loadMessage().then((Message) => {
+  messageBridge.run((Message) => {
     const close = Message[method](options);
     if (requestedClose) {
       close();
     } else {
       closeMessage = close;
     }
-  });
+  }, loadMessage);
   return () => {
     if (closeMessage) {
       closeMessage();
@@ -105,13 +102,10 @@ const Message = {
     return forwardMessage('loading', options);
   },
   clear() {
-    if (resolvedMessage) {
-      resolvedMessage.clear();
-      return;
-    }
-    void loadMessage().then((Message) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    messageBridge.run((Message) => {
       Message.clear();
-    });
+    }, loadMessage);
   }
 };
 export { Message };`
@@ -120,27 +114,24 @@ export { Message };`
 function createNotificationRootExport() {
   wroteNotificationRoot = true
 
-  return `let resolvedNotification = null;
+  return `import { notificationBridge } from './internal/imperative-bridge.mjs';
 function loadNotification() {
-  return import('./components/NotificationRoot.mjs').then((module) => {
-    resolvedNotification = module.notification;
-    return module.notification;
-  });
+  return import('./components/NotificationRoot.mjs');
 }
 function forwardNotification(method, options) {
-  if (resolvedNotification) {
-    return resolvedNotification[method](options);
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => undefined;
   }
   let closeNotification = null;
   let requestedClose = false;
-  void loadNotification().then((notification) => {
+  notificationBridge.run((notification) => {
     const close = notification[method](options);
     if (requestedClose) {
       close();
     } else {
       closeNotification = close;
     }
-  });
+  }, loadNotification);
   return () => {
     if (closeNotification) {
       closeNotification();
@@ -164,13 +155,10 @@ const notification = {
     return forwardNotification('info', options);
   },
   clear(position) {
-    if (resolvedNotification) {
-      resolvedNotification.clear(position);
-      return;
-    }
-    void loadNotification().then((notification) => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    notificationBridge.run((notification) => {
       notification.clear(position);
-    });
+    }, loadNotification);
   }
 };
 export { notification };`
@@ -179,20 +167,15 @@ export { notification };`
 function createLoadingBarRootExport() {
   wroteLoadingBarRoot = true
 
-  return `function enqueueLoadingBar(command) {
-  if (resolvedLoadingBar) {
-    applyLoadingBarCommand(resolvedLoadingBar, command);
-    return;
-  }
-  pendingLoadingBarCommands.push(command);
-  void import('./components/LoadingBarRoot.mjs').then(({ LoadingBar }) => {
-    resolvedLoadingBar = LoadingBar;
-    const queue = pendingLoadingBarCommands;
-    pendingLoadingBarCommands = [];
-    for (const item of queue) {
-      applyLoadingBarCommand(LoadingBar, item);
-    }
-  });
+  return `import { loadingBarBridge } from './internal/imperative-bridge.mjs';
+function loadLoadingBar() {
+  return import('./components/LoadingBarRoot.mjs');
+}
+function enqueueLoadingBar(command) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  loadingBarBridge.run((LoadingBar) => {
+    applyLoadingBarCommand(LoadingBar, command);
+  }, loadLoadingBar);
 }
 function applyLoadingBarCommand(api, command) {
   if (command.type === 'start') {
@@ -209,8 +192,6 @@ function applyLoadingBarCommand(api, command) {
   }
   api[command.type]();
 }
-let pendingLoadingBarCommands = [];
-let resolvedLoadingBar = null;
 const LoadingBar = {
   start(options) {
     enqueueLoadingBar({ type: 'start', options });

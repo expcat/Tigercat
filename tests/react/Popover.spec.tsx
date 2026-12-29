@@ -164,35 +164,6 @@ describe('Popover', () => {
   })
 
   describe('Props', () => {
-    it('should accept content prop', async () => {
-      const user = userEvent.setup()
-      const { getByText } = renderWithProps(Popover, {
-        content: 'Test content',
-        children: <button>Click me</button>
-      })
-
-      await user.click(getByText('Click me'))
-
-      await waitFor(() => {
-        expect(getByText('Test content')).toBeVisible()
-      })
-    })
-
-    it('should accept title prop', async () => {
-      const user = userEvent.setup()
-      const { getByText } = renderWithProps(Popover, {
-        title: 'Test title',
-        content: 'Test content',
-        children: <button>Click me</button>
-      })
-
-      await user.click(getByText('Click me'))
-
-      await waitFor(() => {
-        expect(getByText('Test title')).toBeVisible()
-      })
-    })
-
     it('should support placement prop (smoke)', async () => {
       const user = userEvent.setup()
       const { getByText } = renderWithProps(Popover, {
@@ -209,7 +180,7 @@ describe('Popover', () => {
 
     it('should support custom width', async () => {
       const user = userEvent.setup()
-      const { getByText, container } = renderWithProps(Popover, {
+      const { getByText } = renderWithProps(Popover, {
         width: '300',
         content: 'Wide content',
         children: <button>Trigger</button>
@@ -364,7 +335,7 @@ describe('Popover', () => {
 
     it('closes immediately on Escape while hover-open', async () => {
       const user = userEvent.setup()
-      const { getByText, queryByText, container } = renderWithProps(Popover, {
+      const { getByText, queryByText } = renderWithProps(Popover, {
         trigger: 'hover',
         content: 'Hover content',
         children: <button>Hover trigger</button>

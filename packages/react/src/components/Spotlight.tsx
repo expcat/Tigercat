@@ -22,6 +22,7 @@ import {
   getSpotlightLabels,
   getSpotlightOptionClasses,
   getSpotlightSearchState,
+  normalizeSpotlightText,
   orderSpotlightWithRecent,
   getSpotlightShortcutLabel,
   getIconDefinition,
@@ -139,17 +140,19 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
 
-  const searchState = useMemo(
-    () =>
-      getSpotlightSearchState(orderSpotlightWithRecent(items, recentIds), resolvedQuery, {
-        filterItem,
-        limit
-      }),
-    [items, recentIds, resolvedQuery, filterItem, limit]
+  const isEmptyQuery = !normalizeSpotlightText(resolvedQuery)
+  const searchRecentIds = isEmptyQuery ? recentIds : undefined
+  const searchState = useMemo(() => {
+    const searchItems = isEmptyQuery ? orderSpotlightWithRecent(items, searchRecentIds) : items
+    return getSpotlightSearchState(searchItems, resolvedQuery, { filterItem, limit })
+  }, [items, isEmptyQuery, searchRecentIds, resolvedQuery, filterItem, limit])
+  const navigationResults = useMemo(
+    () => searchState.groups.flatMap((group) => group.items),
+    [searchState]
   )
   const [activeIndex, setActiveIndex] = useState(() =>
     getInitialPickerActiveIndex(
-      searchState.flatResults,
+      navigationResults,
       resolvedOpen && defaultActiveFirstItem,
       (result) => result.item.disabled === true
     )
@@ -167,12 +170,17 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
     setActiveInputs({ open: resolvedOpen, searchState, defaultActiveFirstItem })
     setActiveIndex(
       getInitialPickerActiveIndex(
-        searchState.flatResults,
+        navigationResults,
         resolvedOpen && defaultActiveFirstItem,
         (result) => result.item.disabled === true
       )
     )
   }
+  const activeResult = navigationResults[activeIndex]
+  const activeKey = activeResult?.item.key
+  const activeOptionId = activeResult
+    ? getPickerOptionId(listboxId, activeResult.flatIndex)
+    : undefined
 
   const closeSpotlight = useCallback(() => {
     setOpenValue(false)
@@ -222,11 +230,11 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
     }
   }, [hotkey, toggleSpotlight])
 
-  useEffect(() => {
-    if (!resolvedOpen || activeIndex < 0) return
-    const option = document.getElementById(getPickerOptionId(listboxId, activeIndex))
-    option?.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex, listboxId, resolvedOpen])
+  // The ref handles outlet mounts and changes to the active command or its position.
+  const scrollActiveOption = useMemo(() => {
+    if (activeKey === undefined || activeIndex < 0 || activeOptionId === undefined) return undefined
+    return (option: HTMLDivElement | null) => option?.scrollIntoView({ block: 'nearest' })
+  }, [activeKey, activeIndex, activeOptionId])
 
   const selectItem = useCallback(
     (item: SpotlightItem) => {
@@ -270,7 +278,7 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
         event.preventDefault()
         setActiveIndex((current) =>
           getPickerNavigationIndex(
-            searchState.flatResults,
+            navigationResults,
             current,
             event.key,
             (result) => result.item.disabled === true,
@@ -280,8 +288,7 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
         break
       case 'Enter': {
         event.preventDefault()
-        const result = searchState.flatResults[activeIndex]
-        if (result) selectItem(result.item)
+        if (activeResult) selectItem(activeResult.item)
         break
       }
       case 'Escape':
@@ -293,26 +300,23 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
 
   if (!resolvedOpen) return null
 
-  const activeResult = searchState.flatResults[activeIndex]
-  const activeOptionId = activeResult
-    ? getPickerOptionId(listboxId, activeResult.flatIndex)
-    : undefined
   const showTitle = Boolean(resolvedTitle)
 
-  const renderOption = (result: (typeof searchState.flatResults)[number]) => {
-    const active = result.flatIndex === activeIndex
+  const renderOption = (result: (typeof navigationResults)[number]) => {
+    const active = result === activeResult
     const shortcutLabel = getSpotlightShortcutLabel(result.item.shortcut)
     const iconNode = icon?.(result.item) ?? getRenderableIcon(result.item.icon)
 
     return (
       <div
         key={String(result.item.key)}
+        ref={active ? scrollActiveOption : undefined}
         id={getPickerOptionId(listboxId, result.flatIndex)}
         {...getPickerOptionAria({ selected: active, disabled: result.item.disabled })}
         className={getSpotlightOptionClasses(active, result.item.disabled === true)}
         onMouseEnter={() => {
           if (result.item.disabled) return
-          setActiveIndex(result.flatIndex)
+          setActiveIndex(navigationResults.indexOf(result))
         }}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => selectItem(result.item)}>
@@ -397,7 +401,7 @@ export const Spotlight = forwardRef<SpotlightHandle, SpotlightProps>(function Sp
             )
           )}
         </div>
-        {searchState.flatResults.length === 0 ? (
+        {navigationResults.length === 0 ? (
           <div className={spotlightEmptyClasses} role="status" aria-live="polite">
             {emptyMessage}
           </div>

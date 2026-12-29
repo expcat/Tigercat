@@ -7,9 +7,9 @@ import {
   OVERLAY_Z_INDEX,
   loadingFullscreenBaseClasses,
   messageContainerBaseClasses,
-  loadingBarContainerBaseClasses,
   viewportFloatingBaseClasses
 } from '@expcat/tigercat-core'
+import { loadingBarContainerBaseClasses } from '../../packages/core/src/utils/loading-bar-utils'
 
 describe('overlay z-index scale', () => {
   it('orders viewport chrome below anchored overlays, modals, fullscreen loading, messages, and the loading bar', () => {

@@ -1,7 +1,7 @@
 /** TimePicker shared types */
 import type { ComponentSize } from './base'
+import type { FloatingPlacement } from './floating-placement'
 import type { InputStatus } from './input'
-import type { FloatingPlacement } from '../utils/floating'
 import type { TigerLocale } from './locale'
 
 export type TimeFormat = '12' | '24'

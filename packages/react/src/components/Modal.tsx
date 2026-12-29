@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useCallback, useRef, useId, useState } from 
 import {
   acquireOverlayZ,
   classNames,
-  createDismissActionEvent,
   destroyAllConfirmModals,
   enqueueConfirmModal,
   getActiveFeedbackScope,
@@ -18,7 +17,6 @@ import {
   modalBodyClasses,
   modalDragStyle,
   modalFooterClasses,
-  settleDismissAction,
   shouldRenderOverlay,
   isOverlayVisuallyHidden,
   whenOverlayTransitionEnds,
@@ -36,6 +34,7 @@ import {
   OVERLAY_Z_INDEX,
   createDocumentDragSession,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type GesturePoint,
   type ConfirmModalInput,
   type ConfirmModalKind,
@@ -52,10 +51,12 @@ import {
   useBodyScrollLock,
   useEscapeKey,
   useFocusTrap,
-  useOverlayPortalTarget
+  useOverlayPortalTarget,
+  useSheetOffset
 } from '../utils/overlay'
 import { OverlayPortal } from '../utils/overlay-outlet'
 import { composeRefs } from '../utils/overlay-trigger'
+import { useConfirmAction } from '../utils/use-confirm-action'
 import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
 
@@ -75,7 +76,7 @@ export interface ModalProps
 
   /**
    * Modal footer content, or a render function that receives `{ ok, cancel }`.
-   * Default OK always closes.
+   * OK can close only the opening that started the confirmation.
    */
   footer?: React.ReactNode | ((actions: { ok: () => void; cancel: () => void }) => React.ReactNode)
 
@@ -213,23 +214,30 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       }
       cleanupDragSession()
       setDragging(true)
+      let lastX = 0
+      let lastY = 0
+      const updateOffset = ({ deltaX, deltaY }: DocumentDragSessionEvent) => {
+        if (deltaX === lastX && deltaY === lastY) return
+        lastX = deltaX
+        lastY = deltaY
+        setDragOffset(
+          clampOverlayDragOffset(
+            { x: originX, y: originY },
+            { x: deltaX, y: deltaY },
+            startRect,
+            viewport
+          )
+        )
+      }
       dragSessionRef.current = createDocumentDragSession({
         startX: e.clientX,
         startY: e.clientY,
         ownerDocument: e.currentTarget.ownerDocument,
         pointerId: e.pointerId,
         pointerTarget: e.currentTarget,
-        onMove: ({ deltaX, deltaY }) => {
-          setDragOffset(
-            clampOverlayDragOffset(
-              { x: originX, y: originY },
-              { x: deltaX, y: deltaY },
-              startRect,
-              viewport
-            )
-          )
-        },
-        onEnd: () => {
+        onMove: updateOffset,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateOffset(payload)
           dragSessionRef.current = null
           setDragging(false)
         }
@@ -251,28 +259,11 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
     onClose?.()
   }, [onCancel, onOpenChange, onClose])
 
-  const [confirming, setConfirming] = useState(false)
-  const handleOk = useCallback(async () => {
-    if (confirming) return
-    const event = createDismissActionEvent()
-    let result: unknown
-    try {
-      result = onOk?.(event)
-    } catch {
-      return
-    }
-    if (event.defaultPrevented) return
-    const pending =
-      typeof result === 'object' &&
-      result !== null &&
-      typeof (result as Promise<unknown>).then === 'function'
-    if (pending) setConfirming(true)
-    const outcome = await settleDismissAction(result, event)
-    if (pending) setConfirming(false)
-    if (outcome !== 'close') return
+  const closeAfterOk = useCallback(() => {
     onOpenChange?.(false)
     onClose?.()
-  }, [confirming, onOk, onOpenChange, onClose])
+  }, [onOpenChange, onClose])
+  const { confirming, confirm: handleOk } = useConfirmAction(open, onOk, closeAfterOk)
 
   const handleMaskClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -342,9 +333,9 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
   const touchStartRef = useRef<GesturePoint | null>(null)
   const touchCurrentRef = useRef<GesturePoint | null>(null)
   const swipeAllowedRef = useRef(false)
-  const [sheetOffset, setSheetOffset] = useState(0)
+  const { sheetOffset, sheetOffsetRef, setSheetOffset } = useSheetOffset()
 
-  useEscapeKey({ enabled: open && keyboard, onEscape: handleClose, layerRef: rootRef })
+  useEscapeKey({ enabled: open, onEscape: keyboard ? handleClose : undefined, layerRef: rootRef })
   useBodyScrollLock({ enabled: open })
   useFocusTrap({
     enabled: open,
@@ -352,7 +343,8 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
     inert: true,
     autoFocus: true,
     initialFocusRef: dialogRef,
-    initialFocus
+    initialFocus,
+    sharedScrollLock: true
   })
 
   const resetTouchGesture = useCallback(() => {
@@ -360,13 +352,14 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
     touchCurrentRef.current = null
     swipeAllowedRef.current = false
     setSheetOffset(0)
-  }, [])
+  }, [setSheetOffset])
 
   const handleTouchStart = useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
       dialogDivProps.onTouchStart?.(event)
       if (!open || !mobileSheet) return
 
+      setSheetOffset(0)
       swipeAllowedRef.current = canStartOverlaySwipeClose({
         target: event.target,
         scrollContainer: bodyRef.current,
@@ -376,7 +369,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       touchStartRef.current = point
       touchCurrentRef.current = point
     },
-    [dialogDivProps, mobileSheet, open]
+    [dialogDivProps, mobileSheet, open, setSheetOffset]
   )
 
   const handleTouchMove = useCallback(
@@ -392,7 +385,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
         touchCurrentRef.current = point
       }
     },
-    [dialogDivProps]
+    [dialogDivProps, setSheetOffset]
   )
 
   const handleTouchEnd = useCallback(
@@ -405,7 +398,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       )
 
       const allowed = swipeAllowedRef.current
-      const distance = sheetOffset || clampSheetDragDistance(gesture?.deltaY ?? 0)
+      const distance = sheetOffsetRef.current || clampSheetDragDistance(gesture?.deltaY ?? 0)
       const size = dialogRef.current?.offsetHeight ?? 0
       resetTouchGesture()
       if (!allowed || !mobileSheet) return
@@ -413,7 +406,7 @@ export const Modal = React.forwardRef<HTMLDivElement, ModalProps>(function Modal
       const motion = resolveSheetReducedMotion(release, prefersReducedMotion())
       if (motion === 'close') handleClose()
     },
-    [dialogDivProps, handleClose, mobileSheet, resetTouchGesture, sheetOffset]
+    [dialogDivProps, handleClose, mobileSheet, resetTouchGesture, sheetOffsetRef]
   )
 
   const handleTouchCancel = useCallback(

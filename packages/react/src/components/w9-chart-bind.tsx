@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  downloadChartSvg,
   drillBack,
   drillBreadcrumb,
   drillInto,
@@ -227,5 +226,3 @@ export function DrillHost({
     />
   )
 }
-
-export { downloadChartSvg }

@@ -70,6 +70,7 @@ import {
   commentThreadEmptyClasses,
   commentThreadEmptyIconClasses
 } from '../../../core/src/internal/comment-thread-styles'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { Tag } from './Tag'
 import { Button } from './Button'
@@ -578,7 +579,7 @@ export const CommentThread = defineComponent({
             showDivider: props.showDivider,
             hasPreviousRoot
           }),
-          style: getCommentThreadItemStyle(depth),
+          ...styleProp(getCommentThreadItemStyle(depth)),
           key: node.id,
           id: articleId,
           'aria-posinset': posinset,
@@ -900,12 +901,6 @@ export const CommentThread = defineComponent({
         : null
 
       flatCount.value = flat.length
-      let seenRoot = false
-      const articles = flat.map(({ node, depth }) => {
-        const hasPreviousRoot = depth === 1 && seenRoot
-        if (depth === 1) seenRoot = true
-        return renderNode(node, depth, hasPreviousRoot, pos)
-      })
       const pageSentinel = props.hasMore
         ? h('div', {
             ref: sentinelRef,
@@ -963,7 +958,7 @@ export const CommentThread = defineComponent({
         {
           ...attrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: 'region',
           'data-tiger-comment-thread': true,
           'aria-label': ariaLabel
@@ -1008,7 +1003,7 @@ export const CommentThread = defineComponent({
           errors,
           composer,
           empty,
-          articles.length > 0
+          flat.length > 0
             ? compositeListUsesWindow(flat.length)
               ? h(
                   VirtualList,
@@ -1023,12 +1018,23 @@ export const CommentThread = defineComponent({
                     ariaLabel: labels.value.listAriaLabel
                   },
                   {
-                    default: ({ index }: { index: number }) => articles[index],
+                    default: ({ index }: { index: number }) => {
+                      const entry = flat[index]
+                      return entry
+                        ? renderNode(entry.node, entry.depth, entry.depth === 1 && index > 0, pos)
+                        : null
+                    },
                     footer: () => pageSentinel
                   }
                 )
               : h('div', null, [
-                  h('div', { role: 'feed', 'aria-label': ariaLabel }, articles),
+                  h(
+                    'div',
+                    { role: 'feed', 'aria-label': ariaLabel },
+                    flat.map(({ node, depth }, index) =>
+                      renderNode(node, depth, depth === 1 && index > 0, pos)
+                    )
+                  ),
                   pageSentinel
                 ])
             : null

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createRafRepeatActionController, type RepeatFrameCallback } from '@expcat/tigercat-core'
+import { createRafRepeatActionController } from '@expcat/tigercat-core'
 import { createFrameScheduler } from '../utils/frame-scheduler'
 
 describe('repeat-action-utils', () => {

@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest'
 import {
   imagePreviewImgClasses,
   imagePreviewWrapperClasses,
-  imageViewerImgClasses,
-  imageViewerBackdropClasses,
   overlayZIndexClass
 } from '@expcat/tigercat-core'
+import {
+  imageViewerImgClasses,
+  imageViewerBackdropClasses
+} from '../../packages/core/src/utils/image-utils'
 
 describe('image-viewer-utils chrome', () => {
   it('keeps the preview bitmap inside the viewport', () => {

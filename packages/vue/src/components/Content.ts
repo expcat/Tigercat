@@ -6,6 +6,7 @@ import {
   resolveContentMainId,
   resolveLayoutSectionTag
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { LayoutContextKey } from '../utils/layout-context'
 
 export interface VueContentProps {
@@ -66,7 +67,7 @@ export const Content = defineComponent({
           ...attrs,
           id,
           class: contentClasses.value,
-          style: props.style
+          ...styleProp(props.style)
         },
         slots.default?.()
       )

@@ -14,6 +14,7 @@ import {
   type LayoutDirection,
   type SidebarLandmark
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { flattenSlotVNodes } from '../utils/flatten-vnodes'
 import { LayoutContextKey, type LayoutContextValue } from '../utils/layout-context'
 import { useTigerConfig } from './tiger-config'
@@ -167,7 +168,10 @@ export const Layout = defineComponent({
           )
         : null
 
-      return h('div', { ...attrs, class: layoutClasses, style: props.style }, [skip, ...rendered])
+      return h('div', { ...attrs, class: layoutClasses, ...styleProp(props.style) }, [
+        skip,
+        ...rendered
+      ])
     }
   }
 })

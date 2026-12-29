@@ -363,10 +363,3 @@ export function nextTreeMapNodeIndex(
   }
   return index
 }
-
-export function computeTreeMapNodes(
-  data: TreeMapChartDatum[],
-  opts: LayoutTreeMapOptions
-): TreeMapNode[] {
-  return layoutTreeMap(data, opts)
-}

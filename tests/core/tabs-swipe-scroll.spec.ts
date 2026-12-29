@@ -28,4 +28,27 @@ describe('Tabs nested scroll', () => {
       root.remove()
     }
   })
+
+  it("blocks a nested scroller under a target that fails this realm's instanceof", () => {
+    const root = document.createElement('div')
+    const scroller = document.createElement('div')
+    const target = document.createElement('span')
+    // 另一 realm 创建的元素：原型链上没有本 realm 的 Element，仍是 Node。
+    Object.setPrototypeOf(target, Node.prototype)
+    scroller.style.overflowX = 'auto'
+    Object.defineProperties(scroller, {
+      scrollWidth: { value: 200 },
+      clientWidth: { value: 100 }
+    })
+    root.append(scroller)
+    scroller.append(target)
+    document.body.append(root)
+
+    try {
+      expect(target instanceof Element).toBe(false)
+      expect(isSwipeBlockedByNestedScroll(target, root)).toBe(true)
+    } finally {
+      root.remove()
+    }
+  })
 })

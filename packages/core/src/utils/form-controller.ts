@@ -100,6 +100,7 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
   const listeners = new Set<() => void>()
   const fieldRules: Record<string, FormRule | FormRule[]> = {}
   const fieldConditions: FormConditions = {}
+  const fieldConditionsFromForm = new Set<string>()
   const fieldDisabled: Record<string, boolean> = {}
   const mountedFields = new Set<string>()
 
@@ -200,6 +201,15 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     fieldName: string,
     conditionOverride?: FormFieldCondition
   ): FormConditionState {
+    // FormItem passes a second argument even when it has removed its condition.
+    // A shared entry is already resolved, while the previous registration can still be live.
+    if (
+      arguments.length > 1 &&
+      fieldConditionsFromForm.has(fieldName) &&
+      conditionOverride === readConditions()?.[fieldName]
+    ) {
+      return resolveFormFieldConditionState(values, conditionOverride)
+    }
     return resolveFormFieldConditionState(
       values,
       getMergedFieldCondition(fieldName, conditionOverride)
@@ -397,7 +407,18 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
       const dependents = getDependentFields(fieldName, dependencyMap)
       const order = getValidationOrder(dependents, dependencyMap)
       for (const dependent of order) {
-        await validateFieldNow(dependent, undefined, undefined, visited)
+        try {
+          await validateFieldNow(dependent, undefined, undefined, visited)
+        } catch (error) {
+          // A dependent that lost its own request (rules re-registered while
+          // it was evaluating) is skipped; the result this field already
+          // wrote is still emitted below. Anything else, including this
+          // field no longer being current, propagates as before.
+          const dependentAlone =
+            isFormValidationSuperseded(error) &&
+            isFieldValidationCurrent(fieldName, request, version)
+          if (!dependentAlone) throw error
+        }
       }
     }
 
@@ -632,6 +653,7 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     if (!condition) {
       if (!(fieldName in fieldConditions)) return
       delete fieldConditions[fieldName]
+      fieldConditionsFromForm.delete(fieldName)
       validateGeneration += 1
       invalidateFieldValidation(fieldName)
       ruleOutcomes.delete(fieldName)
@@ -639,6 +661,11 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     }
     if (fieldConditions[fieldName] === condition) return
     fieldConditions[fieldName] = condition
+    if (condition === readConditions()?.[fieldName]) {
+      fieldConditionsFromForm.add(fieldName)
+    } else {
+      fieldConditionsFromForm.delete(fieldName)
+    }
     validateGeneration += 1
     invalidateFieldValidation(fieldName)
     ruleOutcomes.delete(fieldName)
@@ -692,10 +719,23 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     emit()
   }
 
+  /** Move rule outcomes with the rows they describe, the same shift the visible errors get. */
+  function shiftRuleOutcomes(arrayPath: string, index: number, mode: 'insert' | 'remove'): void {
+    const shifted = shiftFieldArrayErrors(
+      Array.from(ruleOutcomes, ([field, outcome]) => ({ field, outcome })),
+      arrayPath,
+      index,
+      mode
+    )
+    ruleOutcomes.clear()
+    for (const { field, outcome } of shifted) ruleOutcomes.set(field, outcome)
+  }
+
   function insertArrayItem(path: string, index: number, item: unknown = {}): void {
     if (!path) return
     const next = insertFieldArrayItem(values, path, index, item)
     errors = shiftFieldArrayErrors(errors, path, index, 'insert')
+    shiftRuleOutcomes(path, index, 'insert')
     commitValues(next, true)
   }
 
@@ -704,9 +744,7 @@ export function createFormEngine(options: FormEngineOptions = {}): FormEngine {
     const next = removeFieldArrayItem(values, path, index)
     if (next === values) return
     errors = shiftFieldArrayErrors(errors, path, index, 'remove')
-    for (const name of Array.from(ruleOutcomes.keys())) {
-      if (name.startsWith(`${path}[${index}]`)) ruleOutcomes.delete(name)
-    }
+    shiftRuleOutcomes(path, index, 'remove')
     commitValues(next, true)
   }
 

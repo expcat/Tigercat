@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/tree-select.ts` · `TreeSelectProps` · 4/37 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 选中的是节点 `key`。空单选是 `null`，空多选是 `[]`。`''` 不是键，`0` 是合法键。勾选框表示级联，`checkStrategy` 只决定提交哪些键；`checkStrictly` 时不按策略过滤。搜索零命中是空列表。`defaultExpandAll` 只在树第一次有数据时生效。浮层高度只留 `listHeight`。文案在 `locale.treeSelect`。只读用 `readOnly`。
+Note: 选中的是节点 `key`。空单选是 `null`，空多选是 `[]`。`''` 不是键，`0` 是合法键。勾选框表示级联，`checkStrategy` 只决定提交哪些键；`checkStrictly` 时不按策略过滤。搜索零命中是空列表。`filterFn` 只判断节点是否匹配。打开和展开时可复用匹配结果。查询副作用使用 React `onSearch` 或 Vue `update:searchValue`，程序设置的查询由调用方记录。`defaultExpandAll` 只在树第一次有数据时生效。浮层高度只留 `listHeight`。文案在 `locale.treeSelect`。只读用 `readOnly`。打开时自动展开非受控的已选路径，并优先激活可见的已选项。初始打开也会初始化展开和活动项，并在挂载后尝试聚焦可用的搜索框。受控展开以 `expandedKeys` 为准，Vue 初始打开时不会发出展开事件。
 
 | Prop            | Type              | Default | Notes                                                                                      |
 | --------------- | ----------------- | ------- | ------------------------------------------------------------------------------------------ |
@@ -46,7 +46,7 @@ Note: 选中的是节点 `key`。空单选是 `null`，空多选是 `[]`。`''` 
 - `itemHeight?`: `number`; default `-`. Pixel height of each virtualized tree row. Defaults to the rendered size map (sm/md/lg).
 - `loading?`: `boolean`; default `false`. Remote-loading flag. Empty trees show `select.loadingText`.
 - `loadData?`: `TreeLoadDataFn`; default `-`. Load children for a non-leaf with empty `children`.
-- `filterFn?`: `TreeFilterFn`; default `-`. Custom node filter. Default matches label (case-insensitive).
+- `filterFn?`: `TreeFilterFn`; default `-`. Pure node predicate. Results may be reused. Defaults to a case-insensitive label match.
 - `status?`: `InputStatus`; default `'default'`. Validation status. Also read from FormItem when omitted.
 - `name?`: `string`; default `-`. Native form field name. Serialized through hidden inputs.
 - `placement?`: `FloatingPlacement`; default `'bottom-start'`. Overlay placement.

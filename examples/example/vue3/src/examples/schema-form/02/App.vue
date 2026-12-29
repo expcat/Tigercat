@@ -3,6 +3,8 @@ import { reactive, ref } from 'vue'
 import { SchemaForm } from '@expcat/tigercat-vue/SchemaForm'
 import type { SchemaFormSchema, SchemaFormSubmitEvent } from '@expcat/tigercat-core'
 
+const admin = { field: 'role', value: 'admin' }
+
 const schema: SchemaFormSchema = {
   groups: [
     {
@@ -25,7 +27,14 @@ const schema: SchemaFormSchema = {
           name: 'company',
           label: '公司',
           span: 2,
-          condition: { showWhen: { field: 'role', operator: 'equals', value: 'admin' } }
+          condition: { showWhen: admin }
+        },
+        {
+          name: 'companyCode',
+          label: '公司编号',
+          readOnly: true,
+          span: 2,
+          condition: { showWhen: admin }
         }
       ]
     },
@@ -50,6 +59,7 @@ const model = reactive({
   name: '',
   role: 'staff',
   company: '',
+  companyCode: 'TC-001',
   address: { city: '上海' },
   notify: true
 })

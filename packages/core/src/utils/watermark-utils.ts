@@ -314,63 +314,6 @@ function cancelDefaultWatermarkFrame(handle: number): void {
   globalThis.clearTimeout(handle)
 }
 
-function readStyleNumber(value: string): number {
-  const parsed = Number.parseFloat(value)
-  return Number.isFinite(parsed) ? parsed : Number.NaN
-}
-
-/**
- * Whether the overlay still paints a visible tiled background.
- * Uses computed style. This is the foundation coverage predicate; do not
- * add a second check.
- */
-export function watermarkOverlayCoversHost(overlay: HTMLElement): boolean {
-  if (overlay.hidden) return false
-  const view = overlay.ownerDocument.defaultView
-  const computed =
-    view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(overlay) : null
-  const display = computed?.display || overlay.style.display
-  const visibility = computed?.visibility || overlay.style.visibility
-  if (display === 'none' || visibility === 'hidden' || visibility === 'collapse') return false
-
-  const opacityRaw = computed?.opacity || overlay.style.opacity
-  const opacity = opacityRaw === '' ? 1 : readStyleNumber(opacityRaw)
-  if (!Number.isFinite(opacity) || opacity < 0.05) return false
-
-  const computedBg = computed?.backgroundImage ?? ''
-  const variableImage = overlay.style.getPropertyValue('--tiger-watermark-image').trim()
-  const background =
-    computedBg && computedBg !== 'none'
-      ? computedBg
-      : variableImage.startsWith('url(')
-        ? variableImage
-        : overlay.style.backgroundImage
-  if (!background || background === 'none') return false
-
-  const inlineWidth = overlay.style.width
-  const inlineHeight = overlay.style.height
-  if (
-    inlineWidth === '0' ||
-    inlineWidth === '0px' ||
-    inlineHeight === '0' ||
-    inlineHeight === '0px'
-  ) {
-    return false
-  }
-  const computedWidth = computed ? readStyleNumber(computed.width) : Number.NaN
-  const computedHeight = computed ? readStyleNumber(computed.height) : Number.NaN
-  if (computedWidth === 0 || computedHeight === 0) return false
-
-  const rect = overlay.getBoundingClientRect()
-  const width = computedWidth > 0 ? computedWidth : rect.width
-  const height = computedHeight > 0 ? computedHeight : rect.height
-  if (width === 0 && height === 0) {
-    const stretched = overlay.style.inset === '0' || overlay.style.inset === '0px'
-    if (!stretched) return false
-  }
-  return true
-}
-
 export function createWatermarkRenderController(
   options: WatermarkRenderControllerOptions
 ): WatermarkRenderController {

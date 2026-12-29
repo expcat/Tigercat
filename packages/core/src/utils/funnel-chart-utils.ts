@@ -67,10 +67,7 @@ export interface LayoutFunnelOptions {
  * Layout funnel segments. Vertical: y increases, width follows value.
  * Horizontal: x increases, height follows value.
  */
-export function computeFunnelSegments(
-  data: FunnelChartDatum[],
-  opts: LayoutFunnelOptions
-): FunnelSegment[] {
+export function layoutFunnel(data: FunnelChartDatum[], opts: LayoutFunnelOptions): FunnelSegment[] {
   if (data.length === 0) return []
 
   const { width, height, gap = 2, pinch = false, colors, orientation = 'vertical' } = opts
@@ -169,5 +166,3 @@ export function computeFunnelSegments(
     })
     .filter((segment) => segment.path !== '')
 }
-
-export const layoutFunnel = computeFunnelSegments

@@ -471,12 +471,12 @@ export function encodeQRMatrix(value: string, ecc: QREccLevel = 'M'): boolean[][
   const modules = blankGrid(n)
   const func = blankGrid(n)
   drawFunctionPatterns(modules, func, version)
+  placeData(modules, func, interleaved)
 
   let best: Grid | null = null
   let bestScore = Infinity
   for (let mask = 0; mask < 8; mask++) {
     const candidate = cloneGrid(modules)
-    placeData(candidate, func, interleaved)
     applyMask(candidate, func, mask)
     drawFormat(candidate, ecc, mask)
     drawVersion(candidate, version)

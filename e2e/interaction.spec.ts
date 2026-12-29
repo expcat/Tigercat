@@ -5,6 +5,32 @@ for (const { framework, baseUrl } of exampleApps) {
   test.describe(`${framework} — Interaction flows`, () => {
     // Overlay iframes plus page chrome need more than Playwright Desktop 1280x720.
     test.use({ viewport: { width: 1280, height: 1400 } })
+    test('Tabs keeps disabled panes unavailable in the overflow menu', async ({ page }) => {
+      const { moduleRoot, preview } = await openDemo(page, baseUrl, 'tabs', 'tabs-04')
+      const list = preview.locator('[role="tablist"][aria-orientation="vertical"]')
+      const active = list.getByRole('tab', { name: '安全设置' })
+      await expect(active).toBeVisible()
+      // Leave room for the active tab only.
+      await active.evaluate((tab) => {
+        const list = tab.closest<HTMLElement>('[role="tablist"]')!
+        list.style.maxHeight = `${tab.getBoundingClientRect().height}px`
+      })
+      await revealDemoIframe(moduleRoot)
+      const more = preview.getByRole('button', { name: '更多', exact: true })
+      await expect(more).toBeVisible()
+      await more.click()
+      const disabled = preview.getByRole('menuitem', { name: '基础信息' })
+      await expect(disabled).toHaveAttribute('aria-disabled', 'true')
+      await disabled.click({ force: true })
+      await expect(active).toHaveAttribute('aria-selected', 'true')
+      await expect(active).toHaveAttribute('tabindex', '0')
+      await page.keyboard.press('Escape')
+      await more.press('ArrowDown')
+      await expect(preview.getByRole('menuitem', { name: '通知' })).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(list.getByRole('tab', { name: '通知' })).toHaveAttribute('aria-selected', 'true')
+    })
+
     test('gallery preview advances focus immediately after keyboard opening', async ({
       page,
       browserName
@@ -23,6 +49,39 @@ for (const { framework, baseUrl } of exampleApps) {
       await expect(dialog.getByRole('button', { name: '关闭预览', exact: true })).toBeFocused()
       await page.keyboard.press(tabKey)
       await expect(dialog.getByRole('button', { name: '上一张图片', exact: true })).toBeFocused()
+    })
+
+    test('the slider follows CSS-inherited RTL for layout, pointer and keyboard', async ({
+      page
+    }) => {
+      const { preview } = await openDemo(page, baseUrl, 'slider', 'slider-05')
+      const thumb = preview.getByRole('slider', { name: 'Volume' })
+      const position = () =>
+        thumb.evaluate((element) => {
+          const track = element.parentElement!.getBoundingClientRect()
+          const box = element.getBoundingClientRect()
+          return Math.round(((box.left + box.width / 2 - track.left) / track.width) * 100)
+        })
+
+      await expect.poll(position).toBe(70)
+      await thumb.click()
+      await expect(thumb).toHaveAttribute('aria-valuenow', '30')
+      await thumb.press('ArrowRight')
+      await expect(thumb).toHaveAttribute('aria-valuenow', '29')
+      await expect.poll(position).toBe(71)
+
+      const track = (await thumb.locator('..').boundingBox())!
+      const y = track.y + track.height / 2
+      await page.mouse.move(track.x + track.width * 0.71, y)
+      await page.mouse.down()
+      await page.mouse.move(track.x + track.width * 0.4, y)
+      await page.mouse.up()
+      await expect(thumb).toHaveAttribute('aria-valuenow', '60')
+      await expect.poll(position).toBe(40)
+
+      await preview.getByRole('button', { name: '0', exact: true }).click()
+      await expect(thumb).toHaveAttribute('aria-valuenow', '0')
+      await expect.poll(position).toBe(100)
     })
 
     test('modal form validates and submits', async ({ page }) => {
@@ -127,13 +186,19 @@ for (const { framework, baseUrl } of exampleApps) {
       }
     })
 
-    test('spotlight focuses the mounted input and restores focus on Escape', async ({ page }) => {
+    test('spotlight focuses the search, navigates displayed groups, and restores focus on Escape', async ({
+      page
+    }) => {
       const { preview } = await openDemo(page, baseUrl, 'spotlight', 'spotlight-01')
       const trigger = preview.getByRole('button', { name: '打开命令面板', exact: true })
       await trigger.focus()
       await trigger.press('Enter')
       const input = preview.getByRole('combobox')
       await expect(input).toBeFocused()
+      await input.press('ArrowDown')
+      const help = preview.getByRole('option', { name: '打开帮助中心', exact: true })
+      await expect(help).toHaveAttribute('aria-selected', 'true')
+      await expect(input).toHaveAttribute('aria-activedescendant', (await help.getAttribute('id'))!)
       await input.fill('邀请')
       await expect(preview.getByRole('option', { name: /邀请成员/ })).toBeVisible()
       await input.press('Escape')

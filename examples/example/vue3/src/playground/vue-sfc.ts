@@ -1,5 +1,7 @@
 import { compileScript, compileStyle, compileTemplate, parse } from '@vue/compiler-sfc'
 
+import { transformModule } from '@demo-shared/playground/compiler-utils'
+
 function hashText(value: string): string {
   let hash = 2166136261
   for (let index = 0; index < value.length; index++) {
@@ -9,9 +11,8 @@ function hashText(value: string): string {
   return (hash >>> 0).toString(36)
 }
 
-// Compile a single-file component to a JS module + collected CSS. The script
-// still carries TypeScript types at this point; the worker runs the returned
-// `code` through sucrase to erase them before it reaches the sandbox.
+// Compile a single-file component to plain JavaScript + collected CSS, erasing
+// TypeScript with the same transform applied to standalone script files.
 export function compileVueFile(filename: string, source: string): { code: string; css: string } {
   const parsed = parse(source, { filename })
   if (parsed.errors.length > 0) throw parsed.errors[0]
@@ -26,7 +27,7 @@ export function compileVueFile(filename: string, source: string): { code: string
       inlineTemplate: true,
       genDefaultAs: '__sfc__'
     })
-    code = `${script.content}\nexport default __sfc__`
+    code = script.content
   } else if (descriptor.template) {
     const template = compileTemplate({
       id,
@@ -35,10 +36,12 @@ export function compileVueFile(filename: string, source: string): { code: string
       scoped: descriptor.styles.some((style) => style.scoped)
     })
     if (template.errors.length > 0) throw template.errors[0]
-    code = `${template.code.replace('export function render', 'function render')}\nexport default { render }`
+    code = `${template.code.replace('export function render', 'function render')}\nconst __sfc__ = { render }`
   } else {
-    code = 'export default {}'
+    code = 'const __sfc__ = {}'
   }
+
+  code += '\nexport default __sfc__'
 
   if (descriptor.styles.some((style) => style.scoped)) {
     code += `\n__sfc__.__scopeId = "data-v-${id}"`
@@ -60,5 +63,17 @@ export function compileVueFile(filename: string, source: string): { code: string
     })
     .join('\n')
 
-  return { code, css }
+  return { code: transformModule(code, { filename, jsx: false }), css }
+}
+
+// Shared per-file compiler used by both the browser worker and the offline
+// example compile check so both accept and reject the same module output.
+export function compileFile(filename: string, source: string): { code: string; css: string } {
+  if (filename.endsWith('.vue')) {
+    return compileVueFile(filename, source)
+  }
+  return {
+    code: transformModule(source, { filename, jsx: false }),
+    css: ''
+  }
 }

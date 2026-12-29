@@ -101,8 +101,8 @@ export function getBreadcrumbCollapsedItems(
   totalItems: number,
   maxItems: number
 ): { visible: number[]; collapsed: number[] } {
-  const all = Array.from({ length: Math.max(0, totalItems) }, (_, i) => i)
   if (!Number.isFinite(maxItems) || maxItems <= 0 || maxItems >= totalItems || totalItems <= 2) {
+    const all = Array.from({ length: Math.max(0, totalItems) }, (_, i) => i)
     return { visible: all, collapsed: [] }
   }
 

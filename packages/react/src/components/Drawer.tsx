@@ -4,6 +4,7 @@ import React, {
   useId,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState
 } from 'react'
@@ -40,6 +41,7 @@ import {
   OVERLAY_Z_INDEX,
   prefersReducedMotion,
   registerDrawerLayer,
+  subscribeDrawerLayers,
   resolveSheetReducedMotion,
   resolveSheetRelease,
   type GesturePoint,
@@ -57,7 +59,8 @@ import {
   useBodyScrollLock,
   useEscapeKey,
   useFocusTrap,
-  useOverlayPortalTarget
+  useOverlayPortalTarget,
+  useSheetOffset
 } from '../utils/overlay'
 import { composeRefs } from '../utils/overlay-trigger'
 import { useTigerConfig } from './tiger-config'
@@ -215,16 +218,19 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
   const touchStartRef = useRef<GesturePoint | null>(null)
   const touchCurrentRef = useRef<GesturePoint | null>(null)
   const swipeAllowedRef = useRef(false)
-  const [sheetOffset, setSheetOffset] = useState(0)
+  const { sheetOffset, sheetOffsetRef, setSheetOffset } = useSheetOffset()
   const [resizedLength, setResizedLength] = useState<number | null>(null)
   const [measuredLength, setMeasuredLength] = useState(80)
   const [maxResizeLength, setMaxResizeLength] = useState(80)
   const [resizing, setResizing] = useState(false)
+  const stopResize = useRef<(() => void) | null>(null)
   const [layerId, setLayerId] = useState<number | null>(null)
+  const [, refreshLayers] = useReducer((revision: number) => revision + 1, 0)
   const [stackedZ, setStackedZ] = useState<number | undefined>(undefined)
 
   const writingDirection: 'ltr' | 'rtl' = mergedLocale?.direction === 'rtl' ? 'rtl' : 'ltr'
   const resolvedPlacement = resolveDrawerPlacement(placement, writingDirection)
+  useLayoutEffect(() => () => stopResize.current?.(), [open, resizable, resolvedPlacement])
   const isHorizontal = resolvedPlacement === 'left' || resolvedPlacement === 'right'
   const readResizeLength = useCallback(
     () =>
@@ -285,13 +291,15 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     }
     const registered = registerDrawerLayer(resolvedPlacement)
     setLayerId(registered.id)
+    const unsubscribe = subscribeDrawerLayers(refreshLayers)
     return () => {
+      unsubscribe()
       releaseZ?.()
       registered.release()
     }
   }, [open, resolvedPlacement, zIndex])
 
-  useEscapeKey({ enabled: open && keyboard, onEscape: handleClose, layerRef: rootRef })
+  useEscapeKey({ enabled: open, onEscape: keyboard ? handleClose : undefined, layerRef: rootRef })
 
   const resolvedCloseAriaLabel = drawerLabels.closeAriaLabel
 
@@ -301,7 +309,8 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     inert: true,
     autoFocus: true,
     initialFocusRef: dialogRef,
-    initialFocus
+    initialFocus,
+    sharedScrollLock: true
   })
 
   const resetTouchGesture = useCallback(() => {
@@ -309,13 +318,14 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     touchCurrentRef.current = null
     swipeAllowedRef.current = false
     setSheetOffset(0)
-  }, [])
+  }, [setSheetOffset])
 
   const handleTouchStart = useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
       dialogDivProps.onTouchStart?.(event)
       if (!open) return
 
+      setSheetOffset(0)
       swipeAllowedRef.current = canStartOverlaySwipeClose({
         target: event.target,
         scrollContainer: bodyRef.current,
@@ -332,7 +342,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
       touchStartRef.current = point
       touchCurrentRef.current = point
     },
-    [dialogDivProps, fullscreenOnMobile, open, resolvedPlacement, writingDirection]
+    [dialogDivProps, fullscreenOnMobile, open, resolvedPlacement, setSheetOffset, writingDirection]
   )
 
   const handleTouchMove = useCallback(
@@ -355,7 +365,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
         touchCurrentRef.current = point
       }
     },
-    [dialogDivProps, resolvedPlacement, swipeFollowOptions]
+    [dialogDivProps, resolvedPlacement, setSheetOffset, swipeFollowOptions]
   )
 
   const handleTouchEnd = useCallback(
@@ -370,7 +380,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
       const allowed = swipeAllowedRef.current
       const follow = swipeFollowOptions()
       const distance =
-        sheetOffset ||
+        sheetOffsetRef.current ||
         (gesture
           ? drawerFollowDistance(resolvedPlacement, gesture.deltaX, gesture.deltaY, follow)
           : 0)
@@ -394,7 +404,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
       handleClose,
       resetTouchGesture,
       resolvedPlacement,
-      sheetOffset,
+      sheetOffsetRef,
       swipeFollowOptions
     ]
   )
@@ -428,6 +438,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
     return anchor
   }
 
+  const push = layerId == null ? null : drawerPushOffset(layerId, resolvedPlacement)
   const drawerContent = (
     <div
       ref={rootRef}
@@ -467,9 +478,7 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
             : undefined),
           transform:
             [
-              layerId != null
-                ? `translate(${drawerPushOffset(layerId, resolvedPlacement).x}px, ${drawerPushOffset(layerId, resolvedPlacement).y}px)`
-                : '',
+              push ? `translate(${push.x}px, ${push.y}px)` : '',
               sheetOffset > 0
                 ? drawerFollowTransform(resolvedPlacement, sheetOffset, swipeFollowOptions())
                 : ''
@@ -559,27 +568,41 @@ export const Drawer = React.forwardRef<HTMLDivElement, DrawerProps>(function Dra
             onPointerDown={(event) => {
               if (event.button !== 0) return
               event.preventDefault()
+              stopResize.current?.()
               setResizing(true)
+              const { pointerId } = event
               const startX = event.clientX
               const startY = event.clientY
               const start = readResizeLength()
+              let lastDelta = 0
               const move = (pointer: PointerEvent) => {
+                if (pointer.pointerId !== pointerId) return
                 const delta = drawerResizeDelta(
                   resolvedPlacement,
                   pointer.clientX - startX,
                   pointer.clientY - startY
                 )
+                if (pointer.type === 'pointerup' && delta === lastDelta) return
+                lastDelta = delta
                 const maximum = readMaxResizeLength()
                 setMaxResizeLength(maximum)
                 setResizedLength(Math.min(maximum, Math.max(80, start + delta)))
               }
-              const end = () => {
+              const end = (pointer: PointerEvent) => {
+                if (pointer.pointerId !== pointerId) return
+                if (pointer.type === 'pointerup') move(pointer)
+                stopResize.current?.()
+              }
+              stopResize.current = () => {
+                stopResize.current = null
                 setResizing(false)
                 window.removeEventListener('pointermove', move)
                 window.removeEventListener('pointerup', end)
+                window.removeEventListener('pointercancel', end)
               }
               window.addEventListener('pointermove', move)
               window.addEventListener('pointerup', end)
+              window.addEventListener('pointercancel', end)
             }}
           />
         ) : null}

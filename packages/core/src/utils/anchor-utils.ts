@@ -9,6 +9,16 @@ import { isBrowser } from './env'
 import { prefersReducedMotion } from './transition'
 import { sectionScrollBehavior } from './section-scroll-utils'
 import { resolveScrollRoot } from './scroll-root'
+import { getContainerOwnerDocument, isWindowOfAnyRealm } from './node-realm'
+
+function isWindowContainer(container: HTMLElement | Window): container is Window {
+  return isBrowser() && isWindowOfAnyRealm(container)
+}
+
+function getContainerWindow(container: HTMLElement | Window): Window | null {
+  if (isWindowContainer(container)) return container
+  return container.ownerDocument?.defaultView ?? (isBrowser() ? window : null)
+}
 
 /**
  * Base anchor wrapper classes
@@ -108,10 +118,11 @@ export function getAnchorLinkClasses(active: boolean, className?: string): strin
 /**
  * Get target element from href
  */
-export function getAnchorTargetElement(href: string): HTMLElement | null {
-  if (!isBrowser()) {
+export function getAnchorTargetElement(href: string, doc?: Document | null): HTMLElement | null {
+  if (!isBrowser() || doc === null) {
     return null
   }
+  const targetDoc = doc ?? document
 
   if (!href || !href.startsWith('#')) {
     return null
@@ -122,7 +133,7 @@ export function getAnchorTargetElement(href: string): HTMLElement | null {
     return null
   }
 
-  return document.getElementById(id)
+  return targetDoc.getElementById(id)
 }
 
 /**
@@ -133,8 +144,8 @@ export function getContainerScrollTop(container: HTMLElement | Window): number {
     return (container as HTMLElement | undefined)?.scrollTop ?? 0
   }
 
-  if (container === window) {
-    return window.scrollY || document.documentElement.scrollTop
+  if (isWindowContainer(container)) {
+    return container.scrollY || container.document.documentElement.scrollTop
   }
   return (container as HTMLElement).scrollTop
 }
@@ -147,8 +158,8 @@ export function getElementOffsetTop(element: HTMLElement, container: HTMLElement
     return 0
   }
 
-  if (container === window) {
-    return element.getBoundingClientRect().top + window.scrollY
+  if (isWindowContainer(container)) {
+    return element.getBoundingClientRect().top + container.scrollY
   }
 
   const containerEl = container as HTMLElement
@@ -164,7 +175,10 @@ export function resolveAnchorScrollContainer(
   from?: Element | null
 ): HTMLElement | Window {
   const root = resolveScrollRoot(input, { from })
-  if (!root.target || root.isWindow) return isBrowser() ? window : (null as unknown as Window)
+  if (!root.target || root.isWindow) {
+    if (root.isWindow && root.target) return root.target as Window
+    return isBrowser() ? window : (null as unknown as Window)
+  }
   return root.target as HTMLElement
 }
 
@@ -205,11 +219,13 @@ export function resolveActiveAnchorHref(
  * against the parent base URL and throws SecurityError. Only http(s) document
  * URLs can be rewritten; a refused write must not escape to the caller.
  */
-export function replaceAnchorHash(href: string): void {
+export function replaceAnchorHash(href: string, doc?: Document | null): void {
   if (!isBrowser() || !href.startsWith('#')) return
+  const targetDoc = doc ?? document
+  const win = targetDoc.defaultView ?? window
   let current = ''
   try {
-    current = window.location.href
+    current = win.location.href
   } catch {
     return
   }
@@ -225,7 +241,7 @@ export function replaceAnchorHash(href: string): void {
     return
   }
   try {
-    window.history.replaceState(window.history.state, '', next)
+    win.history.replaceState(win.history.state, '', next)
   } catch {
     // Opaque-origin sandboxes can still refuse a same-document hash write.
   }
@@ -292,14 +308,24 @@ export function scrollToAnchor(
     return
   }
 
-  const element = getAnchorTargetElement(href)
+  const doc = getContainerOwnerDocument(container)
+  const element = getAnchorTargetElement(href, doc)
   if (!element) {
     return
   }
 
   const top = getElementOffsetTop(element, container) - targetOffset
-  const scrollTarget = container === window ? window : (container as HTMLElement)
-  const behavior = sectionScrollBehavior(prefersReducedMotion())
+  const scrollTarget = isWindowContainer(container) ? container : (container as HTMLElement)
+  const win = getContainerWindow(container)
+  let reduceMotion = prefersReducedMotion()
+  try {
+    if (win && typeof win.matchMedia === 'function') {
+      reduceMotion = win.matchMedia('(prefers-reduced-motion: reduce)').matches
+    }
+  } catch {
+    // Keep the global reduced-motion reading when the window cannot be queried.
+  }
+  const behavior = sectionScrollBehavior(reduceMotion)
   scrollTarget.scrollTo({ top, behavior })
 }
 
@@ -385,11 +411,12 @@ export function findActiveAnchor(
 
   const scrollTop = getContainerScrollTop(container)
   const offsetLine = scrollTop + targetOffset + bounds
+  const doc = getContainerOwnerDocument(container)
 
   return findActiveAnchorAtOffsetLine(
     links,
     (href) => {
-      const element = getAnchorTargetElement(href)
+      const element = getAnchorTargetElement(href, doc)
       if (!element) {
         return null
       }
@@ -448,7 +475,6 @@ export function createProgrammaticScrollLock(
   }
 
   const onScroll = (): void => {
-    if (listeningScrollEnd) return
     scheduleIdle()
   }
 
@@ -460,9 +486,10 @@ export function createProgrammaticScrollLock(
     if (!attachedTarget) {
       return
     }
-    attachedTarget.removeEventListener('scroll', onScroll)
     if (listeningScrollEnd) {
       attachedTarget.removeEventListener('scrollend', onScrollEnd)
+    } else {
+      attachedTarget.removeEventListener('scroll', onScroll)
     }
     attachedTarget = null
     listeningScrollEnd = false
@@ -491,12 +518,14 @@ export function createProgrammaticScrollLock(
 
     if (isBrowser()) {
       const container = getTarget()
-      const target: EventTarget = container === window ? window : (container as HTMLElement)
+      const target: EventTarget = container
+      const win = getContainerWindow(container) ?? window
       attachedTarget = target
-      listeningScrollEnd = 'onscrollend' in window
-      target.addEventListener('scroll', onScroll, { passive: true })
+      listeningScrollEnd = 'onscrollend' in win
       if (listeningScrollEnd) {
         target.addEventListener('scrollend', onScrollEnd)
+      } else {
+        target.addEventListener('scroll', onScroll, { passive: true })
       }
     }
 
@@ -529,6 +558,8 @@ export interface AnchorObserverOptions {
   bounds?: number
   /** Scroll root. `null` = viewport. */
   root?: Element | null
+  /** Window that owns the observed document when `root` is `null` or omitted. */
+  rootWindow?: Window | null
   /** Called whenever the active anchor changes. Empty string when none active. */
   onChange: (activeHref: string) => void
   /**
@@ -540,23 +571,35 @@ export interface AnchorObserverOptions {
 
 const SCROLL_END_EPSILON = 1
 
-function isScrollRootAtEnd(root: Element | null): boolean {
+function isScrollRootAtEnd(root: Element | Document | null, win: Window): boolean {
   if (root) {
-    const maxScroll = root.scrollHeight - root.clientHeight
+    const el = root.nodeType === 9 ? (root as Document).scrollingElement : (root as Element)
+    if (!el) return false
+    if (root.nodeType === 9) {
+      const maxWinScroll = el.scrollHeight - win.innerHeight
+      if (maxWinScroll <= SCROLL_END_EPSILON) return false
+      return (win.scrollY || el.scrollTop || 0) >= maxWinScroll - SCROLL_END_EPSILON
+    }
+    const maxScroll = el.scrollHeight - el.clientHeight
     if (maxScroll <= SCROLL_END_EPSILON) return false
-    return root.scrollTop >= maxScroll - SCROLL_END_EPSILON
+    return el.scrollTop >= maxScroll - SCROLL_END_EPSILON
   }
-  const scrolling = document.scrollingElement ?? document.documentElement
-  const maxScroll = scrolling.scrollHeight - window.innerHeight
+  const doc = win.document
+  const scrolling = doc.scrollingElement ?? doc.documentElement
+  const maxScroll = scrolling.scrollHeight - win.innerHeight
   if (maxScroll <= SCROLL_END_EPSILON) return false
-  const top = window.scrollY || scrolling.scrollTop || 0
+  const top = win.scrollY || scrolling.scrollTop || 0
   return top >= maxScroll - SCROLL_END_EPSILON
 }
 
-function lastResolvedAnchor(links: string[], root: Element | null): string {
+function lastResolvedAnchor(
+  links: string[],
+  root: Element | Document | null,
+  doc: Document
+): string {
   for (let i = links.length - 1; i >= 0; i--) {
     const href = links[i]
-    const el = getAnchorTargetElement(href)
+    const el = getAnchorTargetElement(href, doc)
     if (!el) continue
     if (root && !root.contains(el)) continue
     return href
@@ -580,20 +623,34 @@ function lastResolvedAnchor(links: string[], root: Element | null): string {
 export function createAnchorObserver(links: string[], options: AnchorObserverOptions): () => void {
   if (!isBrowser()) return () => {}
 
-  const { offsetTop = 0, bounds = 5, root = null, onChange, holdUntilScroll = false } = options
-  const scrollTarget: EventTarget = root ?? window
+  const {
+    offsetTop = 0,
+    bounds = 5,
+    root = null,
+    rootWindow,
+    onChange,
+    holdUntilScroll = false
+  } = options
+  const win =
+    rootWindow ?? root?.ownerDocument?.defaultView ?? (isBrowser() ? window : null) ?? window
+  const doc = root?.ownerDocument ?? getContainerOwnerDocument(win) ?? document
+  const ioRoot: Element | Document | null = root ?? (win !== window ? doc : null)
+  const scrollTarget: EventTarget = root ?? win
+  const IO =
+    (win as Window & typeof globalThis).IntersectionObserver ??
+    (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : undefined)
 
   const computeActive = (): string => {
     const rootTop = root ? root.getBoundingClientRect().top : 0
     const offsetLine = rootTop + offsetTop + bounds
-    if (isScrollRootAtEnd(root)) {
-      const last = lastResolvedAnchor(links, root)
+    if (isScrollRootAtEnd(root ?? ioRoot, win)) {
+      const last = lastResolvedAnchor(links, root ?? ioRoot, doc)
       if (last) return last
     }
     return findNearestAnchorToOffsetLine(
       links,
       (href) => {
-        const el = getAnchorTargetElement(href)
+        const el = getAnchorTargetElement(href, doc)
         if (!el) {
           return null
         }
@@ -631,7 +688,7 @@ export function createAnchorObserver(links: string[], options: AnchorObserverOpt
     if (!io) return
     const found = new Set<Element>()
     for (const href of links) {
-      const el = getAnchorTargetElement(href)
+      const el = getAnchorTargetElement(href, doc)
       if (!el) continue
       if (root && !root.contains(el)) continue
       found.add(el)
@@ -647,9 +704,9 @@ export function createAnchorObserver(links: string[], options: AnchorObserverOpt
     }
   }
 
-  if (typeof IntersectionObserver !== 'undefined') {
-    io = new IntersectionObserver(gatedEmit, {
-      root,
+  if (typeof IO === 'function') {
+    io = new IO(gatedEmit, {
+      root: ioRoot as Element | null,
       rootMargin: `-${offsetTop}px 0px 0px 0px`,
       threshold: [0, 1]
     })
@@ -657,22 +714,26 @@ export function createAnchorObserver(links: string[], options: AnchorObserverOpt
   }
 
   let mo: MutationObserver | undefined
-  if (root && typeof MutationObserver !== 'undefined') {
-    mo = new MutationObserver(() => {
+  const MO =
+    (win as Window & typeof globalThis).MutationObserver ??
+    (typeof MutationObserver !== 'undefined' ? MutationObserver : undefined)
+  if (root && typeof MO === 'function') {
+    const observer = new MO(() => {
       syncTargets()
       gatedEmit()
     })
-    mo.observe(root, { childList: true, subtree: true })
+    observer.observe(root, { childList: true, subtree: true })
+    mo = observer
   }
 
   scrollTarget.addEventListener('scroll', onUserScroll, { passive: true })
-  window.addEventListener('resize', gatedEmit, { passive: true })
+  win.addEventListener('resize', gatedEmit, { passive: true })
   if (following) emit()
 
   return () => {
     io?.disconnect()
     mo?.disconnect()
     scrollTarget.removeEventListener('scroll', onUserScroll)
-    window.removeEventListener('resize', gatedEmit)
+    win.removeEventListener('resize', gatedEmit)
   }
 }

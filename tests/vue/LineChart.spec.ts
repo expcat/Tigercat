@@ -6,7 +6,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createSSRApp, h, nextTick } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { fireEvent, render, waitFor } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { LineChart } from '@expcat/tigercat-vue/LineChart'
+import { ScatterChart } from '@expcat/tigercat-vue/ScatterChart'
+import { AreaChart } from '@expcat/tigercat-vue/AreaChart'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
@@ -230,6 +233,70 @@ describe('LineChart', () => {
     expect(tooltip?.textContent).toContain('Jan: 30')
   })
 
+  it.each([
+    ['LineChart', LineChart],
+    ['AreaChart', AreaChart]
+  ] as const)(
+    'describes the keyboard-focused point with the open tooltip on %s',
+    async (_name, Chart) => {
+      const { container, unmount } = renderWithProps(Chart, {
+        series: [
+          { name: 'Alpha', data: basicData.slice(0, 2) },
+          { name: 'Beta', data: basicData.slice(0, 2).map((d) => ({ ...d, y: d.y + 10 })) }
+        ],
+        hoverable: true,
+        showPoints: true,
+        ...defaultSize
+      })
+      const points = container.querySelectorAll<SVGElement>('circle[data-point-index]')
+      points[0].focus()
+      await nextTick()
+      const firstDesc = points[0].getAttribute('aria-describedby')
+      expect(firstDesc).toBeTruthy()
+      const tooltip = document.getElementById(firstDesc!)
+      expect(tooltip).toHaveAttribute('role', 'tooltip')
+      expect(tooltip).toHaveTextContent('Alpha · Jan: 30')
+      expect(tooltip).toHaveTextContent('Beta · Jan: 40')
+      expect(points[1]).not.toHaveAttribute('aria-describedby')
+
+      await fireEvent.keyDown(points[0], { key: 'ArrowRight' })
+      await nextTick()
+      expect(document.activeElement).toBe(points[1])
+      expect(points[0]).not.toHaveAttribute('aria-describedby')
+      expect(points[1]).toHaveAttribute('aria-describedby', firstDesc!)
+
+      await fireEvent.keyDown(points[1], { key: 'Escape' })
+      await nextTick()
+      expect(points[1]).not.toHaveAttribute('aria-describedby')
+      expect(document.getElementById(firstDesc!)).toBeNull()
+
+      points[0].focus()
+      await fireEvent.mouseEnter(points[2])
+      await nextTick()
+      expect(points[0]).not.toHaveAttribute('aria-describedby')
+      await fireEvent.blur(points[0])
+      await nextTick()
+      expect(Array.from(points).every((point) => !point.hasAttribute('aria-describedby'))).toBe(
+        true
+      )
+
+      unmount()
+      const blank = renderWithProps(Chart, {
+        series: [{ name: 'Alpha', data: basicData.slice(0, 2) }],
+        hoverable: true,
+        showPoints: true,
+        tooltipFormatter: () => '\n',
+        ...defaultSize
+      })
+      const blankPoint = blank.container.querySelector<SVGElement>('circle[data-point-index]')!
+      blankPoint.focus()
+      await nextTick()
+      expect(blankPoint).not.toHaveAttribute('aria-describedby')
+      expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0)
+      blank.unmount()
+    }
+  )
+
   describe('responsive plot scale', () => {
     afterEach(() => {
       MockResizeObserver.reset()
@@ -337,6 +404,51 @@ describe('LineChart', () => {
     expect(hidden).not.toHaveAttribute('tabindex')
   })
 
+  it.each([
+    ['LineChart', LineChart],
+    ['ScatterChart', ScatterChart]
+  ] as const)(
+    'passes an explicit aria-label to the svg on %s while keeping fallback labels',
+    async (_name, Chart) => {
+      const data = [{ x: 10, y: 20 }]
+      const explicit = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales',
+        desc: 'Revenue by month',
+        'aria-label': 'Sales trend'
+      })
+      const svg = explicit.container.querySelector('svg')
+      expect(svg).toHaveAttribute('aria-label', 'Sales trend')
+      expect(svg).not.toHaveAttribute('aria-labelledby')
+      expect(svg).toHaveAttribute('aria-describedby', svg!.querySelector('desc')!.id)
+      expect(explicit.container.firstElementChild).toHaveAttribute('aria-label', 'Sales trend')
+      explicit.unmount()
+
+      const titled = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales'
+      })
+      expect(titled.container.querySelector('svg')).toHaveAttribute('aria-label', 'Monthly sales')
+      titled.unmount()
+
+      const zh = renderWithProps(Chart, { data, ...defaultSize, locale: zhCN })
+      expect(zh.container.querySelector('svg')).toHaveAttribute(
+        'aria-label',
+        _name === 'LineChart' ? '折线图' : '散点图'
+      )
+      zh.unmount()
+
+      const html = await renderToString(
+        createSSRApp({
+          render: () => h(Chart, { data, ...defaultSize, 'aria-label': 'Sales trend' })
+        })
+      )
+      expect(html).toContain('aria-label="Sales trend"')
+    }
+  )
+
   it('names an untitled line chart from the zh-CN locale, including SSR', async () => {
     const props = { data: basicData, ...defaultSize, responsive: false }
     const { container } = render({
@@ -349,5 +461,40 @@ describe('LineChart', () => {
       })
     )
     expect(html).toContain('aria-label="折线图"')
+  })
+
+  it('removes legend-hidden points from accessible buttons and restores them on toggle', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProps(LineChart, {
+      series: [
+        { name: 'Hidden', data: basicData.map((d, i) => ({ ...d, label: `H${i}` })) },
+        { name: 'Visible', data: basicData.map((d, i) => ({ ...d, label: `V${i}` })) }
+      ],
+      showLegend: true,
+      hoverable: true,
+      selectable: true,
+      ...defaultSize
+    })
+    const legend = container.querySelectorAll('button[data-legend-item]')[0]
+    legend.focus()
+    await user.keyboard('{Enter}')
+
+    const groups = container.querySelectorAll('g[data-series-type="line"]')
+    const hiddenPoints = groups[0].querySelectorAll('circle[data-point-index]')
+    expect(hiddenPoints.length).toBeGreaterThan(0)
+    for (const point of hiddenPoints) {
+      expect(point).not.toHaveAttribute('role')
+      expect(point).not.toHaveAttribute('aria-label')
+      expect(point).not.toHaveAttribute('tabindex')
+      expect(point).toHaveAttribute('aria-hidden', 'true')
+    }
+    expect(groups[1].querySelector('circle[tabindex="0"]')).toBeTruthy()
+
+    await user.keyboard('{Enter}')
+    expect(hiddenPoints[0]).toHaveAttribute('role', 'button')
+    expect(hiddenPoints[0]).toHaveAttribute('aria-label', 'H0')
+    expect(hiddenPoints[0]).not.toHaveAttribute('aria-hidden')
+    await fireEvent.focus(hiddenPoints[0])
+    expect(hiddenPoints[0]).toHaveAttribute('tabindex', '0')
   })
 })

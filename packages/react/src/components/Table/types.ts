@@ -13,6 +13,8 @@ import type {
  */
 export interface TableProps<T = Record<string, unknown>> extends CoreTableProps<T> {
   className?: string
+  /** @internal Imperative scroll command with a per-call sequence. */
+  _scrollCommand?: { seq: number; index: number }
 }
 
 /**
@@ -25,6 +27,7 @@ export interface TableProps<T = Record<string, unknown>> extends CoreTableProps<
 export interface TableContext {
   // computed-equivalent values
   paginationConfig: PaginationConfig | null
+  columnWidth: (column: TableColumn) => string | undefined
   displayColumns: TableColumn[]
   fixedColumnsInfo: ReturnType<typeof getFixedColumnOffsets>
   frozenColumnWidths: Record<string, number>
@@ -77,7 +80,6 @@ export interface TableContext {
   handleRowDragStart: (rowKey: string | number) => void
   handleRowDrop: (targetKey: string | number) => void
   applyMultiSort: (columnKey: string) => void
-  applyColumnWidth: (key: string, width: number) => void
   toggleGroup: (key: string) => void
   replaceSelectedKeys: (keys: (string | number)[]) => void
   multiSort: { key: string; direction: 'asc' | 'desc' }[] | undefined

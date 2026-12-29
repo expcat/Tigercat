@@ -6,6 +6,7 @@ import React from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as TigercatCore from '@expcat/tigercat-core'
 import { Breadcrumb, BreadcrumbItem } from '@expcat/tigercat-react/Breadcrumb'
 import { expectNoA11yViolations } from '../utils/react'
 
@@ -245,6 +246,40 @@ describe('Breadcrumb', () => {
       expect(screen.queryByText('A')).not.toBeInTheDocument()
     })
 
+    it('derives collapsed indices once per closed render and preserves menu order', async () => {
+      using breadcrumbSlots = vi.spyOn(TigercatCore, 'getBreadcrumbSlots')
+      using collapsedItems = vi.spyOn(TigercatCore, 'getBreadcrumbCollapsedItems')
+      // The slots helper performs the other grouping internally for this input.
+      const groupingCalls = () =>
+        breadcrumbSlots.mock.calls.length + collapsedItems.mock.calls.length
+      const user = userEvent.setup()
+      const items = Array.from({ length: 100 }, (_, index) => (
+        <BreadcrumbItem key={index} href={`/item-${index}`}>
+          {`Item ${index}`}
+        </BreadcrumbItem>
+      ))
+      const { container, rerender } = render(<Breadcrumb maxItems={4}>{items}</Breadcrumb>)
+
+      expect(groupingCalls()).toBe(1)
+      expect(ellipsis(container)).toHaveAttribute('aria-expanded', 'false')
+
+      await user.click(ellipsis(container)!)
+      const openGroupingCalls = groupingCalls()
+      const menuItems = screen.getAllByRole('menuitem')
+      expect(menuItems).toHaveLength(96)
+      expect(menuItems[0]).toHaveTextContent('Item 1')
+      expect(menuItems[95]).toHaveTextContent('Item 96')
+
+      await user.keyboard('{Escape}')
+      expect(groupingCalls() - openGroupingCalls).toBe(1)
+      expect(ellipsis(container)).toHaveAttribute('aria-expanded', 'false')
+
+      collapsedItems.mockClear()
+      rerender(<Breadcrumb>{items}</Breadcrumb>)
+      expect(collapsedItems).not.toHaveBeenCalled()
+      expect(ellipsis(container)).toBeNull()
+    })
+
     it('opens collapsed items in a menu and can collapse again', async () => {
       const user = userEvent.setup()
       const { container } = renderItems(3)
@@ -253,6 +288,47 @@ describe('Breadcrumb', () => {
       expect(screen.getByRole('menuitem', { name: 'A' })).toHaveFocus()
       await user.click(ellipsis(container)!)
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('preserves collapsed markup names and explicit current semantics', async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <Breadcrumb maxItems={2}>
+          <BreadcrumbItem href="#first">First</BreadcrumbItem>
+          <BreadcrumbItem href="#middle">
+            <strong>Organization</strong>
+          </BreadcrumbItem>
+          <BreadcrumbItem href="#current" current>
+            Current
+          </BreadcrumbItem>
+          <BreadcrumbItem current={false}>Last</BreadcrumbItem>
+        </Breadcrumb>
+      )
+
+      await user.click(ellipsis(container)!)
+      const organization = screen.getByRole('menuitem', { name: 'Organization' })
+      expect(organization.querySelector('strong')).toHaveTextContent('Organization')
+      const current = screen.getByRole('menuitem', { name: 'Current' })
+      expect(current).toHaveAttribute('aria-current', 'page')
+      expect(current).toHaveAttribute('href', '#current')
+    })
+
+    it('keeps collapsed href fallback and omits aria-current for explicit non-current items', async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <Breadcrumb maxItems={2}>
+          <BreadcrumbItem href="#first">First</BreadcrumbItem>
+          <BreadcrumbItem href="#empty" />
+          <BreadcrumbItem href="#other" current={false}>
+            Other
+          </BreadcrumbItem>
+          <BreadcrumbItem>Last</BreadcrumbItem>
+        </Breadcrumb>
+      )
+
+      await user.click(ellipsis(container)!)
+      expect(screen.getByRole('menuitem', { name: '#empty' })).toHaveAttribute('href', '#empty')
+      expect(screen.getByRole('menuitem', { name: 'Other' })).not.toHaveAttribute('aria-current')
     })
 
     it('moves focus into the menu, navigates items and returns focus on Escape', async () => {

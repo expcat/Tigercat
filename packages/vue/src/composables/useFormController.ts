@@ -3,6 +3,7 @@ import {
   assignFormValues,
   cloneFormValues,
   createFormEngine,
+  createFormErrorMap,
   getFormValidationLabels,
   type FormController,
   type FormControllerOptions,
@@ -67,10 +68,10 @@ export function useFormController(
       return errors.value
     },
     get errorsByField() {
-      return engine.errorsByField
+      return createFormErrorMap(errors.value)
     },
     get hasErrors() {
-      return engine.hasErrors
+      return errors.value.length > 0
     },
     setFieldValue: engine.setFieldValue,
     setValues: engine.setValues,

@@ -86,12 +86,45 @@ describe('InputNumber (Vue)', () => {
       await fireEvent.click(stepButton(label))
       expect(emitted()['update:modelValue'][0]).toEqual([expected])
     })
-    it('keeps the controlled display when the parent rejects a step', async () => {
-      const { container, emitted } = render(InputNumber, { props: { modelValue: 5 } })
-      await fireEvent.click(stepButton('Increase'))
-      expect(emitted()['update:modelValue'][0]).toEqual([6])
-      expect(getInput(container)).toHaveValue('5')
+    it('can step an edit away from a committed bound even if the parent rejects it', async () => {
+      const { container, emitted } = render(InputNumber, { props: { modelValue: 50, max: 50 } })
+      const input = getInput(container)
+      const increase = stepButton('Increase')
+      expect(increase).toBeDisabled()
+      await fireEvent.focus(input)
+      await fireEvent.update(input, '42')
+      expect(increase).toBeEnabled()
+      await fireEvent.click(increase)
+      expect(emitted()['update:modelValue']).toEqual([[43]])
+      expect(emitted().change).toEqual([[43]])
+      expect(input).toHaveValue('50')
+      expect(increase).toBeDisabled()
     })
+    it.each([
+      [5, '$ 50', undefined, '$ 50'],
+      [50, '$ 42', [[43]], '43']
+    ])(
+      'checks a custom draft at pointerdown with a committed value of %i',
+      async (start, draft, changes, display) => {
+        const parser = vi.fn((text: string) => Number(text.slice(2)))
+        const { container, emitted } = render(InputNumber, {
+          props: { defaultValue: start, max: 50, parser }
+        })
+        const input = getInput(container)
+        const increase = stepButton('Increase')
+        await fireEvent.focus(input)
+        await fireEvent.update(input, draft)
+        expect(increase).toBeEnabled()
+        expect(parser).not.toHaveBeenCalled()
+        await fireEvent.pointerDown(increase)
+        await fireEvent.pointerUp(increase)
+        await fireEvent.click(increase)
+        expect(parser.mock.calls).toEqual([[draft]])
+        expect(emitted()['update:modelValue']).toEqual(changes)
+        expect(emitted().change).toEqual(changes)
+        expect(input).toHaveValue(display)
+      }
+    )
     it.each([
       ['Decrease', { modelValue: 0, min: 0 }],
       ['Increase', { modelValue: 10, max: 10 }]
@@ -100,18 +133,23 @@ describe('InputNumber (Vue)', () => {
       expect((stepButton(label) as HTMLButtonElement).disabled).toBe(true)
     })
 
-    it('repeats increment while the Increase button is held', async () => {
+    it('repeats from the edited value and skips the click after release', async () => {
       vi.useFakeTimers()
       try {
-        const { emitted } = render(InputNumber, { props: { modelValue: 0 } })
+        const { container, emitted } = render(InputNumber, { props: { modelValue: 0 } })
+        const input = getInput(container)
+        await fireEvent.focus(input)
+        await fireEvent.update(input, '42')
         const increase = stepButton('Increase')
         await fireEvent.pointerDown(increase)
-        expect(emitted()['update:modelValue'][0]).toEqual([1])
+        expect(emitted()['update:modelValue']).toEqual([[43]])
         vi.advanceTimersByTime(450)
-        expect(emitted()['update:modelValue'].map(([value]) => value)).toEqual([1, 2, 3])
+        expect(emitted()['update:modelValue']).toEqual([[43], [44], [45]])
         await fireEvent.pointerUp(increase)
+        await fireEvent.click(increase)
         vi.advanceTimersByTime(200)
-        expect(emitted()['update:modelValue'].map(([value]) => value)).toEqual([1, 2, 3])
+        expect(emitted()['update:modelValue']).toEqual([[43], [44], [45]])
+        expect(emitted().change).toEqual([[43], [44], [45]])
       } finally {
         vi.useRealTimers()
       }
@@ -120,12 +158,30 @@ describe('InputNumber (Vue)', () => {
 
   describe('Keyboard', () => {
     it.each([
-      ['ArrowUp', 6],
-      ['ArrowDown', 4]
-    ])('%s adjusts the value', async (key, expected) => {
+      ['ArrowUp', 43],
+      ['ArrowDown', 41]
+    ])('%s steps an uncommitted edit once', async (key, expected) => {
+      const { container, emitted } = render(InputNumber, { props: { defaultValue: 5 } })
+      const input = getInput(container)
+      await fireEvent.focus(input)
+      await fireEvent.update(input, '42')
+      expect(emitted()['update:modelValue']).toBeUndefined()
+      await fireEvent.keyDown(input, { key })
+      expect(emitted()['update:modelValue']).toEqual([[expected]])
+      expect(emitted().change).toEqual([[expected]])
+      expect(input).toHaveValue(String(expected))
+    })
+
+    it('steps the committed value when the edit is empty or incomplete', async () => {
       const { container, emitted } = render(InputNumber, { props: { modelValue: 5 } })
-      await fireEvent.keyDown(getInput(container), { key })
-      expect(emitted()['update:modelValue'][0]).toEqual([expected])
+      const input = getInput(container)
+      await fireEvent.focus(input)
+      for (const value of ['', '-', '.']) {
+        await fireEvent.update(input, value)
+        await fireEvent.keyDown(input, { key: 'ArrowUp' })
+      }
+      expect(emitted()['update:modelValue']).toEqual([[6], [6], [6]])
+      expect(emitted().change).toEqual([[6], [6], [6]])
     })
 
     it('ignores the keyboard when keyboard=false', async () => {
@@ -235,24 +291,28 @@ describe('InputNumber (Vue)', () => {
       expect(emitted()['update:modelValue'][0]).toEqual([0.2])
     })
 
-    it('keeps the editing buffer unformatted while focused after a step', async () => {
+    it('parses and formats a numeric edit when stepping and blurring', async () => {
       const formatter = (val: number | undefined) => (val !== undefined ? `$ ${val}` : '')
-      const parser = (s: string) => {
-        const n = Number(s.replace(/[^0-9.-]/g, ''))
-        return Number.isNaN(n) ? null : n
-      }
-      const { container, emitted } = render(InputNumber, {
-        props: { defaultValue: 1000, step: 1, formatter, parser }
-      })
+      const parser = vi.fn((text: string) => Number(text.replace(/^\$ /, '')))
+      const props = { defaultValue: 1000, step: 1, formatter, parser }
+      const { container, emitted, rerender } = render(InputNumber, { props })
       const input = getInput(container)
       expect(input.value).toBe('$ 1000')
       await fireEvent.focus(input)
       expect(input.value).toBe('1000')
+      await fireEvent.update(input, '$ 4')
+      await fireEvent.update(input, '$ 42')
+      await rerender({ ...props, placeholder: 'Quantity' })
+      await fireEvent.keyDown(input, { key: 'ArrowLeft' })
+      expect(parser).not.toHaveBeenCalled()
       await fireEvent.keyDown(input, { key: 'ArrowUp' })
-      expect(emitted()['update:modelValue'][0]).toEqual([1001])
-      expect(input.value).toBe('1001')
+      expect(parser.mock.calls).toEqual([['$ 42']])
+      expect(emitted()['update:modelValue']).toEqual([[43]])
+      expect(input.value).toBe('43')
       await fireEvent.blur(input)
-      expect(input.value).toBe('$ 1001')
+      expect(parser.mock.calls).toEqual([['$ 42'], ['43']])
+      expect(input.value).toBe('$ 43')
+      expect(emitted().change).toEqual([[43]])
     })
   })
 })

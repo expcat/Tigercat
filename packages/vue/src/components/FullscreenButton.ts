@@ -91,7 +91,7 @@ export const FullscreenButton = defineComponent({
           ),
           'aria-label': label,
           'aria-pressed': fullscreen.isFullscreen.value,
-          disabled: fullscreen.supported.value ? undefined : true,
+          disabled: fullscreen.supported.value ? attrs.disabled : true,
           onClick: (event: MouseEvent) => {
             void fullscreen.toggle()
             callUnknownEventHandler(attrs.onClick, event)

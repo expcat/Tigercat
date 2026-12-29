@@ -35,6 +35,7 @@ import {
   type TigerLocale,
   type TigerLocaleCodeEditor
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -387,17 +388,14 @@ export const CodeEditor = defineComponent({
         'div',
         {
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           'data-language': props.language,
           'data-theme': themeName
         },
         [
           props.bind
             ? h('div', { 'data-tiger-code-bind': '' }, [
-                ...findCodeMatches(
-                  props.modelValue ?? internalValue.value,
-                  props.bind.query ?? ''
-                ).map((match, index) =>
+                ...findCodeMatches(code.value, props.bind.query ?? '').map((match, index) =>
                   h('span', {
                     key: index,
                     'data-code-match': String(match.index)
@@ -410,7 +408,7 @@ export const CodeEditor = defineComponent({
                     'data-tiger-replace': '',
                     onClick: () => {
                       const next = replaceCodeMatches(
-                        props.modelValue ?? internalValue.value,
+                        code.value,
                         props.bind?.query ?? '',
                         props.bind?.replacement ?? '',
                         true
@@ -422,10 +420,7 @@ export const CodeEditor = defineComponent({
                 ),
                 h('span', {
                   'data-bracket': (() => {
-                    const pair = matchBrackets(
-                      props.modelValue ?? internalValue.value,
-                      props.bind?.caret ?? 0
-                    )
+                    const pair = matchBrackets(code.value, props.bind?.caret ?? 0)
                     return pair ? `${pair.open}-${pair.close}` : ''
                   })()
                 }),

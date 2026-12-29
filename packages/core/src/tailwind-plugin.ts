@@ -3,16 +3,13 @@ import type { PluginAPI } from 'tailwindcss/plugin'
 import type { ThemePreset } from './types/theme'
 import { defaultTheme } from './themes/default/theme'
 import { highContrastTheme } from './themes/high-contrast/theme'
-import {
-  resolvePresetThemeConfig,
-  themeConfigToCssVars,
-  themeTransitionValue
-} from './themes/manager'
+import { resolveThemeConfig, themeConfigToCssVars } from './themes/theme-config'
 import {
   forcedColorsActiveVars,
   forcedColorsContrastVars,
   forcedColorsFocusOutline
 } from './themes/forced-colors'
+import { reducedMotionElementDecls, reducedMotionVars } from './themes/reduced-motion'
 import { aspectRatioBaseStyles } from './utils/aspect-ratio-utils'
 import { cardBaseStyles } from './utils/card-utils'
 import { carouselBaseStyles } from './utils/carousel-utils'
@@ -64,6 +61,11 @@ const tigercatComponentStyleParts: Array<Record<string, unknown>> = [
   menuBaseStyles,
   printLayoutBaseStyles,
   skeletonBaseStyles,
+  {
+    // Portals retain the Provider context. A DOM dir at the mount point takes precedence.
+    ':where([data-tiger-slider-provider-dir="ltr"]:not([dir], [dir] *))': { direction: 'ltr' },
+    ':where([data-tiger-slider-provider-dir="rtl"]:not([dir], [dir] *))': { direction: 'rtl' }
+  },
   spaceBaseStyles,
   stepConnectorBaseStyles,
   timelineBaseStyles,
@@ -75,7 +77,7 @@ const tigercatComponentStyleParts: Array<Record<string, unknown>> = [
 ]
 
 function cssVarsForPreset(preset: ThemePreset | undefined, scheme: 'light' | 'dark') {
-  return themeConfigToCssVars(resolvePresetThemeConfig(preset ?? defaultTheme, scheme))
+  return themeConfigToCssVars(resolveThemeConfig(preset, scheme, defaultTheme))
 }
 
 export const tigercatTheme = cssVarsForPreset(defaultTheme, 'light')
@@ -91,27 +93,11 @@ function mediaVars(vars: Record<string, string>): Record<string, string> {
   )
 }
 
-const reducedMotionVars = mediaVars({
-  '--tiger-motion-duration-quick': '0ms',
-  '--tiger-motion-duration-base': '0ms',
-  '--tiger-motion-duration-slow': '0ms',
-  '--tiger-transition-quick': themeTransitionValue('0ms', 'linear'),
-  '--tiger-transition-base': themeTransitionValue('0ms', 'linear'),
-  '--tiger-transition-emphasized': themeTransitionValue('0ms', 'linear')
-})
-
 const tigercatReducedMotionBase = {
   '@media (prefers-reduced-motion: reduce)': {
-    ':root, .dark, [data-tiger-theme-scope]': reducedMotionVars,
+    ':root, .dark, [data-tiger-theme-scope]': mediaVars(reducedMotionVars),
     '.tiger-motion-aware, .tiger-motion-aware::before, .tiger-motion-aware::after, [data-tiger-motion]':
-      {
-        animationDuration: '0ms',
-        animationIterationCount: '1',
-        animationDelay: '0ms',
-        transitionDuration: '0ms',
-        transitionDelay: '0ms',
-        scrollBehavior: 'auto'
-      }
+      reducedMotionElementDecls
   }
 }
 

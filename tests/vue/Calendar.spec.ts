@@ -6,11 +6,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import { Calendar } from '@expcat/tigercat-vue/Calendar'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
+import { toIsoDate, type CalendarEvent } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
 import { expectNoA11yViolations } from '../utils'
-import { h } from 'vue'
+import { h, toRaw } from 'vue'
 
 const testDate = new Date(2024, 5, 15)
 const now = new Date(2024, 5, 15)
@@ -26,10 +27,33 @@ function renderCalendar(props: Record<string, unknown> = {}) {
 }
 
 describe('Calendar', () => {
-  it('paints the current month when value and now are omitted', async () => {
-    render(Calendar)
-    expect(await screen.findByRole('grid')).toBeInTheDocument()
-    expect(document.querySelectorAll('[data-date]').length).toBeGreaterThan(20)
+  it('takes a client clock snapshot on mount and when the controlled clock is withdrawn', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2024, 5, 15))
+      const { container, rerender } = render(Calendar)
+      expect(await screen.findAllByRole('gridcell')).toHaveLength(42)
+      const today = () => container.querySelector('[aria-current="date"]')
+      expect(today()).toBe(dayButton('2024-06-15'))
+
+      const controlled = new Date(2024, 5, 16)
+      await rerender({ now: controlled })
+      expect(today()).toBe(dayButton('2024-06-16'))
+
+      vi.setSystemTime(new Date(2024, 5, 17))
+      await rerender({ now: undefined })
+      expect(today()).toBe(dayButton('2024-06-17'))
+
+      await rerender({ now: controlled })
+      vi.setSystemTime(new Date(2024, 5, 18))
+      await rerender({ now: new Date(NaN) })
+      expect(today()).toBe(dayButton('2024-06-18'))
+
+      await rerender({ now: controlled })
+      expect(today()).toBe(dayButton('2024-06-16'))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders the month title and weekday headers', () => {
@@ -45,12 +69,19 @@ describe('Calendar', () => {
     expect(dayButton('2024-06-20')).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('follows a controlled value into another month', async () => {
-    const { rerender } = renderCalendar({ modelValue: testDate })
+  it('follows a controlled value and checks only dates in the drawn panels', async () => {
+    const disabledDate = vi.fn((date: Date) => date.getDate() === 1)
+    const visibleDates = () => screen.getAllByRole('gridcell').map((cell) => cell.dataset.date)
+    const { rerender } = renderCalendar({ modelValue: testDate, disabledDate })
     expect(screen.getByText('June 2024')).toBeInTheDocument()
-    await rerender({ modelValue: new Date(2024, 7, 20), now })
+    const juneDates = visibleDates()
+    await rerender({ modelValue: new Date(2024, 7, 20), now, disabledDate })
     expect(screen.getByRole('button', { name: /August 2024/ })).toBeInTheDocument()
     expect(dayButton('2024-08-20')).toHaveAttribute('aria-selected', 'true')
+    expect(dayButton('2024-08-01')).toBeDisabled()
+    expect(new Set(disabledDate.mock.calls.map(([date]) => toIsoDate(date)))).toEqual(
+      new Set([...juneDates, ...visibleDates()])
+    )
   })
 
   it('navigates months and wraps the year', async () => {
@@ -245,5 +276,104 @@ describe('Calendar', () => {
     const cell = dayButton('2024-06-15')
     expect(cell.querySelector('[aria-hidden="true"]')).toBeNull()
     expect(cell.parentElement).toHaveTextContent('Ship')
+  })
+
+  it('reads each event date once per render and isolates slot arrays across updates', async () => {
+    let dateReads = 0
+    const events: CalendarEvent[] = Array.from({ length: 168 }, (_, i) => {
+      const raw = i % 2 === 0 ? '2024-06-10' : new Date(2024, 5, 10, 9)
+      const item: CalendarEvent = { title: 'E' + i, date: raw }
+      Object.defineProperty(item, 'date', {
+        enumerable: true,
+        get() {
+          dateReads++
+          return raw
+        }
+      })
+      return item
+    })
+    const seen: Array<{ iso: string; events: unknown[]; inCurrentMonth: boolean }> = []
+    const roundReads: number[] = []
+    const { rerender } = render(Calendar, {
+      props: { modelValue: new Date(2024, 5, 6), now, events },
+      slots: {
+        dateCell: (slotProps: {
+          date: Date
+          events: unknown[]
+          extra: { iso: string; events: unknown[]; inCurrentMonth: boolean }
+        }) => {
+          expect(slotProps.events).toBe(slotProps.extra.events)
+          seen.push({
+            iso: slotProps.extra.iso,
+            events: slotProps.events,
+            inCurrentMonth: slotProps.extra.inCurrentMonth
+          })
+          if (seen.length % 42 === 1) roundReads.push(dateReads)
+          return null
+        }
+      }
+    })
+    const first = seen.find((s) => s.iso === '2024-06-10')
+    expect(first?.events).toHaveLength(168)
+    expect(toRaw(first?.events[0] as CalendarEvent)).toBe(events[0])
+    expect(first?.inCurrentMonth).toBe(true)
+    expect(new Set(seen.map((s) => s.events)).size).toBe(seen.length)
+    first!.events.length = 0
+
+    seen.length = 0
+    roundReads.length = 0
+    dateReads = 0
+    await rerender({ modelValue: new Date(2024, 5, 7), now, events })
+    expect(roundReads.length).toBeGreaterThanOrEqual(1)
+    expect(roundReads[0]).toBe(168)
+    expect(dateReads).toBe(roundReads.length * 168)
+    for (let i = 1; i < roundReads.length; i++) {
+      expect(roundReads[i] - roundReads[i - 1]).toBe(168)
+    }
+    expect(seen.find((s) => s.iso === '2024-06-10')?.events).toHaveLength(168)
+    expect(seen.find((s) => s.iso === '2024-06-11')?.events).toHaveLength(0)
+  })
+
+  it('skips invalid event dates, keeps input order and refreshes replaced event arrays', async () => {
+    const initial: CalendarEvent[] = [
+      { key: 'dup', title: 'First', date: '2024-06-15', color: '#111111' },
+      { key: 'dup', title: 'Second', date: new Date(2024, 5, 15, 10), color: 'red' },
+      { key: 'pad', title: 'PadDay', date: '2024-05-31' },
+      { title: 'BadNull', date: null as unknown as string },
+      { title: 'BadEmpty', date: '' },
+      { title: 'BadNaN', date: new Date(NaN) },
+      { title: 'BadString', date: 'not-a-date' }
+    ]
+    const extras: Record<string, { events: unknown[]; inCurrentMonth: boolean }> = {}
+    const slots = {
+      dateCell: (arg: { date: Date; extra: { events: unknown[]; inCurrentMonth: boolean } }) => {
+        extras[toIsoDate(arg.date)] = arg.extra
+        return null
+      }
+    }
+    const dotsView = render(Calendar, { props: { modelValue: testDate, now, events: initial } })
+    let cell = dayButton('2024-06-15')
+    expect(cell.getAttribute('aria-label')).toBe('Saturday, June 15, 2024, 2 events. First, Second')
+    expect(cell.querySelectorAll('[aria-hidden="true"] span')).toHaveLength(2)
+    dotsView.unmount()
+
+    const { rerender } = render(Calendar, {
+      props: { modelValue: testDate, now, events: initial },
+      slots
+    })
+    cell = dayButton('2024-06-15')
+    expect(cell.getAttribute('aria-label')).toBe('Saturday, June 15, 2024, 2 events. First, Second')
+    expect(extras['2024-05-31']?.events).toHaveLength(1)
+    expect(extras['2024-05-31']?.inCurrentMonth).toBe(false)
+    expect(extras['2024-06-14']?.events).toHaveLength(0)
+
+    await rerender({
+      modelValue: testDate,
+      now,
+      events: [{ title: 'Replaced', date: '2024-06-15' }]
+    })
+    expect(dayButton('2024-06-15').getAttribute('aria-label')).toBe(
+      'Saturday, June 15, 2024, 1 events. Replaced'
+    )
   })
 })

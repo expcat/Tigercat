@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  createTableRowKeyCache,
   filterHiddenColumns,
   filterTableData,
   freezeTableColumnWidths,
@@ -15,6 +14,7 @@ import {
   getTableColgroup,
   orderTableFixedColumns,
   resolveTableColumnWidth,
+  splitPinnedColumns,
   getTableCardSortValue,
   getTableCardViewportQuery,
   getTableChromeSlots,
@@ -25,13 +25,13 @@ import {
   getTableVirtualWindow,
   getTableFixedCellClasses,
   hasTableSelectionColumn,
-  getRowKey,
   sortData,
   tableFixedCellStripedClasses,
   tableRowGroupHoverClasses,
   tableRowStripedClasses,
   type TableColumn
 } from '@expcat/tigercat-core'
+import { createTableRowKeyCache, getRowKey } from '../../packages/core/src/utils/table-utils'
 
 describe('table-utils', () => {
   describe('getRowKey', () => {
@@ -129,6 +129,9 @@ describe('table-utils', () => {
         { key: 'actions', title: 'Actions', width: 100, fixed: 'end' }
       ]
 
+      const controlled = { name: 60 }
+      expect(getFixedColumnOffsets(columns, { name: 0 }, 500, controlled).minTableWidth).toBe(240)
+      expect(getFixedColumnOffsets(columns, { name: 70 }, 500, controlled).minTableWidth).toBe(250)
       expect(getFixedColumnOffsets(columns, { name: 150, age: 90, actions: 110 })).toEqual({
         startOffsets: { name: 0 },
         endOffsets: { actions: 0 },
@@ -181,9 +184,13 @@ describe('table-utils', () => {
   })
 
   describe('resolveTableColumnWidth', () => {
-    it('uses the declared width (number → px, string passthrough)', () => {
+    it('prefers controlled pixels, then CSS declarations, then frozen widths', () => {
       expect(resolveTableColumnWidth({ key: 'a', width: 120 })).toBe('120px')
-      expect(resolveTableColumnWidth({ key: 'a', width: '20%' })).toBe('20%')
+      const column = { key: 'a', width: '20%' }
+      expect(resolveTableColumnWidth(column)).toBe('20%')
+      expect(resolveTableColumnWidth(column, { a: 140 }, { a: 60 })).toBe('60px')
+      expect(resolveTableColumnWidth(column, { a: 140 }, {})).toBe('20%')
+      expect(resolveTableColumnWidth({ key: 'a', width: 'auto' }, { a: 140 })).toBe('auto')
     })
 
     it('falls back to the frozen measured width, then undefined', () => {
@@ -302,6 +309,9 @@ describe('table-utils', () => {
 
     it('freezes the first measured width of auto-sized columns only', () => {
       expect(freezeTableColumnWidths(columns, { name: 150, age: 90 }, {})).toEqual({ name: 150 })
+      expect(freezeTableColumnWidths(columns, { name: 150 }, { name: 130 }, { name: 60 })).toEqual(
+        {}
+      )
     })
 
     it('keeps existing frozen entries instead of re-reading measurements', () => {
@@ -382,6 +392,36 @@ describe('table-utils', () => {
         minTableWidth: 380,
         hasFixedColumns: true
       })
+    })
+  })
+
+  describe('splitPinnedColumns', () => {
+    it('keeps start, middle, and end columns in stable buckets', () => {
+      const columns: TableColumn[] = [
+        { key: 'name', title: 'Name', fixed: 'start' },
+        { key: 'email', title: 'Email' },
+        { key: 'age', title: 'Age', fixed: false },
+        { key: 'pin', title: 'Pin', fixed: 'start' },
+        { key: 'actions', title: 'Actions', fixed: 'end' },
+        { key: 'status', title: 'Status' }
+      ]
+
+      const split = splitPinnedColumns(columns)
+
+      expect(split.start.map((column) => column.key)).toEqual(['name', 'pin'])
+      expect(split.middle.map((column) => column.key)).toEqual(['email', 'age', 'status'])
+      expect(split.end.map((column) => column.key)).toEqual(['actions'])
+    })
+  })
+
+  describe('orderTableFixedColumns', () => {
+    it('returns the same array when no column is fixed', () => {
+      const columns: TableColumn[] = [
+        { key: 'name', title: 'Name', fixed: false },
+        { key: 'age', title: 'Age' }
+      ]
+
+      expect(orderTableFixedColumns(columns)).toBe(columns)
     })
   })
 

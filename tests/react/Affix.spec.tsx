@@ -14,6 +14,25 @@ function latestIntersection(): MockIntersectionObserver {
   return instances[instances.length - 1]
 }
 
+const makeEl = (tag: string, css: string) => {
+  const el = document.createElement(tag)
+  el.style.cssText = css
+  document.body.appendChild(el)
+  return el
+}
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('Affix', () => {
   beforeEach(() => {
     MockIntersectionObserver.reset()
@@ -483,6 +502,65 @@ describe('Affix', () => {
     expect(screen.getByTestId('affix-z-live')).toHaveStyle({ position: 'fixed' })
   })
 
+  it('reads flow and root once per event when IntersectionObserver is missing', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const root = document.createElement('div')
+    root.style.overflow = 'auto'
+    document.body.appendChild(root)
+    let flowTop = -30
+    const handleChange = vi.fn()
+    let rects = 0
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        rects += 1
+        if (this === root) return new DOMRect(20, 0, 440, 320)
+        if (this.dataset.testid === 'affix-no-io') return new DOMRect(20, flowTop, 200, 40)
+        return new DOMRect(0, 0, 0, 0)
+      })
+    const { unmount } = render(
+      <Affix target={root} offsetTop={12} data-testid="affix-no-io" onChange={handleChange}>
+        Content
+      </Affix>
+    )
+    const content = screen.getByTestId('affix-no-io')
+    expect(content).toHaveStyle({ position: 'fixed', top: '12px', left: '20px' })
+    expect(handleChange.mock.calls).toEqual([[true]])
+    rects = 0
+    act(() => {
+      root.dispatchEvent(new Event('scroll'))
+    })
+    expect(rects).toBe(2)
+    expect(content).toHaveStyle({ position: 'fixed', top: '12px', left: '20px' })
+    expect(handleChange.mock.calls).toEqual([[true]])
+
+    act(() => {
+      MockResizeObserver.instances
+        .filter((observer) => !observer.disconnect.mock.calls.length)
+        .filter((observer) => observer.observe.mock.calls.some(([el]) => el === content))
+        .forEach((observer) => observer.trigger(200, 40))
+    })
+    expect(rects).toBe(4)
+    expect(content).toHaveStyle({ position: 'fixed', width: '200px' })
+
+    flowTop = 80
+    act(() => {
+      root.dispatchEvent(new Event('scroll'))
+    })
+    expect(content.style.position).toBe('')
+    expect(handleChange.mock.calls).toEqual([[true], [false]])
+
+    rects = 0
+    unmount()
+    act(() => {
+      root.dispatchEvent(new Event('scroll'))
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(rects).toBe(0)
+    rectSpy.mockRestore()
+    root.remove()
+  })
+
   describe('Accessibility', () => {
     it('keeps focusable content when pinned', async () => {
       const { container } = render(
@@ -508,5 +586,59 @@ describe('Affix', () => {
       expect(button).not.toHaveAttribute('tabindex', '-1')
       await expectNoA11yViolationsIsolated(container)
     })
+  })
+
+  it('migrates on updates when a stable getter or ancestor overflow changes, never without render', async () => {
+    const outerA = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const outerB = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const bpOuter = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    let current = outerA
+    const stableGetter = () => current
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    try {
+      const { rerender, unmount } = render(<Affix target={stableGetter}>Pinned</Affix>)
+      expect(ta.net('scroll')).toBe(1)
+      await new Promise((r) => setTimeout(r, 20))
+
+      current = outerB
+      await new Promise((r) => setTimeout(r, 30))
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+      rerender(
+        <Affix target={stableGetter} className="tick-1">
+          Pinned
+        </Affix>
+      )
+      expect(ta.net('scroll')).toBe(0)
+      expect(tb.net('scroll')).toBe(1)
+      unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      const mountHost = document.createElement('div')
+      bpOuter.appendChild(mountHost)
+      const bpRender = render(<Affix>Pinned</Affix>, { container: mountHost })
+      expect(tbp.net('scroll')).toBe(1)
+      bpOuter.style.overflowY = 'visible'
+      await new Promise((r) => setTimeout(r, 30))
+      expect(tbp.net('scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+      bpRender.rerender(<Affix className="bp-tick">Pinned</Affix>)
+      expect(tbp.net('scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(1)
+      bpRender.unmount()
+      expect(tw.net('scroll')).toBe(0)
+      expect(tbp.net('resize')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+    }
   })
 })

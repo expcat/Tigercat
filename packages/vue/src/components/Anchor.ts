@@ -44,6 +44,7 @@ import {
   type TigerLocale,
   type TigerLocaleAnchor
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Affix } from './Affix'
 import { useTigerConfig } from './tiger-config'
 
@@ -248,6 +249,13 @@ export const Anchor = defineComponent({
     const labelSet = computed(() => getAnchorLabels(mergedLocale.value, props.labels))
 
     const resolveContainer = () => resolveAnchorScrollContainer(props.getContainer, anchorRef.value)
+    const resolveContainerDoc = () => {
+      const container = resolveContainer()
+      if (!container) return anchorRef.value?.ownerDocument ?? null
+      return (container as Window).window === container
+        ? (container as Window).document
+        : ((container as HTMLElement).ownerDocument ?? null)
+    }
     const scrollLock = createProgrammaticScrollLock(() => resolveContainer())
     const scrollOffset = computed(() => props.targetOffset ?? props.offsetTop)
     const links = computed(() => sortAnchorHrefsByDocumentOrder(linkEntries.value))
@@ -278,15 +286,33 @@ export const Anchor = defineComponent({
     }
 
     let stopObserver: (() => void) | null = null
+    let boundRoot: Window | Element | null = null
+    let boundLinks: string[] | null = null
+    let boundOffset: number | null = null
+    let boundBounds: number | null = null
+    let unmounted = false
 
-    const setupObserver = () => {
+    const setupObserver = (
+      resolved = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
+    ) => {
       stopObserver?.()
-      const container = resolveContainer()
-      const root = container === window ? null : (container as Element)
+      stopObserver = null
+      const target = resolved.target ?? window
+      const rootWindow = resolved.isWindow
+        ? (target as Window)
+        : ((target as Element).ownerDocument?.defaultView ??
+          anchorRef.value?.ownerDocument?.defaultView ??
+          null)
+      const root = resolved.isWindow ? null : (target as Element)
+      boundRoot = target
+      boundLinks = [...links.value]
+      boundOffset = scrollOffset.value
+      boundBounds = props.bounds
       stopObserver = createAnchorObserver(links.value, {
         offsetTop: scrollOffset.value,
         bounds: props.bounds,
         root,
+        rootWindow,
         onChange: (newActiveLink) => {
           if (scrollLock.isLocked()) return
           applyActive(newActiveLink)
@@ -294,12 +320,34 @@ export const Anchor = defineComponent({
       })
     }
 
+    const syncObserver = () => {
+      if (unmounted) return
+      const next = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
+      const target = next.target ?? window
+      const sameLinks =
+        boundLinks !== null &&
+        boundLinks.length === links.value.length &&
+        boundLinks.every((href, index) => href === links.value[index])
+      if (
+        stopObserver &&
+        boundRoot !== null &&
+        boundRoot === target &&
+        sameLinks &&
+        boundOffset === scrollOffset.value &&
+        boundBounds === props.bounds
+      ) {
+        return
+      }
+      setupObserver(next)
+    }
+
     const scrollTo = (href: string) => {
       scrollToAnchor(href, resolveContainer(), scrollOffset.value)
     }
 
     const handleLinkClick = (href: string, event: Event, targetAttr?: string) => {
-      const hasTargetElement = Boolean(getAnchorTargetElement(href))
+      const doc = resolveContainerDoc()
+      const hasTargetElement = Boolean(getAnchorTargetElement(href, doc))
       const canHandle = shouldHandleAnchorClick(event as MouseEvent, {
         target: targetAttr,
         hasTargetElement
@@ -316,7 +364,7 @@ export const Anchor = defineComponent({
       const finalHref = applyActive(href)
       scrollLock.lock()
       scrollTo(finalHref)
-      replaceAnchorHash(finalHref)
+      replaceAnchorHash(finalHref, doc)
     }
 
     const updateInkPosition = () => {
@@ -335,17 +383,12 @@ export const Anchor = defineComponent({
       inkRef.value.style.width = next.width
     }
 
-    const resolvedKey = computed(() => {
-      const resolved = resolveScrollRoot(props.getContainer, { from: anchorRef.value })
-      return resolved.isWindow ? 'window' : resolved.target
-    })
-
     watch(activeLink, () => {
       nextTick(updateInkPosition)
     })
     watch(() => props.orientation, updateInkPosition)
-    watch([links, scrollOffset, resolvedKey, () => props.bounds], () => {
-      nextTick(() => setupObserver())
+    watch([links, scrollOffset, () => props.bounds], () => {
+      nextTick(syncObserver)
     })
     watch(
       () => props.getCurrentAnchor?.(activeLink.value),
@@ -357,17 +400,22 @@ export const Anchor = defineComponent({
 
     onMounted(() => {
       nextTick(() => {
-        setupObserver()
+        syncObserver()
         updateInkPosition()
       })
     })
 
     onUpdated(() => {
+      syncObserver()
       updateInkPosition()
     })
 
     onBeforeUnmount(() => {
+      unmounted = true
       stopObserver?.()
+      stopObserver = null
+      boundRoot = null
+      boundLinks = null
       scrollLock.dispose()
     })
 
@@ -419,7 +467,7 @@ export const Anchor = defineComponent({
           ...attrs,
           ref: anchorRef,
           class: wrapperClasses.value,
-          style: mergeStyleValues(attrs.style, props.style),
+          ...styleProp(mergeStyleValues(attrs.style, props.style)),
           'aria-label': navLabel
         },
         [

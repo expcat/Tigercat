@@ -53,6 +53,8 @@ import {
   notificationCenterFilterActiveClasses,
   notificationCenterFilterIdleClasses
 } from '../../../core/src/internal/notification-center-styles'
+import { reconcileNotificationReadOverrides } from '../../../core/src/utils/notification-center-utils'
+import { styleProp } from '../utils/style-prop'
 import { Card } from './Card'
 import { Tabs, TabPane } from './Tabs'
 import { List } from './List'
@@ -260,15 +262,11 @@ export const NotificationCenter = defineComponent({
       () => [props.items, props.groups] as const,
       () => {
         if (!props.manageReadState || readStateOverrides.value.size === 0) return
-        const source = (props.groups ?? [])
-          .flatMap((group) => group.items ?? [])
-          .concat(props.items ?? [])
-        const next = new Map(readStateOverrides.value)
-        for (const [id, read] of readStateOverrides.value) {
-          const item = source.find((entry) => notificationItemKey(entry.id) === id)
-          if (!item || Boolean(item.read) === read) next.delete(id)
-        }
-        readStateOverrides.value = next
+        readStateOverrides.value = reconcileNotificationReadOverrides(
+          readStateOverrides.value,
+          props.items,
+          props.groups
+        )
       }
     )
 
@@ -763,7 +761,7 @@ export const NotificationCenter = defineComponent({
         {
           ...attrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: (attrs.role as string | undefined) ?? 'region',
           'aria-busy': props.loading ? 'true' : undefined,
           'aria-label': ariaLabel,

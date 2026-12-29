@@ -48,10 +48,13 @@ export const QRCode = forwardRef<HTMLDivElement, QRCodeProps>(function QRCode(
     [config.locale, locale]
   )
   const labels = useMemo(() => getQRCodeLabels(mergedLocale), [mergedLocale])
-  const encoded = useMemo(() => resolveQRMatrix(value, errorLevel), [value, errorLevel])
-  const failed = !encoded.ok
-  const matrix = encoded.ok ? encoded.matrix : []
-  const viewBox = qrViewBoxSize(matrix.length || 1)
+  const encoded = useMemo(() => {
+    const result = resolveQRMatrix(value, errorLevel)
+    if (!result.ok) return null
+    return { moduleCount: result.matrix.length, darkPath: qrDarkModulesPath(result.matrix) }
+  }, [value, errorLevel])
+  const failed = !encoded
+  const viewBox = qrViewBoxSize(encoded?.moduleCount || 1)
   const scannedText = labels.scannedText
   const iconPath = typeof icon === 'string' ? icon : undefined
   const iconNode = typeof icon === 'string' ? null : icon
@@ -102,7 +105,7 @@ export const QRCode = forwardRef<HTMLDivElement, QRCodeProps>(function QRCode(
           aria-hidden="true"
           className="block h-full w-full">
           <rect width={viewBox} height={viewBox} fill={bgColor} />
-          {encoded.ok ? <path d={qrDarkModulesPath(matrix)} fill={color} /> : null}
+          {encoded ? <path d={encoded.darkPath} fill={color} /> : null}
           {iconPath ? (
             <path
               d={iconPath}

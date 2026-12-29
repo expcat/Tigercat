@@ -15,6 +15,7 @@ import {
   type TigerThemeScope
 } from '@expcat/tigercat-core'
 import type { ThemePreset } from '@expcat/tigercat-core'
+import { trackThemeStyleWrites } from '../utils/theme-helpers'
 
 function clearRootState(): void {
   document.documentElement.removeAttribute('style')
@@ -301,6 +302,258 @@ describe('themes/manager — theme scope', () => {
       expect(document.documentElement.getAttribute('data-tiger-theme')).toBe('outside')
       expect(document.documentElement.getAttribute('data-tiger-theme-scope')).toBe(outerScopeId)
       expect(document.documentElement.classList.contains('dark')).toBe(true)
+    })
+
+    it('removes empty class and style on dispose unless present before first apply', () => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      try {
+        const cleanOuter = host.outerHTML
+        const fresh = createTigerThemeScope({ root: host, theme: 'vibrant', colorScheme: 'dark' })
+        fresh.apply()
+        fresh.dispose()
+        expect(host.hasAttribute('class')).toBe(false)
+        expect(host.hasAttribute('style')).toBe(false)
+        expect(host.outerHTML).toBe(cleanOuter)
+
+        host.setAttribute('class', '')
+        const withEmptyClass = createTigerThemeScope({
+          root: host,
+          theme: 'vibrant',
+          colorScheme: 'dark'
+        })
+        try {
+          withEmptyClass.apply()
+        } finally {
+          withEmptyClass.dispose()
+        }
+        expect(host.getAttribute('class')).toBe('')
+        expect(host.hasAttribute('style')).toBe(false)
+
+        const iframe = document.createElement('iframe')
+        document.body.append(iframe)
+        try {
+          const ihtml = iframe.contentDocument!.documentElement
+          const iframeBefore = ihtml.outerHTML
+          const crossDoc = createTigerThemeScope({
+            root: ihtml,
+            theme: 'vibrant',
+            colorScheme: 'dark'
+          })
+          try {
+            crossDoc.apply()
+          } finally {
+            crossDoc.dispose()
+          }
+          expect(ihtml.outerHTML).toBe(iframeBefore)
+        } finally {
+          iframe.remove()
+        }
+      } finally {
+        host.remove()
+      }
+    })
+
+    it.each(['AB', 'BA'])('does not restore stale peer markers when scopes dispose %s', (order) => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const a = createTigerThemeScope({ root: host, theme: 'vibrant', colorScheme: 'dark' })
+      const b = createTigerThemeScope({ root: host, theme: 'modern', colorScheme: 'light' })
+      try {
+        const before = host.outerHTML
+        a.apply()
+        const scopeA = host.getAttribute('data-tiger-theme-scope')
+        b.apply()
+        const scopeB = host.getAttribute('data-tiger-theme-scope')
+        expect(scopeB).not.toBe(scopeA)
+
+        const first = order === 'AB' ? a : b
+        const second = order === 'AB' ? b : a
+        first.dispose()
+        if (order === 'AB') {
+          expect(host.getAttribute('data-tiger-theme-scope')).toBe(scopeB)
+        } else {
+          expect(host.getAttribute('data-tiger-theme-scope')).toBe(scopeA)
+        }
+        second.dispose()
+
+        expect(host.outerHTML).toBe(before)
+      } finally {
+        a.dispose()
+        b.dispose()
+        expect(host.querySelectorAll('style[data-tiger-theme-style]')).toHaveLength(0)
+        host.remove()
+      }
+    })
+
+    it('switches to auto using a living peer current scheme instead of an old snapshot', () => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = host
+      const a = createTigerThemeScope({ root, theme: 'vibrant', colorScheme: 'dark' })
+      const b = createTigerThemeScope({ root, theme: 'modern', colorScheme: 'dark' })
+      try {
+        a.apply()
+        b.apply()
+        a.setColorScheme('light')
+        b.setColorScheme('auto')
+        expect(root.getAttribute('data-tiger-color-scheme')).toBe('light')
+        expect(root.classList.contains('dark')).toBe(false)
+        expect(root.style.colorScheme).toBe('light')
+      } finally {
+        b.dispose()
+        a.dispose()
+        host.remove()
+      }
+    })
+
+    it('cleans empty class and style after scopes using auto dispose', () => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const before = host.outerHTML
+      const a = createTigerThemeScope({ root: host, theme: 'vibrant', colorScheme: 'dark' })
+      const b = createTigerThemeScope({ root: host, theme: 'modern', colorScheme: 'dark' })
+      try {
+        a.apply()
+        b.apply()
+        a.setColorScheme('light')
+        b.setColorScheme('auto')
+        b.dispose()
+        a.dispose()
+      } finally {
+        b.dispose()
+        a.dispose()
+        host.remove()
+      }
+      expect(host.outerHTML).toBe(before)
+      expect(host.getAttribute('data-tiger-theme-scope')).toBeNull()
+      expect(host.hasAttribute('class')).toBe(false)
+      expect(host.hasAttribute('style')).toBe(false)
+    })
+
+    it('keeps an external light scheme when a non-current owner with the same stamp disposes', () => {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const a = createTigerThemeScope({ root: host, theme: 'vibrant', colorScheme: 'light' })
+      const b = createTigerThemeScope({ root: host, theme: 'modern', colorScheme: 'dark' })
+      try {
+        a.apply()
+        b.apply()
+        host.setAttribute('data-tiger-color-scheme', 'light')
+        host.style.colorScheme = 'light'
+        host.classList.remove('dark')
+        a.dispose()
+        expect(host.getAttribute('data-tiger-color-scheme')).toBe('light')
+        expect(host.style.colorScheme).toBe('light')
+        expect(host.classList.contains('dark')).toBe(false)
+      } finally {
+        a.dispose()
+        b.dispose()
+        host.remove()
+      }
+    })
+
+    it.each(['colorSchemeStyle', 'darkAndStyle'] as const)(
+      'keeps partial external edits (%s) when a non-current owner disposes',
+      (edit) => {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const a = createTigerThemeScope({ root: host, theme: 'vibrant', colorScheme: 'light' })
+        const b = createTigerThemeScope({ root: host, theme: 'modern', colorScheme: 'dark' })
+        try {
+          a.apply()
+          b.apply()
+          host.style.colorScheme = 'light'
+          if (edit === 'darkAndStyle') host.classList.remove('dark')
+          const afterEdit = {
+            dark: host.classList.contains('dark'),
+            style: host.style.colorScheme,
+            attr: host.getAttribute('data-tiger-color-scheme')
+          }
+          a.dispose()
+          expect({
+            dark: host.classList.contains('dark'),
+            style: host.style.colorScheme,
+            attr: host.getAttribute('data-tiger-color-scheme')
+          }).toEqual(afterEdit)
+        } finally {
+          a.dispose()
+          b.dispose()
+          host.remove()
+        }
+      }
+    )
+
+    it('keeps an external light scheme when latest stamped peers dispose before an auto root owner', () => {
+      const host = document.createElement('div')
+      host.setAttribute('data-tiger-color-scheme', 'dark')
+      host.setAttribute('class', 'dark')
+      host.setAttribute('style', 'color-scheme: dark;')
+      document.body.append(host)
+      const a = createTigerThemeScope({ root: host, theme: 'vibrant', colorScheme: 'light' })
+      const b = createTigerThemeScope({ root: host, theme: 'modern', colorScheme: 'dark' })
+      const c = createTigerThemeScope({ root: host, theme: 'default', colorScheme: 'auto' })
+      try {
+        a.apply()
+        b.apply()
+        c.apply()
+        host.setAttribute('data-tiger-color-scheme', 'light')
+        host.style.colorScheme = 'light'
+        host.classList.remove('dark')
+        b.dispose()
+        a.dispose()
+        expect(host.getAttribute('data-tiger-color-scheme')).toBe('light')
+        expect(host.style.colorScheme).toBe('light')
+        expect(host.classList.contains('dark')).toBe(false)
+        c.dispose()
+        expect(host.getAttribute('data-tiger-color-scheme')).toBe('light')
+        expect(host.style.colorScheme).toBe('light')
+        expect(host.classList.contains('dark')).toBe(false)
+      } finally {
+        a.dispose()
+        b.dispose()
+        c.dispose()
+        host.remove()
+      }
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // setThemeAndColorScheme
+  // -------------------------------------------------------------------------
+
+  describe('setThemeAndColorScheme', () => {
+    it('switches theme and color scheme with one stylesheet write', () => {
+      const events: ThemeChangeEvent[] = []
+      ThemeManager.onChange((event) => events.push(event))
+      const writes = trackThemeStyleWrites()
+
+      ThemeManager.setThemeAndColorScheme!('vibrant', 'dark')
+
+      const scopeId = document.documentElement.getAttribute('data-tiger-theme-scope')
+      expect(writes()).toEqual([scopeId])
+      expect(events).toHaveLength(1)
+      expect(ThemeManager.getCurrentTheme()).toBe('vibrant')
+      expect(ThemeManager.getColorScheme()).toBe('dark')
+      expect(ThemeManager.getResolvedColorScheme()).toBe('dark')
+      expect(document.documentElement.classList.contains('dark')).toBe(true)
+      expect(scopeCss()).toContain(`--tiger-primary:${vibrantTheme.light.colors?.primary}`)
+    })
+
+    it('keeps the current theme and still applies the scheme for an unregistered theme', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const writes = trackThemeStyleWrites()
+
+      ThemeManager.setThemeAndColorScheme!('never-registered', 'dark')
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('"never-registered" is not registered')
+      )
+      expect(writes()).toHaveLength(1)
+      expect(ThemeManager.getCurrentTheme()).toBe('default')
+      expect(ThemeManager.getColorScheme()).toBe('dark')
+      expect(ThemeManager.getResolvedColorScheme()).toBe('dark')
+      warnSpy.mockRestore()
     })
   })
 

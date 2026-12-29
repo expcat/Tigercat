@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   builtinRichTextEngine,
   createBuiltinRichTextEngine,
-  defaultToolbar,
+  createDefaultRichTextToolbar,
+  getRichTextEditorLabels,
   richTextHtmlToMode,
   richTextModeToHtml,
   type RichTextEngineMountContext,
@@ -24,7 +25,7 @@ function makeContext(overrides: Partial<RichTextEngineMountContext> = {}): {
     readOnly: false,
     disabled: false,
     placeholder: undefined,
-    toolbar: defaultToolbar,
+    toolbar: createDefaultRichTextToolbar(getRichTextEditorLabels()),
     notifyChange(html) {
       changes.push(html)
     },
@@ -356,10 +357,36 @@ describe('rich-text-engine', () => {
   })
 
   describe('image paste lifecycle', () => {
-    const flushReader = (): Promise<void> =>
-      new Promise((resolve) => {
-        setTimeout(resolve, 20)
+    // FileReader.DONE is 2 (happy-dom does not expose the static DONE constant).
+    const READER_DONE = 2
+    const waitOptions = { timeout: 1000, interval: 10 }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    // Spies without replacing the implementation so tests can observe the real
+    // FileReader instance created by the engine.
+    const trackReaders = () => vi.spyOn(FileReader.prototype, 'readAsDataURL')
+
+    type ReaderSpy = ReturnType<typeof trackReaders>
+
+    // Negative race guard: never vi.waitFor on `toHaveLength(0)` / `toBe(0)`
+    // because those hold immediately at t=0 and would return before FileReader
+    // finishes. Instead, first wait positively for the reader to reach DONE
+    // (load or abort/loadend has terminated its async lifecycle), then keep a
+    // 30 ms observation window (>= original 20 ms, do not shorten) so any
+    // un-cancelled late load or queued timer still fires before we assert zero.
+    const settleReadersForNegativeCheck = async (readers: ReaderSpy): Promise<void> => {
+      await vi.waitFor(() => {
+        expect(readers).toHaveBeenCalledTimes(1)
+        const reader = readers.mock.contexts[0]
+        expect(reader.readyState).toBe(READER_DONE)
+      }, waitOptions)
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 30)
       })
+    }
 
     function pasteBitmap(element: HTMLElement): void {
       const file = new File([new Uint8Array([137, 80, 78, 71])], 'tiny.png', {
@@ -376,18 +403,20 @@ describe('rich-text-engine', () => {
       const { ctx, changes } = makeContext()
       instance = builtinRichTextEngine.create(ctx)
       pasteBitmap(ctx.element)
-      await flushReader()
-      expect(ctx.element.querySelectorAll('img')).toHaveLength(1)
-      expect(changes).toHaveLength(1)
+      await vi.waitFor(() => {
+        expect(ctx.element.querySelectorAll('img')).toHaveLength(1)
+        expect(changes).toHaveLength(1)
+      }, waitOptions)
     })
 
     it('ignores a late load after destroy', async () => {
       const { ctx, changes } = makeContext()
       instance = builtinRichTextEngine.create(ctx)
+      const readers = trackReaders()
       pasteBitmap(ctx.element)
       instance.destroy()
       instance = null
-      await flushReader()
+      await settleReadersForNegativeCheck(readers)
       expect(ctx.element.querySelectorAll('img')).toHaveLength(0)
       expect(changes).toHaveLength(0)
     })
@@ -395,10 +424,11 @@ describe('rich-text-engine', () => {
     it('stays cancelled when read-only turns off again before the load', async () => {
       const { ctx, changes } = makeContext()
       instance = builtinRichTextEngine.create(ctx)
+      const readers = trackReaders()
       pasteBitmap(ctx.element)
       instance.setReadOnly(true, false)
       instance.setReadOnly(false, false)
-      await flushReader()
+      await settleReadersForNegativeCheck(readers)
       expect(ctx.element.querySelectorAll('img')).toHaveLength(0)
       expect(changes).toHaveLength(0)
     })
@@ -406,9 +436,10 @@ describe('rich-text-engine', () => {
     it('ignores a late load after setValue replaced the content', async () => {
       const { ctx, changes } = makeContext()
       instance = builtinRichTextEngine.create(ctx)
+      const readers = trackReaders()
       pasteBitmap(ctx.element)
       instance.setValue('<p>Replaced</p>')
-      await flushReader()
+      await settleReadersForNegativeCheck(readers)
       expect(ctx.element.innerHTML).toBe('<p>Replaced</p>')
       expect(ctx.element.querySelectorAll('img')).toHaveLength(0)
       expect(changes).toHaveLength(0)

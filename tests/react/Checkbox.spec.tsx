@@ -12,11 +12,7 @@ import { Checkbox } from '@expcat/tigercat-react/Checkbox'
 import { CheckboxGroup } from '@expcat/tigercat-react/CheckboxGroup'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import {
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 const getBox = (container: HTMLElement) =>
   container.querySelector('input[type="checkbox"]') as HTMLInputElement
@@ -412,7 +408,7 @@ describe('Checkbox', () => {
     })
 
     it('reads FormItem array values on CheckboxGroup', () => {
-      const { container } = render(
+      const { container, getByRole, getByText } = render(
         <Form value={{ tags: ['a'] }}>
           <FormItem name="tags" label="Tags">
             <CheckboxGroup>
@@ -422,6 +418,11 @@ describe('Checkbox', () => {
           </FormItem>
         </Form>
       )
+      const group = getByRole('group', { name: 'Tags' })
+      const label = getByText('Tags', { selector: 'label' })
+      expect(label).not.toHaveAttribute('for')
+      expect(label.id).toBeTruthy()
+      expect(group).toHaveAttribute('aria-labelledby', label.id)
       const boxes = getBoxes(container)
       expect(boxes[0]?.checked).toBe(true)
       expect(boxes[1]?.checked).toBe(false)

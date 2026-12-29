@@ -14,7 +14,6 @@ import {
   classNames,
   anchorNestedListClasses,
   createAnchorObserver,
-  createSectionScrollModel,
   sectionScrollBehavior,
   createProgrammaticScrollLock,
   findAnchorLinkElement,
@@ -32,12 +31,12 @@ import {
   resolveActiveAnchorHref,
   resolveAnchorScrollContainer,
   resolveLinkAddress,
-  resolveScrollRoot,
   scrollToAnchor,
   shouldHandleAnchorClick,
   sortAnchorHrefsByDocumentOrder,
   type AnchorDirection,
   type AnchorProps as CoreAnchorProps,
+  type ProgrammaticScrollLock,
   type TigerLocale,
   type TigerLocaleAnchor
 } from '@expcat/tigercat-core'
@@ -182,7 +181,13 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
   onChangeRef.current = onChange
   const resolveContainer = () =>
     resolveAnchorScrollContainer(getContainerRef.current, anchorRef.current)
-  const scrollLockRef = useRef(createProgrammaticScrollLock(() => resolveContainer()))
+  const scrollLockRef = useRef<ProgrammaticScrollLock | null>(null)
+  const getScrollLock = useCallback((): ProgrammaticScrollLock => {
+    if (!scrollLockRef.current) {
+      scrollLockRef.current = createProgrammaticScrollLock(() => resolveContainer())
+    }
+    return scrollLockRef.current
+  }, [])
 
   const config = useTigerConfig()
   const mergedLocale = useMemo(
@@ -228,7 +233,12 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
 
   const handleLinkClick = useCallback(
     (href: string, event: React.MouseEvent, targetAttr?: string) => {
-      const hasTargetElement = Boolean(getAnchorTargetElement(href))
+      const container = resolveContainer()
+      const doc =
+        container && (container as Window).window === container
+          ? (container as Window).document
+          : ((container as HTMLElement | null)?.ownerDocument ?? null)
+      const hasTargetElement = Boolean(getAnchorTargetElement(href, doc))
       const canHandle = shouldHandleAnchorClick(event.nativeEvent, {
         target: targetAttr,
         hasTargetElement
@@ -243,11 +253,11 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
       if (!canHandle) return
       event.preventDefault()
       const finalHref = applyActive(href)
-      scrollLockRef.current.lock()
+      getScrollLock().lock()
       scrollTo(finalHref)
-      replaceAnchorHash(finalHref)
+      replaceAnchorHash(finalHref, doc)
     },
-    [applyActive, onClick, scrollTo]
+    [applyActive, getScrollLock, onClick, scrollTo]
   )
 
   // Re-resolve the highlight when the consumer's getCurrentAnchor changes
@@ -258,30 +268,81 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
     applyActive(activeLinkRef.current)
   }, [getCurrentAnchor, applyActive])
 
-  const resolved = resolveScrollRoot(getContainer, { from: anchorRef.current })
-  const resolvedKey = resolved.isWindow ? 'window' : resolved.target
+  const observerStopRef = useRef<(() => void) | null>(null)
+  const boundObserverRef = useRef<{
+    target: Window | Element
+    bounds: number
+    links: string[]
+    scrollOffset: number
+  } | null>(null)
+  const observerUnmountedRef = useRef(false)
+  const initialObserverPendingRef = useRef(true)
+  const syncObserverRef = useRef<() => void>(() => {})
 
-  useEffect(() => {
+  syncObserverRef.current = () => {
+    initialObserverPendingRef.current = false
     const container = resolveContainer()
-    const root = container === window ? null : (container as Element)
-    const stop = createAnchorObserver(links, {
+    const isWin = Boolean(container && (container as Window).window === container)
+    const target = isWin ? (container as Window) : (container as Element)
+    const prev = boundObserverRef.current
+    const sameLinks =
+      prev !== null &&
+      prev.links.length === links.length &&
+      prev.links.every((href, index) => href === links[index])
+    if (
+      observerStopRef.current &&
+      prev &&
+      prev.target === target &&
+      prev.bounds === bounds &&
+      sameLinks &&
+      prev.scrollOffset === scrollOffset
+    ) {
+      return
+    }
+    observerStopRef.current?.()
+    const rootWindow = isWin
+      ? (target as Window)
+      : ((target as Element).ownerDocument?.defaultView ?? null)
+    const root = isWin ? null : (target as Element)
+    boundObserverRef.current = { target, bounds, links, scrollOffset }
+    observerStopRef.current = createAnchorObserver(links, {
       offsetTop: scrollOffset,
       bounds,
       root,
+      rootWindow,
       onChange: (newActiveLink) => {
-        if (scrollLockRef.current.isLocked()) return
+        if (scrollLockRef.current?.isLocked()) return
         applyActive(newActiveLink)
       }
     })
-    return () => {
-      stop()
-    }
-  }, [bounds, links, scrollOffset, resolvedKey, applyActive])
+  }
 
   useEffect(() => {
-    const scrollLock = scrollLockRef.current
+    if (initialObserverPendingRef.current) {
+      queueMicrotask(() => {
+        if (!observerUnmountedRef.current && initialObserverPendingRef.current) {
+          syncObserverRef.current()
+        }
+      })
+      return
+    }
+    syncObserverRef.current()
+  })
+
+  useEffect(() => {
+    observerUnmountedRef.current = false
     return () => {
-      scrollLock.dispose()
+      observerUnmountedRef.current = true
+      observerStopRef.current?.()
+      observerStopRef.current = null
+      boundObserverRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      scrollLockRef.current?.dispose()
+      scrollLockRef.current = null
     }
   }, [])
 
@@ -323,10 +384,10 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
     [activeLink, orientation, registerLink, unregisterLink, handleLinkClick]
   )
 
-  const sectionModel = useMemo(
-    () => createSectionScrollModel({ activeHref: activeLink }),
-    [activeLink]
-  )
+  const sectionBehavior = useMemo(() => {
+    void activeLink
+    return sectionScrollBehavior()
+  }, [activeLink])
 
   const nav = (
     <nav
@@ -335,8 +396,8 @@ export const Anchor = forwardRef<AnchorHandle, AnchorProps>(function Anchor(
       className={wrapperClasses}
       style={style}
       aria-label={navLabel}
-      data-tiger-section-behavior={sectionScrollBehavior(sectionModel.reducedMotion)}
-      data-tiger-section-active={sectionModel.activeHref}>
+      data-tiger-section-behavior={sectionBehavior}
+      data-tiger-section-active={activeLink}>
       {showInk && (
         <div className={getAnchorInkContainerClasses(orientation)}>
           <div ref={inkRef} className={getAnchorInkActiveClasses(orientation)} />

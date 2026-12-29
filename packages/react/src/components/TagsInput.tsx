@@ -20,6 +20,7 @@ import {
   resolveTagsPaste,
   shouldSubmitNativeField,
   runShakeAnimation,
+  isHTMLElement,
   type TagsInputProps as CoreTagsInputProps
 } from '@expcat/tigercat-core'
 import { useControlledState } from '../hooks/useControlledState'
@@ -236,7 +237,8 @@ export const TagsInput = forwardRef<HTMLInputElement, TagsInputProps>(function T
       return
     }
     const result = commitCandidates(pasted.candidates, pasted.pending)
-    setInputText(result.pending)
+    const fallback = pasted.pending || (pasted.candidates.at(-1) ?? '')
+    setInputText(result.added.length > 0 ? pasted.pending : result.pending || fallback)
   }
 
   const handleBlur = (event: React.FocusEvent<HTMLInputElement>) => {
@@ -267,7 +269,7 @@ export const TagsInput = forwardRef<HTMLInputElement, TagsInputProps>(function T
   const handleContainerClick = (event: React.MouseEvent<HTMLDivElement>) => {
     onClick?.(event)
     if (event.defaultPrevented) return
-    if (!(event.target instanceof HTMLButtonElement)) focusInput()
+    if (!(isHTMLElement(event.target) && event.target.tagName === 'BUTTON')) focusInput()
   }
 
   const handleClose = (index: number, event: React.MouseEvent<HTMLButtonElement>) => {

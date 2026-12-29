@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import React, { createRef, useState } from 'react'
+import React, { createRef } from 'react'
 import { Signature, type SignatureRef } from '@expcat/tigercat-react/Signature'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Form } from '@expcat/tigercat-react/Form'
@@ -124,6 +124,7 @@ describe('Signature', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(onChange.mock.calls[0][0]).toContain('data:image/svg+xml')
+    expect(onChange.mock.calls[0][1].strokes[0].points).toHaveLength(2)
     expect(onChange.mock.calls[0][1]).toMatchObject({ empty: false, exportType: 'image/png' })
   })
 
@@ -146,24 +147,13 @@ describe('Signature', () => {
 
   it('does not draw while readOnly and stays focusable', () => {
     const onChange = vi.fn()
-    const { container } = render(<Signature readOnly value={sampleValue} onChange={onChange} />)
-
-    drawSignature(pad())
-
-    expect(onChange).not.toHaveBeenCalled()
-    expect(pad()).toHaveAttribute('aria-readonly', 'true')
-    expect(pad()).not.toHaveAttribute('aria-disabled')
-    expect(pad()).toHaveAttribute('tabIndex', '0')
-  })
-
-  it('stays focusable when readOnly', () => {
-    const onChange = vi.fn()
     render(<Signature readOnly value={sampleValue} onChange={onChange} />)
 
     drawSignature(pad())
 
     expect(onChange).not.toHaveBeenCalled()
     expect(pad()).toHaveAttribute('aria-readonly', 'true')
+    expect(pad()).not.toHaveAttribute('aria-disabled')
     expect(pad()).toHaveAttribute('tabIndex', '0')
   })
 
@@ -293,7 +283,14 @@ describe('Signature', () => {
 
     fireEvent.pointerDown(pad(), { pointerId: 1, clientX: 10, clientY: 20 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 30, clientY: 40 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 2, clientX: 90, clientY: 60 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 140, clientY: 80 })
+    expect(onChange.mock.calls[0][1].strokes[0].points).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+      { x: 140, y: 80 }
+    ])
+    expect(onEnd.mock.calls[0][0]).toEqual(onChange.mock.calls[0][1])
 
     expect(onBegin).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledTimes(1)
@@ -403,6 +400,79 @@ describe('Signature', () => {
       </ConfigProvider>
     )
     expect(screen.getByRole('textbox', { name: jaJP.signature?.ariaLabel })).toBeInTheDocument()
+  })
+
+  it('uses labels.clearText unless a non-blank clearText prop overrides it', () => {
+    const onClear = vi.fn()
+    const { rerender } = render(
+      <Signature defaultValue={sampleValue} labels={{ clearText: 'Erase' }} onClear={onClear} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
+    expect(onClear).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: enUS.common.clearText })).not.toBeInTheDocument()
+
+    rerender(<Signature labels={{ clearText: 'Erase' }} clearText="Wipe" />)
+    expect(screen.getByRole('button', { name: 'Wipe' })).toBeInTheDocument()
+
+    rerender(<Signature labels={{ clearText: 'Erase' }} clearText="  " />)
+    expect(screen.getByRole('button', { name: 'Erase' })).toBeInTheDocument()
+  })
+
+  it('falls back to localized defaults when labels.ariaLabel and labels.undoText are whitespace', async () => {
+    for (const blank of [' ', '\t\n ', '\u00a0']) {
+      const { container, unmount } = render(
+        <Signature labels={{ ariaLabel: blank, undoText: blank }} />
+      )
+      await expectNoA11yViolations(container)
+      const canvas = screen.getByRole('textbox')
+      expect(canvas).toHaveAttribute('aria-label', enUS.signature.ariaLabel)
+      expect(canvas.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+      const buttons = container.querySelectorAll('button')
+      expect(buttons[0]?.textContent?.trim()).toBe(enUS.signature.undoText)
+      unmount()
+    }
+
+    render(
+      <ConfigProvider locale={zhTW}>
+        <Signature labels={{ ariaLabel: '\t', undoText: '\u00a0' }} />
+      </ConfigProvider>
+    )
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', zhTW.signature?.ariaLabel)
+    expect(screen.getByRole('button', { name: zhTW.signature?.undoText })).toBeInTheDocument()
+  })
+
+  it('ranks non-blank top-level ariaLabel and undoText above labels while keeping label strings', () => {
+    const { container, rerender } = render(
+      <Signature
+        ariaLabel="  Top Aria  "
+        undoText="  Top Undo  "
+        labels={{ ariaLabel: ' ', undoText: '\t\n' }}
+      />
+    )
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', 'Top Aria')
+    expect(container.querySelectorAll('button')[0]?.textContent).toBe('Top Undo')
+
+    rerender(
+      <Signature
+        ariaLabel=" "
+        undoText={'\t'}
+        labels={{ ariaLabel: '  Label Aria  ', undoText: '  Label Undo  ' }}
+      />
+    )
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', '  Label Aria  ')
+    expect(container.querySelectorAll('button')[0]?.textContent).toBe('  Label Undo  ')
+
+    rerender(
+      <Signature
+        ariaLabel="  "
+        undoText="\n"
+        labels={{ ariaLabel: ' ', undoText: ' ' }}
+        aria-labelledby="external-label"
+      />
+    )
+    const labelledCanvas = screen.getByRole('textbox')
+    expect(labelledCanvas).not.toHaveAttribute('aria-label')
+    expect(labelledCanvas).toHaveAttribute('aria-labelledby', 'external-label')
   })
 
   describe('Accessibility', () => {

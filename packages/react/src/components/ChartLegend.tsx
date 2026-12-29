@@ -9,6 +9,7 @@ import {
   type ChartLegendProps as CoreChartLegendProps
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export interface ChartLegendProps
   extends
@@ -76,7 +77,7 @@ export const ChartLegend: React.FC<ChartLegendProps> = ({
       if (!interactive) return
       if (
         event &&
-        event.relatedTarget instanceof Node &&
+        isNodeOfAnyRealm(event.relatedTarget) &&
         event.currentTarget.contains(event.relatedTarget)
       ) {
         return

@@ -4,7 +4,9 @@ import {
   h,
   inject,
   nextTick,
+  onBeforeUnmount,
   ref,
+  shallowRef,
   useId,
   watch,
   type CSSProperties,
@@ -16,6 +18,7 @@ import type {
   FloatingPlacement,
   InputStatus,
   MentionOption,
+  MentionQuery,
   MentionsFilterOption,
   TigerLocale
 } from '@expcat/tigercat-core'
@@ -62,7 +65,14 @@ import {
   runShakeAnimation,
   shouldOpenMentions
 } from '@expcat/tigercat-core'
+import { fixedPickerViewportClasses } from '../../../core/src/internal/fixed-picker-viewport'
+import {
+  createMentionPointerActivity,
+  getRefreshedMentionIndex,
+  isSameMentionQuery
+} from '../../../core/src/internal/mentions-activity'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { useFixedListWindow } from './internal/useFixedListWindow'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
@@ -163,16 +173,17 @@ export const Mentions = defineComponent({
       props.defaultValue
     const localValue = ref(initialValue ?? '')
     const localOpen = ref(props.defaultOpen)
-    const query = ref('')
+    const mention = shallowRef<MentionQuery | null>(null)
     const activeIndex = ref(-1)
-    const mentionStartPos = ref(-1)
-    const mentionSnapshot = ref<ReturnType<typeof readMentionSnapshot>>(null)
-    const mentionEndPos = ref(-1)
-    const mentionPrefix = ref('@')
+    let mentionSnapshot: ReturnType<typeof readMentionSnapshot> = null
+    let pendingInput: { text: string; cursor: number } | null = null
     const dismissed = ref(false)
     const liveText = ref(initialValue ?? '')
     const textareaRef = ref<HTMLTextAreaElement | null>(null)
     const dropdownRef = ref<HTMLDivElement | null>(null)
+    const pointerActivity = createMentionPointerActivity()
+    onBeforeUnmount(pointerActivity.reset)
+    let previousQueryWasLive = false
 
     const currentValue = computed(() =>
       props.modelValue !== undefined
@@ -180,6 +191,9 @@ export const Mentions = defineComponent({
         : typeof formValue.value === 'string'
           ? formValue.value
           : localValue.value
+    )
+    const isValueControlled = computed(
+      () => props.modelValue !== undefined || typeof formValue.value === 'string'
     )
     const isOpen = computed(() => (props.open !== undefined ? props.open : localOpen.value))
     const inGroup = computed(() => inputGroup != null)
@@ -190,37 +204,25 @@ export const Mentions = defineComponent({
     const effectiveDisabled = computed(
       () => props.disabled || (formItemControl?.disabled.value ?? false)
     )
+    const query = computed(() => mention.value?.query ?? '')
     const filteredOptions = computed(() =>
       filterMentionOptions(props.options, query.value, props.filterOption)
     )
+    const virtualizeMentions = computed(() =>
+      shouldVirtualizeAutoCompleteList(
+        filteredOptions.value.length,
+        props.listHeight,
+        effectiveSize.value
+      )
+    )
     const mentionWindow = useFixedListWindow({
-      enabled: () =>
-        shouldVirtualizeAutoCompleteList(
-          filteredOptions.value.length,
-          props.listHeight,
-          effectiveSize.value
-        ),
+      enabled: () => virtualizeMentions.value,
       activeIndex: () => activeIndex.value,
       itemHeight: () => getAutoCompleteVirtualItemHeight(effectiveSize.value),
       viewport: () => props.listHeight,
       count: () => filteredOptions.value.length
     })
-    const expanded = computed(
-      () =>
-        isOpen.value &&
-        shouldOpenMentions({
-          query:
-            mentionStartPos.value >= 0
-              ? {
-                  query: query.value,
-                  startPos: mentionStartPos.value,
-                  prefix: mentionPrefix.value
-                }
-              : null,
-          filteredCount: filteredOptions.value.length,
-          loading: props.loading
-        })
-    )
+    const expanded = computed(() => isOpen.value && shouldOpenMentions({ query: mention.value }))
     const activeError = computed(() => status.value === 'error' && !!props.errorMessage)
     const isReadOnly = computed(() => Boolean(props.readOnly))
     const composing = ref(false)
@@ -269,14 +271,14 @@ export const Mentions = defineComponent({
       { flush: 'post' }
     )
 
-    function setOpen(next: boolean) {
+    function setOpen(next: boolean, notify = true) {
       if (next === isOpen.value) return
       if (props.open === undefined) localOpen.value = next
-      emit('update:open', next)
+      if (notify) emit('update:open', next)
     }
 
     function commitValue(next: string, caret?: number) {
-      const controlled = props.modelValue !== undefined || typeof formValue.value === 'string'
+      const controlled = isValueControlled.value
       const changed = next !== currentValue.value
       if (!controlled) {
         liveText.value = next
@@ -295,7 +297,6 @@ export const Mentions = defineComponent({
           if (textarea && textarea.value !== shown) {
             textarea.value = shown
           }
-          if (shown !== next && !dismissed.value) syncFromField(textarea)
         })
       }
       if (caret !== undefined) {
@@ -307,74 +308,79 @@ export const Mentions = defineComponent({
       }
     }
 
-    function applyQuery(text: string, cursor: number) {
-      const result = extractMentionQuery(text, cursor, props.prefix)
-      if (result) {
-        mentionEndPos.value = cursor
-        mentionSnapshot.value = { ...result, text, cursor }
-        if (
-          mentionStartPos.value === result.startPos &&
-          mentionPrefix.value === result.prefix &&
-          query.value === result.query
-        ) {
-          return
-        }
-        mentionStartPos.value = result.startPos
-        mentionPrefix.value = result.prefix
-        query.value = result.query
-        emit('search', result.query, result.prefix)
-        const nextFiltered = filterMentionOptions(props.options, result.query, props.filterOption)
-        setOpen(
-          shouldOpenMentions({
-            query: result,
-            filteredCount: nextFiltered.length,
-            loading: props.loading
-          })
-        )
-        activeIndex.value = getInitialMentionsActiveIndex(nextFiltered)
-        return
-      }
-      mentionStartPos.value = -1
-      mentionEndPos.value = -1
-      mentionSnapshot.value = null
-      query.value = ''
-      setOpen(false)
-      activeIndex.value = -1
+    function applyQuery(snapshot: ReturnType<typeof readMentionSnapshot>, notify = true) {
+      const sameQuery = snapshot && isSameMentionQuery(mentionSnapshot, snapshot)
+      mentionSnapshot = snapshot
+      if (sameQuery) return
+      mention.value = snapshot
+      if (snapshot && notify) emit('search', snapshot.query, snapshot.prefix)
+      setOpen(shouldOpenMentions({ query: snapshot }), notify)
     }
+
+    watch(
+      currentValue,
+      (text) => {
+        if (dismissed.value || isReadOnly.value) return
+        const pending = pendingInput
+        if (!pending && (!mentionSnapshot || mentionSnapshot.text === text)) return
+        pendingInput = null
+        const cursor = pending?.text === text ? pending.cursor : textareaRef.value?.selectionStart
+        applyQuery(readMentionSnapshot(text, cursor ?? text.length, props.prefix), false)
+      },
+      { flush: 'post' }
+    )
 
     watch(
       () => [props.options, props.loading] as const,
       () => {
         if (dismissed.value) return
         const textarea = textareaRef.value
-        const text = textarea?.value ?? currentValue.value
-        const result = extractMentionQuery(
-          text,
-          textarea?.selectionStart ?? text.length,
-          props.prefix
-        )
-        if (!result) return
-        const nextFiltered = filterMentionOptions(props.options, result.query, props.filterOption)
-        setOpen(
-          shouldOpenMentions({
-            query: result,
-            filteredCount: nextFiltered.length,
-            loading: props.loading
-          })
-        )
+        const text = currentValue.value
+        const result =
+          textarea && textarea.value !== text
+            ? mention.value
+            : extractMentionQuery(text, textarea?.selectionStart ?? text.length, props.prefix)
+        if (result) setOpen(shouldOpenMentions({ query: result }))
       }
     )
 
-    watch([filteredOptions, isOpen], () => {
-      if (!isOpen.value) return
-      const current = filteredOptions.value[activeIndex.value]
-      if (!current || current.disabled) {
-        activeIndex.value = getInitialMentionsActiveIndex(filteredOptions.value)
-      }
-    })
+    watch(
+      [filteredOptions, expanded, mention, currentValue, () => props.prefix],
+      ([options, open, session], [previousOptions, wasOpen, previousSession]) => {
+        const field = textareaRef.value
+        const live =
+          open &&
+          !!field &&
+          !!session &&
+          isSameMentionQuery(
+            extractMentionQuery(field.value, field.selectionStart, props.prefix),
+            session
+          )
+        const sameQuery = !!previousSession && isSameMentionQuery(session, previousSession)
+        const sameSession = live && previousQueryWasLive && sameQuery
+        previousQueryWasLive = live
+        if (!sameSession) pointerActivity.reset()
+        if (!sameQuery) {
+          activeIndex.value = session ? getInitialMentionsActiveIndex(options) : -1
+          return
+        }
+        if (!open || (wasOpen && previousOptions === options)) return
+        if (sameSession) {
+          pointerActivity.preserveOnRefresh(() => dropdownRef.value, previousOptions, options)
+        }
+        activeIndex.value = getRefreshedMentionIndex(
+          options,
+          activeIndex.value,
+          sameSession ? previousOptions : undefined
+        )
+      },
+      { flush: 'post' }
+    )
 
     function closeDropdown() {
       dismissed.value = true
+      pendingInput = null
+      pointerActivity.reset()
       setOpen(false)
       activeIndex.value = -1
     }
@@ -400,7 +406,7 @@ export const Mentions = defineComponent({
       const textarea = textareaRef.value
       const text = textarea?.value ?? liveText.value ?? currentValue.value
       const cursor = textarea?.selectionStart ?? text.length
-      const snapshot = readMentionSnapshot(text, cursor, props.prefix) ?? mentionSnapshot.value
+      const snapshot = readMentionSnapshot(text, cursor, props.prefix) ?? mentionSnapshot
       if (!snapshot) return
       const result = insertMention({
         text: snapshot.text,
@@ -412,9 +418,8 @@ export const Mentions = defineComponent({
       if (props.maxLength !== undefined && result.value.length > props.maxLength) return
       commitValue(result.value, result.caret)
       emit('select', option)
-      mentionStartPos.value = -1
-      mentionEndPos.value = -1
-      query.value = ''
+      mentionSnapshot = null
+      mention.value = null
       closeDropdown()
       textarea?.focus()
     }
@@ -422,32 +427,66 @@ export const Mentions = defineComponent({
     function syncFromField(field?: HTMLTextAreaElement | null) {
       const textarea = field ?? textareaRef.value
       const text = textarea?.value ?? currentValue.value
+      if (pendingInput && text !== currentValue.value) return
       const cursor = textarea?.selectionStart ?? text.length
       liveText.value = text
-      applyQuery(text, cursor)
+      applyQuery(readMentionSnapshot(text, cursor, props.prefix))
+    }
+
+    function reportRejectedQuery(
+      input: { text: string; cursor: number },
+      requested: ReturnType<typeof readMentionSnapshot>,
+      requestedOpen: boolean
+    ) {
+      if (input !== pendingInput || currentValue.value === input.text || dismissed.value) return
+      const text = currentValue.value
+      const cursor = textareaRef.value?.selectionStart ?? text.length
+      const restored = readMentionSnapshot(text, cursor, props.prefix)
+      if (restored && isSameMentionQuery(requested, restored)) return
+      if (restored) emit('search', restored.query, restored.prefix)
+      const restoredOpen = shouldOpenMentions({ query: restored })
+      if (restoredOpen !== (props.open ?? requestedOpen)) emit('update:open', restoredOpen)
     }
 
     function handleInput(event: Event) {
       if (effectiveDisabled.value || isReadOnly.value) return
       dismissed.value = false
       const target = event.target as HTMLTextAreaElement
-      liveText.value = target.value
-      commitValue(target.value)
-      applyQuery(target.value, target.selectionStart ?? target.value.length)
+      const text = target.value
+      const cursor = target.selectionStart
+      const snapshot = readMentionSnapshot(text, cursor, props.prefix)
+      const pending =
+        isValueControlled.value && text !== currentValue.value ? { text, cursor } : null
+      pendingInput = pending
+      liveText.value = text
+      commitValue(text)
+      if (!pending) {
+        applyQuery(snapshot)
+      } else if (!snapshot || !isSameMentionQuery(mentionSnapshot, snapshot)) {
+        // Report the input immediately. The list follows the value supplied by the parent.
+        if (snapshot) emit('search', snapshot.query, snapshot.prefix)
+        const nextOpen = shouldOpenMentions({ query: snapshot })
+        if (nextOpen !== isOpen.value) emit('update:open', nextOpen)
+        // Vue reports the rollback after restoring the controlled DOM value.
+        void nextTick(() => reportRejectedQuery(pending, snapshot, nextOpen))
+      }
     }
 
     function handleKeydown(event: KeyboardEvent) {
       if (composing.value || isImeCompositionEvent(event) || isReadOnly.value) return
       const intent = getMentionsKeyIntent(event.key, expanded.value)
       switch (intent.type) {
-        case 'navigate':
+        case 'navigate': {
           event.preventDefault()
-          activeIndex.value = getPickerNavigationIndex(
+          const index = getPickerNavigationIndex(
             filteredOptions.value,
             activeIndex.value,
             intent.key
           )
+          mentionWindow.align(index, true)
+          activeIndex.value = index
           return
+        }
         case 'select-active': {
           const option = filteredOptions.value[activeIndex.value]
           if (!option || option.disabled) return
@@ -485,13 +524,9 @@ export const Mentions = defineComponent({
     })
 
     return () => {
+      const virtualize = virtualizeMentions.value
       const renderMentionRows = () => {
         const options = filteredOptions.value
-        const virtualize = shouldVirtualizeAutoCompleteList(
-          options.length,
-          props.listHeight,
-          effectiveSize.value
-        )
         const range = mentionWindow.range.value
         const source =
           virtualize && range.endIndex >= range.startIndex
@@ -515,13 +550,27 @@ export const Mentions = defineComponent({
                 isDisabled: !!option.disabled,
                 size: effectiveSize.value
               }),
-              style: virtualize
-                ? { height: `${getAutoCompleteVirtualItemHeight(effectiveSize.value)}px` }
-                : undefined,
+              ...styleProp(
+                virtualize
+                  ? { height: `${getAutoCompleteVirtualItemHeight(effectiveSize.value)}px` }
+                  : undefined
+              ),
               onMousedown: (event: Event) => event.preventDefault(),
               onClick: () => selectOption(option),
-              onMouseenter: () => {
-                if (!option.disabled) activeIndex.value = index
+              onMouseenter: (event: MouseEvent) => {
+                if (mentionWindow.keyboardHover(event) === 'rehit') return
+                if (
+                  pointerActivity.enter(event, event.currentTarget as HTMLElement) &&
+                  !option.disabled
+                ) {
+                  activeIndex.value = index
+                }
+              },
+              onMousemove: (event: MouseEvent) => {
+                const keyboardHover = mentionWindow.keyboardHover(event)
+                if ((pointerActivity.move(event) || keyboardHover === 'move') && !option.disabled) {
+                  activeIndex.value = index
+                }
               }
             },
             option.label
@@ -583,7 +632,7 @@ export const Mentions = defineComponent({
           !hasExtras.value ? props.className : undefined,
           !hasExtras.value ? coerceClassValue(attrClass) : undefined
         ),
-        style: !hasExtras.value ? mergeStyleValues(undefined, attrStyle) : undefined,
+        ...(!hasExtras.value ? styleProp(mergeStyleValues(undefined, attrStyle)) : undefined),
         value: currentValue.value,
         placeholder: props.placeholder,
         disabled: effectiveDisabled.value,
@@ -666,28 +715,13 @@ export const Mentions = defineComponent({
                     : h(
                         'div',
                         {
-                          class: mentionsListboxClasses,
-                          style: shouldVirtualizeAutoCompleteList(
-                            filteredOptions.value.length,
-                            props.listHeight,
-                            effectiveSize.value
-                          )
-                            ? { height: `${props.listHeight}px`, overflow: 'auto' }
-                            : getMentionsPanelStyle(props.listHeight),
-                          ref: (shouldVirtualizeAutoCompleteList(
-                            filteredOptions.value.length,
-                            props.listHeight,
-                            effectiveSize.value
-                          )
-                            ? mentionWindow.bindRef
-                            : undefined) as VNodeRef | undefined,
-                          onScroll: shouldVirtualizeAutoCompleteList(
-                            filteredOptions.value.length,
-                            props.listHeight,
-                            effectiveSize.value
-                          )
-                            ? mentionWindow.onScroll
-                            : undefined,
+                          class: classNames(mentionsListboxClasses, fixedPickerViewportClasses),
+                          style: getMentionsPanelStyle(props.listHeight),
+                          ref: (virtualize ? mentionWindow.bindRef : undefined) as
+                            VNodeRef | undefined,
+                          onScroll: virtualize ? mentionWindow.onScroll : undefined,
+                          onMousemove: pointerActivity.move,
+                          onMouseleave: pointerActivity.leave,
                           ...getPickerListboxAria({ id: listboxId })
                         },
                         renderMentionRows()
@@ -745,7 +779,7 @@ export const Mentions = defineComponent({
           props.className,
           coerceClassValue(attrClass)
         ),
-        style: mergeStyleValues(undefined, attrStyle)
+        ...styleProp(mergeStyleValues(undefined, attrStyle))
       }
       if (!inGroup.value) return h('div', hostProps, [textarea, ...messages, dropdown])
 

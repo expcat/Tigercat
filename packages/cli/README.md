@@ -94,7 +94,7 @@ designed for CI and automated diagnostics.
 
 ### Rewrite deleted import names
 
-`migrate` previews replacements for removed export names and obsolete import paths. It preserves local bindings and does not migrate props. Pass `--write` to update the listed files:
+`migrate` previews replacements for removed export names and obsolete import paths. It preserves local bindings and does not migrate props. Old datepicker declarations that cannot be migrated automatically are preserved unchanged and reported individually. Pass `--write` to update the listed files:
 
 ```bash
 tigercat migrate

@@ -18,7 +18,8 @@ import {
   type AvatarSize,
   type AvatarShape
 } from '@expcat/tigercat-core'
-import { AVATAR_GROUP_INJECTION_KEY, type AvatarGroupContext } from './AvatarGroup'
+import { styleProp } from '../utils/style-prop'
+import { AVATAR_GROUP_INJECTION_KEY, type AvatarGroupContext } from './AvatarGroupContext'
 
 export interface VueAvatarProps {
   size?: AvatarSize
@@ -159,7 +160,7 @@ export const Avatar = defineComponent({
       const baseSpanProps = {
         ...spanAttrs,
         class: avatarClasses,
-        style: mergeStyleValues(spanAttrs.style, props.style, paintStyle)
+        ...styleProp(mergeStyleValues(spanAttrs.style, props.style, paintStyle))
       }
 
       const handleError = (event: Event) => {

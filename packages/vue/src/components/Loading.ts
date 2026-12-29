@@ -35,6 +35,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useVueFocusTrap } from '../utils/overlay'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueLoadingProps extends LoadingProps {
@@ -239,7 +240,7 @@ export const Loading = defineComponent({
                   !hasRegion.value && props.className,
                   !hasRegion.value && coerceClassValue(attrs.class)
                 ),
-                style: overlayStyle.value,
+                ...styleProp(overlayStyle.value),
                 ...statusProps,
                 'data-tiger-overlay-layer': ''
               },
@@ -273,7 +274,7 @@ export const Loading = defineComponent({
                   {
                     ...attrs,
                     class: loadingRegionOverlayClasses,
-                    style: overlayStyle.value,
+                    ...styleProp(overlayStyle.value),
                     ...statusProps
                   },
                   children
@@ -296,7 +297,7 @@ export const Loading = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: inlineStyle.value,
+          ...styleProp(inlineStyle.value),
           ...statusProps
         },
         children

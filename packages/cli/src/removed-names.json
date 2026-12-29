@@ -20,7 +20,25 @@
     }
   },
   "specifiers": {
-    "@expcat/tigercat-core/tailwind/modern": "@expcat/tigercat-core/tailwind",
-    "@expcat/tigercat-core/datepicker-locales": "@expcat/tigercat-core/locales"
+    "@expcat/tigercat-core/tailwind/modern": "@expcat/tigercat-core/tailwind"
+  },
+  "datepickerLocales": {
+    "specifier": "@expcat/tigercat-core/datepicker-locales",
+    "replacement": "@expcat/tigercat-core/locales",
+    "localeIds": [
+      "en-US",
+      "zh-CN",
+      "zh-TW",
+      "ja-JP",
+      "ko-KR",
+      "th-TH",
+      "vi-VN",
+      "id-ID",
+      "es-ES",
+      "fr-FR",
+      "de-DE",
+      "pt-BR",
+      "ar-SA"
+    ]
   }
 }

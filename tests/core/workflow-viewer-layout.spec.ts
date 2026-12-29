@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildWorkflowViewerTree,
   layoutWorkflowViewer,
@@ -11,7 +11,7 @@ import {
   workflowViewerLoopMarkStyle,
   workflowViewerLoopPieceStyle
 } from '@expcat/tigercat-core'
-import type { WorkflowTimelineStep } from '@expcat/tigercat-core'
+import type { WorkflowTimelineStep, WorkflowViewerNode } from '@expcat/tigercat-core'
 
 const approval: WorkflowTimelineStep[] = [
   { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
@@ -58,6 +58,142 @@ describe('layoutWorkflowViewer', () => {
     expect(layout.edges).toEqual([
       expect.objectContaining({ kind: 'sequence', from: 'a', to: 'b', row: 1 })
     ])
+  })
+
+  it('lays out a long linear chain without scanning edges for each successor', () => {
+    const tree = buildWorkflowViewerTree(
+      Array.from({ length: 200 }, (_, index) => ({ key: 'n' + index, title: 'N' + index }))
+    )
+    const findSpy = vi.spyOn(Array.prototype, 'find')
+    let layout: ReturnType<typeof layoutWorkflowViewer>
+    let findCalls = 0
+    try {
+      layout = layoutWorkflowViewer(tree)
+      findCalls = findSpy.mock.calls.length
+    } finally {
+      findSpy.mockRestore()
+    }
+    expect(findCalls).toBe(0)
+    expect(layout!.hasFork).toBe(false)
+    expect(layout!.hasLoop).toBe(false)
+    expect(layout!.columns).toBe(1)
+    expect(layout!.rows).toBe(200)
+    expect(layout!.placements.map((item) => [item.key, item.row, item.col, item.colSpan])).toEqual(
+      tree.map((item, index) => [item.key, index + 1, 1, 1])
+    )
+    expect(layout!.edges).toEqual(
+      tree.slice(0, -1).map((item, index) => ({
+        kind: 'sequence',
+        from: item.key,
+        to: tree[index + 1]!.key,
+        row: index + 1,
+        col: 1,
+        colSpan: 1,
+        insetStart: 50,
+        insetEnd: 50
+      }))
+    )
+  })
+
+  it('measures each node once on deeply branching trees', () => {
+    const makeSteps = (forks: number): WorkflowTimelineStep[] => {
+      const chain = (remaining: number): WorkflowTimelineStep =>
+        remaining === 1
+          ? {
+              key: 'fork-0',
+              kind: 'condition',
+              title: 'Fork 0',
+              children: [
+                { key: 'end-a', title: 'End A' },
+                { key: 'end-b', title: 'End B' }
+              ]
+            }
+          : {
+              key: 'fork-' + (remaining - 1),
+              kind: 'condition',
+              title: 'Fork ' + (remaining - 1),
+              children: [
+                { key: 'leaf-' + (remaining - 1), title: 'Leaf ' + (remaining - 1) },
+                chain(remaining - 1)
+              ]
+            }
+      return [chain(forks)]
+    }
+
+    for (const forks of [100, 300, 500]) {
+      const tree = buildWorkflowViewerTree(makeSteps(forks))
+      const childArrays = new Set<object>()
+      const collectChildren = (nodes: readonly WorkflowViewerNode[]): void => {
+        for (const node of nodes) {
+          childArrays.add(node.children)
+          collectChildren(node.children)
+        }
+      }
+      collectChildren(tree)
+      const nodeCount = 2 * forks + 1
+
+      let mapCallsOnChildren = 0
+      const originalMap = Array.prototype.map
+      const mapSpy = vi.spyOn(Array.prototype, 'map').mockImplementation(function <T, U>(
+        this: T[],
+        callbackfn: (value: T, index: number, array: T[]) => U
+      ): U[] {
+        if (childArrays.has(this)) mapCallsOnChildren += 1
+        return Reflect.apply(originalMap, this, [callbackfn]) as U[]
+      })
+
+      let layout: ReturnType<typeof layoutWorkflowViewer>
+      try {
+        layout = layoutWorkflowViewer(tree)
+      } finally {
+        mapSpy.mockRestore()
+      }
+
+      expect(layout!.columns).toBe(forks + 1)
+      expect(layout!.rows).toBe(forks + 1)
+      expect(layout!.placements).toHaveLength(nodeCount)
+      expect(layout!.edges.filter((edge) => edge.kind === 'fork')).toHaveLength(forks)
+      expect(mapCallsOnChildren).toBe(nodeCount)
+    }
+  })
+
+  it('keeps the earliest generated fork edge when branch keys repeat', () => {
+    const layout = layoutWorkflowViewer(
+      buildWorkflowViewerTree([
+        {
+          key: 'pre',
+          kind: 'condition',
+          title: 'Pre',
+          children: [
+            {
+              key: 'dup',
+              kind: 'condition',
+              title: 'D0',
+              children: [
+                { key: 'a1', title: 'A1' },
+                { key: 'b1', title: 'B1' }
+              ]
+            },
+            { key: 'sib', title: 'Sib' }
+          ]
+        },
+        {
+          key: 'dup',
+          kind: 'condition',
+          title: 'D1',
+          children: [
+            { key: 'a2', title: 'A2' },
+            { key: 'b2', title: 'B2' }
+          ]
+        },
+        { key: 'end', title: 'End' }
+      ])
+    )
+    const join = layout.edges.find(
+      (edge) => edge.kind === 'join' && edge.from === 'dup' && edge.to === 'end'
+    )
+    expect(join).toBeDefined()
+    expect(join!.slots?.map((slot) => slot.key)).toEqual(['a1', 'b1'])
   })
 
   it('fans condition children onto one row and rejoins the trunk', () => {

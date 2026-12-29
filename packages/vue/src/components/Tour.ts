@@ -5,6 +5,7 @@ import {
   ref,
   watch,
   nextTick,
+  onMounted,
   onBeforeUnmount,
   onUnmounted,
   useId,
@@ -24,9 +25,11 @@ import {
   tourPrevButtonGapClass,
   resolveTourTarget,
   scrollTourTargetIntoView,
+  isTourTargetInViewport,
   getTourRectFromElement,
   getTourSizeFromElement,
   getFirstTourStepIndex,
+  TOUR_SSR_VIEWPORT,
   getTourPopoverStyle,
   getTourShadeStyle,
   getTourMaskHoleStyle,
@@ -48,9 +51,12 @@ import {
   mergeTigerLocale,
   captureActiveElement,
   restoreFocus,
+  isHTMLElement,
+  getBodyScrollLockCount,
   type TourStep,
   type TourStepLoader,
   type TourStepContext,
+  type TourTargetInput,
   type TourPlacement,
   type TourRect,
   type TourSize,
@@ -66,6 +72,7 @@ import {
   useVueOverlayPortalTarget
 } from '../utils/overlay'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
+import { styleProp } from '../utils/style-prop'
 import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
 
@@ -92,6 +99,32 @@ export interface VueTourProps {
 }
 
 export type TourProps = VueTourProps
+
+// The selector resolveTourTarget would look up, or undefined for an element, a
+// blank or an unusable target. Mirrors the unwrap inside resolveTourTarget,
+// which is not exported: a string, or a { value } holding one.
+function tourTargetSelector(target: TourTargetInput): string | undefined {
+  let value = target
+  if (value != null && typeof value === 'object' && !isHTMLElement(value)) value = value.value
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined
+}
+
+// resolveTourTarget without its development warning for a selector that is not
+// in the document. For the attempts that run before the render holding the
+// target: the pre flush of an opening, and the resize observer's first run
+// during setup. The opening is resolved again once the render is committed,
+// and a selector that stays missing warns once from that attempt.
+function resolveTourTargetQuietly(target: TourTargetInput): HTMLElement | undefined {
+  const selector = tourTargetSelector(target)
+  if (selector === undefined) return resolveTourTarget(target)
+  let found = false
+  try {
+    found = isHTMLElement(document.querySelector(selector))
+  } catch {
+    // An invalid selector is not found; resolveTourTarget reports it later.
+  }
+  return found ? resolveTourTarget(target) : undefined
+}
 
 export const Tour = defineComponent({
   name: 'TigerTour',
@@ -156,6 +189,14 @@ export const Tour = defineComponent({
     const targetExemptRef = ref<HTMLElement | null>(null)
     const { anchorRef, target: portalTarget } = useVueOverlayPortalTarget('viewport')
     const instanceId = `tiger-tour-${useId()}`
+    // The server centers the unmeasured popover in TOUR_SSR_VIEWPORT and, without
+    // an outlet, renders the layer in place. Keep both until mounted so
+    // hydration matches the server markup; the live viewport, the measured
+    // target and the portal target apply from the next render on.
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
     const titleId = `${instanceId}-title`
     const descriptionId = `${instanceId}-description`
     let previousActiveElement: HTMLElement | null = null
@@ -163,6 +204,59 @@ export const Tour = defineComponent({
     let openedOnce = false
     let resizeObserver: ResizeObserver | undefined
     const scrolledKey = ref('')
+
+    // The page position from before the overlay opened. The opening target is
+    // scrolled into view while the document can still scroll (pre flush, before
+    // the lock is taken; a target this render inserts, once the render is
+    // committed), so the lock records that scrolled-to position and its release
+    // scrolls there. Closing puts the page back to this position after the
+    // lock's release. Another layer already holding the lock has fixed the page
+    // at the top, and its own release returns the page to where it was before
+    // that layer opened: the tour then records nothing and restores nothing.
+    let pagePosition: { x: number; y: number } | null = null
+    const openingScrollDone = ref(false)
+    // Advanced on every opening and closing, so a deferred opening scroll only
+    // runs for the opening that scheduled it.
+    let openingScrollPass = 0
+    const recordPagePosition = () => {
+      pagePosition = getBodyScrollLockCount() > 0 ? null : { x: window.scrollX, y: window.scrollY }
+    }
+    const finishOpeningScroll = (targetEl: HTMLElement | undefined) => {
+      recordPagePosition()
+      if (step.value) scrolledKey.value = String(currentStep.value)
+      if (targetEl) scrollTourTargetIntoView(targetEl)
+      openingScrollDone.value = true
+    }
+    const scrollOpeningTarget = () => {
+      const current = step.value
+      const targetEl = current ? resolveTourTargetQuietly(current.target) : undefined
+      if (current && !targetEl && current.target != null) {
+        // A target that this render inserts (a v-if toggled with open, a
+        // Teleport) is not in the document in the pre flush: the parent patches
+        // this component before it mounts the siblings that hold the target.
+        // Resolve again once the render is committed; the lock is taken after
+        // that attempt, as it is after the pre flush attempt.
+        const pass = openingScrollPass
+        nextTick(() => {
+          if (pass !== openingScrollPass || !overlayActive.value) return
+          finishOpeningScroll(resolveTourTarget(step.value?.target))
+        })
+        return
+      }
+      finishOpeningScroll(targetEl)
+    }
+    watch(
+      overlayActive,
+      (isActive) => {
+        openingScrollPass += 1
+        if (!isActive) {
+          openingScrollDone.value = false
+          return
+        }
+        if (typeof window !== 'undefined') scrollOpeningTarget()
+      },
+      { immediate: true }
+    )
 
     let advanceCleanup: (() => void) | undefined
     const bindAdvance = (el: HTMLElement | null, current: TourStep) => {
@@ -175,6 +269,8 @@ export const Tour = defineComponent({
     }
     onBeforeUnmount(() => advanceCleanup?.())
 
+    // Filled in by the scroll lock declared below.
+    let scrollUnlocked: ((scroll: () => void) => void) | null = null
     const measure = (shouldScroll: boolean) => {
       const current = step.value
       if (!props.open || !current) {
@@ -187,7 +283,19 @@ export const Tour = defineComponent({
       targetExemptRef.value = tourTargetExempt(current) ? (targetEl ?? null) : null
       bindAdvance(targetEl ?? null, current)
       if (targetEl) {
-        if (shouldScroll) scrollTourTargetIntoView(targetEl)
+        if (shouldScroll) {
+          // The lock holds the page while the tour is open. A step target outside
+          // the viewport needs the lock released for the scroll; the retaken lock
+          // then records the scrolled-to position, and closing still returns to
+          // the position from before the tour opened. A target already inside the
+          // viewport, or one that only scrolls a nested container, leaves the
+          // lock alone.
+          if (isTourTargetInViewport(targetEl) || !scrollUnlocked) {
+            scrollTourTargetIntoView(targetEl)
+          } else {
+            scrollUnlocked(() => scrollTourTargetIntoView(targetEl))
+          }
+        }
         targetRect.value = getTourRectFromElement(targetEl)
       } else {
         targetRect.value = undefined
@@ -242,10 +350,13 @@ export const Tour = defineComponent({
       [visible, currentStep, () => step.value?.target, popoverRef],
       () => {
         if (!visible.value) return
-        const key = String(currentStep.value)
-        const shouldScroll = scrolledKey.value !== key
-        scrolledKey.value = key
-        nextTick(() => measure(shouldScroll))
+        nextTick(() => {
+          if (!visible.value) return
+          const key = String(currentStep.value)
+          const shouldScroll = scrolledKey.value !== key
+          scrolledKey.value = key
+          measure(shouldScroll)
+        })
       },
       { immediate: true, flush: 'post' }
     )
@@ -268,7 +379,7 @@ export const Tour = defineComponent({
         if (typeof ResizeObserver !== 'function') return
         resizeObserver = new ResizeObserver(() => measure(false))
         if (popoverRef.value) resizeObserver.observe(popoverRef.value)
-        const targetEl = resolveTourTarget(step.value?.target)
+        const targetEl = resolveTourTargetQuietly(step.value?.target)
         if (targetEl) resizeObserver.observe(targetEl)
       },
       { immediate: true, flush: 'post' }
@@ -289,7 +400,7 @@ export const Tour = defineComponent({
           focusKey.value = String(currentStep.value)
           if (opened && props.initialFocus) {
             const specified = root.querySelector(props.initialFocus)
-            if (specified instanceof HTMLElement) {
+            if (isHTMLElement(specified)) {
               specified.focus()
               return
             }
@@ -333,20 +444,40 @@ export const Tour = defineComponent({
     const prev = () => applyNavEvents(tourPrevEvents(nav.value))
     const close = () => applyNavEvents(tourCloseEvents())
 
-    const escapeEnabled = computed(() => overlayActive.value && props.keyboard)
     const detachEscape = useVueEscapeKey({
-      enabled: escapeEnabled,
-      onEscape: close,
+      enabled: overlayActive,
+      onEscape: () => {
+        if (props.keyboard) close()
+      },
       layerRef: rootRef
     })
     onBeforeUnmount(detachEscape)
-    useVueBodyScrollLock(overlayActive)
+    const bodyScrollLock = useVueBodyScrollLock(
+      computed(() => overlayActive.value && openingScrollDone.value)
+    )
+    scrollUnlocked = bodyScrollLock.scrollUnlocked
+    // Declared after the lock, so it runs after the release has scrolled back to
+    // the position the lock was taken at. Both scrolls happen in one flush,
+    // before the browser paints.
+    watch(
+      overlayActive,
+      (isActive) => {
+        if (isActive || !pagePosition) return
+        const position = pagePosition
+        pagePosition = null
+        window.scrollTo(position.x, position.y)
+      },
+      { flush: 'post' }
+    )
     useVueFocusTrap({
-      enabled: overlayActive,
+      // The scope activates once the lock is taken, after the opening scroll
+      // whether it ran in the pre flush or after the render was committed.
+      enabled: computed(() => overlayActive.value && openingScrollDone.value),
       containerRef: rootRef,
       inert: true,
       autoFocus: true,
       initialFocusRef: popoverRef,
+      sharedScrollLock: true,
       exemptRef: targetExemptRef
     })
 
@@ -390,7 +521,10 @@ export const Tour = defineComponent({
           ),
           h('div', { class: 'contents', 'data-tiger-overlay-host': '' })
         ])
-        return [anchor, renderVueOverlayOutlet(instanceId, errorDialog, portalTarget.value)]
+        return [
+          anchor,
+          renderVueOverlayOutlet(instanceId, errorDialog, portalTarget.value, false, mounted)
+        ]
       }
 
       if (!visible.value || !step.value || !ctx.value) {
@@ -401,7 +535,13 @@ export const Tour = defineComponent({
       const placement: TourPlacement = current.step.placement ?? 'bottom'
       const showMask = current.step.mask !== false
       const popoverStyle = mergeStyleValues(
-        getTourPopoverStyle(targetRect.value, popoverSize.value, placement, direction.value),
+        getTourPopoverStyle(
+          targetRect.value,
+          popoverSize.value,
+          placement,
+          direction.value,
+          mounted.value ? undefined : TOUR_SSR_VIEWPORT
+        ),
         attrs.style,
         props.style
       )
@@ -426,14 +566,14 @@ export const Tour = defineComponent({
             class: classNames(tourMaskClasses, 'bg-transparent'),
             'data-tiger-tour-mask': '',
             'aria-hidden': 'true',
-            style: {
+            ...styleProp({
               ...(tourTargetExempt(current.step) && targetRect.value
                 ? getTourMaskHoleStyle(targetRect.value)
                 : null),
               ...(targetRect.value && !tourTargetExempt(current.step)
                 ? { backgroundColor: 'transparent' }
                 : null)
-            },
+            }),
             onClick: (event: MouseEvent) => {
               if (shouldCloseOnMaskClick(event, props.maskClosable)) close()
             }
@@ -569,7 +709,7 @@ export const Tour = defineComponent({
               }
             },
             class: classNames(tourPopoverClasses, props.className, coerceClassValue(attrs.class)),
-            style: popoverStyle,
+            ...styleProp(popoverStyle),
             role: 'dialog',
             'aria-modal': 'true',
             'aria-labelledby': ariaLabelledbyFromAttrs ?? (hasTitle ? titleId : undefined),
@@ -585,7 +725,16 @@ export const Tour = defineComponent({
       )
       children.push(h('div', { class: 'contents', 'data-tiger-overlay-host': '' }))
 
-      return [anchor, renderVueOverlayOutlet(instanceId, renderLayer(children), portalTarget.value)]
+      return [
+        anchor,
+        renderVueOverlayOutlet(
+          instanceId,
+          renderLayer(children),
+          portalTarget.value,
+          false,
+          mounted
+        )
+      ]
     }
   }
 })

@@ -2,7 +2,7 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildWorkflowViewerTree,
   countWorkflowStepsByStatus,
@@ -29,6 +29,7 @@ import {
   resolveWorkflowStepActors,
   resolveWorkflowStepKind,
   shouldConfirmWorkflowAction,
+  shouldOpenWorkflowActionLayer,
   shouldShowWorkflowActionCommentInput,
   shouldShowWorkflowActions,
   shouldShowWorkflowSignMode,
@@ -346,6 +347,83 @@ describe('workflowStepsToTimelineItems', () => {
     expect(byKey.yes?.onPath).toBe(true)
     expect(byKey.no?.onPath).toBe(false)
     expect(byKey.no?.conditionBranch).toBe(true)
+  })
+
+  it('normalizes once per projection and keeps public helper results isolated', () => {
+    const rawSteps: WorkflowTimeline = [
+      step({ key: 'later', title: 'Later', status: 'pending', order: 2, signMode: 'sequential' }),
+      step({
+        key: 'start',
+        title: 'Start',
+        status: 'approved',
+        order: 1,
+        signMode: 'sequential',
+        children: [
+          step({ key: 'cc-b', order: 2, signMode: 'countersign' }),
+          step({ key: 'cc-a', status: 'approved', order: 1, signMode: 'countersign' })
+        ]
+      }),
+      step({
+        key: 'now',
+        title: 'Now',
+        status: 'active',
+        order: 3,
+        signMode: 'sequential',
+        actor: { id: 'u1', name: 'Ada' }
+      })
+    ]
+    // Each copyStep resolves signMode through the 3-entry sign-mode Set exactly once.
+    const originalHas = Set.prototype.has
+    let copyCount = 0
+    const hasSpy = vi.spyOn(Set.prototype, 'has').mockImplementation(function (
+      this: Set<unknown>,
+      value: unknown
+    ): boolean {
+      if (
+        (value === 'sequential' || value === 'countersign' || value === 'orsign') &&
+        this.size === 3 &&
+        originalHas.call(this, 'sequential') &&
+        originalHas.call(this, 'countersign') &&
+        originalHas.call(this, 'orsign')
+      ) {
+        copyCount += 1
+      }
+      return originalHas.call(this, value)
+    })
+    let items: ReturnType<typeof workflowStepsToTimelineItems> = []
+    try {
+      items = workflowStepsToTimelineItems(rawSteps)
+    } finally {
+      hasSpy.mockRestore()
+    }
+
+    expect(copyCount).toBe(5)
+    expect(items.map((item) => item.key)).toEqual(['start', 'cc-a', 'cc-b', 'later', 'now'])
+    const pathKeys = getWorkflowCurrentPathKeys(rawSteps)
+    expect(items.map((item) => item.onPath)).toEqual(items.map((item) => pathKeys.has(item.key)))
+
+    const rollback = getWorkflowRollbackStep([
+      ...rawSteps,
+      step({ key: 'reject', status: 'rejected', order: 4 })
+    ])
+    const returned = getWorkflowReturnTargetStep(rawSteps, [
+      { id: 't1', nodeKey: 'now', assignee: { id: 'u1' }, status: 'pending', origin: 'return' }
+    ])
+    expect(rollback?.key).toBe('reject')
+    expect(returned?.key).toBe('now')
+    if (rollback) rollback.title = 'mutated'
+    if (returned) {
+      returned.title = 'mutated-return'
+      if (returned.actor) returned.actor.name = 'Changed'
+    }
+    pathKeys.clear()
+
+    const again = workflowStepsToTimelineItems(rawSteps)
+    expect(again).toEqual(items)
+    expect(rawSteps[2]?.title).toBe('Now')
+    expect(rawSteps[2]?.actor?.name).toBe('Ada')
+    expect(again[0]?.step).not.toBe(items[0]?.step)
+    expect(again[0]?.step).not.toBe(rawSteps[1])
   })
 })
 
@@ -772,6 +850,22 @@ describe('workflow action confirm recipe', () => {
 
   it('returns confirm copy and danger okType for reject and cancel', () => {
     expect(getWorkflowActionConfirmCopy('comment')).toBeNull()
+    expect(
+      getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: false })
+    ).toBeNull()
+    expect(getWorkflowActionConfirmCopy('comment', undefined, { commentRequired: true })).toEqual({
+      title: 'Comment',
+      commentPlaceholder: 'Comment required',
+      okType: 'primary',
+      icon: 'info'
+    })
+    expect(
+      getWorkflowActionConfirmCopy(
+        'comment',
+        { actionComment: '评论', commentRequired: '请输入意见' },
+        { commentRequired: true }
+      )
+    ).toMatchObject({ title: '评论', commentPlaceholder: '请输入意见' })
     expect(getWorkflowActionConfirmCopy('approve')?.okType).toBe('primary')
     expect(getWorkflowActionConfirmCopy('approve')?.icon).toBe('info')
     expect(getWorkflowActionConfirmCopy('reject')?.okType).toBe('danger')
@@ -823,7 +917,7 @@ describe('workflow action confirm recipe', () => {
     expect(shouldConfirmWorkflowAction({ action: 'reject', confirm: true }, false)).toBe(true)
   })
 
-  it('shows the comment field for reject by default and never for comment', () => {
+  it('shows the field by default for reject and only when required for comment', () => {
     expect(shouldShowWorkflowActionCommentInput('reject')).toBe(true)
     expect(shouldShowWorkflowActionCommentInput('approve')).toBe(false)
     expect(shouldShowWorkflowActionCommentInput('transfer')).toBe(false)
@@ -832,6 +926,18 @@ describe('workflow action confirm recipe', () => {
     expect(shouldShowWorkflowActionCommentInput('approve', true)).toBe(true)
     expect(shouldShowWorkflowActionCommentInput('cancel', true)).toBe(true)
     expect(shouldShowWorkflowActionCommentInput('comment', true)).toBe(false)
+    expect(shouldShowWorkflowActionCommentInput('comment', false, true)).toBe(true)
+    expect(shouldShowWorkflowActionCommentInput('comment', undefined, true)).toBe(true)
+    expect(shouldOpenWorkflowActionLayer({ action: 'comment' }, { confirm: true })).toBe(false)
+    expect(shouldOpenWorkflowActionLayer({ action: 'comment' }, { commentRequired: true })).toBe(
+      true
+    )
+    expect(
+      shouldOpenWorkflowActionLayer(
+        { action: 'comment', commentRequired: false },
+        { commentRequired: true }
+      )
+    ).toBe(false)
     expect(shouldShowWorkflowActionCommentInput('reject', false)).toBe(false)
     expect(shouldShowWorkflowActionCommentInput('approve', false, true)).toBe(true)
   })
@@ -871,6 +977,13 @@ describe('workflow action confirm recipe', () => {
     )
     expect(items.map((item) => item.action)).toEqual(['approve', 'return'])
     expect(items[0]?.label).toBe('同意')
+    const [comment] = workflowButtonConfigsToActionBarItems(
+      [{ action: 'comment', enabled: true, commentRequired: true, placement: 'more' }],
+      undefined,
+      { viewerRole: 'cc' }
+    )
+    expect(comment).toMatchObject({ action: 'comment', commentRequired: true, placement: 'more' })
+    expect(shouldOpenWorkflowActionLayer(comment, { commentRequired: false })).toBe(true)
     expect(
       workflowButtonConfigsToActionBarItems([{ action: 'cancel', enabled: true }], undefined, {
         isStarter: true

@@ -103,6 +103,161 @@ describe('Spotlight (React)', () => {
     expect(onSelect).toHaveBeenCalledWith(disabledFirstItems[1])
   })
 
+  it('follows the displayed groups for keyboard and hover while keeping shortcut priority', async () => {
+    const user = userEvent.setup()
+    const groupedItems: SpotlightItem[] = [
+      { key: 'a1', label: 'Command 1', group: 'A' },
+      { key: 'b1', label: 'Command 2', group: 'B', shortcut: 'Ctrl Y' },
+      { key: 'a2', label: 'Command 3', group: 'A', shortcut: 'Ctrl Y' },
+      { key: 'a3', label: 'Command 4', group: 'A', disabled: true }
+    ]
+    const onSelect = vi.fn()
+    render(
+      <Spotlight
+        open
+        query="command"
+        items={groupedItems}
+        closeOnSelect={false}
+        onSelect={onSelect}
+      />
+    )
+
+    const input = screen.getByRole('combobox')
+    const first = screen.getByRole('option', { name: 'Command 1' })
+    const second = screen.getByRole('option', { name: /^Command 2/ })
+    const third = screen.getByRole('option', { name: /^Command 3/ })
+    const disabled = screen.getByRole('option', { name: 'Command 4' })
+    const expectActive = (option: HTMLElement) => {
+      expect(input).toHaveAttribute('aria-activedescendant', option.id)
+      expect(screen.getAllByRole('option', { selected: true })).toEqual([option])
+    }
+
+    expect(screen.getAllByRole('option')).toEqual([first, third, disabled, second])
+    expectActive(first)
+    await user.keyboard('{End}')
+    expectActive(second)
+    await user.keyboard('{Home}{ArrowDown}')
+    expectActive(third)
+    await user.keyboard('{ArrowDown}{Enter}')
+    expectActive(second)
+    expect(onSelect).toHaveBeenLastCalledWith(groupedItems[1])
+    await user.keyboard('{ArrowDown}')
+    expectActive(first)
+    await user.keyboard('{ArrowUp}')
+    expectActive(second)
+
+    await user.hover(disabled)
+    expectActive(second)
+    await user.hover(third)
+    expectActive(third)
+    await user.keyboard('{Enter}')
+    expect(onSelect).toHaveBeenLastCalledWith(groupedItems[2])
+    await user.keyboard('{ArrowDown}')
+    expectActive(second)
+    await user.keyboard('{Control>}y{/Control}')
+    expect(onSelect).toHaveBeenCalledTimes(3)
+    expect(onSelect).toHaveBeenLastCalledWith(groupedItems[1])
+  })
+
+  it('applies recent IDs only to empty searches and preserves the active search match', () => {
+    const commands: SpotlightItem[] = [
+      { key: 'a1', label: 'Find one', group: 'A' },
+      { key: 'b1', label: 'Find two', group: 'B', data: { command: 2 } },
+      { key: 'a2', label: 'Find three', group: 'A' },
+      { key: 'exact', label: 'Find' },
+      { key: 'miss', label: 'Settings' }
+    ]
+    const defaultQuery = '  FÍND  '
+    const filterItem = vi.fn(() => true)
+    const onSelect = vi.fn()
+    const props = { open: true, defaultQuery, items: commands, limit: 3, closeOnSelect: false }
+    const { rerender } = render(
+      <Spotlight {...props} recentIds={['a2']} filterItem={filterItem} onSelect={onSelect} />
+    )
+    const input = screen.getByRole('combobox')
+    const optionLabels = () => screen.getAllByRole('option').map((option) => option.textContent)
+
+    expect(optionLabels()).toEqual(['Find', 'Find one', 'Find two'])
+    expect(filterItem.mock.calls).toEqual(commands.map((item) => [defaultQuery, item]))
+    fireEvent.keyDown(input, { key: 'End' })
+    const activeId = screen.getByRole('option', { name: 'Find two', selected: true }).id
+    expect(input).toHaveAttribute('aria-activedescendant', activeId)
+
+    filterItem.mockClear()
+    rerender(
+      <Spotlight {...props} recentIds={['a2', 'a1']} filterItem={filterItem} onSelect={onSelect} />
+    )
+    expect(optionLabels()).toEqual(['Find', 'Find one', 'Find two'])
+    expect(input).toHaveAttribute('aria-activedescendant', activeId)
+    expect(filterItem).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(commands[1])
+
+    fireEvent.change(input, { target: { value: '  ' } })
+    expect(optionLabels()).toEqual(['Find three', 'Find one', 'Find two'])
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Find three')
+    expect(filterItem.mock.calls).toEqual([2, 0, 1, 3, 4].map((index) => ['  ', commands[index]]))
+  })
+
+  it('scrolls a replacement at the same id and skips refreshes of the active option', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const commands: SpotlightItem[] = [
+      { key: 'd1', label: 'Disabled first', group: 'A', disabled: true },
+      { key: 1, label: 'Original', group: 'B' },
+      { key: 'd2', label: 'Disabled second', group: 'A', disabled: true }
+    ]
+    const renderMenu = (items: SpotlightItem[], title: string) => (
+      <ConfigProvider>
+        <Spotlight open items={items} title={title} />
+      </ConfigProvider>
+    )
+
+    try {
+      const { rerender } = render(renderMenu(commands, 'Commands'))
+      const original = await screen.findByRole('option', { name: 'Original' })
+      expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', original.id)
+      expect(scroll.mock.contexts).toContain(original)
+      scroll.mockClear()
+
+      const clonedCommands = commands.map((command) => ({ ...command }))
+      const expectStable = async (items: SpotlightItem[], title: string) => {
+        rerender(renderMenu(items, title))
+        await screen.findByRole('dialog', { name: title })
+        expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', original.id)
+        expect(scroll).not.toHaveBeenCalled()
+      }
+      await expectStable([...commands], 'New array')
+      await expectStable(clonedCommands, 'New command objects')
+      await expectStable(clonedCommands, 'New title')
+
+      rerender(
+        renderMenu(
+          [commands[0], { key: '1', label: 'Updated command', group: 'B' }, commands[2]],
+          'Commands'
+        )
+      )
+      const sameNode = await screen.findByRole('option', { name: 'Updated command' })
+      expect(sameNode).toBe(original)
+      expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', sameNode.id)
+      expect(scroll.mock.contexts).toContain(sameNode)
+      scroll.mockClear()
+
+      rerender(
+        renderMenu(
+          [commands[0], { key: 'replacement', label: 'Replacement', group: 'B' }, commands[2]],
+          'Commands'
+        )
+      )
+
+      const replacement = await screen.findByRole('option', { name: 'Replacement' })
+      expect(replacement.id).toBe(original.id)
+      expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', replacement.id)
+      expect(scroll.mock.contexts).toContain(replacement)
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+
   it('updates query through controlled props', async () => {
     const user = userEvent.setup()
     const onQueryChange = vi.fn()
@@ -135,11 +290,13 @@ describe('Spotlight (React)', () => {
     const { rerender } = render(<Spotlight open items={items} onOpenChange={onOpenChange} />)
 
     await user.keyboard('{Escape}')
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).toHaveBeenNthCalledWith(1, false)
 
     rerender(<Spotlight open items={items} onOpenChange={onOpenChange} />)
-    await user.click(document.querySelector('[aria-hidden="true"]')!)
-    expect(onOpenChange).toHaveBeenCalledWith(false)
+    await user.click(document.querySelector('[data-tiger-spotlight-root] > [aria-hidden="true"]')!)
+    expect(onOpenChange).toHaveBeenCalledTimes(2)
+    expect(onOpenChange).toHaveBeenNthCalledWith(2, false)
   })
 
   it('shows empty text when no result matches', async () => {

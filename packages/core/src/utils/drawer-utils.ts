@@ -262,12 +262,6 @@ export function drawerPushOffset(
   return { x: 0, y: distance }
 }
 
-export function drawerResizeAxis(
-  placement: Exclude<DrawerPlacement, 'start' | 'end'>
-): 'width' | 'height' {
-  return placement === 'top' || placement === 'bottom' ? 'height' : 'width'
-}
-
 function drawerFollowCloseAxis(
   placement: Exclude<DrawerPlacement, 'start' | 'end'>,
   options?: Pick<DrawerSwipeCloseOptions, 'direction' | 'fullscreen'>

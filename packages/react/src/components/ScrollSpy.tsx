@@ -3,7 +3,6 @@ import {
   classNames,
   createProgrammaticScrollLock,
   createScrollSpyObserver,
-  createSectionScrollModel,
   sectionScrollBehavior,
   createScrollSpyPayload,
   flattenScrollSpyItems,
@@ -15,7 +14,6 @@ import {
   getScrollSpyListClasses,
   getScrollSpyRootClasses,
   getScrollSpyRootStyle,
-  isBrowser,
   mergeTigerLocale,
   resolveLinkHref,
   resolveScrollSpyContainer,
@@ -26,6 +24,7 @@ import {
   type ScrollSpyItem,
   type ScrollSpyKey,
   type ScrollSpyProps as CoreScrollSpyProps,
+  type ProgrammaticScrollLock,
   type ScrollRootInput,
   type TigerLocale
 } from '@expcat/tigercat-core'
@@ -91,6 +90,14 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
     }
   })
   const flatItems = useMemo(() => flattenScrollSpyItems(items), [items])
+  const depthMap = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const flat of flatItems) {
+      const key = getScrollSpyKeyString(flat.key)
+      if (!map.has(key)) map.set(key, flat.depth)
+    }
+    return map
+  }, [flatItems])
   const activeKeyRef = useRef(currentActiveKey)
   activeKeyRef.current = currentActiveKey
 
@@ -100,17 +107,19 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
     if (typeof ref === 'function') ref(node)
     else if (ref) ref.current = node
   }
-  const resolvedContainer = resolveScrollSpyContainer(getContainer, hostRef.current, items)
-  const containerKey =
-    isBrowser() && resolvedContainer === window ? 'window' : (resolvedContainer as HTMLElement)
-
   const getContainerRef = useRef(getContainer)
   getContainerRef.current = getContainer
   const itemsRef = useRef(items)
   itemsRef.current = items
   const resolveContainer = () =>
     resolveScrollSpyContainer(getContainerRef.current, hostRef.current, itemsRef.current)
-  const scrollLockRef = useRef(createProgrammaticScrollLock(() => resolveContainer()))
+  const scrollLockRef = useRef<ProgrammaticScrollLock | null>(null)
+  const getScrollLock = useCallback((): ProgrammaticScrollLock => {
+    if (!scrollLockRef.current) {
+      scrollLockRef.current = createProgrammaticScrollLock(() => resolveContainer())
+    }
+    return scrollLockRef.current
+  }, [])
 
   const emitActive = useCallback(
     (item: ScrollSpyItem, source: ScrollSpyChangePayload['source']) => {
@@ -124,23 +133,53 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
     [setActiveKey]
   )
 
+  const observerStopRef = useRef<(() => void) | null>(null)
+  const boundObserverRef = useRef<{
+    container: Window | Element
+    bounds: number
+    items: ScrollSpyItem[]
+    offset: number
+  } | null>(null)
+
   useEffect(() => {
-    return createScrollSpyObserver(items, {
-      container: getContainerRef.current,
+    const container = resolveContainer()
+    const prev = boundObserverRef.current
+    if (
+      observerStopRef.current &&
+      prev &&
+      prev.container === container &&
+      prev.bounds === bounds &&
+      prev.items === items &&
+      prev.offset === offset
+    ) {
+      return
+    }
+    observerStopRef.current?.()
+    boundObserverRef.current = { container, bounds, items, offset }
+    observerStopRef.current = createScrollSpyObserver(items, {
+      container,
       from: hostRef.current,
       offsetTop: offset,
       bounds,
       onChange: (item) => {
-        if (scrollLockRef.current.isLocked()) return
+        if (scrollLockRef.current?.isLocked()) return
         emitActive(item, 'scroll')
       }
     })
-  }, [bounds, emitActive, items, offset, containerKey])
+  })
 
   useEffect(() => {
-    const scrollLock = scrollLockRef.current
     return () => {
-      scrollLock.dispose()
+      observerStopRef.current?.()
+      observerStopRef.current = null
+      boundObserverRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      scrollLockRef.current?.dispose()
+      scrollLockRef.current = null
     }
   }, [])
 
@@ -150,15 +189,20 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
         event.preventDefault()
         return
       }
-      if (!shouldActivateScrollSpyClick(item, event.nativeEvent)) return
+      const clickContainer = resolveContainer()
+      const clickDoc =
+        clickContainer && (clickContainer as Window).window === clickContainer
+          ? (clickContainer as Window).document
+          : ((clickContainer as HTMLElement | null)?.ownerDocument ?? null)
+      if (!shouldActivateScrollSpyClick(item, event.nativeEvent, clickDoc)) return
 
       event.preventDefault()
       onClick?.(item, event)
       emitActive(item, 'click')
-      scrollLockRef.current.lock()
+      getScrollLock().lock()
       activateScrollSpyClick(item, resolveContainer(), offset)
     },
-    [emitActive, offset, onClick]
+    [emitActive, getScrollLock, offset, onClick]
   )
 
   function renderItems(list: ScrollSpyItem[], nested = false): React.ReactNode {
@@ -169,8 +213,7 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
           const isActive =
             currentActiveKey !== undefined && keyString === getScrollSpyKeyString(currentActiveKey)
           const hasChildren = Boolean(item.children?.length)
-          const depth =
-            flatItems.find((flat) => getScrollSpyKeyString(flat.key) === keyString)?.depth ?? 0
+          const depth = depthMap.get(keyString) ?? 0
           const safeHref = resolveLinkHref(item.href, { disabled: item.disabled })
           const itemProps = {
             className: getScrollSpyItemClasses(isActive, item.disabled),
@@ -198,14 +241,11 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
   }
 
   const activeItem = getScrollSpyItemByKey(items, currentActiveKey)
-  const sectionModel = useMemo(
-    () =>
-      createSectionScrollModel({
-        activeHref: typeof activeItem?.href === 'string' ? activeItem.href : '',
-        container: getContainer
-      }),
-    [activeItem?.href, getContainer]
-  )
+  const sectionBehavior = useMemo(() => {
+    void activeItem?.href
+    void getContainer
+    return sectionScrollBehavior()
+  }, [activeItem?.href, getContainer])
 
   return (
     <nav
@@ -214,8 +254,8 @@ export const ScrollSpy = forwardRef<HTMLElement, ScrollSpyProps>(function Scroll
       className={classNames(getScrollSpyRootClasses(sticky, className))}
       style={getScrollSpyRootStyle(sticky, offset, style as Record<string, string | number>)}
       aria-label={ariaLabel ?? labels.ariaLabel}
-      data-tiger-section-behavior={sectionScrollBehavior(sectionModel.reducedMotion)}
-      data-tiger-section-active={sectionModel.activeHref}>
+      data-tiger-section-behavior={sectionBehavior}
+      data-tiger-section-active={activeItem?.href ?? ''}>
       {renderItems(items)}
     </nav>
   )

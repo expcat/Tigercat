@@ -2,14 +2,27 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { h } from 'vue'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/vue'
-import userEvent from '@testing-library/user-event'
+import { h, nextTick, reactive } from 'vue'
+import { render, screen, within } from '@testing-library/vue'
 import { WorkflowViewer } from '@expcat/tigercat-vue/WorkflowViewer'
-import { WorkflowActionBar } from '@expcat/tigercat-vue/WorkflowTimeline'
+const viewerPerfCounts = vi.hoisted(() => ({ build: 0, layout: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    buildWorkflowViewerTree: (...args: Parameters<typeof actual.buildWorkflowViewerTree>) => {
+      viewerPerfCounts.build += 1
+      return actual.buildWorkflowViewerTree(...args)
+    },
+    layoutWorkflowViewer: (...args: Parameters<typeof actual.layoutWorkflowViewer>) => {
+      viewerPerfCounts.layout += 1
+      return actual.layoutWorkflowViewer(...args)
+    }
+  }
+})
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import type { WorkflowActionBarItem, WorkflowTimelineStep } from '@expcat/tigercat-core'
+import type { WorkflowTask, WorkflowTimelineStep } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils'
 
 const treeSteps: WorkflowTimelineStep[] = [
@@ -64,12 +77,6 @@ const treeSteps: WorkflowTimelineStep[] = [
     title: 'Finance',
     status: 'pending'
   }
-]
-
-const actions: WorkflowActionBarItem[] = [
-  { key: 'approve', label: 'Approve', action: 'approve' },
-  { key: 'reject', label: 'Reject', action: 'reject', variant: 'danger' },
-  { key: 'comment', label: 'Comment', action: 'comment' }
 ]
 
 describe('WorkflowViewer (Vue)', () => {
@@ -161,6 +168,148 @@ describe('WorkflowViewer (Vue)', () => {
     expect(screen.getByText('Prior reject')).toBeInTheDocument()
   })
 
+  it('groups instance tasks once per render instead of scanning all tasks per card', async () => {
+    let reads = 0
+    const makeTrackedTask = (
+      index: number,
+      status: WorkflowTask['status'],
+      origin?: WorkflowTask['origin']
+    ): WorkflowTask => {
+      const nodeKey = `node-${index}`
+      const task: WorkflowTask = {
+        id: `task-${index}`,
+        get nodeKey() {
+          reads += 1
+          return nodeKey
+        },
+        assignee: { id: `actor-${index}`, name: `Actor ${index}` },
+        status
+      }
+      if (origin) task.origin = origin
+      return task
+    }
+    const fallbackTask: WorkflowTask = {
+      id: 'mirror-0',
+      nodeKey: 'node-0',
+      assignee: { name: 'MirrorUser' },
+      status: 'approved'
+    }
+    const steps: WorkflowTimelineStep[] = Array.from({ length: 50 }, (_, index) => ({
+      key: `node-${index}`,
+      title: `Node ${index}`,
+      status: index === 49 ? 'active' : 'pending',
+      signMode: 'countersign',
+      ...(index === 0 ? { tasks: [fallbackTask] } : {})
+    }))
+    const tasks = steps.map((_, index) => makeTrackedTask(index, 'pending'))
+    const { container, rerender } = render(WorkflowViewer, { props: { steps, tasks } })
+
+    expect(reads).toBeLessThanOrEqual(tasks.length * 12)
+    expect(
+      within(container.querySelector('[data-workflow-node="node-0"]') as HTMLElement).getByText(
+        '0/1 signed'
+      )
+    ).toBeInTheDocument()
+
+    reads = 0
+    const updatedTasks = [...tasks.slice(0, -1), makeTrackedTask(49, 'approved', 'return')]
+    await rerender({
+      steps,
+      tasks: updatedTasks
+    })
+    const lastNode = container.querySelector('[data-workflow-node="node-49"]') as HTMLElement
+    expect(reads).toBeLessThanOrEqual(tasks.length * 12)
+    expect(within(lastNode).getByText('1/1 signed')).toBeInTheDocument()
+    expect(within(lastNode).getByText('Approved')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Path legend' })).toHaveTextContent('Returned here')
+
+    // Instance bucket empty for node-0: falls back to step.tasks (and never pulls node-1 tasks).
+    reads = 0
+    await rerender({
+      steps,
+      tasks: updatedTasks.filter((task) => task.id !== 'task-0')
+    })
+    const firstNode = container.querySelector('[data-workflow-node="node-0"]') as HTMLElement
+    expect(within(firstNode).getByText('MirrorUser')).toBeInTheDocument()
+    expect(within(firstNode).queryByText('Actor 0')).not.toBeInTheDocument()
+    expect(within(firstNode).queryByText('Actor 1')).not.toBeInTheDocument()
+  })
+
+  it('reuses graph layout on shell class changes and recomputes on tree or reactive step changes', async () => {
+    const reactiveSteps = reactive<WorkflowTimelineStep[]>([
+      { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
+      {
+        key: 'group',
+        title: 'Group',
+        status: 'active',
+        children: [{ key: 'child-0', title: 'Child 0', status: 'pending' }]
+      }
+    ])
+    const props = reactive({
+      steps: reactiveSteps,
+      tasks: undefined as WorkflowTask[] | undefined,
+      className: 'shell-a'
+    })
+    const { container } = render({
+      render: () =>
+        h(WorkflowViewer, {
+          steps: props.steps,
+          tasks: props.tasks,
+          className: props.className,
+          class: `${props.className}-attr`
+        })
+    })
+
+    viewerPerfCounts.build = 0
+    viewerPerfCounts.layout = 0
+    props.className = 'shell-b'
+    await nextTick()
+    expect(container.firstElementChild).toHaveClass('shell-b', 'shell-b-attr')
+    expect(viewerPerfCounts.build).toBe(0)
+    expect(viewerPerfCounts.layout).toBe(0)
+
+    viewerPerfCounts.build = 0
+    viewerPerfCounts.layout = 0
+    props.tasks = [
+      {
+        id: 't-0',
+        nodeKey: 'child-0',
+        assignee: { name: 'TaskUser' },
+        status: 'approved'
+      }
+    ]
+    await nextTick()
+    expect(viewerPerfCounts.layout).toBe(1)
+    expect(screen.getByText('TaskUser')).toBeInTheDocument()
+
+    viewerPerfCounts.build = 0
+    viewerPerfCounts.layout = 0
+    const groupStep = props.steps[1]
+    groupStep?.children?.push({
+      key: 'child-1',
+      title: 'Child 1',
+      status: 'pending',
+      loopTo: 'start'
+    })
+    await nextTick()
+    expect(viewerPerfCounts.build).toBe(1)
+    expect(viewerPerfCounts.layout).toBe(1)
+    expect(container.querySelector('[data-workflow-node="child-1"]')).toBeTruthy()
+    const loop = container.querySelector('[data-workflow-edge="loop"]')
+    expect(loop).toHaveAttribute('data-workflow-loop-from', 'child-1')
+    expect(loop).toHaveAttribute('data-workflow-loop-to', 'start')
+
+    viewerPerfCounts.layout = 0
+    const inserted = groupStep?.children?.find((step) => step.key === 'child-1')
+    if (inserted) inserted.loopTo = 'child-0'
+    await nextTick()
+    expect(viewerPerfCounts.layout).toBe(1)
+    expect(container.querySelector('[data-workflow-edge="loop"]')).toHaveAttribute(
+      'data-workflow-loop-to',
+      'child-0'
+    )
+  })
+
   it('renders per-actor task rows, add-sign tags, return-to, and off-path branch labels', () => {
     const steps: WorkflowTimelineStep[] = [
       { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
@@ -235,32 +384,6 @@ describe('WorkflowViewer (Vue)', () => {
     expect(screen.getByRole('group', { name: 'Path legend' })).toHaveTextContent('Returned here')
   })
 
-  describe('WorkflowActionBar confirm recipe', () => {
-    it('opens a confirm dialog before emitting reject', async () => {
-      const user = userEvent.setup()
-      const { emitted } = render(WorkflowActionBar, { props: { items: actions, confirm: true } })
-
-      await user.click(screen.getByRole('button', { name: 'Reject' }))
-      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
-      expect(screen.getByText('The requester will be notified.')).toBeVisible()
-      expect(screen.getByPlaceholderText('Comment required')).toBeInTheDocument()
-      expect(emitted().action).toBeFalsy()
-
-      await user.type(screen.getByPlaceholderText('Comment required'), 'need receipts')
-      await user.click(screen.getByRole('button', { name: 'OK' }))
-      await waitFor(() => expect(emitted().action?.[0]?.[0]).toMatchObject({ action: 'reject' }))
-      expect(emitted().action?.[0]?.[1]).toEqual({ comment: 'need receipts' })
-    })
-
-    it('emits comment immediately because comment is not in the recipe', async () => {
-      const { emitted } = render(WorkflowActionBar, { props: { items: actions, confirm: true } })
-      await fireEvent.click(screen.getByRole('button', { name: 'Comment' }))
-      expect(emitted().action?.[0]?.[0]).toMatchObject({ action: 'comment' })
-      expect(emitted().action?.[0]?.[1]).toBeUndefined()
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-  })
-
   it('places condition branches on one row and draws a return loop', () => {
     const steps: WorkflowTimelineStep[] = [
       { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
@@ -316,6 +439,124 @@ describe('WorkflowViewer (Vue)', () => {
       'true'
     )
   })
+
+  // `data-workflow-outgoing` paints the stem under a card, so a card is marked only
+  // when a connector sits exactly in its (row, col, colSpan) grid cell. That is
+  // not the same as "some edge starts at this node": loop edges sit at 0/0/0 and
+  // never mark their source, while a connector leaving a sibling run can run
+  // through a leaf's cell.
+  const outgoingCases: Array<[string, WorkflowTimelineStep[], Record<string, string | undefined>]> =
+    [
+      [
+        'a straight-chain leaf carries the connector to the next sibling',
+        [
+          {
+            key: 'x',
+            title: 'X',
+            status: 'approved',
+            children: [{ key: 'x2', title: 'X2', status: 'approved' }]
+          },
+          { key: 'y', title: 'Y', status: 'pending', loopTo: 'x' }
+        ],
+        // x2 owns no edge, but the x -> y connector runs in its cell. y only owns a
+        // loop edge and stays unmarked.
+        { x: 'true', x2: 'true' }
+      ],
+      [
+        'fork, branch and loop-only cards',
+        [
+          { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
+          {
+            key: 'cond',
+            kind: 'condition',
+            title: 'Amount',
+            status: 'approved',
+            children: [
+              { key: 'low', title: 'Low', status: 'approved' },
+              { key: 'high', title: 'High', status: 'pending' }
+            ]
+          },
+          { key: 'end', kind: 'end', title: 'Done', status: 'pending', loopTo: 'start' }
+        ],
+        { start: 'true', cond: 'true', low: 'true', high: 'true' }
+      ],
+      [
+        'a riser spanning two columns does not mark a single-column leaf',
+        [
+          {
+            key: 'f',
+            title: 'F',
+            status: 'approved',
+            children: [
+              {
+                key: 'a',
+                title: 'A',
+                status: 'approved',
+                children: [
+                  { key: 'a1', title: 'A1', status: 'approved' },
+                  { key: 'a2', title: 'A2', status: 'pending' }
+                ]
+              },
+              { key: 'b', title: 'B', status: 'pending' }
+            ]
+          },
+          { key: 'z', title: 'Z', status: 'pending' }
+        ],
+        // The riser leaving a spans columns 1-2 under a1 and a2, so neither leaf
+        // is marked even though a connector row sits below them.
+        { f: 'true', a: 'true', b: 'true' }
+      ],
+      [
+        "a neighbour's single-column connector does not mark a side leaf",
+        [
+          {
+            key: 'f',
+            title: 'F',
+            status: 'approved',
+            children: [
+              {
+                key: 'p',
+                title: 'P',
+                status: 'approved',
+                children: [
+                  {
+                    key: 'p1',
+                    title: 'P1',
+                    status: 'approved',
+                    children: [{ key: 'p2', title: 'P2', status: 'approved' }]
+                  }
+                ]
+              },
+              {
+                key: 'q',
+                title: 'Q',
+                status: 'approved',
+                children: [
+                  { key: 'q1', title: 'Q1', status: 'approved' },
+                  { key: 'q2', title: 'Q2', status: 'pending' }
+                ]
+              }
+            ]
+          },
+          { key: 'z', title: 'Z', status: 'pending' }
+        ],
+        // p1 -> p2 is the only one-column connector in the row of q1 and q2.
+        { f: 'true', p: 'true', p1: 'true', p2: 'true', q: 'true' }
+      ]
+    ]
+
+  it.each(outgoingCases)(
+    'marks outgoing cards by their connector cell (%s)',
+    (_name, steps, expected) => {
+      const { container } = render(WorkflowViewer, { props: { steps } })
+      const actual: Record<string, string | undefined> = {}
+      for (const card of container.querySelectorAll('[data-workflow-node]')) {
+        const key = card.getAttribute('data-workflow-node') ?? ''
+        actual[key] = card.getAttribute('data-workflow-outgoing') ?? undefined
+      }
+      expect(actual).toEqual(expected)
+    }
+  )
 
   describe('Accessibility', () => {
     it('should have no accessibility violations', async () => {

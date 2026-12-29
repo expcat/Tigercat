@@ -1,7 +1,6 @@
 import type { ComponentSize } from '../types/base'
 import type { InputStatus } from '../types/input'
 import { classNames } from './class-names'
-import { getFieldMessageClasses } from './form-item-styles'
 
 export interface ExtractTagCandidatesResult {
   /** Complete segments (trimmed, non-empty) that ended with a delimiter */
@@ -118,10 +117,6 @@ export function moveTag(tags: readonly string[], from: number, to: number): stri
   return next
 }
 
-export function formatTagRejectAnnouncement(template: string, rejection: TagRejection): string {
-  return template.replace('{tag}', rejection.tag).replace('{reason}', rejection.reason)
-}
-
 export function removeTagAt(tags: string[], index: number): string[] {
   if (index < 0 || index >= tags.length) return tags
   return [...tags.slice(0, index), ...tags.slice(index + 1)]
@@ -219,11 +214,6 @@ export function moveTagsHighlight(
   return next
 }
 
-/** One hidden field per tag so values can contain the delimiter. */
-export function getTagsHiddenValues(tags: string[]): string[] {
-  return tags
-}
-
 /**
  * Format a remove-tag aria-label template. Supports `{tag}`.
  */
@@ -286,8 +276,4 @@ export function getTagsInputClearButtonClasses(): string {
     'shrink-0 cursor-pointer border-none bg-transparent p-0',
     'text-[var(--tiger-text-secondary)] hover:text-[var(--tiger-text)]'
   )
-}
-
-export function getTagsInputErrorClasses(size: ComponentSize = 'md'): string {
-  return getFieldMessageClasses(size, 'error')
 }

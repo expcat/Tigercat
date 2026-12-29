@@ -7,6 +7,7 @@ import {
   h,
   inject,
   useId,
+  watch,
   type ComputedRef,
   type PropType
 } from 'vue'
@@ -28,6 +29,7 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Radio } from './Radio'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -59,8 +61,10 @@ export interface VueRadioGroupProps {
   style?: Record<string, string | number>
 }
 
-export const RadioGroup = markFormItemGroupControl(
-  defineComponent({
+// PURE on both calls lets a bundle that only uses Radio drop this construction.
+// A used group is still marked, because defineComponent returns the options object as is.
+export const RadioGroup = /* @__PURE__ */ markFormItemGroupControl(
+  /* @__PURE__ */ defineComponent({
     name: 'TigerRadioGroup',
     inheritAttrs: false,
     props: {
@@ -121,6 +125,9 @@ export const RadioGroup = markFormItemGroupControl(
           coerceChoiceFormValue
         )
         return seeded !== undefined ? seeded : internalValue.value
+      })
+      watch([isControlled, currentValue], ([controlled], [wasControlled, previous]) => {
+        if (wasControlled && !controlled) internalValue.value = previous ?? undefined
       })
       const invalidCandidates = shallowRef<{ value: string | number }[]>([])
       const claimInvalid = (optionValue: string | number) => {
@@ -224,7 +231,7 @@ export const RadioGroup = markFormItemGroupControl(
               orientation: props.orientation,
               className: classNames(props.className, coerceClassValue(attrs.class))
             }),
-            style: mergeStyleValues(attrs.style, props.style),
+            ...styleProp(mergeStyleValues(attrs.style, props.style)),
             role: 'radiogroup',
             'aria-labelledby': labelledby,
             'aria-describedby': describedBy,

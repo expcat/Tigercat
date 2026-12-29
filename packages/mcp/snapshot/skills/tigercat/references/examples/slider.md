@@ -15,7 +15,7 @@ Vue 优先使用 `v-model`；React 使用 `value`/`checked` 搭配 `onChange`。
 
 Runnable modules: `examples/example/vue3/src/examples/slider/01/`, `examples/example/vue3/src/examples/slider/02/`, `examples/example/vue3/src/examples/slider/03/`, `examples/example/vue3/src/examples/slider/04/`, `examples/example/vue3/src/examples/slider/05/`, `examples/example/react/src/examples/slider/01/`, `examples/example/react/src/examples/slider/02/`, `examples/example/react/src/examples/slider/03/`, `examples/example/react/src/examples/slider/04/`, `examples/example/react/src/examples/slider/05/`.
 
-Note: Vue 只认 `modelValue` / `update:modelValue`。方向读最近的 `dir`，否则读 ConfigProvider。拖动松手才写入表单，键盘立即写入。`marks` 过密时只标两端。
+Note: Vue 值绑定用 `modelValue` / `update:modelValue`。解除受控绑定后沿用最后接纳并显示的单值或范围；`null` 表示受控空值。滑块、填充、刻度、指针和水平键都跟随浏览器计算的 `direction`，包括通过 CSS、祖先的 `dir` 或 ConfigProvider 继承的方向。通过 Portal 或 Teleport 挂载时，缺少 DOM `dir` 的 Slider 仍使用 ConfigProvider 的配置作为默认方向。RTL 中左键增大数值，右键减小数值。在轨道、外围空白或滑块上按下时，每次只调用一次 React `onPointerDown` 或 Vue `@pointerdown`。在回调中调用 `event.preventDefault()` 可阻止启动拖动。正常抬起指针时提交拖动结果，键盘立即提交。值变化时才发出更新事件，范围比较两个端点的数值。拖动中按 Escape 或收到 `pointercancel` 会恢复已提交的值，跳过值更新事件。`marks` 过密时只标两端。
 
 Vue: `<Slider v-model="value" />`
 

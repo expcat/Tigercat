@@ -215,23 +215,15 @@ describe('RichTextEditor', () => {
   })
 
   describe('Events', () => {
-    it('should emit update:modelValue on input', async () => {
+    it('should emit update:modelValue and change on input', async () => {
       const { container, emitted } = renderEditor()
       const editor = container.querySelector('[role="textbox"]') as HTMLElement
       editor.innerHTML = '<p>New content</p>'
       await fireEvent.input(editor)
-      const events = emitted()['update:modelValue']
-      expect(events).toBeTruthy()
-      expect(events.length).toBeGreaterThan(0)
-    })
-
-    it('should emit change on input', async () => {
-      const { container, emitted } = renderEditor()
-      const editor = container.querySelector('[role="textbox"]') as HTMLElement
-      editor.innerHTML = '<p>Changed</p>'
-      await fireEvent.input(editor)
-      const events = emitted()['change']
-      expect(events).toBeTruthy()
+      expect(emitted()['update:modelValue']).toEqual([['<p>New content</p>']])
+      expect(emitted().change).toEqual([['<p>New content</p>']])
+      const eventNames = Object.keys(emitted())
+      expect(eventNames.indexOf('update:modelValue')).toBeLessThan(eventNames.indexOf('change'))
     })
 
     it('syncs custom toolbar action changes through the engine', async () => {

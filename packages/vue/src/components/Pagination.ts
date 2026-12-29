@@ -51,6 +51,7 @@ import {
   type TigerLocalePagination
 } from '@expcat/tigercat-core'
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export type PaginationProps = VuePaginationProps
@@ -269,9 +270,8 @@ export const Pagination = defineComponent({
       default: undefined
     }
   },
-  // `change` fires on page navigation only; `page-size-change` fires on size
-  // changes and carries the resulting (clamped) page. A size change never also
-  // fires `change`, so consumers get exactly one event per interaction.
+  // `change` reports navigation and independent corrections of a controlled page.
+  // `page-size-change` already carries the resulting page for a size selection.
   emits: ['update:current', 'update:pageSize', 'change', 'page-size-change'],
   setup(props, { emit, attrs }) {
     const attrsRecord = attrs as Record<string, unknown>
@@ -322,23 +322,26 @@ export const Pagination = defineComponent({
     // Internal state for uncontrolled mode
     const internalCurrent = ref<number>(props.defaultCurrent)
     const internalPageSize = ref<number>(props.defaultPageSize)
+    let reportedSize: { current: number; page: number; size: number; pages: number } | undefined
 
     // Quick jumper input value
     const quickJumperValue = ref<string>('')
-    let quickJumperValidationScheduler: PaginationIdleValidationScheduler =
-      createPaginationIdleValidationScheduler(props.quickJumperValidation)
+    let quickJumperScheduler: PaginationIdleValidationScheduler | undefined
 
     watch(
       () => props.quickJumperValidation,
       (options) => {
-        quickJumperValidationScheduler.cancel()
-        quickJumperValidationScheduler = createPaginationIdleValidationScheduler(options)
-      }
+        quickJumperScheduler?.cancel()
+        quickJumperScheduler = options
+          ? createPaginationIdleValidationScheduler(options)
+          : undefined
+      },
+      { immediate: true }
     )
 
     onBeforeUnmount(() => {
       disposed = true
-      quickJumperValidationScheduler.cancel()
+      quickJumperScheduler?.cancel()
     })
 
     // Computed current page (controlled or uncontrolled)
@@ -367,12 +370,21 @@ export const Pagination = defineComponent({
     watch(
       () => [props.current, totalPages.value, currentPageSize.value] as const,
       () => {
+        const reported = reportedSize
+        reportedSize = undefined
         const current = props.current
         if (current === undefined || !Number.isFinite(current)) return
-        const next = validateCurrentPage(current, totalPages.value)
-        if (next === current) return
+        const next = validatedCurrentPage.value
+        // Keep v-model in sync even if the size listener already accepted the page.
+        const alreadyReported =
+          reported &&
+          reported.size === currentPageSize.value &&
+          reported.pages === totalPages.value &&
+          reported.page === next &&
+          (reported.current === current || current === next)
+        if (next === current && !alreadyReported) return
         emit('update:current', next)
-        emit('change', next, currentPageSize.value)
+        if (!alreadyReported) emit('change', next, currentPageSize.value)
       },
       { immediate: true }
     )
@@ -400,16 +412,17 @@ export const Pagination = defineComponent({
     const handlePageSizeChange = (newPageSize: number) => {
       if (props.disabled) return
 
-      const newTotalPages = getTotalPages(itemTotal.value, normalizePaginationPageSize(newPageSize))
-      let newPage = validatedCurrentPage.value
-
-      // Adjust current page if it exceeds new total pages
-      if (newPage > newTotalPages) {
-        newPage = Math.max(1, newTotalPages)
-      }
+      const newTotalPages = getTotalPages(itemTotal.value, newPageSize)
+      const newPage = validateCurrentPage(validatedCurrentPage.value, newTotalPages)
 
       // Update internal state if uncontrolled
       if (props.pageSize === undefined) {
+        reportedSize =
+          props.current !== undefined &&
+          props.current !== newPage &&
+          newPageSize !== currentPageSize.value
+            ? { current: props.current, page: newPage, size: newPageSize, pages: newTotalPages }
+            : undefined
         internalPageSize.value = newPageSize
       }
       if (props.current === undefined && newPage !== validatedCurrentPage.value) {
@@ -420,18 +433,16 @@ export const Pagination = defineComponent({
       emit('update:pageSize', newPageSize)
       emit('page-size-change', newPage, newPageSize)
 
-      // Keep v-model:current in sync when the page was clamped, but do NOT emit
-      // `change`: a size change is reported only through `page-size-change`
-      // (which carries the resulting page), so consumers never get two events
-      // for one size change. `change` means page navigation only.
+      // When the displayed page hasn't followed the selection, request it directly.
       if (newPage !== validatedCurrentPage.value) {
+        reportedSize = undefined
         emit('update:current', newPage)
       }
     }
 
     // Handle quick jumper submit
     const handleQuickJumperSubmit = () => {
-      quickJumperValidationScheduler.cancel()
+      quickJumperScheduler?.cancel()
       const page = getPaginationJumperPage(quickJumperValue.value, totalPages.value)
       if (page !== null) {
         handlePageChange(page)
@@ -441,7 +452,7 @@ export const Pagination = defineComponent({
 
     const handleQuickJumperInput = (value: string) => {
       quickJumperValue.value = value
-      quickJumperValidationScheduler.schedule(() => {
+      quickJumperScheduler?.schedule(() => {
         quickJumperValue.value = getValidatedPaginationJumperValue(value, totalPages.value)
       })
     }
@@ -483,6 +494,21 @@ export const Pagination = defineComponent({
       const pages = totalPages.value
       const prevDisabled = page <= 1 || props.disabled
       const nextDisabled = page >= pages || props.disabled
+
+      if (!props.simple) {
+        elements.push(
+          h(
+            'span',
+            { class: 'sr-only', 'aria-live': 'polite' },
+            formatPaginationPageIndicator(
+              labels.value.pageIndicatorText,
+              page,
+              pages,
+              localeCode.value
+            )
+          )
+        )
+      }
 
       // Total text
       if (props.showTotal) {
@@ -546,7 +572,9 @@ export const Pagination = defineComponent({
       } else {
         getPageNumbers(page, pages, props.showLessItems).forEach((pageNum, tokenIndex, tokens) => {
           if (pageNum === '...') {
-            const hidden = paginationEllipsisPages(tokens, tokenIndex, pages)
+            const hidden = props.ellipsisJump
+              ? paginationEllipsisPages(tokens, tokenIndex, pages).join(',')
+              : ''
             elements.push(
               props.ellipsisJump
                 ? h('span', { class: 'inline-flex items-center' }, [
@@ -567,20 +595,21 @@ export const Pagination = defineComponent({
                       '...'
                     ),
                     h('input', {
-                      type: 'number',
+                      type: 'text',
+                      inputmode: 'numeric',
                       class: 'w-12',
                       'aria-label': labels.value.jumpToPageAriaLabel,
                       disabled: props.disabled,
                       onKeydown: (event: KeyboardEvent) => {
                         if (event.key !== 'Enter') return
-                        const next = clampPaginationJump(
-                          (event.currentTarget as HTMLInputElement).value,
-                          pages
-                        )
-                        if (next != null) handlePageChange(next)
+                        const inputEl = event.currentTarget as HTMLInputElement
+                        const next = clampPaginationJump(inputEl.value, pages)
+                        if (next == null || props.disabled) return
+                        handlePageChange(next)
+                        inputEl.value = ''
                       }
                     }),
-                    h('span', { class: 'sr-only' }, hidden.join(','))
+                    h('span', { class: 'sr-only' }, hidden)
                   ])
                 : h(
                     'span',
@@ -701,7 +730,7 @@ export const Pagination = defineComponent({
         {
           ...restAttrs,
           class: containerClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           dir: isRtl.value ? 'rtl' : 'ltr',
           'aria-label':
             typeof ariaLabelAttr === 'string' ? ariaLabelAttr : labels.value.paginationAriaLabel

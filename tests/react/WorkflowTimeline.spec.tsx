@@ -17,6 +17,26 @@ import type {
 } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils/react'
 
+// Counts direct sortWorkflowActionBarItems calls separately from
+// splitWorkflowActionBarItems calls (which sorts once inside Core).
+const actionBarSortCalls = vi.hoisted(() => ({ direct: 0, split: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    sortWorkflowActionBarItems: (...args: Parameters<typeof actual.sortWorkflowActionBarItems>) => {
+      actionBarSortCalls.direct += 1
+      return actual.sortWorkflowActionBarItems(...args)
+    },
+    splitWorkflowActionBarItems: (
+      ...args: Parameters<typeof actual.splitWorkflowActionBarItems>
+    ) => {
+      actionBarSortCalls.split += 1
+      return actual.splitWorkflowActionBarItems(...args)
+    }
+  }
+})
+
 const mixedSteps: WorkflowTimelineStep[] = [
   {
     key: 'submit',
@@ -99,12 +119,69 @@ describe('WorkflowTimeline (React)', () => {
     expect(screen.getByText('进行中')).toBeInTheDocument()
   })
 
-  it('shows the action bar when the current step is active', () => {
-    render(<WorkflowTimeline steps={mixedSteps} actions={actions} viewerRole="approver" />)
+  it('shows the action bar when the current step is active', async () => {
+    const user = userEvent.setup()
+    const shuffled: WorkflowActionBarItem[] = [
+      { key: 'comment', label: 'Comment', action: 'comment' },
+      { key: 'extra-1', label: 'Extra 1', action: 'custom_x' as WorkflowActionBarItem['action'] },
+      { key: 'approve', label: 'Approve', action: 'approve' },
+      { key: 'extra-2', label: 'Extra 2', action: 'custom_y' as WorkflowActionBarItem['action'] },
+      { key: 'reject', label: 'Reject', action: 'reject', placement: 'more' }
+    ]
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ x: 20, y: 100, width: 120, height: 32 }))
+    const beforeBuiltin = { ...actionBarSortCalls }
+    const view = render(
+      <WorkflowTimeline steps={mixedSteps} actions={shuffled} viewerRole="approver" />
+    )
 
     expect(screen.getByRole('toolbar', { name: 'Workflow actions' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('toolbar'))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Approve', 'Comment', 'Extra 1', 'Extra 2', 'More'])
+    expect(actionBarSortCalls.direct - beforeBuiltin.direct).toBe(0)
+    expect(actionBarSortCalls.split - beforeBuiltin.split).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    expect(await screen.findByRole('menuitem', { name: 'Reject' })).toBeInTheDocument()
+    rectSpy.mockRestore()
+    view.unmount()
+
+    const beforeCustom = { ...actionBarSortCalls }
+    const customView = render(
+      <WorkflowTimeline
+        steps={mixedSteps}
+        actions={shuffled}
+        viewerRole="approver"
+        renderActions={(list) => (
+          <div data-testid="custom-actions">{list.map((item) => item.key).join(',')}</div>
+        )}
+      />
+    )
+
+    expect(screen.getByTestId('custom-actions')).toHaveTextContent(
+      'approve,reject,comment,extra-1,extra-2'
+    )
+    expect(actionBarSortCalls.direct - beforeCustom.direct).toBe(1)
+    expect(actionBarSortCalls.split - beforeCustom.split).toBe(0)
+
+    const beforeBackToBuiltin = { ...actionBarSortCalls }
+    customView.rerender(
+      <WorkflowTimeline steps={mixedSteps} actions={shuffled} viewerRole="approver" />
+    )
+
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Workflow actions' }))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Approve', 'Comment', 'Extra 1', 'Extra 2', 'More'])
+    expect(actionBarSortCalls.direct - beforeBackToBuiltin.direct).toBe(0)
+    expect(actionBarSortCalls.split - beforeBackToBuiltin.split).toBe(1)
   })
 
   it('hides the action bar when no step is active', () => {
@@ -352,12 +429,97 @@ describe('WorkflowTimeline (React)', () => {
       )
     })
 
-    it('shows reject confirm description, OK, and required comment copy', async () => {
+    it('passes typed comment on confirm', async () => {
+      const user = userEvent.setup()
+      const onAction = vi.fn()
+      const recipeActions: WorkflowActionBarItem[] = [
+        { key: 'approve', label: 'Approve', action: 'approve' },
+        { key: 'reject', label: 'Reject', action: 'reject', variant: 'danger' },
+        { key: 'comment', label: 'Comment', action: 'comment' }
+      ]
+      render(<WorkflowActionBar items={recipeActions} confirm onAction={onAction} />)
+
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Comment' }))
+      expect(onAction).toHaveBeenCalledTimes(1)
+      expect(onAction.mock.calls[0]).toEqual([expect.objectContaining({ action: 'comment' })])
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Reject' }))
+      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
+      expect(screen.getByText('The requester will be notified.')).toBeVisible()
+      const textarea = screen.getByPlaceholderText('Comment required')
+      expect(onAction).toHaveBeenCalledTimes(1)
+
+      await user.type(textarea, 'need receipts')
+      await user.click(screen.getByRole('button', { name: 'OK' }))
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(2))
+      expect(onAction.mock.calls[1]).toEqual([
+        expect.objectContaining({ action: 'reject' }),
+        { comment: 'need receipts' }
+      ])
+    })
+
+    it('collects required Comment on the bar and in More, allowing a host opt-out', async () => {
+      const user = userEvent.setup()
+      const onAction = vi.fn()
+      const items: WorkflowActionBarItem[] = [
+        { key: 'direct', action: 'comment', label: 'Direct', confirm: false },
+        {
+          key: 'more',
+          action: 'comment',
+          label: 'In More',
+          placement: 'more',
+          commentRequired: true
+        },
+        { key: 'host', action: 'comment', label: 'Host', commentRequired: false }
+      ]
+      render(
+        <WorkflowActionBar
+          viewerRole="approver"
+          items={items}
+          commentRequired
+          commentInput={false}
+          onAction={onAction}
+        />
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Host' }))
+      expect(onAction).toHaveBeenCalledExactlyOnceWith(items[2])
+      for (const item of items.slice(0, 2)) {
+        onAction.mockClear()
+        if (item.placement === 'more')
+          await user.click(screen.getByRole('button', { name: 'More' }))
+        const role = item.placement === 'more' ? 'menuitem' : 'button'
+        await user.click(await screen.findByRole(role, { name: item.label }))
+        const dialog = await screen.findByRole('dialog', { name: 'Comment' })
+        const field = within(dialog).getByRole('textbox', { name: 'Comment required' })
+        expect(field).toHaveAttribute('aria-required', 'true')
+        const ok = within(dialog).getByRole('button', { name: 'OK' })
+        await user.type(field, '  ')
+        await user.click(ok)
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('A comment is required')
+        expect(onAction).not.toHaveBeenCalled()
+        await user.type(field, 'note')
+        expect(within(dialog).queryByRole('alert')).toBeNull()
+        await user.click(ok)
+        expect(onAction).toHaveBeenCalledExactlyOnceWith(item, { comment: '  note' })
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      }
+    })
+
+    it('blocks empty submit when commentRequired and keeps the dialog open', async () => {
       const user = userEvent.setup()
       const onAction = vi.fn()
       render(
         <ConfigProvider locale={zhCN}>
-          <WorkflowActionBar viewerRole="approver" items={actions} confirm onAction={onAction} />
+          <WorkflowActionBar
+            viewerRole="approver"
+            items={actions}
+            confirm
+            commentRequired
+            onAction={onAction}
+          />
         </ConfigProvider>
       )
 
@@ -365,55 +527,18 @@ describe('WorkflowTimeline (React)', () => {
       await waitFor(() => expect(screen.getByText('确认拒绝该申请？')).toBeVisible())
       expect(screen.getByText('意见将通知发起人。')).toBeVisible()
       expect(screen.queryByText(/该步骤/)).not.toBeInTheDocument()
-      expect(screen.getByPlaceholderText('请输入审批意见')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '确定' })).toBeEnabled()
-    })
-
-    it('passes typed comment on confirm', async () => {
-      const user = userEvent.setup()
-      const onAction = vi.fn()
-      render(
-        <WorkflowActionBar viewerRole="approver" items={actions} confirm onAction={onAction} />
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Reject' }))
-      const textarea = await screen.findByPlaceholderText('Comment required')
-      await user.type(textarea, 'need receipts')
-      await user.click(screen.getByRole('button', { name: 'OK' }))
-      await waitFor(() =>
-        expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'reject' }), {
-          comment: 'need receipts'
-        })
-      )
-    })
-
-    it('blocks empty submit when commentRequired and keeps the dialog open', async () => {
-      const user = userEvent.setup()
-      const onAction = vi.fn()
-      render(
-        <WorkflowActionBar
-          viewerRole="approver"
-          items={actions}
-          confirm
-          commentRequired
-          onAction={onAction}
-        />
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Reject' }))
-      await waitFor(() => expect(screen.getByText('Reject this request?')).toBeVisible())
-      const dialog = screen
-        .getByText('Reject this request?')
-        .closest('[role="dialog"]') as HTMLElement
-      const textarea = within(dialog).getByPlaceholderText('Comment required')
+      const dialog = screen.getByText('确认拒绝该申请？').closest('[role="dialog"]') as HTMLElement
+      const textarea = within(dialog).getByPlaceholderText('请输入审批意见')
       expect(textarea).toHaveAttribute('aria-required', 'true')
       expect(textarea).not.toHaveAttribute('required')
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }))
+      const ok = within(dialog).getByRole('button', { name: '确定' })
+      expect(ok).toBeEnabled()
+      await user.click(ok)
       await waitFor(() =>
-        expect(within(dialog).getByRole('alert')).toHaveTextContent('A comment is required')
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('请填写审批意见')
       )
       expect(onAction).not.toHaveBeenCalled()
-      expect(screen.getByText('Reject this request?')).toBeVisible()
+      expect(screen.getByText('确认拒绝该申请？')).toBeVisible()
     })
 
     it('allows empty reject when the item opts out of commentRequired', async () => {

@@ -1,4 +1,14 @@
-import { defineComponent, computed, provide, ref, shallowRef, h, inject, type PropType } from 'vue'
+import {
+  defineComponent,
+  computed,
+  provide,
+  ref,
+  shallowRef,
+  h,
+  inject,
+  watch,
+  type PropType
+} from 'vue'
 import {
   classNames,
   coerceArrayFormValue,
@@ -15,8 +25,10 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { Checkbox } from './Checkbox'
+import { checkboxGroupControlModes } from './checkbox-group-control'
 
 export const CheckboxGroupKey = Symbol('CheckboxGroup')
 
@@ -43,8 +55,10 @@ export interface VueCheckboxGroupProps {
   style?: Record<string, string | number>
 }
 
-export const CheckboxGroup = markFormItemGroupControl(
-  defineComponent({
+// PURE on both calls lets a bundle that only uses Checkbox drop this construction.
+// A used group is still marked, because defineComponent returns the options object as is.
+export const CheckboxGroup = /* @__PURE__ */ markFormItemGroupControl(
+  /* @__PURE__ */ defineComponent({
     name: 'TigerCheckboxGroup',
     inheritAttrs: false,
     props: {
@@ -103,6 +117,12 @@ export const CheckboxGroup = markFormItemGroupControl(
         )
         return seeded ?? internalValue.value
       })
+      watch(
+        () => (isControlled.value ? value.value.slice() : undefined),
+        (controlled, previous) => {
+          if (controlled === undefined && previous !== undefined) internalValue.value = previous
+        }
+      )
       const effectiveDisabled = computed(
         () => props.disabled || (formItemControl?.disabled.value ?? false)
       )
@@ -124,23 +144,22 @@ export const CheckboxGroup = markFormItemGroupControl(
         formItemControl?.onChange(currentValue)
       }
 
-      provide(
-        CheckboxGroupKey,
-        computed(() => ({
-          value: value.value,
-          disabled: effectiveDisabled.value,
-          size: props.size,
-          invalid: (props.status ?? formItemControl?.status.value ?? 'default') === 'error',
-          describedBy: formItemControl?.describedBy.value,
-          invalidValue: effectiveDisabled.value
-            ? undefined
-            : slots.default
-              ? invalidCandidates.value[0]?.value
-              : props.options?.find((option) => !option.disabled)?.value,
-          claimInvalid,
-          updateValue
-        }))
-      )
+      const context = computed<CheckboxGroupContext>(() => ({
+        value: value.value,
+        disabled: effectiveDisabled.value,
+        size: props.size,
+        invalid: (props.status ?? formItemControl?.status.value ?? 'default') === 'error',
+        describedBy: formItemControl?.describedBy.value,
+        invalidValue: effectiveDisabled.value
+          ? undefined
+          : slots.default
+            ? invalidCandidates.value[0]?.value
+            : props.options?.find((option) => !option.disabled)?.value,
+        claimInvalid,
+        updateValue
+      }))
+      checkboxGroupControlModes.set(context, isControlled)
+      provide(CheckboxGroupKey, context)
 
       return () => {
         const { class: _class, style: _style, ...restAttrs } = attrs
@@ -167,7 +186,7 @@ export const CheckboxGroup = markFormItemGroupControl(
                 className: classNames(props.className, coerceClassValue(attrs.class))
               })
             ),
-            style: mergeStyleValues(attrs.style, props.style),
+            ...styleProp(mergeStyleValues(attrs.style, props.style)),
             'aria-labelledby': labelledby,
             'aria-describedby': describedBy,
             'aria-disabled': effectiveDisabled.value || undefined

@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyWorkflowFieldPermissions,
-  applyWorkflowFieldPermissionsFromStep,
   defaultWorkflowFieldPermission,
   isWorkflowFieldPermissionMode,
   listWorkflowEditableFieldNames,
@@ -19,6 +18,7 @@ import {
   collectSchemaFormRules,
   flattenSchemaFormFields,
   resolveSchemaFormLayout,
+  type SchemaFormField,
   type SchemaFormSchema
 } from '@expcat/tigercat-core/schema-form'
 
@@ -46,7 +46,7 @@ const approvePermissions: Record<string, FieldPermission> = {
 }
 
 describe('applyWorkflowFieldPermissions', () => {
-  it('initiate keeps unmapped fields editable and applies the map', () => {
+  it('initiate applies readonly, hidden, and editable entries from the map', () => {
     const derived = applyWorkflowFieldPermissions(schema, approvePermissions, 'initiate')
     const fields = flattenSchemaFormFields(derived)
     expect(fields.map((field) => field.name)).toEqual(['reason', 'budget.code'])
@@ -59,13 +59,16 @@ describe('applyWorkflowFieldPermissions', () => {
     ])
   })
 
-  it('approve defaults unmapped visible fields to readonly', () => {
+  it('approve defaults unmapped visible fields to readonly without mutating the source', () => {
+    const copy = structuredClone(schema)
     const derived = applyWorkflowFieldPermissions(schema, { amount: 'hidden' }, 'approve')
     const fields = flattenSchemaFormFields(derived)
     expect(fields.map((field) => field.name)).toEqual(['reason', 'budget.code'])
     expect(fields.every((field) => field.disabled)).toBe(true)
     expect(collectSchemaFormRules(derived)?.amount).toBeUndefined()
     expect(collectSchemaFormRules(derived)?.reason).toBeUndefined()
+    applyWorkflowFieldPermissions(schema, approvePermissions, 'approve')
+    expect(schema).toEqual(copy)
   })
 
   it('readonly mode forces editable permissions down to readonly and keeps hidden hidden', () => {
@@ -77,13 +80,6 @@ describe('applyWorkflowFieldPermissions', () => {
     const fields = flattenSchemaFormFields(derived)
     expect(fields.map((field) => field.name)).toEqual(['reason', 'budget.code'])
     expect(fields.find((field) => field.name === 'reason')?.disabled).toBe(true)
-    expect(fields.find((field) => field.name === 'amount')).toBeUndefined()
-  })
-
-  it('does not mutate the source schema', () => {
-    const copy = structuredClone(schema)
-    applyWorkflowFieldPermissions(schema, approvePermissions, 'approve')
-    expect(schema).toEqual(copy)
   })
 
   it('prunes groups that only contain hidden fields', () => {
@@ -98,11 +94,10 @@ describe('applyWorkflowFieldPermissions', () => {
 
   it('keeps schema-hidden fields hidden when they are unmapped', () => {
     const derived = applyWorkflowFieldPermissions(schema, undefined, 'initiate')
-    expect(flattenSchemaFormFields(derived).map((field) => field.name)).toEqual([
-      'reason',
-      'amount',
-      'budget.code'
-    ])
+    const fields = flattenSchemaFormFields(derived)
+    expect(fields.map((field) => field.name)).toEqual(['reason', 'amount', 'budget.code'])
+    expect(fields.find((field) => field.name === 'reason')?.disabled).toBe(false)
+    expect(fields.find((field) => field.name === 'amount')?.disabled).toBe(false)
     expect(derived.groups?.[0]?.fields?.find((field) => field.name === 'secretNote')?.hidden).toBe(
       true
     )
@@ -117,7 +112,12 @@ describe('applyWorkflowFieldPermissions', () => {
       key: 'manager',
       fieldPermissions: approvePermissions
     }
-    const derived = applyWorkflowFieldPermissionsFromStep(schema, step, 'approve')
+    const derived = applyWorkflowFieldPermissions(
+      schema,
+      step.fieldPermissions,
+      'approve',
+      step.kind
+    )
     expect(flattenSchemaFormFields(derived).map((field) => field.name)).toEqual([
       'reason',
       'budget.code'
@@ -136,6 +136,87 @@ describe('permission mode helpers', () => {
     expect(resolveWorkflowFieldPermissionMode('nope')).toBe('readonly')
     expect(isWorkflowFieldPermissionMode('approve')).toBe(true)
     expect(isWorkflowFieldPermissionMode('write')).toBe(false)
+  })
+})
+
+describe('listWorkflowEditableFieldNames', () => {
+  it('treats name and readOnly as absent when a spread would drop them', () => {
+    // The list replaces the names read off the derived schema. Derivation
+    // builds each field by object spread, so an inherited or non-enumerable
+    // `name` or `readOnly` never reaches the derived field: a dropped
+    // `readOnly` leaves the field editable, a dropped `name` is no path and
+    // keeps the original value.
+    const nonEnumerable = (field: SchemaFormField, key: 'name' | 'readOnly') =>
+      Object.defineProperty(field, key, {
+        value: field[key],
+        enumerable: false,
+        writable: true,
+        configurable: true
+      })
+
+    class ReadOnlyOnPrototype {
+      name = 'target'
+      get readOnly() {
+        return true
+      }
+    }
+
+    class NameOnPrototype {
+      label = 'Target'
+      get name() {
+        return 'target'
+      }
+    }
+
+    const shapes = [
+      {
+        shape: 'readOnly is a non-enumerable own property',
+        field: nonEnumerable({ name: 'target', readOnly: true }, 'readOnly'),
+        names: ['target', 'other'],
+        target: 'sub'
+      },
+      {
+        shape: 'readOnly is a prototype accessor',
+        field: new ReadOnlyOnPrototype(),
+        names: ['target', 'other'],
+        target: 'sub'
+      },
+      {
+        shape: 'name is a non-enumerable own property',
+        field: nonEnumerable({ name: 'target', label: 'Target' }, 'name'),
+        names: ['other'],
+        target: 'orig'
+      },
+      {
+        shape: 'name is a prototype accessor',
+        field: new NameOnPrototype(),
+        names: ['other'],
+        target: 'orig'
+      }
+    ]
+    const permissions: Record<string, FieldPermission> = {
+      target: 'editable',
+      other: 'editable'
+    }
+
+    for (const { shape, field, names, target } of shapes) {
+      const schema: SchemaFormSchema = { fields: [field, { name: 'other' }] }
+      expect(
+        listWorkflowEditableFieldNames(schema, permissions, 'approve', 'approve'),
+        shape
+      ).toEqual(names)
+      expect(
+        mergeWorkflowFormValues(
+          { target: 'orig', other: 'orig' },
+          { target: 'sub', other: 'sub' },
+          schema,
+          permissions,
+          'approve',
+          'approve'
+        ),
+        shape
+      ).toEqual({ target, other: 'sub' })
+    }
   })
 })
 

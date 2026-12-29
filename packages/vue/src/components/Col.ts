@@ -1,4 +1,4 @@
-import { defineComponent, computed, h, PropType } from 'vue'
+import { defineComponent, computed, h, normalizeStyle, PropType } from 'vue'
 import {
   classNames,
   coerceClassValue,
@@ -8,6 +8,7 @@ import {
   type Breakpoint,
   type ColProps as CoreColProps
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueColProps extends CoreColProps {
   className?: string
@@ -56,7 +57,7 @@ export const Col = defineComponent({
         {
           ...rest,
           class: colClasses.value,
-          style: [colMergedStyle.value, attrsStyle]
+          ...styleProp(normalizeStyle([colMergedStyle.value, attrsStyle]))
         },
         slots.default?.()
       )

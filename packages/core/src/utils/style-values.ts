@@ -56,20 +56,9 @@ export function coerceStyleValue(input: unknown): StyleValue | undefined {
 }
 
 export function mergeStyleValues(...inputs: unknown[]): StyleValue | undefined {
-  const parts: StyleAtom[] = []
+  const coerced = coerceStyleValue(inputs)
 
-  for (const input of inputs) {
-    const coerced = coerceStyleValue(input)
-    if (!coerced) continue
+  if (Array.isArray(coerced) && coerced.length === 1) return coerced[0]
 
-    if (Array.isArray(coerced)) {
-      parts.push(...coerced)
-    } else {
-      parts.push(coerced)
-    }
-  }
-
-  if (parts.length === 0) return undefined
-  if (parts.length === 1) return parts[0]
-  return parts
+  return coerced
 }

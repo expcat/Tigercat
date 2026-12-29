@@ -3,9 +3,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import React from 'react'
+import React, { useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Transfer } from '@expcat/tigercat-react/Transfer'
@@ -14,6 +14,42 @@ import { FormItem } from '@expcat/tigercat-react/FormItem'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { axe, expectNoA11yViolations } from '../utils/react'
+
+const windowBuilds = vi.hoisted(() => ({ count: 0 }))
+const hasKeyCalls = vi.hoisted(() => ({ count: 0 }))
+const selectionCalls = vi.hoisted(() => ({ partition: 0, canMove: 0 }))
+
+vi.mock('../../packages/core/src/utils/transfer-utils', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/core/src/utils/transfer-utils')>()
+  return {
+    ...actual,
+    hasTransferKey: (...args: Parameters<typeof actual.hasTransferKey>) => {
+      hasKeyCalls.count++
+      return actual.hasTransferKey(...args)
+    },
+    partitionTransferSelection: (...args: Parameters<typeof actual.partitionTransferSelection>) => {
+      selectionCalls.partition++
+      return actual.partitionTransferSelection(...args)
+    },
+    canMoveTransferItems: (...args: Parameters<typeof actual.canMoveTransferItems>) => {
+      selectionCalls.canMove++
+      return actual.canMoveTransferItems(...args)
+    }
+  }
+})
+
+vi.mock('../../packages/core/src/utils/virtual-list-utils', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/core/src/utils/virtual-list-utils')>()
+  return {
+    ...actual,
+    variableSizeStrategy: (...args: Parameters<typeof actual.variableSizeStrategy>) => {
+      windowBuilds.count++
+      return actual.variableSizeStrategy(...args)
+    }
+  }
+})
 
 const dataSource = [
   { key: '1', label: 'Item 1' },
@@ -222,5 +258,232 @@ describe('Transfer', () => {
       )
       expect(screen.getByRole('group', { name: '來源清單' })).toBeInTheDocument()
     })
+
+    it('reuses the virtual window strategy across 30 source scrolls and rebuilds on invalidation', () => {
+      const data = Array.from({ length: 20000 }, (_, index) => ({
+        key: String(index),
+        label: 'Row ' + index,
+        description: index % 3 === 0 ? 'Detail ' + index : ''
+      }))
+      function Host() {
+        const [tick, setTick] = useState(0)
+        const [size, setSize] = useState<'sm' | 'md' | 'lg'>('md')
+        return (
+          <>
+            <button onClick={() => setTick(tick + 1)}>tick {tick}</button>
+            <button onClick={() => setSize(size === 'sm' ? 'lg' : 'sm')}>size {size}</button>
+            <Transfer dataSource={data} size={size} />
+          </>
+        )
+      }
+      windowBuilds.count = 0
+      render(<Host />)
+      expect(windowBuilds.count).toBe(1)
+      const source = screen.getByRole('group', { name: 'Source items' })
+      windowBuilds.count = 0
+      for (let index = 0; index < 30; index++) {
+        source.scrollTop = Math.floor((20000000 * index) / 29)
+        fireEvent.scroll(source)
+      }
+      expect(windowBuilds.count).toBe(0)
+      fireEvent.click(screen.getByRole('button', { name: /tick/ }))
+      expect(windowBuilds.count).toBe(0)
+      windowBuilds.count = 0
+      fireEvent.click(screen.getByRole('button', { name: /size/ }))
+      expect(windowBuilds.count).toBe(1)
+    }, 20_000)
+
+    it('updates the virtual window after mutating a description in place on the same array', () => {
+      const data = Array.from({ length: 200 }, (_, index) => ({
+        key: String(index),
+        label: 'Row ' + index,
+        description: index === 0 ? 'initial description' : ''
+      }))
+      const { rerender } = render(<Transfer dataSource={data} />)
+      const source = screen.getByRole('group', { name: 'Source items' }) as HTMLElement
+      source.scrollTop = 5000
+      fireEvent.scroll(source)
+      const spacer = source.firstElementChild as HTMLElement
+      const initialHeight = spacer.style.height
+      const initialTransform = spacer.firstElementChild?.style.transform
+
+      data[0].description = ''
+      rerender(<Transfer dataSource={data} />)
+      expect(spacer.style.height).not.toBe(initialHeight)
+      expect(spacer.firstElementChild?.style.transform).not.toBe(initialTransform)
+      const clearedHeight = spacer.style.height
+
+      data[10].description = 'new description'
+      rerender(<Transfer dataSource={data} />)
+      expect(spacer.style.height).not.toBe(clearedHeight)
+
+      windowBuilds.count = 0
+      for (let index = 0; index < 10; index++) {
+        source.scrollTop = 1000 + index * 500
+        fireEvent.scroll(source)
+      }
+      expect(windowBuilds.count).toBe(0)
+    })
+  })
+
+  it('does not repartition selections or recheck moveability on scrolls and unrelated updates', () => {
+    const data = Array.from({ length: 2000 }, (_, index) => ({
+      key: String(index),
+      label: 'Row ' + index
+    }))
+    const targetValue = Array.from({ length: 1000 }, (_, i) => String(i + 1000))
+    const selectedKeys = { source: ['999'], target: ['1999'] }
+    function Host() {
+      const [tick, setTick] = useState(0)
+      return (
+        <>
+          <button onClick={() => setTick(tick + 1)}>tick {tick}</button>
+          <Transfer
+            dataSource={data}
+            value={targetValue}
+            selectedKeys={selectedKeys}
+            data-tick={tick}
+          />
+        </>
+      )
+    }
+    render(<Host />)
+    const source = screen.getByRole('group', { name: 'Source items' })
+    selectionCalls.partition = 0
+    selectionCalls.canMove = 0
+    for (let index = 1; index <= 30; index++) {
+      source.scrollTop = Math.floor((source.scrollHeight * index) / 31)
+      fireEvent.scroll(source)
+    }
+    for (let index = 0; index < 9; index++) {
+      fireEvent.click(screen.getByRole('button', { name: /^tick/ }))
+    }
+    expect(selectionCalls.partition).toBe(0)
+    expect(selectionCalls.canMove).toBe(0)
+  })
+
+  it('keeps full-list titles, hidden selection hints and in-place selected key edits consistent', () => {
+    const selectedKeys: { source: (string | number)[]; target: (string | number)[] } = {
+      source: ['1', '3'],
+      target: []
+    }
+    const searchValue = { source: 'Item 1', target: '' }
+    const view = render(
+      <Transfer
+        dataSource={dataSource}
+        searchable
+        selectedKeys={selectedKeys}
+        searchValue={searchValue}
+      />
+    )
+    const sourcePanel = () => screen.getByRole('group', { name: 'Source' })
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (2/5)')
+    expect(sourcePanel().querySelector('[role="status"]')?.textContent).toBe(
+      '1 selected hidden by search'
+    )
+
+    selectedKeys.source.push('2')
+    view.rerender(
+      <Transfer
+        dataSource={dataSource}
+        selectedKeys={selectedKeys}
+        searchValue={searchValue}
+        data-tick="1"
+      />
+    )
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
+    expect(sourcePanel().querySelector('[role="status"]')?.textContent).toBe(
+      '2 selected hidden by search'
+    )
+
+    view.rerender(
+      <Transfer
+        dataSource={dataSource}
+        selectedKeys={selectedKeys}
+        searchValue={{ source: '', target: '' }}
+      />
+    )
+    expect(sourcePanel().querySelector('.font-medium')?.textContent).toBe('Source (3/5)')
+    expect(sourcePanel().querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('keeps row checked state, select-all and move behavior with mixed selections', () => {
+    const items = [
+      { key: 1, label: 'Alpha' },
+      { key: '2', label: 'Beta' },
+      { key: 3, label: 'Gamma', disabled: true },
+      { key: '4', label: 'Delta' }
+    ]
+    const onChange = vi.fn()
+    const onSelectChange = vi.fn()
+    const view = render(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: ['1'], target: [] }}
+        searchValue={{ source: '', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    const rowCheckbox = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+    const headerCheckbox = () =>
+      screen.getByRole('checkbox', { name: 'Select all in Source' }) as HTMLInputElement
+
+    expect(rowCheckbox('Alpha').checked).toBe(true)
+    expect(rowCheckbox('Beta').checked).toBe(false)
+    expect(headerCheckbox().checked).toBe(false)
+    expect(headerCheckbox().indeterminate).toBe(true)
+
+    fireEvent.click(rowCheckbox('Beta'))
+    expect(onSelectChange).toHaveBeenLastCalledWith({ source: ['1', '2'], target: [] })
+
+    hasKeyCalls.count = 0
+    view.rerender(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: ['1', 2, '4'], target: [] }}
+        searchValue={{ source: '', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    expect(hasKeyCalls.count).toBe(0)
+    expect(headerCheckbox().checked).toBe(true)
+    expect(headerCheckbox().indeterminate).toBe(false)
+
+    // Search narrows visibleItems to Delta ('4'); select-all keeps hidden '1'.
+    view.rerender(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: [1], target: [] }}
+        searchValue={{ source: 'Delta', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    expect(headerCheckbox().checked).toBe(false)
+    expect(headerCheckbox().indeterminate).toBe(false)
+    fireEvent.click(headerCheckbox())
+    expect(onSelectChange).toHaveBeenLastCalledWith({ source: [1, '4'], target: [] })
+
+    view.rerender(
+      <Transfer
+        dataSource={items}
+        value={[]}
+        selectedKeys={{ source: [1, '4'], target: [] }}
+        searchValue={{ source: '', target: '' }}
+        searchable
+        onChange={onChange}
+        onSelectChange={onSelectChange}
+      />
+    )
+    fireEvent.click(screen.getByLabelText('Move selected to target'))
+    expect(onChange).toHaveBeenLastCalledWith([1, '4'], 'right', [1, '4'])
   })
 })

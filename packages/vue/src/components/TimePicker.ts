@@ -1,15 +1,4 @@
-import {
-  defineComponent,
-  computed,
-  ref,
-  h,
-  inject,
-  watch,
-  nextTick,
-  useId,
-  type PropType,
-  type CSSProperties
-} from 'vue'
+import { defineComponent, computed, ref, h, inject, watch, useId, type PropType } from 'vue'
 import { icon20ViewBox } from '@expcat/tigercat-core/icons/picker'
 import {
   SHAKE_CLASS,
@@ -43,7 +32,6 @@ import {
   getTimePickerMobileSelectRowClasses,
   getTimePickerRangeTabButtonClasses,
   isSameTimePickerValue,
-  isTimePickerDesktopLayout,
   isTimePickerValueEmpty,
   mergeAriaDescribedBy,
   mergeStyleValues,
@@ -77,6 +65,8 @@ import {
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { clockSolidIcon20PathD, closeSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { createTimePickerPanelFocus } from '../../../core/src/internal/timepicker-focus'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay, useVueFocusTrap } from '../utils/overlay'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
@@ -365,25 +355,6 @@ export const TimePicker = defineComponent({
     })
     useVueFocusTrap({ enabled: isOpen, containerRef: panelRef, inert: true })
 
-    function focusPanel() {
-      const panel = panelRef.value
-      if (!panel) return
-      if (isTimePickerDesktopLayout()) {
-        const selected = panel.querySelector<HTMLElement>(
-          '[data-tiger-timepicker-unit="hour"][aria-selected="true"]'
-        )
-        const first = panel.querySelector<HTMLElement>(
-          '[data-tiger-timepicker-unit="hour"]:not([aria-disabled="true"])'
-        )
-        ;(selected ?? first)?.focus()
-        panel.querySelectorAll('[aria-selected="true"]').forEach((node) => {
-          ;(node as HTMLElement).scrollIntoView({ block: 'nearest' })
-        })
-        return
-      }
-      panel.querySelector('select')?.focus()
-    }
-
     watch(
       isOpen,
       (open) => {
@@ -405,13 +376,24 @@ export const TimePicker = defineComponent({
           }
         }
         seedPanel(seedValue, 'start')
-        nextTick(focusPanel)
       },
       { immediate: true }
     )
-    watch(activePart, () => {
-      if (isOpen.value) nextTick(focusPanel)
-    })
+
+    const panelFocus = createTimePickerPanelFocus()
+    watch(
+      [
+        isOpen,
+        activePart,
+        panelRef,
+        overlay.positioned,
+        overlay.referenceHidden,
+        () => props.dropdownClassName
+      ],
+      ([open, part, panel, positioned]) =>
+        panelFocus.update(open ? part : null, rootRef.value, panel, positioned),
+      { flush: 'post' }
+    )
 
     function selectColumn(unit: TimePickerFocusUnit, option: number | 'AM' | 'PM') {
       if (locked.value) return
@@ -499,6 +481,7 @@ export const TimePicker = defineComponent({
     }
 
     function handleFocusOut(event: FocusEvent) {
+      if (!event.relatedTarget && panelFocus.isMovingFrom(event.target)) return
       const next = event.relatedTarget as Node | null
       if (
         (rootRef.value && next && rootRef.value.contains(next)) ||
@@ -846,7 +829,7 @@ export const TimePicker = defineComponent({
           ...restAttrs,
           ref: rootRef,
           class: classNames(timePickerBaseClasses, props.className, coerceClassValue(_class)),
-          style: mergeStyleValues(attrStyle) as CSSProperties | undefined,
+          ...styleProp(mergeStyleValues(attrStyle)),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS),
           onFocusout: handleFocusOut

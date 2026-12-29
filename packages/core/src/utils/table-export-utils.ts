@@ -6,7 +6,7 @@
  */
 
 import type { TableColumn } from '../types/table'
-import { getTableColumnDataKey } from './table-utils'
+import { getTableColumnDataKey } from './table-column-field'
 import {
   assertDataExportCellCount,
   escapeCsvValue,
@@ -73,9 +73,3 @@ export function downloadCsv(csvContent: string, filename: string = 'export'): vo
 export function downloadTableExport(content: string, filename: string = 'export'): void {
   downloadCsv(content, filename)
 }
-
-/**
- * Get export button classes
- */
-export const tableExportButtonClasses =
-  'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-[var(--tiger-radius-md)] border border-[var(--tiger-border)] text-[var(--tiger-text)] bg-[var(--tiger-surface)] hover:bg-[var(--tiger-surface-muted)] transition-colors'

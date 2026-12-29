@@ -122,7 +122,8 @@ export interface MentionsProps {
   /** Override portal target (otherwise overlay-host → ConfigProvider → body) */
   getPopupContainer?: () => HTMLElement | null
   /**
-   * Dropdown list max height in pixels.
+   * Maximum height in pixels for the anchored option list. On small screens the
+   * fullscreen list uses the available space.
    * @default 256
    */
   listHeight?: number

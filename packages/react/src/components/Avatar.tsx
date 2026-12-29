@@ -17,7 +17,7 @@ import {
   type AvatarProps as CoreAvatarProps,
   type AvatarShape
 } from '@expcat/tigercat-core'
-import { AvatarGroupContext } from './AvatarGroup'
+import { AvatarGroupContext } from './AvatarGroupContext'
 
 export interface AvatarProps
   extends

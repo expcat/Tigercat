@@ -23,6 +23,10 @@ import {
   treeNodeLabelMatchedClasses
 } from '@expcat/tigercat-core'
 import { ExpandIcon, LoadingSpinner } from './icons'
+import {
+  isTreeRowEventTarget,
+  shouldPreventTreeRowMouseDown
+} from '../../../../core/src/internal/tree-inline-controls'
 import type { TreeContext } from './types'
 
 function renderNodeIcon(icon: unknown): React.ReactNode {
@@ -117,10 +121,12 @@ export function renderTreeRow(
           : undefined
       }
       onDragEnd={ctx.draggable ? () => ctx.endTreeDrag() : undefined}
-      onFocus={() => {
-        if (!row.disabled) ctx.setActiveKey(node.key)
+      onFocus={(event) => {
+        if (!row.disabled && isTreeRowEventTarget(event)) ctx.setActiveKey(node.key)
       }}
-      onKeyDown={(event) => ctx.handleKeyDown(event, node.key)}
+      onMouseDown={(event) => {
+        if (!row.disabled && shouldPreventTreeRowMouseDown(event)) event.preventDefault()
+      }}
       onClick={(event) => ctx.handleNodeClick(node, event)}>
       {indent.map((slot) => (
         <span key={slot.key} className={getTreeIndentSlotClasses(slot)} aria-hidden="true" />

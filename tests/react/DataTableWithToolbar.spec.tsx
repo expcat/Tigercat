@@ -4,7 +4,7 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { DataTableWithToolbar } from '@expcat/tigercat-react/DataTableWithToolbar'
@@ -60,6 +60,8 @@ describe('DataTableWithToolbar (React)', () => {
         onPageSizeChange={onPageSizeChange}
       />
     )
+
+    expect(screen.getByText('Total 20 items')).toBeInTheDocument()
 
     await userEvent.click(screen.getByText('状态'))
     await userEvent.click(screen.getByText('启用'))
@@ -196,22 +198,27 @@ describe('DataTableWithToolbar (React)', () => {
     expect(onFiltersChange).toHaveBeenLastCalledWith({ ageRange: { min: '5' } })
   })
 
-  it('delegates pagination rendering to Table', async () => {
+  it('threads pagination.ellipsisJump through to Table ellipsis jump', async () => {
     const onPageChange = vi.fn()
-
     render(
       <DataTableWithToolbar<RowData>
         columns={columns}
         dataSource={[{ id: 1, name: 'A' }]}
-        pagination={{ current: 1, pageSize: 10, total: 20, showTotal: true }}
+        pagination={{ current: 1, pageSize: 10, total: 200, ellipsisJump: true }}
         onPageChange={onPageChange}
       />
     )
 
-    expect(screen.getByText('Total 20 items')).toBeInTheDocument()
+    const button = screen.getAllByRole('button', { name: 'Go to page' })[0]
+    const input = screen.getAllByRole('textbox', { name: 'Go to page' })[0]
+    await userEvent.click(button)
+    expect(input).toHaveFocus()
+    expect(onPageChange).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
-    expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
+    await userEvent.type(input, '12')
+    expect(onPageChange).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Enter}')
+    expect(onPageChange).toHaveBeenCalledWith({ current: 12, pageSize: 10 })
   })
 
   function stubCardViewport(isCard: boolean) {
@@ -432,6 +439,103 @@ describe('DataTableWithToolbar (React)', () => {
     expect(onReset).toHaveBeenCalledWith({ name: 'Ann' })
     expect(screen.getByText('Ann')).toBeInTheDocument()
     expect(screen.queryByText('Bob')).not.toBeInTheDocument()
+  })
+
+  it('stops applying submitted query conditions when the query is removed', async () => {
+    const props = {
+      columns,
+      dataSource: [
+        { id: 1, name: 'Ann' },
+        { id: 2, name: 'Bob' }
+      ],
+      pagination: false as const
+    }
+    const { rerender, container } = render(
+      <DataTableWithToolbar<RowData>
+        {...props}
+        query={{ fields: [{ key: 'name', label: 'Name' }] }}
+      />
+    )
+
+    await userEvent.type(screen.getByPlaceholderText('Name'), 'Ann')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByText('Ann')).toBeInTheDocument()
+    expect(screen.queryByText('Bob')).not.toBeInTheDocument()
+
+    rerender(<DataTableWithToolbar<RowData> {...props} />)
+
+    expect(container.querySelector('[data-tiger-table-query]')).not.toBeInTheDocument()
+    expect(screen.getByText('Ann')).toBeInTheDocument()
+    expect(screen.getByText('Bob')).toBeInTheDocument()
+  })
+
+  it('keeps collapsed query conditions and drops only removed field keys', async () => {
+    const cityColumns: TableColumn<RowData>[] = [
+      { key: 'name', title: 'Name' },
+      { key: 'city', title: 'City' }
+    ]
+    const rows = [
+      { id: 1, name: 'Ann', city: 'Bern' },
+      { id: 2, name: 'Bob', city: 'Bern' },
+      { id: 3, name: 'Cleo', city: 'Oslo' }
+    ]
+    const toolbar = {
+      filters: [
+        {
+          key: 'name',
+          label: 'Name',
+          value: 'Bob',
+          options: [
+            { label: 'Ann', value: 'Ann' },
+            { label: 'Bob', value: 'Bob' },
+            { label: 'Cleo', value: 'Cleo' }
+          ]
+        }
+      ]
+    }
+    const { rerender } = render(
+      <DataTableWithToolbar<RowData>
+        columns={cityColumns}
+        dataSource={rows}
+        toolbar={toolbar}
+        query={{
+          fields: [
+            { key: 'name', label: 'Name' },
+            { key: 'city', label: 'City' }
+          ]
+        }}
+        pagination={false}
+      />
+    )
+    const table = screen.getByRole('table')
+    // While its field is present, the query condition wins over the same-key toolbar filter.
+    expect(within(table).getByText('Ann')).toBeInTheDocument()
+    expect(within(table).getByText('Bob')).toBeInTheDocument()
+    expect(within(table).getByText('Cleo')).toBeInTheDocument()
+
+    await userEvent.type(screen.getByPlaceholderText('Name'), 'Ann')
+    await userEvent.type(screen.getByPlaceholderText('City'), 'Bern')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(within(table).getByText('Ann')).toBeInTheDocument()
+    expect(within(table).queryByText('Bob')).not.toBeInTheDocument()
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={cityColumns}
+        dataSource={rows}
+        toolbar={toolbar}
+        query={{ fields: [{ key: 'city', label: 'City' }] }}
+        pagination={false}
+      />
+    )
+    expect(within(table).queryByText('Ann')).not.toBeInTheDocument()
+    expect(within(table).getByText('Bob')).toBeInTheDocument()
+    expect(within(table).queryByText('Cleo')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(screen.getByText('City: Bern')).toBeInTheDocument()
+    expect(within(table).getByText('Bob')).toBeInTheDocument()
+    expect(within(table).queryByText('Ann')).not.toBeInTheDocument()
   })
 
   it('submits search on enter without search button', async () => {
@@ -952,6 +1056,75 @@ describe('DataTableWithToolbar (React)', () => {
     expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled()
   })
 
+  it('does not re-run filterFn when only searchPlaceholder changes', () => {
+    const rows = Array.from({ length: 1000 }, (_, id) => ({
+      id,
+      name: id % 2 ? 'odd' : 'even'
+    }))
+    const filterFn = vi.fn((value: unknown, condition: unknown) => value === condition)
+    const filterColumns: TableColumn<RowData>[] = [
+      { key: 'name', title: 'Name', filter: { filterFn } }
+    ]
+    const toolbarFilters = [
+      { key: 'name', label: 'Name', value: 'even', options: [{ label: 'Even', value: 'even' }] }
+    ]
+    const toolbar = { filters: toolbarFilters, searchPlaceholder: 'Before' }
+    const pagination = { pageSize: 10 }
+    const { container, rerender } = render(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        toolbar={toolbar}
+      />
+    )
+    expect(filterFn).toHaveBeenCalledTimes(1000)
+    expect(filterFn.mock.calls[0]).toEqual(['even', 'even'])
+    filterFn.mockClear()
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        className="wrapper-only"
+        toolbar={toolbar}
+      />
+    )
+    expect(filterFn).not.toHaveBeenCalled()
+    filterFn.mockClear()
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        toolbar={{ filters: toolbarFilters, searchPlaceholder: 'After' }}
+      />
+    )
+    expect(screen.getByPlaceholderText('After')).toBeInTheDocument()
+    expect(filterFn).not.toHaveBeenCalled()
+    const bodyRows = () =>
+      Array.from(container.querySelectorAll('tbody tr[data-tiger-table-page-index]')).map(
+        (row) => row.textContent
+      )
+    expect(bodyRows()[0]).toContain('even')
+
+    rerender(
+      <DataTableWithToolbar<RowData>
+        columns={filterColumns}
+        dataSource={rows}
+        pagination={pagination}
+        toolbar={{
+          filters: [{ ...toolbarFilters[0], value: 'odd' }],
+          searchPlaceholder: 'After'
+        }}
+      />
+    )
+    expect(filterFn).toHaveBeenCalled()
+    expect(bodyRows()[0]).toContain('odd')
+  })
+
   it('updates bulk count from inner table selection', async () => {
     render(
       <DataTableWithToolbar<RowData>
@@ -970,10 +1143,62 @@ describe('DataTableWithToolbar (React)', () => {
     expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled()
   })
 
-  it('enables pagination by default like Table', () => {
-    const rows = Array.from({ length: 12 }, (_, index) => ({ id: index, name: `R${index}` }))
-    render(<DataTableWithToolbar<RowData> columns={columns} dataSource={rows} />)
-    expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument()
+  it('resets default pagination once on local search from page two', async () => {
+    const rows = Array.from({ length: 30 }, (_, id) => ({
+      id,
+      name: id < 23 ? `Match ${id}` : `Other ${id}`
+    }))
+    const onPageChange = vi.fn()
+    render(
+      <DataTableWithToolbar
+        columns={columns}
+        dataSource={rows}
+        toolbar={{ search: true }}
+        onPageChange={onPageChange}
+      />
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Match 10')).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox'), 'Match')
+    expect(screen.getByText('Match 0')).toBeInTheDocument()
+    expect(screen.queryByText('Match 10')).not.toBeInTheDocument()
+    expect(onPageChange.mock.calls).toEqual([
+      [{ current: 2, pageSize: 10 }],
+      [{ current: 1, pageSize: 10 }]
+    ])
+  })
+
+  it('keeps the first size selection across equivalent pagination props', async () => {
+    const sortFn = vi.fn(() => 0)
+    const props = {
+      columns: [{ key: 'name', title: 'Name', sortFn }],
+      defaultSort: { key: 'name', direction: 'asc' as const },
+      dataSource: Array.from({ length: 30 }, (_, id) => ({ id, name: `Row ${id}` })),
+      toolbar: { search: true },
+      onPageChange: vi.fn(),
+      onPageSizeChange: vi.fn()
+    }
+    const { rerender } = render(<DataTableWithToolbar {...props} />)
+
+    await userEvent.selectOptions(screen.getByLabelText('Items per page'), '20')
+    expect(props.onPageSizeChange).toHaveBeenCalledWith({ current: 1, pageSize: 20 })
+    expect(props.onPageChange).not.toHaveBeenCalled()
+    expect(sortFn).toHaveBeenCalled()
+    sortFn.mockClear()
+    rerender(<DataTableWithToolbar {...props} pagination={{}} />)
+    expect(sortFn).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Row 20')).toBeInTheDocument()
+    await userEvent.type(screen.getByRole('searchbox'), 'R')
+    rerender(<DataTableWithToolbar {...props} pagination={{ pageSize: 10 }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(props.onPageChange.mock.calls).toEqual([
+      [{ current: 2, pageSize: 20 }],
+      [{ current: 1, pageSize: 20 }],
+      [{ current: 2, pageSize: 10 }]
+    ])
+    expect(props.onPageSizeChange).toHaveBeenCalledTimes(1)
   })
 
   it('puts id and style on the outer wrapper', () => {

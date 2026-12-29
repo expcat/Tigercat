@@ -11,12 +11,6 @@ import type { TigerLocale } from './locale'
 export type ImageFit = 'contain' | 'cover' | 'fill' | 'none' | 'scale-down'
 
 /**
- * Kept as a type alias for hover-zoom placement helpers. Fullscreen preview
- * and hover zoom are separate boolean switches.
- */
-export type ImagePreviewTrigger = 'click' | 'hover'
-
-/**
  * Crop rectangle describing the cropped area
  */
 export interface CropRect {

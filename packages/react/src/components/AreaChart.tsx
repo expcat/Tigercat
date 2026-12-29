@@ -1,7 +1,9 @@
-import React, { useId, useMemo, useCallback } from 'react'
+import React, { useId, useMemo, useCallback, useRef, useState } from 'react'
 import {
   classNames,
+  chartTooltipLines,
   getStableChartGradientPrefix,
+  resolveTopOverlayDocument,
   linePointTransitionClasses,
   stackSeriesData,
   resolveChartPalette,
@@ -14,6 +16,7 @@ import {
   defaultSeriesXYTooltipFormatter,
   defaultChartSeriesName,
   layoutAreaSeries,
+  getChartElementOpacity,
   getCartesianChartShellClasses,
   flattenChartPoints,
   chartPointTabIndex,
@@ -147,6 +150,12 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     () => getStableChartGradientPrefix('area', gradientId),
     [gradientId]
   )
+  const tooltipId = `${gradientPrefix}-tooltip`
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [keyboardPoint, setKeyboardPoint] = useState<{
+    seriesIndex: number
+    pointIndex: number
+  } | null>(null)
 
   const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
     width,
@@ -247,7 +256,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     const laidOut = layoutAreaSeries(resolvedSeries, resolvedXScale, resolvedYScale, {
       curve: curve as ChartCurveType,
       palette,
-      activeIndex,
+      activeIndex: null,
       showArea: true,
       areaOpacity: fillOpacity,
       strokeWidth,
@@ -274,7 +283,6 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     curve,
     stacked,
     stackedData,
-    activeIndex,
     activeOpacity,
     inactiveOpacity,
     fillOpacity,
@@ -343,8 +351,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     getSeriesKeys: () => seriesKeys,
     getFlatPoints: () => flatPoints,
     onPointHover,
-    onPointActivate: handlePointClick,
-    pointClickable
+    onPointActivate: handlePointClick
   })
 
   const tooltipContent = useMemo(
@@ -358,6 +365,11 @@ export const AreaChart: React.FC<AreaChartProps> = ({
       ),
     [hoveredPointInfo, resolvedSeries, tooltipFormatter, labels.seriesName]
   )
+  const tooltipOpen =
+    showTooltip && hoveredPointInfo !== null && chartTooltipLines(tooltipContent).length > 0
+  const ownerDocument = rootRef.current?.ownerDocument ?? null
+  const tooltipSameDocument =
+    ownerDocument !== null && resolveTopOverlayDocument(ownerDocument) === ownerDocument
 
   // Reverse for proper stacking visual
   const reversedSeriesData = useMemo(() => [...seriesData].reverse(), [seriesData])
@@ -475,7 +487,14 @@ export const AreaChart: React.FC<AreaChartProps> = ({
               data={sd.series.data}
               name={sd.series.name}
               type="area"
-              opacity={isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity}
+              opacity={
+                isLegendIndexHidden(sd.seriesIndex)
+                  ? 0
+                  : getChartElementOpacity(sd.seriesIndex, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
               pointerEvents={isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined}
               data-series-key={sd.seriesKey}
               className={classNames(
@@ -522,7 +541,14 @@ export const AreaChart: React.FC<AreaChartProps> = ({
             sd.showPoints && (
               <g
                 key={`points-${sd.seriesKey}`}
-                opacity={isLegendIndexHidden(sd.seriesIndex) ? 0 : sd.opacity}
+                opacity={
+                  isLegendIndexHidden(sd.seriesIndex)
+                    ? 0
+                    : getChartElementOpacity(sd.seriesIndex, activeIndex, {
+                        activeOpacity,
+                        inactiveOpacity
+                      })
+                }
                 pointerEvents={isLegendIndexHidden(sd.seriesIndex) ? 'none' : undefined}
                 data-series-key={sd.seriesKey}>
                 {sd.points.map((point) => {
@@ -578,6 +604,16 @@ export const AreaChart: React.FC<AreaChartProps> = ({
                       }
                       data-point-index={point.pointIndex}
                       data-series-key={sd.seriesKey}
+                      aria-describedby={
+                        tooltipOpen &&
+                        tooltipSameDocument &&
+                        keyboardPoint?.seriesIndex === sd.seriesIndex &&
+                        keyboardPoint.pointIndex === point.pointIndex &&
+                        hoveredPointInfo.seriesIndex === sd.seriesIndex &&
+                        hoveredPointInfo.pointIndex === point.pointIndex
+                          ? tooltipId
+                          : undefined
+                      }
                       onMouseEnter={
                         trackPointHover
                           ? (e) => handlePointMouseEnter(sd.seriesIndex, point.pointIndex, e)
@@ -591,15 +627,31 @@ export const AreaChart: React.FC<AreaChartProps> = ({
                       }}
                       onFocus={
                         trackPointHover
-                          ? (e) =>
+                          ? (e) => {
+                              if (e.currentTarget.matches(':focus-visible')) {
+                                setKeyboardPoint({
+                                  seriesIndex: sd.seriesIndex,
+                                  pointIndex: point.pointIndex
+                                })
+                              } else {
+                                setKeyboardPoint(null)
+                              }
                               showPointTooltipFromElement(
                                 e.currentTarget,
                                 sd.seriesIndex,
                                 point.pointIndex
                               )
+                            }
                           : undefined
                       }
-                      onBlur={trackPointHover ? handlePointMouseLeave : undefined}
+                      onBlur={
+                        trackPointHover
+                          ? (e) => {
+                              setKeyboardPoint(null)
+                              handlePointMouseLeave(e)
+                            }
+                          : undefined
+                      }
                       onKeyDown={
                         pointInteractive
                           ? (e) => handlePointKeydown(e, sd.seriesIndex, point.pointIndex)
@@ -617,8 +669,9 @@ export const AreaChart: React.FC<AreaChartProps> = ({
 
   const tooltip = showTooltip && (
     <ChartTooltip
+      id={tooltipId}
       content={tooltipContent}
-      open={hoveredPointInfo !== null && tooltipContent !== ''}
+      open={tooltipOpen}
       x={tooltipPosition.x}
       y={tooltipPosition.y}
     />
@@ -626,6 +679,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
 
   return (
     <div
+      ref={rootRef}
       {...rest}
       className={getCartesianChartShellClasses({
         showLegend,

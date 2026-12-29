@@ -85,22 +85,33 @@ const EMPTY_LAYOUT: WorkflowViewerLayout = {
   hasLoop: false
 }
 
-function measureNode(node: WorkflowViewerNode): Box {
-  if (node.children.length === 0) return { cols: 1, rows: 1 }
-  if (node.children.length === 1) {
-    const child = measureNode(node.children[0]!)
-    return { cols: child.cols, rows: 1 + child.rows }
+interface MeasuredNode {
+  node: WorkflowViewerNode
+  box: Box
+  children: MeasuredNode[]
+}
+
+function measureNode(node: WorkflowViewerNode): MeasuredNode {
+  const children = node.children.map(measureNode)
+  if (children.length === 0) return { node, box: { cols: 1, rows: 1 }, children }
+  if (children.length === 1) {
+    const childBox = children[0]!.box
+    return { node, box: { cols: childBox.cols, rows: 1 + childBox.rows }, children }
   }
-  const boxes = node.children.map((child) => measureNode(child))
+  const boxes = children.map((child) => child.box)
   return {
-    cols: boxes.reduce((sum, box) => sum + box.cols, 0),
-    rows: 1 + Math.max(...boxes.map((box) => box.rows))
+    node,
+    box: {
+      cols: boxes.reduce((sum, box) => sum + box.cols, 0),
+      rows: 1 + Math.max(...boxes.map((box) => box.rows))
+    },
+    children
   }
 }
 
-function measureList(nodes: readonly WorkflowViewerNode[]): Box {
-  if (nodes.length === 0) return { cols: 1, rows: 0 }
-  const boxes = nodes.map((node) => measureNode(node))
+function measureList(items: readonly MeasuredNode[]): Box {
+  if (items.length === 0) return { cols: 1, rows: 0 }
+  const boxes = items.map((item) => item.box)
   return {
     cols: Math.max(...boxes.map((box) => box.cols)),
     rows: boxes.reduce((sum, box) => sum + box.rows, 0)
@@ -116,23 +127,31 @@ function roundPercent(value: number): number {
  * list is centered in.
  */
 function placeList(
-  nodes: readonly WorkflowViewerNode[],
+  items: readonly MeasuredNode[],
   startRow: number,
   col: number,
   span: number,
   placements: WorkflowViewerPlacement[],
   edges: WorkflowViewerLayoutEdge[]
 ): number {
+  const forkByFrom = new Map<string, WorkflowViewerLayoutEdge>()
+  let indexedEdges = 0
   let cursor = startRow
   let previous: WorkflowViewerNode | null = null
-  for (const node of nodes) {
-    const box = measureNode(node)
-    const forks = node.children.length > 1
+  for (const item of items) {
+    const { node, box } = item
+    const forks = item.children.length > 1
     const offset = forks ? Math.max(0, Math.floor((span - box.cols) / 2)) : 0
     const nodeCol = col + offset
     const nodeSpan = forks ? box.cols : Math.max(box.cols, span)
     if (previous) {
-      const forkEdge = edges.find((edge) => edge.kind === 'fork' && edge.from === previous?.key)
+      for (; indexedEdges < edges.length; indexedEdges += 1) {
+        const edge = edges[indexedEdges]!
+        if (edge.kind === 'fork' && !forkByFrom.has(edge.from)) {
+          forkByFrom.set(edge.from, edge)
+        }
+      }
+      const forkEdge = forkByFrom.get(previous.key)
       if (forkEdge) {
         const forkStart = ((forkEdge.col - col) / span) * 100
         const forkWidth = (forkEdge.colSpan / span) * 100
@@ -181,14 +200,14 @@ function placeList(
         })
       }
     }
-    cursor = placeNode(node, cursor, nodeCol, nodeSpan, false, placements, edges)
+    cursor = placeNode(item, cursor, nodeCol, nodeSpan, false, placements, edges)
     previous = node
   }
   return cursor
 }
 
 function placeNode(
-  node: WorkflowViewerNode,
+  item: MeasuredNode,
   row: number,
   col: number,
   span: number,
@@ -196,6 +215,7 @@ function placeNode(
   placements: WorkflowViewerPlacement[],
   edges: WorkflowViewerLayoutEdge[]
 ): number {
+  const { node } = item
   placements.push({
     key: node.key,
     row,
@@ -204,13 +224,13 @@ function placeNode(
     forkChild,
     node
   })
-  if (node.children.length === 0) return row + 1
-  if (node.children.length === 1) {
-    const child = node.children[0]!
+  if (item.children.length === 0) return row + 1
+  if (item.children.length === 1) {
+    const child = item.children[0]!
     edges.push({
       kind: 'sequence',
       from: node.key,
-      to: child.key,
+      to: child.node.key,
       row,
       col,
       colSpan: span,
@@ -220,7 +240,7 @@ function placeNode(
     return placeNode(child, row + 1, col, span, false, placements, edges)
   }
 
-  const boxes = node.children.map((child) => measureNode(child))
+  const boxes = item.children.map((child) => child.box)
   const used = boxes.reduce((sum, box) => sum + box.cols, 0)
   const offset = Math.max(0, Math.floor((span - used) / 2))
   const forkCol = col + offset
@@ -229,7 +249,7 @@ function placeNode(
   const forkEdge: WorkflowViewerLayoutEdge = {
     kind: 'fork',
     from: node.key,
-    to: node.children[node.children.length - 1]!.key,
+    to: item.children[item.children.length - 1]!.node.key,
     row,
     col: forkCol,
     colSpan: used,
@@ -242,12 +262,12 @@ function placeNode(
   let cursor = forkCol
   let maxRows = 0
   let slotOffset = 0
-  node.children.forEach((child, index) => {
+  item.children.forEach((child, index) => {
     const box = boxes[index]!
     const childCol = cursor
     const next = placeNode(child, row + 1, cursor, box.cols, true, placements, edges)
     forkEdge.slots?.push({
-      key: child.key,
+      key: child.node.key,
       col: childCol,
       cols: box.cols,
       offset: slotOffset,
@@ -302,10 +322,11 @@ function appendLoops(
  */
 export function layoutWorkflowViewer(nodes: readonly WorkflowViewerNode[]): WorkflowViewerLayout {
   if (nodes.length === 0) return EMPTY_LAYOUT
-  const list = measureList(nodes)
+  const items = nodes.map(measureNode)
+  const list = measureList(items)
   const placements: WorkflowViewerPlacement[] = []
   const edges: WorkflowViewerLayoutEdge[] = []
-  placeList(nodes, 1, 1, list.cols, placements, edges)
+  placeList(items, 1, 1, list.cols, placements, edges)
   appendLoops(nodes, placements, edges)
   return {
     columns: list.cols,

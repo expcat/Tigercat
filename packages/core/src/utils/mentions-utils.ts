@@ -10,7 +10,7 @@ import {
 } from './auto-complete-utils'
 import { classNames } from './class-names'
 import { getInputClasses } from './input-styles'
-import { findFirstEnabledIndex, getPickerNavigationIndex } from './picker-utils'
+import { findFirstEnabledIndex } from './picker-utils'
 
 export const mentionsDropdownClasses = autoCompleteDropdownClasses
 export const mentionsListboxClasses = autoCompleteListboxClasses
@@ -86,9 +86,7 @@ export function extractMentionQuery(
   cursorPos: number,
   prefix: string | string[] = '@'
 ): MentionQuery | null {
-  const prefixes = normalizeMentionPrefixes(prefix)
-    .slice()
-    .sort((a, b) => b.length - a.length)
+  const prefixes = normalizeMentionPrefixes(prefix).sort((a, b) => b.length - a.length)
   if (prefixes.length === 0) return null
   const end = Math.max(0, Math.min(cursorPos, text.length))
   let start = end
@@ -171,9 +169,7 @@ export interface ParsedMention {
  * {@link isMentionSeparator} character. Round-trips with {@link insertMention}.
  */
 export function parseMentions(text: string, prefix: string | string[] = '@'): ParsedMention[] {
-  const prefixes = normalizeMentionPrefixes(prefix)
-    .slice()
-    .sort((a, b) => b.length - a.length)
+  const prefixes = normalizeMentionPrefixes(prefix).sort((a, b) => b.length - a.length)
   if (prefixes.length === 0) return []
   const result: ParsedMention[] = []
   let index = 0
@@ -214,14 +210,6 @@ export function getMentionsKeyIntent(key: string, isOpen: boolean): MentionsKeyI
   if (key === 'Enter') return { type: 'select-active' }
   if (key === 'Escape') return { type: 'close' }
   return { type: 'none' }
-}
-
-export function getMentionsActiveIndex(
-  options: readonly MentionOption[],
-  current: number,
-  key: string
-): number {
-  return getPickerNavigationIndex(options, current, key)
 }
 
 export function getInitialMentionsActiveIndex(options: readonly MentionOption[]): number {

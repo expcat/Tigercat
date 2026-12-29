@@ -2,9 +2,10 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
+import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import {
   ContextMenu,
   ContextMenuItem,
@@ -37,7 +38,7 @@ async function openMenu(clientX = 80, clientY = 40) {
 }
 
 function getMenu() {
-  return document.querySelector('[data-tiger-context-menu]')
+  return document.querySelector<HTMLElement>('[data-tiger-context-menu]')
 }
 
 describe('ContextMenu', () => {
@@ -165,6 +166,49 @@ describe('ContextMenu', () => {
   })
 
   describe('keyboard', () => {
+    it('positions the initially open iframe menu and restores focus in either document', async () => {
+      const frame = document.createElement('iframe')
+      document.body.append(frame)
+      const doc = frame.contentDocument!
+      // happy-dom leaves frameElement unset, so the overlay cannot find the parent document.
+      Object.defineProperty(doc.defaultView, 'frameElement', { configurable: true, value: frame })
+      frame.style.padding = '0px'
+      frame.getBoundingClientRect = () => new DOMRect(72, 24, 800, 440)
+      using _width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1024)
+      using _height = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(768)
+      const menu = { defaultOpen: true, items: [{ key: 'copy', label: 'Copy' }] }
+      try {
+        for (const owner of [document, doc]) {
+          const input = owner.createElement('input')
+          owner.body.append(input)
+          input.focus()
+          const { unmount } = render(ConfigProvider, {
+            slots: {
+              default: () => h(Teleport, { to: doc.body }, [h(ContextMenu, menu, () => 'Surface')])
+            }
+          })
+          try {
+            const copy = screen.getByRole('menuitem', { name: 'Copy' })
+            await waitFor(() => expect(copy).toHaveFocus())
+            const panel = getMenu()!
+            await waitFor(() => expect(panel).toHaveAttribute('data-positioned', 'true'))
+            expect(panel.style.getPropertyValue('--tiger-overlay-x')).toBe('72px')
+            expect(panel.style.getPropertyValue('--tiger-overlay-y')).toBe('24px')
+            // happy-dom keeps independent focus in the iframe when the parent takes focus.
+            input.blur()
+            await fireEvent.keyDown(copy, { key: 'Escape' })
+            expect(getMenu()).toBeNull()
+            expect(input).toHaveFocus()
+          } finally {
+            unmount()
+            input.remove()
+          }
+        }
+      } finally {
+        frame.remove()
+      }
+    })
+
     it('focuses the first available item when open changes externally', async () => {
       const { rerender } = renderMenu({ open: false })
       const trigger = document.querySelector<HTMLElement>('[data-tiger-context-menu-trigger]')!
@@ -175,7 +219,7 @@ describe('ContextMenu', () => {
       await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Copy' })).toHaveFocus())
     })
 
-    it('moves through checkbox and radio items with ArrowDown', async () => {
+    it('moves through checkbox and radio items with ArrowDown without reading other labels', async () => {
       render(ContextMenu, {
         props: {
           defaultOpen: true,
@@ -189,8 +233,11 @@ describe('ContextMenu', () => {
       })
 
       const alpha = screen.getByRole('menuitem', { name: 'Alpha' })
+      const zulu = screen.getByRole('menuitem', { name: 'Zulu' })
       alpha.focus()
+      using readLabel = vi.spyOn(zulu, 'textContent', 'get')
       await fireEvent.keyDown(alpha, { key: 'ArrowDown' })
+      expect(readLabel).not.toHaveBeenCalled()
       const check = screen.getByRole('menuitemcheckbox', { name: 'Check' })
       expect(check).toHaveFocus()
       await fireEvent.keyDown(check, { key: 'ArrowDown' })
@@ -278,6 +325,98 @@ describe('ContextMenu', () => {
         HTMLElement.prototype.focus = originalFocus
       }
     })
+
+    it.each([
+      ['below', 324],
+      ['above', 96]
+    ] as const)(
+      'keeps a declarative third-level ContextMenuSub visible and focused when its trigger is clipped %s the root menu',
+      async (_side, moreTop) => {
+        const rootRect = new DOMRect(120, 140, 180, 166)
+        const innerRect = new DOMRect(129, 157, 180, 198)
+        const subRect = new DOMRect(138, 195, 180, 110)
+        const moreRect = new DOMRect(130, moreTop, 178, 32)
+        let rootMenu: HTMLElement | null = null
+        let innerMenu: HTMLElement | null = null
+        const rectSpy = vi
+          .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+          .mockImplementation(function (this: HTMLElement) {
+            if (this === rootMenu) return rootRect
+            if (this === innerMenu) return innerRect
+            if (this.hasAttribute('data-tiger-context-menu-sub')) return subRect
+            if (this.getAttribute('role') === 'menu') return innerRect
+            if (this.tagName === 'BUTTON') {
+              if (this.textContent === 'More') return moreRect
+              return new DOMRect(121, 157, 178, 32)
+            }
+            return rootRect
+          })
+        const origGetComputedStyle = window.getComputedStyle.bind(window)
+        const styleSpy = vi
+          .spyOn(window, 'getComputedStyle')
+          .mockImplementation((el: Element, pseudo?: string | null) => {
+            const style = origGetComputedStyle(el, pseudo)
+            const overflow =
+              el.getAttribute('role') === 'menu' ? 'hidden' : style.overflow || 'visible'
+            return new Proxy(style, {
+              get(target, prop) {
+                if (prop === 'overflow' || prop === 'overflowX' || prop === 'overflowY') {
+                  return overflow
+                }
+                const value = Reflect.get(target, prop, target)
+                return typeof value === 'function' ? value.bind(target) : value
+              }
+            })
+          })
+        const origFocus = HTMLElement.prototype.focus
+        const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+          this: HTMLElement
+        ) {
+          if (origGetComputedStyle(this).visibility === 'hidden') return
+          origFocus.call(this)
+        })
+
+        try {
+          renderMenu({ defaultOpen: true, portal: false }, [
+            h(ContextMenuSub, { title: 'Tools' }, () => [
+              h(ContextMenuItem, null, () => 'Zebra'),
+              h(ContextMenuItem, null, () => 'Amber'),
+              h(ContextMenuItem, null, () => 'Samos'),
+              h(ContextMenuItem, null, () => 'Spin'),
+              h(ContextMenuItem, null, () => 'Spark'),
+              h(ContextMenuSub, { title: 'More' }, () => [
+                h(ContextMenuItem, null, () => 'Cedar'),
+                h(ContextMenuItem, null, () => 'Stone')
+              ])
+            ])
+          ])
+          const menus = screen.getAllByRole('menu')
+          rootMenu = menus[0]
+
+          const tools = screen.getByRole('menuitem', { name: 'Tools' })
+          tools.focus()
+          await fireEvent.keyDown(tools, { key: 'ArrowRight' })
+          await waitFor(() => expect(screen.getByText('Zebra')).toBeInTheDocument())
+          innerMenu = screen.getAllByRole('menu')[1]
+
+          const more = screen.getByRole('menuitem', { name: 'More' })
+          more.focus()
+          await fireEvent.keyDown(more, { key: 'ArrowRight' })
+
+          const cedar = screen.getByRole('menuitem', { name: 'Cedar' })
+          const popup = cedar.closest('[data-tiger-context-menu-sub]') as HTMLElement
+          await waitFor(() => expect(popup.dataset.positioned).toBe('true'))
+          await waitFor(() => expect(cedar).toHaveFocus())
+          expect(popup.style.visibility).not.toBe('hidden')
+          expect(getComputedStyle(popup).visibility).not.toBe('hidden')
+          expect(cedar).toHaveFocus()
+        } finally {
+          rectSpy.mockRestore()
+          styleSpy.mockRestore()
+          focusSpy.mockRestore()
+        }
+      }
+    )
   })
 
   describe('a11y', () => {
@@ -380,6 +519,15 @@ describe('ContextMenu', () => {
       const link = screen.getByRole('menuitem', { name: 'Link' })
       await waitFor(() => expect(mail).toHaveFocus())
 
+      const first = screen.getByRole('menuitem', { name: 'First' })
+      first.focus()
+      await fireEvent.keyDown(first, { key: 'l' })
+      expect(screen.getByRole('menuitem', { name: 'Last' })).toHaveFocus()
+      mail.focus()
+      await fireEvent.keyDown(mail, { key: 'l' })
+      expect(link).toHaveFocus()
+      mail.focus()
+
       await fireEvent.keyDown(mail, { key: 'ArrowDown' })
       expect(link).toHaveFocus()
       await fireEvent.keyDown(link, { key: 'ArrowUp' })
@@ -391,13 +539,68 @@ describe('ContextMenu', () => {
       expect(screen.queryByRole('menuitem', { name: 'Mail' })).not.toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument()
 
-      await fireEvent.keyDown(more, { key: 'ArrowRight' })
+      await fireEvent.mouseEnter(more.parentElement!)
       const reopenedMail = screen.getByRole('menuitem', { name: 'Mail' })
-      await waitFor(() => expect(reopenedMail).toHaveFocus())
+      expect(more).toHaveFocus()
+      await fireEvent.keyDown(more, { key: 'ArrowRight' })
+      expect(reopenedMail).toHaveFocus()
       await fireEvent.keyDown(reopenedMail, { key: 'Escape' })
       expect(more).toHaveAttribute('aria-expanded', 'false')
       expect(more).toHaveFocus()
       expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument()
+    })
+
+    it('enters a hovered submenu with ArrowLeft in RTL and skips disabled items', async () => {
+      const items = [
+        { key: 'copy', label: 'Copy' },
+        {
+          key: 'tools',
+          label: 'Tools',
+          children: [
+            { key: 'disabled', label: 'Disabled', disabled: true },
+            { key: 'mail', label: 'Mail' }
+          ]
+        }
+      ]
+      render(ConfigProvider, {
+        props: { dir: 'rtl' },
+        slots: { default: () => h(ContextMenu, { defaultOpen: true, items }) }
+      })
+
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Copy' })).toHaveFocus())
+      const tools = screen.getByRole('menuitem', { name: 'Tools' })
+      await fireEvent.mouseEnter(tools.parentElement!)
+      expect(tools).toHaveAttribute('aria-expanded', 'true')
+      tools.focus()
+      await fireEvent.keyDown(tools, { key: 'ArrowLeft' })
+      const mail = screen.getByRole('menuitem', { name: 'Mail' })
+      expect(mail).toHaveFocus()
+      await fireEvent.keyDown(mail, { key: 'ArrowRight' })
+      expect(tools).toHaveFocus()
+      expect(tools).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    it('discards a pending keyboard focus request when a sibling opens before mount', async () => {
+      render(ContextMenu, {
+        props: {
+          defaultOpen: true,
+          items: [
+            { key: 'tools', label: 'Tools', children: [{ key: 'mail', label: 'Mail' }] },
+            { key: 'share', label: 'Share', children: [{ key: 'link', label: 'Link' }] }
+          ]
+        }
+      })
+      const tools = screen.getByRole('menuitem', { name: 'Tools' })
+      const share = screen.getByRole('menuitem', { name: 'Share' })
+      await waitFor(() => expect(tools).toHaveFocus())
+
+      await Promise.all([
+        fireEvent.keyDown(tools, { key: 'ArrowRight' }),
+        fireEvent.mouseEnter(share.parentElement!)
+      ])
+      expect(tools).toHaveAttribute('aria-expanded', 'false')
+      expect(share).toHaveAttribute('aria-expanded', 'true')
+      expect(tools).toHaveFocus()
     })
 
     it('opens a More submenu with click or ArrowRight', async () => {

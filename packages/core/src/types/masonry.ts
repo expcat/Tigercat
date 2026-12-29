@@ -58,6 +58,7 @@ export interface MasonryProps {
 
 /**
  * Payload emitted after the layout is (re)computed.
+ * Each item ResizeObserver delivery triggers at most one event with its final column heights.
  */
 export interface MasonryLayoutDetail {
   /** Number of rendered columns */
@@ -70,7 +71,7 @@ export interface MasonryLayoutDetail {
  * Imperative handle exposed through `ref`.
  */
 export interface MasonryInstance {
-  /** Force a re-measure of all items and redistribute them */
+  /** Force a synchronous re-measure of all items and emit the layout event */
   relayout: () => void
   /** Column count under the current responsive width */
   getColumnCount: () => number

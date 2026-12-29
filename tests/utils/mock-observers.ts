@@ -31,15 +31,19 @@ export class MockResizeObserver implements ResizeObserver {
     MockResizeObserver.instances.push(this)
   }
 
-  trigger(width: number, height: number) {
-    const target = this.target ?? document.createElement('div')
+  trigger(
+    width: number,
+    height: number,
+    targets: Element[] = [this.target ?? document.createElement('div')]
+  ) {
     this.callback?.(
-      [
-        {
-          target,
-          contentRect: new DOMRect(0, 0, width, height)
-        } as ResizeObserverEntry
-      ],
+      targets.map(
+        (target) =>
+          ({
+            target,
+            contentRect: new DOMRect(0, 0, width, height)
+          }) as ResizeObserverEntry
+      ),
       this
     )
   }
@@ -105,7 +109,6 @@ export class MockIntersectionObserver implements IntersectionObserver {
         (item.target as Element | undefined) ?? this.target ?? document.createElement('div')
       const record: IntersectionObserverEntry = {
         time: 0,
-        target,
         rootBounds: new DOMRect(0, 0, 100, 600),
         boundingClientRect: new DOMRect(),
         intersectionRect: new DOMRect(),

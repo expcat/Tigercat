@@ -13,7 +13,7 @@ description: Compact generated Tigercat Feedback props reference
 
 `packages/core/src/types/message.ts` · `MessageProps` · 4/9 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 命令式调用只改当前 ConfigProvider 里的队列。默认可关闭。指针或焦点在条目上时暂停计时。`loading` 不自动关。负时长和 `NaN` 不自动关。同一个 `key` 替换那一条。
+Note: 命令式调用只改当前 ConfigProvider 里的队列。默认可关闭。指针或焦点在条目上时暂停计时。`loading` 不自动关。负时长和 `NaN` 不自动关。同一个 `key` 替换那一条。宿主卸载时，队列里尚未关闭的消息（含 `duration: 0` 与暂停计时中的条目）会立即触发一次 `onClose` 并清空，已手动关闭的不重复触发。
 
 | Prop        | Type              | Default  | Notes                                      |
 | ----------- | ----------------- | -------- | ------------------------------------------ |

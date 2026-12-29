@@ -923,5 +923,3 @@ export const frFR: TigerLocale = {
     collapse: 'Réduire'
   }
 }
-
-export default frFR

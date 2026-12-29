@@ -4,13 +4,13 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, screen } from '@testing-library/vue'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import type { VirtualTableHandle } from '@expcat/tigercat-vue/VirtualTable'
 import { VirtualTable } from '@expcat/tigercat-vue/VirtualTable'
 import type { TableColumn } from '@expcat/tigercat-core'
-import { expectNoA11yViolations } from '../utils'
+import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils'
 
 const columns: TableColumn[] = [
   { key: 'id', title: 'ID', width: 80 },
@@ -67,8 +67,7 @@ describe('VirtualTable (Vue)', () => {
       }
     })
     const rows = dataRowsOf(container)
-    expect(rows.length).toBeGreaterThan(0)
-    expect(rows.length).toBeLessThan(30)
+    expect(rows).toHaveLength(10)
     expect(rows[0].style.minHeight).toBe('40px')
     expect(container.querySelector('[data-tiger-table-virtual-spacer] td')).toBeTruthy()
   })
@@ -150,6 +149,86 @@ describe('VirtualTable (Vue)', () => {
     expect(container.textContent).toContain('Row 501')
   })
 
+  it('exposes scrollToIndex that repeats after returning to the top', async () => {
+    const exposed = ref<VirtualTableHandle | null>(null)
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(VirtualTable, {
+            ref: (value: VirtualTableHandle | null) => {
+              exposed.value = value
+            },
+            dataSource: makeData(30),
+            columns,
+            virtualItemHeight: 40,
+            virtualHeight: 200
+          })
+      }
+    })
+    const { container } = render(Wrapper)
+    const scroller = container.querySelector('table')!.parentElement!
+    exposed.value?.scrollToIndex(20)
+    await nextTick()
+    expect(scroller.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+    await fireEvent.scroll(scroller, { target: { scrollTop: 0 } })
+    expect(scroller.scrollTop).toBe(0)
+    expect(container.textContent).not.toContain('Row 21')
+    exposed.value?.scrollToIndex(20)
+    await nextTick()
+    expect(scroller.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+  })
+
+  it('labels the virtual scrollport with ariaLabel or tableAriaLabel after scrolling', async () => {
+    const originalGetRect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.matches('tr[data-tiger-table-row-index]')) {
+        return { ...originalGetRect.call(this), height: 40, bottom: 40 } as DOMRect
+      }
+      return originalGetRect.call(this)
+    })
+    const exposed = ref<VirtualTableHandle | null>(null)
+    const ariaLabel = ref<string | undefined>(undefined)
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(VirtualTable, {
+            ref: (value: VirtualTableHandle | null) => {
+              exposed.value = value
+            },
+            dataSource: makeData(100),
+            columns,
+            virtualItemHeight: 40,
+            virtualHeight: 200,
+            ariaLabel: ariaLabel.value
+          })
+      }
+    })
+    const { container } = render(Wrapper)
+    const scrollport = container.querySelector('table')!.parentElement!
+    expect(scrollport.getAttribute('tabindex')).toBe('0')
+    expect(scrollport.getAttribute('role')).toBe('region')
+    expect(scrollport.getAttribute('aria-label')).toBe('Data table')
+
+    exposed.value?.scrollToIndex(20)
+    await nextTick()
+    expect(scrollport.scrollTop).toBe(800)
+    expect(container.textContent).toContain('Row 21')
+    await expectNoA11yViolationsIsolated(container, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+    })
+
+    ariaLabel.value = 'Virtual users'
+    await nextTick()
+    const updatedScroller = container.querySelector('table')!.parentElement!
+    expect(updatedScroller.getAttribute('aria-label')).toBe('Virtual users')
+    expect(container.querySelector('[data-tiger-virtual="enabled"]')).not.toBeNull()
+    vi.restoreAllMocks()
+  })
+
   it('moves arrow-key focus beyond the rendered virtual window', async () => {
     const { container } = render(VirtualTable, {
       props: {
@@ -198,8 +277,7 @@ describe('VirtualTable (Vue)', () => {
       }
     })
     const headerCells = container.querySelectorAll('thead th:not([aria-hidden])')
-    expect(headerCells.length).toBeGreaterThan(0)
-    expect(headerCells.length).toBeLessThan(10)
+    expect(headerCells).toHaveLength(6)
     expect(container.querySelector('table')?.getAttribute('aria-colcount')).toBe('10')
   })
 
@@ -261,11 +339,16 @@ describe('VirtualTable (Vue)', () => {
     expect(dataRowsOf(narrow.container).length).not.toBe(dataRowsOf(wide.container).length)
   })
 
-  it('uses 40px rows when virtualItemHeight is omitted, matching the type and props page', () => {
+  it('defaults to 40px rows and two extra rows on each side of the viewport', async () => {
     const { container } = render(VirtualTable, {
       props: { dataSource: makeData(30), columns, virtualHeight: 200 }
     })
     expect(dataRowsOf(container)[0]?.style.height).toBe('40px')
+    expect(dataRowsOf(container)).toHaveLength(7)
+    const scroller = container.querySelector('table')!.parentElement!
+    await fireEvent.scroll(scroller, { target: { scrollTop: 400 } })
+    expect(dataRowsOf(container)).toHaveLength(9)
+    expect(dataRowsOf(container)[0]).toHaveTextContent('Row 9')
     const typeSrc = readFileSync(
       resolve(process.cwd(), 'packages/core/src/types/virtual-table.ts'),
       'utf8'
@@ -293,5 +376,55 @@ describe('VirtualTable (Vue)', () => {
     })
     expect(dataRowsOf(container)).toHaveLength(5)
     expect(container.querySelector('nav')).toBeTruthy()
+  })
+
+  it('skips width getter reads when column window is off or falls back to fixed columns', async () => {
+    const rows: Record<string, unknown>[] = []
+
+    const runCase = async (fixedFirst: boolean, flag: boolean) => {
+      let reads = 0
+      const cols = Array.from({ length: 16 }, (_, i) => {
+        const col: TableColumn = { key: `c${i}`, title: `Col ${i}` }
+        if (i === 0 && fixedFirst) col.fixed = 'start'
+        Object.defineProperty(col, 'width', {
+          enumerable: true,
+          get() {
+            reads += 1
+            return 100
+          }
+        })
+        return col
+      })
+      // Table treats 0 as a valid controlled width (>= 0), whereas the wrapper
+      // guard only accepts positive widths and would read column.width itself.
+      const widths: Record<string, number> = Object.fromEntries(cols.map((col) => [col.key, 0]))
+      const tick = ref(0)
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h('div', [
+              h('button', { type: 'button', onClick: () => tick.value++ }, 'bump'),
+              h(VirtualTable, {
+                class: `outer-${tick.value}`,
+                columns: cols,
+                columnWidths: widths,
+                dataSource: rows,
+                width: 800,
+                virtualizeColumns: flag
+              })
+            ])
+        }
+      })
+      const view = render(Host)
+      reads = 0
+      await fireEvent.click(view.getByRole('button', { name: 'bump' }))
+      await nextTick()
+      expect(reads).toBe(0)
+      expect(view.container.querySelectorAll('thead th')).toHaveLength(16)
+      view.unmount()
+    }
+
+    await runCase(false, false)
+    await runCase(true, true)
   })
 })

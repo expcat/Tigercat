@@ -148,12 +148,7 @@ export interface GanttTaskDateOverlayEntry {
   baseEnd?: GanttDateValue
 }
 
-export function ganttPxToMs(
-  deltaX: number,
-  minMs: number,
-  maxMs: number,
-  timelineWidth: number
-): number {
+function ganttPxToMs(deltaX: number, minMs: number, maxMs: number, timelineWidth: number): number {
   if (!(timelineWidth > 0) || !Number.isFinite(timelineWidth) || !Number.isFinite(deltaX)) return 0
   const rangeMs = maxMs - minMs
   if (!Number.isFinite(rangeMs) || rangeMs <= 0) return 0
@@ -172,18 +167,24 @@ export function clampGanttDragDeltaX(
   barX: number,
   barWidth: number,
   taskLabelWidth: number,
-  layoutWidth: number
+  layoutWidth: number,
+  direction: 'ltr' | 'rtl' = 'ltr'
 ): number {
   if (!Number.isFinite(deltaX)) return 0
-  const minDelta = taskLabelWidth - barX
-  const maxDelta = layoutWidth - barX - barWidth
+  // In RTL the label column sits on the right: timeline is [0, max(0, layoutWidth - taskLabelWidth)].
+  // When the bar cannot fit (minDelta > maxDelta, e.g. a collapsed timeline), keep it in place (0).
+  const minDelta = direction === 'rtl' ? (barX === 0 ? 0 : -barX) : taskLabelWidth - barX
+  const maxDelta =
+    direction === 'rtl'
+      ? Math.max(0, layoutWidth - taskLabelWidth) - barX - barWidth
+      : layoutWidth - barX - barWidth
   if (!Number.isFinite(minDelta) || !Number.isFinite(maxDelta) || minDelta > maxDelta) {
     return 0
   }
   return Math.min(maxDelta, Math.max(minDelta, deltaX))
 }
 
-export function shiftGanttTaskDates(
+function shiftGanttTaskDates(
   task: GanttTask,
   deltaMs: number,
   options: ShiftGanttTaskDatesOptions = {}
@@ -249,27 +250,7 @@ export function moveGanttTaskByPx(
   return shiftGanttTaskDates(task, deltaMs, { minMs: range.minMs, maxMs: range.maxMs })
 }
 
-export function applyGanttTaskDateOverlay(
-  data: GanttTask[],
-  overlay?: ReadonlyMap<string | number, GanttTaskDateOverlayEntry> | null
-): GanttTask[] {
-  if (!overlay || overlay.size === 0) return data
-  return data.map((task) => {
-    const entry = overlay.get(task.id)
-    if (!entry) return task
-    if (
-      entry.baseStart !== undefined &&
-      entry.baseEnd !== undefined &&
-      (!ganttDateValuesEqual(task.start, entry.baseStart) ||
-        !ganttDateValuesEqual(task.end, entry.baseEnd))
-    ) {
-      return task
-    }
-    return { ...task, start: entry.start, end: entry.end }
-  })
-}
-
-export function getGanttDependencyPath(dependency: Omit<GanttLayoutDependency, 'path'>): string {
+function getGanttDependencyPath(dependency: Omit<GanttLayoutDependency, 'path'>): string {
   if (dependency.targetX >= dependency.sourceX) {
     const midX = dependency.sourceX + Math.max(16, (dependency.targetX - dependency.sourceX) / 2)
     return `M ${dependency.sourceX} ${dependency.sourceY} L ${midX} ${dependency.sourceY} L ${midX} ${dependency.targetY} L ${dependency.targetX} ${dependency.targetY}`
@@ -325,6 +306,8 @@ export function computeGanttLayout(
   }
 
   const taskRanges: Array<{ task: GanttTask; startMs: number; endMs: number; index: number }> = []
+  let inferredMinMs = Infinity
+  let inferredMaxMs = -Infinity
   data.forEach((task, index) => {
     const rawStart = normalizeGanttDate(task.start)
     const rawEnd = normalizeGanttDate(task.end)
@@ -334,13 +317,13 @@ export function computeGanttLayout(
     }
     const startMs = Math.min(rawStart, rawEnd)
     const inclusiveEnd = ganttInclusiveEndMs(task.end, Math.max(rawStart, rawEnd), startMs)
+    if (startMs < inferredMinMs) inferredMinMs = startMs
+    if (inclusiveEnd > inferredMaxMs) inferredMaxMs = inclusiveEnd
     taskRanges.push({ task, startMs, endMs: inclusiveEnd, index })
   })
   if (taskRanges.length === 0) {
     return computeGanttLayout([], options)
   }
-  const inferredMinMs = Math.min(...taskRanges.map((item) => item.startMs))
-  const inferredMaxMs = Math.max(...taskRanges.map((item) => item.endMs))
   const rawMinMs = normalizeGanttDate(options.minDate ?? inferredMinMs)
   const minMs = Number.isFinite(rawMinMs) ? rawMinMs : inferredMinMs
   let rawMaxMs = normalizeGanttDate(options.maxDate ?? inferredMaxMs)
@@ -357,13 +340,16 @@ export function computeGanttLayout(
   const xForTime = (time: number) => timelineX + ((time - minMs) / rangeMs) * timelineWidth
 
   const seenIds = new Set<string>()
-  const tasks = taskRanges.flatMap(({ task, startMs, endMs }, visualIndex) => {
+  const tasks: GanttLayoutTask[] = []
+  const barRightLimit = rtl ? timelineX + timelineWidth : Math.max(timelineX, width)
+  for (const { task, startMs, endMs } of taskRanges) {
     const key = ganttTaskKey(task.id)
     if (seenIds.has(key)) {
       devWarn('Gantt.duplicateId', 'Gantt skipped a duplicate task id')
-      return []
+      continue
     }
     seenIds.add(key)
+    const index = tasks.length
     const rawX = xForTime(startMs)
     const dateEndX = xForTime(endMs)
     const timelineEnd = timelineX + timelineWidth
@@ -371,24 +357,22 @@ export function computeGanttLayout(
     const clippedEndX = Math.max(timelineX, Math.min(timelineEnd, dateEndX))
     const rawWidth = Math.max(0, clippedEndX - clippedX)
     const barWidth = Math.max(minBarWidth, rawWidth)
-    return [
-      {
-        id: task.id,
-        task,
-        index: visualIndex,
-        x: clippedX,
-        y: timelineHeight + visualIndex * rowHeight + (rowHeight - barHeight) / 2,
-        width: Math.min(barWidth, width - clippedX),
-        height: barHeight,
-        progressWidth:
-          Math.min(barWidth, width - clippedX) * (clampProgress(task.progress ?? 0) / 100),
-        startMs,
-        endMs,
-        color: task.color ?? colors[visualIndex % colors.length],
-        dateEndX: clippedEndX
-      }
-    ]
-  })
+    const barRenderWidth = Math.max(0, Math.min(barWidth, barRightLimit - clippedX))
+    tasks.push({
+      id: task.id,
+      task,
+      index,
+      x: clippedX,
+      y: timelineHeight + index * rowHeight + (rowHeight - barHeight) / 2,
+      width: barRenderWidth,
+      height: barHeight,
+      progressWidth: barRenderWidth * (clampProgress(task.progress ?? 0) / 100),
+      startMs,
+      endMs,
+      color: task.color ?? colors[index % colors.length],
+      dateEndX: clippedEndX
+    })
+  }
 
   const taskMap = new Map(tasks.map((task) => [ganttTaskKey(task.id), task]))
   const dependencies = tasks.flatMap((target) =>
@@ -437,7 +421,7 @@ export function computeGanttLayout(
   }
 }
 
-export function createGanttTimelineTicks(
+function createGanttTimelineTicks(
   minMs: number,
   maxMs: number,
   timelineWidth: number,
@@ -480,7 +464,7 @@ export function createGanttTimelineTicks(
   return ticks
 }
 
-export function formatGanttDate(date: Date, scale: GanttScale): string {
+function formatGanttDate(date: Date, scale: GanttScale): string {
   const year = date.getFullYear()
   const month = `${date.getMonth() + 1}`.padStart(2, '0')
   const day = `${date.getDate()}`.padStart(2, '0')
@@ -560,5 +544,3 @@ function preserveGanttDateValue(original: GanttDateValue, next: Date): GanttDate
   if (typeof original === 'number') return next.getTime()
   return next
 }
-
-export const layoutGantt = computeGanttLayout

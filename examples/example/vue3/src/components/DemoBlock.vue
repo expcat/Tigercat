@@ -50,6 +50,16 @@ interface ConsoleEntry {
   message: string
 }
 
+type SandboxCompileResult = DemoCompileSuccess & { enableTailwindJit: boolean }
+
+function hasModifiedFiles(
+  files: Record<string, string>,
+  baseFiles: Record<string, string> | undefined
+): boolean {
+  if (!baseFiles) return false
+  return Object.keys(files).some((file) => files[file] !== baseFiles[file])
+}
+
 function compileBundle(bundle: DemoSourceBundle): Promise<DemoCompileSuccess> {
   return getCompiler().compile(bundle)
 }
@@ -95,7 +105,7 @@ const status = ref<
 >('idle')
 const diagnostics = ref<DemoDiagnostic[]>([])
 const consoleEntries = ref<ConsoleEntry[]>([])
-const compiled = ref<DemoCompileSuccess | null>(null)
+const compiled = ref<SandboxCompileResult | null>(null)
 const sandbox = ref<{ channelId: string; document: string } | null>(null)
 const iframeHeight = ref(clampDemoFrameHeight(undefined, viewport.value))
 const themeVersion = ref(0)
@@ -106,9 +116,7 @@ let stopThemeObserver: (() => void) | null = null
 
 const isDirty = computed(() => {
   if (!originalBundle.value) return false
-  return Object.keys(files.value).some(
-    (file) => files.value[file] !== originalBundle.value?.files[file]
-  )
+  return hasModifiedFiles(files.value, originalBundle.value.files)
 })
 const selectedSource = computed(() => files.value[selectedFile.value] ?? '')
 const sectionClasses = computed(() => (props.class ? `mb-12 ${props.class}` : 'mb-12'))
@@ -118,7 +126,7 @@ const editorTheme = computed(() =>
     : 'light'
 )
 
-async function rebuildSandbox(result: DemoCompileSuccess): Promise<void> {
+async function rebuildSandbox(result: SandboxCompileResult): Promise<void> {
   const sandboxId = ++latestSandbox
   const channelId = crypto.randomUUID()
   try {
@@ -136,7 +144,7 @@ async function rebuildSandbox(result: DemoCompileSuccess): Promise<void> {
       colorScheme: readTigerDocumentTheme().colorScheme,
       cssVars: collectTigerCssVars(document.documentElement),
       modules: result.modules,
-      enableTailwindJit: isDirty.value
+      enableTailwindJit: result.enableTailwindJit
     })
     if (sandboxId !== latestSandbox) return
     sandbox.value = { channelId, document: nextDocument }
@@ -155,8 +163,12 @@ async function run(bundle: DemoSourceBundle) {
   try {
     const result = await compileBundle(bundle)
     if (runId !== latestRun) return
-    compiled.value = result
-    await rebuildSandbox(result)
+    const nextResult: SandboxCompileResult = {
+      ...result,
+      enableTailwindJit: hasModifiedFiles(bundle.files, originalBundle.value?.files)
+    }
+    compiled.value = nextResult
+    await rebuildSandbox(nextResult)
   } catch (error) {
     if (runId !== latestRun) return
     diagnostics.value = normalizeDiagnostics(error)

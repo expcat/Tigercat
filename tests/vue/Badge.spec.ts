@@ -3,8 +3,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { createSSRApp, defineComponent, h, ref } from 'vue'
 import { render, screen, fireEvent } from '@testing-library/vue'
+import { renderToString } from '@vue/server-renderer'
 import { Badge } from '@expcat/tigercat-vue/Badge'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -30,6 +31,30 @@ describe('Badge', () => {
     expect(badge?.textContent).toBe('')
     expect(badge).toHaveAttribute('aria-hidden', 'true')
   })
+
+  it('names an explicitly exposed standalone dot with the locale fallback label', () => {
+    const { container } = render(Badge, { props: { type: 'dot' }, attrs: { 'aria-hidden': false } })
+    const badge = container.firstElementChild
+    expect(badge).toHaveAttribute('aria-hidden', 'false')
+    expect(badge).toHaveAttribute('aria-label', 'notification')
+  })
+
+  it.each([
+    [{ 'aria-labelledby': 'dot-name' }, 'aria-labelledby', 'dot-name'],
+    [{ 'aria-label': 'New messages' }, 'aria-label', 'New messages']
+  ] as const)(
+    'does not add the fallback label to an explicitly exposed dot named with %s',
+    (ariaAttrs, keptAttr, keptValue) => {
+      const { container } = render(Badge, {
+        props: { type: 'dot' },
+        attrs: { 'aria-hidden': false, ...ariaAttrs }
+      })
+      const badge = container.firstElementChild
+      expect(badge).toHaveAttribute('aria-hidden', 'false')
+      expect(badge).toHaveAttribute(keptAttr, keptValue)
+      expect(badge).not.toHaveAttribute('aria-label', 'notification')
+    }
+  )
 
   it.each([false, 'false'] as const)('preserves aria-hidden=%s on a count', (ariaHidden) => {
     render(Badge, {
@@ -66,6 +91,92 @@ describe('Badge', () => {
     expect(container.firstElementChild).toHaveAttribute('aria-label', 'New message')
     expect(container.firstElementChild).not.toHaveAttribute('aria-hidden', 'true')
   })
+
+  it.each([
+    ['omitted', { content: 5 }],
+    ['{}', { content: 5, style: {} }],
+    ['[]', { content: 5, style: [] }],
+    ['[{}]', { content: 5, style: [{}] }],
+    ['{ color: undefined }', { content: 5, style: { color: undefined } }]
+  ])(
+    'does not render an empty style attribute on the wrapper or the badge when style is %s',
+    async (_, props) => {
+      const standalone = await renderToString(createSSRApp(() => h(Badge, props)))
+      expect(standalone).not.toContain('style=')
+      const overlay = await renderToString(
+        createSSRApp(() => h(Badge, { ...props, standalone: false }, () => h('button', 'Inbox')))
+      )
+      expect(overlay).not.toContain('style=')
+    }
+  )
+
+  it('keeps the merged style when given', async () => {
+    const standalone = await renderToString(
+      createSSRApp(() => h(Badge, { content: 5, style: { color: 'red' } }))
+    )
+    expect(standalone).toContain('style="color:red;"')
+    const overlay = await renderToString(
+      createSSRApp(() =>
+        h(Badge, { content: 5, standalone: false, style: { color: 'red' } }, () =>
+          h('button', 'Inbox')
+        )
+      )
+    )
+    expect(overlay).toContain('style="color:red;"')
+  })
+
+  it.each([
+    ['aria-label', { content: 5 }, { 'aria-label': 'Unread messages' }, '5 notifications'],
+    ['aria-labelledby', { content: 5 }, { 'aria-labelledby': 'unread-name' }, '5 notifications'],
+    ['dot with aria-label', { type: 'dot' }, { 'aria-label': 'New messages' }, 'notification'],
+    [
+      'text with aria-label',
+      { type: 'text', content: 'NEW' },
+      { 'aria-label': 'New messages' },
+      'NEW'
+    ]
+  ] as const)(
+    'hides a named overlay badge (%s) from AT and announces the count once',
+    (_label, props, ariaAttrs, srOnlyText) => {
+      const { container } = render(Badge, {
+        props: { ...props, standalone: false },
+        attrs: ariaAttrs,
+        slots: { default: '<button>Inbox</button>' }
+      })
+      const wrapper = container.firstElementChild as HTMLElement
+      expect(screen.getByRole('button', { name: 'Inbox' })).toBeInTheDocument()
+      expect(wrapper.children[1]).toHaveAttribute('aria-hidden', 'true')
+      expect(wrapper.children[1]).not.toHaveAttribute('aria-label')
+      expect(wrapper.children[1]).not.toHaveAttribute('aria-labelledby')
+      expect(wrapper.querySelector('.sr-only')).toHaveTextContent(srOnlyText)
+    }
+  )
+
+  it.each([
+    [false, { 'aria-label': 'Unread messages' }, ['aria-label', 'Unread messages']],
+    ['false', { 'aria-labelledby': 'unread-name' }, ['aria-labelledby', 'unread-name']],
+    [true, { 'aria-label': 'Unread messages' }, null]
+  ] as const)(
+    'follows explicit aria-hidden=%s on a named overlay badge',
+    (ariaHidden, ariaAttrs, exposed) => {
+      const { container } = render(Badge, {
+        props: { content: 5, standalone: false },
+        attrs: { 'aria-hidden': ariaHidden, ...ariaAttrs },
+        slots: { default: '<button>Inbox</button>' }
+      })
+      const wrapper = container.firstElementChild as HTMLElement
+      const badge = wrapper.children[1]
+      expect(screen.getByRole('button', { name: 'Inbox' })).toBeInTheDocument()
+      expect(badge).toHaveAttribute('aria-hidden', ariaHidden === true ? 'true' : 'false')
+      if (exposed) {
+        expect(badge).toHaveAttribute(exposed[0], exposed[1])
+      } else {
+        expect(badge).not.toHaveAttribute('aria-label')
+        expect(badge).not.toHaveAttribute('aria-labelledby')
+      }
+      expect(wrapper.querySelector('.sr-only')).toHaveTextContent('5 notifications')
+    }
+  )
 
   it('caps number content and leaves text content uncapped', () => {
     const { unmount } = render(Badge, { props: { content: 150, max: 99 } })

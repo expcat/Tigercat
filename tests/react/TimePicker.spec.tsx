@@ -14,22 +14,6 @@ import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils/react'
 
-function mockLayout(desktop: boolean) {
-  window.matchMedia = ((query: string) => {
-    const matches = query.includes('min-width: 640px') ? desktop : false
-    return {
-      matches,
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => true,
-      onchange: null
-    }
-  }) as typeof window.matchMedia
-}
-
 async function openPicker() {
   await userEvent.click(screen.getByLabelText('Toggle time picker'))
   return screen.findByRole('dialog')
@@ -37,7 +21,6 @@ async function openPicker() {
 
 describe('TimePicker', () => {
   beforeEach(() => {
-    mockLayout(true)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(20, 20, 240, 32)
     )
@@ -49,8 +32,8 @@ describe('TimePicker', () => {
     const input = screen.getByRole('textbox')
     const panel = await openPicker()
     const hour = panel.querySelector<HTMLElement>('[data-tiger-timepicker-unit="hour"]')!
-    hour.focus()
-    expect(hour).toHaveFocus()
+    await waitFor(() => expect(hour).toHaveFocus())
+    expect(panel).toHaveAttribute('data-positioned', 'true')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(input).toHaveFocus())
     expect(input).toHaveAttribute('aria-expanded', 'false')
@@ -108,8 +91,7 @@ describe('TimePicker', () => {
     const onChange = vi.fn()
     render(<TimePicker defaultOpen defaultValue="10:00" onChange={onChange} />)
     const hour = document.querySelector<HTMLElement>('[aria-label="10 Hour"]')!
-    hour.focus()
-    expect(hour).toHaveFocus()
+    await waitFor(() => expect(hour).toHaveFocus())
     await userEvent.keyboard('{ArrowDown}')
     const next = document.querySelector<HTMLElement>('[aria-label="11 Hour"]')!
     expect(next).toHaveFocus()
@@ -282,8 +264,12 @@ describe('TimePicker', () => {
     await waitFor(() => expect(validator).toHaveBeenCalled())
   })
 
-  it('renders desktop columns and mobile selects together', async () => {
-    mockLayout(false)
+  it('renders both layouts and focuses the hour select when the desktop columns are hidden', async () => {
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.closest('[class~="sm:flex"]') ? new DOMRect() : new DOMRect(20, 20, 240, 32)
+    })
     render(<TimePicker defaultOpen />)
     const dialog = screen.getByRole('dialog')
     const columns = dialog.querySelector('[class*="sm:flex"]')
@@ -293,6 +279,7 @@ describe('TimePicker', () => {
     expect(columns?.className).toContain('hidden')
     expect(columns?.className).toContain('sm:flex')
     expect(selects?.className).toContain('sm:hidden')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Hour' })).toHaveFocus())
   })
 
   it('does not change the time when ArrowDown is pressed on OK', async () => {

@@ -4,6 +4,7 @@ import {
   ref,
   h,
   inject,
+  onMounted,
   onUnmounted,
   watch,
   nextTick,
@@ -22,8 +23,9 @@ import {
   calculateCheckedState,
   coerceTreeSelectFormValue,
   commitTreeSelectNode,
-  countTreeNodes,
   createLoadGuard,
+  filterTreeNodes,
+  getAutoExpandKeys,
   getEmptyLabels,
   getFirstVisibleChildKey,
   getPickerComboboxAria,
@@ -48,6 +50,7 @@ import {
   getFixedVirtualRange,
   getTreeSelectVirtualItemHeight,
   getTreeSelectVisibleIndex,
+  getVisibleTreeItems,
   isImeCompositionEvent,
   isSelectTypeaheadCharacter,
   isTreeNodeExpandable,
@@ -58,7 +61,6 @@ import {
   normalizeTreeSelectValue,
   rememberTreeSelectLabel,
   sameTreeKey,
-  resolveTreeSelectVisibleItems,
   runShakeAnimation,
   selectChevronWrapClasses,
   selectChromeIconClasses,
@@ -96,18 +98,24 @@ import {
   type TreeLoadDataFn,
   type TreeNode,
   type TreeSelectValue,
-  type VisibleTreeItem
+  type VisibleTreeItem,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import {
   chevronDownSolidIcon20PathD,
   chevronRightSolidIcon20PathD,
   closeSolidIcon20PathD
 } from '@expcat/tigercat-core/icons/picker'
+import { resolveTreeSelectSearch } from '../../../core/src/internal/tree-select-search'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { VirtualList, type VirtualListHandle } from './VirtualList'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
+import { isHydrationMount } from '../utils/overlay-outlet'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+
+const treeSearchUtils = { filterTreeNodes, getAutoExpandKeys, getVisibleTreeItems }
 
 function iconVNode(path: string, className: string) {
   return h(
@@ -244,7 +252,7 @@ export const TreeSelect = defineComponent({
     const loadedIds = new Set<string>()
     const loadingIds = new Set<string>()
     let seeded = false
-    let seenTreeCount = 0
+    let seenRootLength = 0
     const formNamed = Boolean(formItemControl?.name.value)
     const localValue = ref<TreeSelectValue>(
       normalizeTreeSelectValue(
@@ -263,6 +271,7 @@ export const TreeSelect = defineComponent({
     const loadedData = ref<TreeNode[] | null>(null)
     const localExpanded = ref(new Set<string | number>(props.defaultExpandedKeys ?? []))
     const activeKey = ref<string | number | undefined>(undefined)
+    const mounted = ref(false)
     const labelCache = new Map<string | number, string>()
     const rootRef = ref<HTMLElement | null>(null)
     const triggerRef = ref<HTMLElement | null>(null)
@@ -293,19 +302,10 @@ export const TreeSelect = defineComponent({
       props.expandedKeys ? new Set(props.expandedKeys) : localExpanded.value
     )
     const selectedKeys = computed(() => getTreeSelectSelectedKeys(selected.value, props.multiple))
-    const visibleItems = computed(() =>
-      resolveTreeSelectVisibleItems({
-        treeData: treeData.value,
-        expandedKeys: expandedSet.value,
-        searchQuery: searchQuery.value,
-        filterFn: props.filterFn
-      })
+    const getVisibleItems = computed(() =>
+      resolveTreeSelectSearch(treeSearchUtils, treeData.value, searchQuery.value, props.filterFn)
     )
-    watch([visibleItems, isOpen], () => {
-      if (!isOpen.value) return
-      if (visibleItems.value.some((item) => sameTreeKey(item.key, activeKey.value))) return
-      activeKey.value = visibleItems.value.find((item) => !item.node.disabled)?.key
-    })
+    const visibleItems = computed(() => getVisibleItems.value(expandedSet.value))
     const placeholderText = computed(() => props.placeholder ?? selectLabels.value.placeholder)
     const displayText = computed(() =>
       isTreeSelectValueEmpty(selected.value, props.multiple)
@@ -378,13 +378,13 @@ export const TreeSelect = defineComponent({
     watch(
       () => props.treeData,
       (data) => {
-        const nextCount = countTreeNodes(data)
+        const nextRootLength = data.length
         const apply = shouldApplyTreeSelectDefaultExpandAll(
-          seenTreeCount,
-          nextCount,
+          seenRootLength,
+          nextRootLength,
           props.defaultExpandAll
         )
-        seenTreeCount = nextCount
+        seenRootLength = nextRootLength
         if (!apply || props.expandedKeys !== undefined) return
         localExpanded.value = getTreeSelectOpenExpandedKeys({
           treeData: data,
@@ -434,6 +434,13 @@ export const TreeSelect = defineComponent({
     function focusCombobox() {
       triggerRef.value?.focus()
     }
+    function focusComboboxAfterClose() {
+      nextTick(async () => {
+        // A controlled update inside a Drawer can reach the input through its outlet.
+        if (isOpen.value) await nextTick()
+        focusCombobox()
+      })
+    }
     function commitKey(key: string | number) {
       if (isReadOnly.value || effectiveDisabled.value) return
       const node = visibleItems.value.find((item) => sameTreeKey(item.key, key))?.node
@@ -453,7 +460,7 @@ export const TreeSelect = defineComponent({
         return
       }
       closeDropdown()
-      nextTick(() => triggerRef.value?.focus())
+      focusComboboxAfterClose()
     }
     function toggleExpand(key: string | number) {
       setExpanded(toggleTreeSelectExpandedKey(expandedSet.value, key))
@@ -638,8 +645,8 @@ export const TreeSelect = defineComponent({
           closeDropdown()
           // Defer: in search mode the input trigger unmounts on close and the
           // div trigger takes its place, so focus must land after the swap.
-          if (event.key !== 'Tab') nextTick(() => triggerRef.value?.focus())
-          else triggerRef.value?.focus()
+          if (event.key !== 'Tab') focusComboboxAfterClose()
+          else focusCombobox()
           return
         case 'clear':
           event.preventDefault()
@@ -698,25 +705,49 @@ export const TreeSelect = defineComponent({
     }
     maybeSeedTreeSelect()
 
-    watch(isOpen, (open, previous) => {
-      if (!open || previous) return
-      setExpanded(
-        getTreeSelectOpenExpandedKeys({
+    function initializeOpen(initial: boolean) {
+      if (!initial || props.expandedKeys === undefined) {
+        const next = getTreeSelectOpenExpandedKeys({
           treeData: treeData.value,
           selectedKeys: selectedKeys.value,
           defaultExpandAll: false,
           expandedKeys: expandedSet.value
         })
-      )
-      const visible = resolveTreeSelectVisibleItems({
-        treeData: treeData.value,
-        expandedKeys: expandedSet.value,
-        searchQuery: searchQuery.value,
-        filterFn: props.filterFn
-      })
+        // Opening only adds ancestors. Still notify when the set is unchanged.
+        const expanded = next.size === expandedSet.value.size ? expandedSet.value : next
+        if (initial) localExpanded.value = expanded
+        else setExpanded(expanded)
+      }
+      const visible = visibleItems.value
       const index = getTreeSelectVisibleIndex(visible, selected.value)
       activeKey.value = visible[index]?.key ?? visible[0]?.key
-      if (props.searchable) nextTick(() => searchInputRef.value?.focus())
+    }
+
+    function focusSearchInput() {
+      if (!effectiveDisabled.value) searchInputRef.value?.focus()
+    }
+
+    if (isOpen.value) initializeOpen(true)
+    onMounted(() => {
+      mounted.value = true
+      const owner = searchInputRef.value?.ownerDocument
+      if (!owner) return
+      const previousFocus = owner.activeElement
+      nextTick(() => {
+        // Let a mounting Drawer or Modal assign its own initial focus.
+        if (owner.activeElement === previousFocus) focusSearchInput()
+      })
+    })
+
+    watch([visibleItems, isOpen], ([items, open], [, wasOpen]) => {
+      if (!open || !wasOpen) return
+      if (items.some((item) => sameTreeKey(item.key, activeKey.value))) return
+      activeKey.value = items.find((item) => !item.node.disabled)?.key
+    })
+    watch(isOpen, (open, previous) => {
+      if (!open || previous) return
+      initializeOpen(false)
+      if (props.searchable) nextTick(focusSearchInput)
     })
 
     watch(
@@ -724,6 +755,7 @@ export const TreeSelect = defineComponent({
         [
           isOpen.value,
           props.virtual,
+          virtualRef.value,
           activeKey.value,
           visibleItems.value,
           itemHeight.value,
@@ -1048,7 +1080,8 @@ export const TreeSelect = defineComponent({
                 ])
               ]
             ),
-            overlay.target.value
+            // Keep the server's inline panel through the first hydration render.
+            isHydrationMount() && !mounted.value ? null : overlay.target.value
           )
         : null
 
@@ -1068,7 +1101,7 @@ export const TreeSelect = defineComponent({
             inputGroup != null,
             classNames(props.className, coerceClassValue(attrClass))
           ),
-          style: (attrStyle as CSSProperties) ?? undefined,
+          ...styleProp(attrStyle as StyleValue | undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS)
         },

@@ -13,10 +13,10 @@ import {
   confirmDatePicker,
   emptyDatePickerValue,
   formatDatePickerDisplay,
-  parseTypedDatePickerValue,
   resolveDatePickerDisabled,
   resolveTypedDatePickerCommit
 } from '@expcat/tigercat-core'
+import { parseTypedDatePickerValue } from '../../packages/core/src/utils/datepicker-controller'
 
 describe('datepicker controller', () => {
   it('coerces a UTC-midnight Date to the same calendar day', () => {

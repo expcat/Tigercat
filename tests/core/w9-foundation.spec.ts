@@ -27,19 +27,20 @@ import {
   chartStatusChannel
 } from '../../packages/core/src/utils/status-channel'
 import { createExportStream } from '../../packages/core/src/utils/data-export-exchange'
-import { reviewPreset } from '../../packages/core/src/themes/preset-review'
+import { reviewNamedPreset, reviewPreset } from '../../packages/core/src/themes/preset-review'
+import { defaultTheme, defaultThemeKnobs } from '../../packages/core/src/themes/default/theme'
+import { vibrantTheme, vibrantThemeKnobs } from '../../packages/core/src/themes/vibrant/theme'
 import {
-  defaultTheme,
-  defaultThemeKnobs,
-  defaultThemeScale
-} from '../../packages/core/src/themes/default/theme'
-import { vibrantThemeScale } from '../../packages/core/src/themes/vibrant/theme'
-import { professionalThemeScale } from '../../packages/core/src/themes/professional/theme'
-import { minimalThemeScale } from '../../packages/core/src/themes/minimal/theme'
-import { naturalThemeScale } from '../../packages/core/src/themes/natural/theme'
-import { modernThemeScale } from '../../packages/core/src/themes/modern/theme'
-import { highContrastThemeScale } from '../../packages/core/src/themes/high-contrast/theme'
-import { filterUnreadComponentTokens } from '../../packages/core/scripts/check-contrast.mjs'
+  professionalTheme,
+  professionalThemeKnobs
+} from '../../packages/core/src/themes/professional/theme'
+import { minimalTheme, minimalThemeKnobs } from '../../packages/core/src/themes/minimal/theme'
+import { naturalTheme, naturalThemeKnobs } from '../../packages/core/src/themes/natural/theme'
+import { modernTheme, modernThemeKnobs } from '../../packages/core/src/themes/modern/theme'
+import {
+  highContrastTheme,
+  highContrastThemeKnobs
+} from '../../packages/core/src/themes/high-contrast/theme'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -58,23 +59,29 @@ describe('accent scale', () => {
   })
 
   it('builds every named preset with deriveAccentScale', () => {
-    expect(defaultThemeScale).toEqual(
-      deriveAccentScale(defaultThemeKnobs.accent, {
-        neutral: defaultThemeKnobs.neutral,
-        radius: defaultThemeKnobs.radius,
-        density: defaultThemeKnobs.density
+    const builtInPresets = [
+      [defaultTheme, defaultThemeKnobs],
+      [vibrantTheme, vibrantThemeKnobs],
+      [professionalTheme, professionalThemeKnobs],
+      [minimalTheme, minimalThemeKnobs],
+      [naturalTheme, naturalThemeKnobs],
+      [modernTheme, modernThemeKnobs],
+      [highContrastTheme, highContrastThemeKnobs]
+    ] as const
+    for (const [preset, knobs] of builtInPresets) {
+      const scale = deriveAccentScale(knobs.accent, {
+        neutral: knobs.neutral,
+        radius: knobs.radius,
+        density: knobs.density
       })
-    )
-    for (const scale of [
-      vibrantThemeScale,
-      professionalThemeScale,
-      minimalThemeScale,
-      naturalThemeScale,
-      modernThemeScale,
-      highContrastThemeScale
-    ]) {
-      expect(scale.accent).toHaveLength(12)
-      expect(scale.shadow).toHaveLength(6)
+      expect(scale.accent).toHaveLength(ACCENT_STEP_COUNT)
+      expect(scale.shadow).toHaveLength(SHADOW_STEP_COUNT)
+      // An explicit review reads the steps derived from the knobs and passes.
+      expect(reviewNamedPreset(preset, scale)).toEqual([])
+      // Reviewing by name derives the same steps and passes.
+      expect(reviewPreset(preset)).toEqual([])
+      // The scale is what makes the review pass.
+      expect(reviewNamedPreset(preset, undefined)).not.toEqual([])
     }
   })
 })
@@ -192,13 +199,5 @@ describe('preset review', () => {
       'missing shadow steps'
     ])
     expect(reviewPreset(defaultTheme)).toEqual([])
-  })
-})
-
-describe('unread component tokens', () => {
-  it('does not keep component tokens nothing reads', () => {
-    expect(filterUnreadComponentTokens({ button: { bg: '#fff' }, ghost: { bg: '#000' } })).toEqual(
-      {}
-    )
   })
 })

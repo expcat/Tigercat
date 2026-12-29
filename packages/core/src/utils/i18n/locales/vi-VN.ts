@@ -922,5 +922,3 @@ export const viVN: TigerLocale = {
     collapse: 'Thu gọn'
   }
 }
-
-export default viVN

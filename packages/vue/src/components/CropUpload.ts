@@ -17,6 +17,7 @@ import {
   type ImageCropperProps as CoreImageCropperProps,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Modal } from './Modal'
 import { ImageCropper, type ImageCropperRef } from './ImageCropper'
 import { Button } from './Button'
@@ -180,7 +181,7 @@ export const CropUpload = defineComponent({
             effectiveDisabled.value,
             classNames(props.className, coerceClassValue((attrs as Record<string, unknown>).class))
           ),
-          style: mergeStyleValues((attrs as Record<string, unknown>).style, props.style),
+          ...styleProp(mergeStyleValues((attrs as Record<string, unknown>).style, props.style)),
           'aria-disabled': effectiveDisabled.value || undefined,
           'aria-describedby': mergeAriaDescribedBy(
             typeof forwarded['aria-describedby'] === 'string'
@@ -250,9 +251,9 @@ export const CropUpload = defineComponent({
               sessionState.value.imageSrc
                 ? h(ImageCropper, {
                     ref: cropperRef,
-                    src: sessionState.value.imageSrc,
                     locale: props.locale ?? cropperLocale,
                     ...restCropper,
+                    src: sessionState.value.imageSrc,
                     onReady: () => {
                       session.markReady()
                       userReady?.()

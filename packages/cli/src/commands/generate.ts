@@ -52,15 +52,14 @@ export async function runGenerateTest(
     process.exit(1)
   }
 
-  const targets = framework === 'both' ? ['vue3', 'react'] : [framework]
+  const targets: Array<'vue3' | 'react'> = framework === 'both' ? ['vue3', 'react'] : [framework]
 
   for (const target of targets) {
     const ext = target === 'vue3' ? 'ts' : 'tsx'
     const folder = target === 'vue3' ? 'vue' : 'react'
     const filePath = resolve(process.cwd(), outputDir, folder, `${componentName}.spec.${ext}`)
     assertInsideProject(process.cwd(), filePath)
-    const content =
-      target === 'vue3' ? generateVueTest(componentName) : generateReactTest(componentName)
+    const content = generateComponentTest(target, componentName)
 
     if (existsSync(filePath)) {
       logWarn(`${filePath} already exists, skipping`)
@@ -118,8 +117,10 @@ function normalizeFrameworkTarget(value: string): FrameworkTarget | null {
  * required props (such as Table and its columns prop) cannot be rendered with
  * an empty-props assertion, and a scaffold should not invent one.
  */
-function generateVueTest(component: string): string {
-  const specifier = componentImportSpecifier('@expcat/tigercat-vue', component)
+function generateComponentTest(framework: 'vue3' | 'react', component: string): string {
+  const pkg = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+  const testLib = framework === 'vue3' ? '@testing-library/vue' : '@testing-library/react'
+  const specifier = componentImportSpecifier(pkg, component)
   return `import { describe, it } from 'vitest'
 import { ${component} } from '${specifier}'
 
@@ -128,26 +129,7 @@ import { ${component} } from '${specifier}'
 void ${component}
 
 describe('${component}', () => {
-  // TODO: render ${component} with @testing-library/vue using its real required
-  // props (check the component's *Props type), then assert the behavior your
-  // app relies on. Do not assert empty-props rendering: components like Table
-  // declare required props such as \`columns\`.
-  it.todo('renders and behaves as expected')
-})
-`
-}
-
-function generateReactTest(component: string): string {
-  const specifier = componentImportSpecifier('@expcat/tigercat-react', component)
-  return `import { describe, it } from 'vitest'
-import { ${component} } from '${specifier}'
-
-// Referenced so the import compiles under noUnusedLocals before the test below
-// is implemented.
-void ${component}
-
-describe('${component}', () => {
-  // TODO: render ${component} with @testing-library/react using its real required
+  // TODO: render ${component} with ${testLib} using its real required
   // props (check the component's *Props type), then assert the behavior your
   // app relies on. Do not assert empty-props rendering: components like Table
   // declare required props such as \`columns\`.

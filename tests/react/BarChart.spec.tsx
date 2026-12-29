@@ -4,6 +4,7 @@ import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils/render-helpers-react'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MockResizeObserver } from '../utils/mock-observers'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
@@ -246,6 +247,41 @@ describe('BarChart', () => {
       expect(fill).toMatch(/^url\(#tiger-bar-grad-/)
     })
 
+    it('shares gradient definitions across bars with the same resolved parameters', () => {
+      const data = [
+        { x: 'A', y: 10, color: '#f00' },
+        { x: 'B', y: 20, color: 'var(--tiger-primary)' },
+        { x: 'C', y: 30, color: '#f00' },
+        { x: 'D', y: 40, color: 'var(--tiger-primary)' }
+      ]
+      const { container, rerender } = renderWithProps(BarChart, {
+        data,
+        gradient: true,
+        ...defaultSize
+      })
+      const svg = container.querySelector('svg')!
+      const defs = svg.querySelectorAll('defs > linearGradient')
+      expect(defs).toHaveLength(2)
+      const fills = Array.from(container.querySelectorAll('rect[data-bar-index]')).map((b) =>
+        b.getAttribute('fill')
+      )
+      expect(fills[0]).toBe(fills[2])
+      expect(fills[1]).toBe(fills[3])
+      expect(fills[0]).not.toBe(fills[1])
+      for (const fill of fills) {
+        expect(svg.querySelector('#' + fill!.slice(5, -1))).not.toBeNull()
+      }
+      const redId = fills[0]!.slice(5, -1)
+      expect(svg.querySelector('#' + redId + ' stop')?.getAttribute('stop-color')).toBe('#f00')
+      rerender(<BarChart data={data} gradient={true} {...defaultSize} />)
+      expect(container.querySelectorAll('defs > linearGradient')).toHaveLength(2)
+      expect(
+        Array.from(container.querySelectorAll('rect[data-bar-index]')).map((b) =>
+          b.getAttribute('fill')
+        )
+      ).toEqual(fills)
+    })
+
     it('clears hover on mouse leave', () => {
       const onHoveredIndexChange = vi.fn()
       const { container } = renderWithProps(BarChart, {
@@ -372,6 +408,41 @@ describe('BarChart', () => {
       expect(tallest).toBeLessThan(200)
     })
   })
+  it('hides legend-toggled bars and value labels from accessibility and restores them', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProps(BarChart, {
+      data: [
+        { x: 'Mon', y: 10, label: 'Mon10' },
+        { x: 'Tue', y: 20, label: 'Tue20' }
+      ],
+      showLegend: true,
+      showValueLabels: true,
+      hoverable: true,
+      selectable: true,
+      ...defaultSize
+    })
+    const legend = container.querySelectorAll('button[data-legend-item]')[0]
+    legend.focus()
+    await user.keyboard('{Enter}')
+
+    const bars = container.querySelectorAll('rect[data-bar-index]')
+    expect(bars[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(bars[0]).not.toHaveAttribute('role')
+    expect(bars[0]).not.toHaveAttribute('aria-label')
+    expect(bars[0]).not.toHaveAttribute('tabindex')
+    const labels = container.querySelectorAll('[data-value-label]')
+    expect(labels[0]).toHaveAttribute('aria-hidden', 'true')
+    expect(labels[1]).not.toHaveAttribute('aria-hidden')
+    expect(bars[1]).toHaveAttribute('role', 'button')
+    expect(bars[1]).toHaveAttribute('tabindex', '0')
+
+    await user.keyboard('{Enter}')
+    expect(bars[0]).not.toHaveAttribute('aria-hidden')
+    expect(bars[0]).toHaveAttribute('role', 'button')
+    expect(bars[0]).toHaveAttribute('aria-label', 'Mon10')
+    expect(labels[0]).not.toHaveAttribute('aria-hidden')
+  })
+
   it('toggles each bar independently and ignores a hidden bar', async () => {
     const onHover = vi.fn()
     const onBarClick = vi.fn()

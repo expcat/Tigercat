@@ -38,6 +38,7 @@ import {
   isNavigationMenuOpen,
   isNavigationMenuTriggerOpenKey,
   isNavigationMenuValueOpen,
+  isTypeaheadCharacter,
   navigationMenuValueId,
   sameNavigationMenuValue,
   NAVIGATION_MENU_BAR_ITEM_ATTR,
@@ -139,6 +140,16 @@ function childIsContent(child: React.ReactNode): child is React.ReactElement<{ m
   return React.isValidElement(child) && child.type === NavigationMenuContent
 }
 
+function findNavigationMenuValueElement(
+  list: HTMLElement,
+  current: NavigationMenuValue
+): HTMLElement | undefined {
+  const id = navigationMenuValueId(current)
+  return Array.from(
+    list.querySelectorAll<HTMLElement>(`[${NAVIGATION_MENU_ITEM_VALUE_ATTR}]`)
+  ).find((element) => element.getAttribute(NAVIGATION_MENU_ITEM_VALUE_ATTR) === id)
+}
+
 export interface NavigationMenuLinkProps
   extends
     Omit<CoreNavigationMenuLinkProps, 'className' | 'style'>,
@@ -211,20 +222,22 @@ export const NavigationMenuLink = React.forwardRef<HTMLElement, NavigationMenuLi
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
       if (inPanel || !root?.menubarRef.current) return
-      const barItems = getNavigationMenuBarItems(root.menubarRef.current)
-      const hit = root.typeahead.push(
-        event.key,
-        barItems.map((node) => (node.textContent ?? '').trim()),
-        Math.max(0, barItems.indexOf(event.currentTarget)),
-        barItems.map((node) => node.getAttribute('aria-disabled') === 'true')
-      )
-      if (hit && hit.index >= 0) {
-        event.preventDefault()
-        markTypeaheadMatch(barItems, hit.index)
-        barItems[hit.index]?.focus()
-        const matched = getNavigationMenuItemValue(barItems[hit.index])
-        if (matched != null) root.setTabStopValue(matched)
-        return
+      if (isTypeaheadCharacter(event.key, event)) {
+        const barItems = getNavigationMenuBarItems(root.menubarRef.current)
+        const hit = root.typeahead.push(
+          event.key,
+          barItems.map((node) => (node.textContent ?? '').trim()),
+          Math.max(0, barItems.indexOf(event.currentTarget)),
+          barItems.map((node) => node.getAttribute('aria-disabled') === 'true')
+        )
+        if (hit && hit.index >= 0) {
+          event.preventDefault()
+          markTypeaheadMatch(barItems, hit.index)
+          barItems[hit.index]?.focus()
+          const matched = getNavigationMenuItemValue(barItems[hit.index])
+          if (matched != null) root.setTabStopValue(matched)
+          return
+        }
       }
       const next = handleMenubarNavigation(root.menubarRef.current, event.nativeEvent)
       if (!next) return
@@ -344,20 +357,22 @@ export const NavigationMenuTrigger = React.forwardRef<
     if (isDisabled || !item) return
 
     if (root?.menubarRef.current) {
-      const barItems = getNavigationMenuBarItems(root.menubarRef.current)
-      const hit = root.typeahead.push(
-        event.key,
-        barItems.map((node) => (node.textContent ?? '').trim()),
-        Math.max(0, barItems.indexOf(event.currentTarget)),
-        barItems.map((node) => node.getAttribute('aria-disabled') === 'true')
-      )
-      if (hit && hit.index >= 0) {
-        event.preventDefault()
-        markTypeaheadMatch(barItems, hit.index)
-        barItems[hit.index]?.focus()
-        const matched = getNavigationMenuItemValue(barItems[hit.index])
-        if (matched != null) root.setTabStopValue(matched)
-        return
+      if (isTypeaheadCharacter(event.key, event)) {
+        const barItems = getNavigationMenuBarItems(root.menubarRef.current)
+        const hit = root.typeahead.push(
+          event.key,
+          barItems.map((node) => (node.textContent ?? '').trim()),
+          Math.max(0, barItems.indexOf(event.currentTarget)),
+          barItems.map((node) => node.getAttribute('aria-disabled') === 'true')
+        )
+        if (hit && hit.index >= 0) {
+          event.preventDefault()
+          markTypeaheadMatch(barItems, hit.index)
+          barItems[hit.index]?.focus()
+          const matched = getNavigationMenuItemValue(barItems[hit.index])
+          if (matched != null) root.setTabStopValue(matched)
+          return
+        }
       }
       const next = handleMenubarNavigation(root.menubarRef.current, event.nativeEvent)
       if (next) {
@@ -499,7 +514,7 @@ export const NavigationMenuContent: React.FC<NavigationMenuContentProps> = ({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      const panel = contentRef.current
+      const panel = contentRef.current ?? event.currentTarget
       if (!panel || !item || !root) return
       const dir = resolveElementDir(root.rootRef.current ?? root.menubarRef.current)
       const action = applyNavigationMenuPanelKey({
@@ -663,6 +678,10 @@ export const NavigationMenuItem: React.FC<NavigationMenuItemProps> = ({
   const isOpen = Boolean(
     root && !disabled && !root.disabled && isNavigationMenuValueOpen(itemValue, root.value)
   )
+  const committedPanelRef = useRef({ isOpen, mega })
+  useLayoutEffect(() => {
+    committedPanelRef.current = { isOpen, mega }
+  }, [isOpen, mega])
 
   const contentId = `${autoValue}-content`
 
@@ -674,11 +693,13 @@ export const NavigationMenuItem: React.FC<NavigationMenuItemProps> = ({
       root.setTabStopValue(itemValue)
       if (!focusPanel) return
       queueMicrotask(() => {
+        const committed = committedPanelRef.current
+        if (!committed.isOpen) return
         const panel = contentRef.current ?? document.getElementById(contentId)
-        if (panel) focusFirstNavigationMenuPanelItem(panel, mega)
+        if (panel) focusFirstNavigationMenuPanelItem(panel, committed.mega)
       })
     },
-    [contentId, disabled, itemValue, mega, root]
+    [contentId, disabled, itemValue, root]
   )
 
   const close = useCallback(
@@ -792,9 +813,7 @@ export const NavigationMenuList: React.FC<NavigationMenuListProps> = ({
         setIndicatorStyle(undefined)
         return
       }
-      const trigger = currentList.querySelector<HTMLElement>(
-        `[${NAVIGATION_MENU_ITEM_VALUE_ATTR}="${navigationMenuValueId(current)}"]`
-      )
+      const trigger = findNavigationMenuValueElement(currentList, current)
       if (!trigger) {
         setIndicatorStyle(undefined)
         return
@@ -821,9 +840,7 @@ export const NavigationMenuList: React.FC<NavigationMenuListProps> = ({
     }
 
     measure()
-    const trigger = list.querySelector<HTMLElement>(
-      `[${NAVIGATION_MENU_ITEM_VALUE_ATTR}="${navigationMenuValueId(current)}"]`
-    )
+    const trigger = findNavigationMenuValueElement(list, current)
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null

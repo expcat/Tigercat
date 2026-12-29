@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collectFiles, readJson, readText } from './utils/files.mjs'
+import { escapeRegExp } from './utils/strings.mjs'
 import { c } from './utils/term.mjs'
 import { getComponentPackageTarget, loadComponentRecords } from './lib/public-components.mjs'
 
@@ -104,10 +105,6 @@ function isBareImport(value) {
 
 function isAllowedImport(value) {
   return allowedBareImports.some((prefix) => value === prefix || value.startsWith(prefix))
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function sourceReferencesComponent(source, name) {

@@ -3,11 +3,10 @@
  *
  * Two leaks this covers:
  *
- * 1. `<html>` inline style / class / `data-tiger-style`. Specs set theme CSS
- *    variables via `theme-helpers.ts` and toggle `dark` directly, but
- *    `clearThemeVariables(names)` requires the caller to pass back the exact
- *    same names, so a forgotten variable — or a spec that fails before its
- *    own afterEach — leaks into every later spec sharing this document.
+ * 1. `<html>` inline style / class / theme attributes. Specs and theme scopes
+ *    write inline styles and toggle `dark` or `data-tiger-*` attributes on
+ *    `document.documentElement`, so leftover values would otherwise leak into
+ *    every later spec sharing this document.
  *
  * 2. Empty body host `<div>`s from portal/Teleport. `@testing-library/vue`
  *    cleanup only removes its mount wrapper when

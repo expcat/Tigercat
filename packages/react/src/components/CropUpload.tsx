@@ -271,10 +271,10 @@ export const CropUpload = forwardRef<CropUploadRef, CropUploadProps>(function Cr
         {sessionState.imageSrc ? (
           <ImageCropper
             ref={cropperRef}
-            src={sessionState.imageSrc}
             className={cropperClassName}
             locale={cropperLocale}
             {...restCropper}
+            src={sessionState.imageSrc}
             onReady={() => {
               session.markReady()
               userReady?.()

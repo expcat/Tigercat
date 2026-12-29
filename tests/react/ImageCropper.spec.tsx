@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { ImageCropper } from '@expcat/tigercat-react/ImageCropper'
@@ -203,13 +203,17 @@ describe('ImageCropper', () => {
     const moveArea = container.querySelector('[data-crop-move]') as HTMLElement
     fireEvent.pointerDown(moveArea, { pointerId: 1, clientX: 100, clientY: 100, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 140, clientY: 130 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
-
-    expect(onCropChange).toHaveBeenLastCalledWith({ x: 120, y: 90, width: 640, height: 480 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 160, clientY: 150 })
+    expect(onCropChange.mock.calls.slice(-2)).toEqual([
+      [{ x: 120, y: 90, width: 640, height: 480 }],
+      [{ x: 140, y: 110, width: 640, height: 480 }]
+    ])
+    const beforeClamp = onCropChange.mock.calls.length
 
     fireEvent.pointerDown(moveArea, { pointerId: 1, clientX: 140, clientY: 130, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: -1000, clientY: -1000 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: -1200, clientY: -1200 })
+    expect(onCropChange.mock.calls).toHaveLength(beforeClamp + 1)
 
     expect(onCropChange).toHaveBeenLastCalledWith({ x: 0, y: 0, width: 640, height: 480 })
   })
@@ -236,9 +240,10 @@ describe('ImageCropper', () => {
     const handle = container.querySelector('[data-crop-handle="e"]') as HTMLElement
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 640, clientY: 300, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 680, clientY: 300 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 700, clientY: 300 })
 
     const last = onCropChange.mock.calls.at(-1)?.[0] as { width: number; height: number; x: number }
+    expect(last.width).toBe(540)
     expect(last.width).toBe(last.height)
     expect(last.x).toBe(160)
   })
@@ -267,7 +272,7 @@ describe('ImageCropper', () => {
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 720, clientY: 300, button: 0 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 700, clientY: 300 })
     fireEvent.pointerMove(document, { pointerId: 1, clientX: 680, clientY: 300 })
-    fireEvent.pointerUp(document, { pointerId: 1 })
+    fireEvent.pointerUp(document, { pointerId: 1, clientX: 680, clientY: 300 })
 
     expect(onCropChange).toHaveBeenLastCalledWith({ x: 80, y: 60, width: 630, height: 480 })
   })
@@ -381,6 +386,34 @@ describe('ImageCropper', () => {
       expect(stage.style.width).toBe('800px')
       expect(stage.style.height).toBe('600px')
       expect(onCropChange).not.toHaveBeenCalled()
+    })
+
+    it('remaps the displayed controlled crop after the parent declines a toolbar edit', async () => {
+      const props = {
+        src: '/test.jpg',
+        cropRect: { x: 170, y: -10, width: 0, height: 60 },
+        minWidth: 65,
+        onCropChange: vi.fn()
+      }
+      const { container, rerender } = await renderLoadedCropper(<ImageCropper {...props} />)
+      const move = container.querySelector('[data-crop-move]')!
+      expect(move).toHaveStyle({ left: '170px', top: '0px', width: '65px', height: '60px' })
+      rerender(<ImageCropper {...props} aspectPreset="1:1" />)
+      expect(move).toHaveStyle({ height: '65px' })
+      expect(props.onCropChange).not.toHaveBeenCalled()
+      fireEvent.click(container.querySelector('[data-crop-preset="16:9"]')!)
+      expect(props.onCropChange.mock.calls).toEqual([[{ x: 80, y: 120, width: 640, height: 360 }]])
+
+      const host = container.querySelector('[data-image-cropper]')!
+      Object.defineProperty(host, 'clientWidth', { configurable: true, value: 400 })
+      act(() => MockResizeObserver.instances.at(-1)!.trigger(400, 300))
+      expect(props.onCropChange).toHaveBeenLastCalledWith({
+        x: 85,
+        y: 0,
+        width: 65,
+        height: 36.5625
+      })
+      expect(move).toHaveStyle({ left: '170px', width: '65px', height: '36.5625px' })
     })
 
     it('remaps the crop when the host actually narrows', async () => {

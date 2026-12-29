@@ -134,12 +134,6 @@ export function emptyTimePickerValue(_range: boolean): string | null | TimePicke
   return null
 }
 
-export function isTimePickerRangeComplete(
-  value: TimePickerRangeTuple | null
-): value is [string, string] {
-  return Boolean(value && value[0] && value[1])
-}
-
 export function isTimePickerValueEmpty(
   range: boolean,
   value: string | null | TimePickerRangeTuple
@@ -605,10 +599,6 @@ export function adjacentTimePickerColumn(
   return columns[nextIndex] ?? null
 }
 
-export function mobileSelectColumnCount(format: TimeFormat, showSeconds: boolean): 2 | 3 | 4 {
-  return visibleTimePickerColumns(format, showSeconds).length as 2 | 3 | 4
-}
-
 export function buildTimePickerColumns(input: {
   instanceId: string
   draft: TimePickerDraft
@@ -702,34 +692,6 @@ export function buildTimePickerColumns(input: {
   }
 
   return columns
-}
-
-export function resolveTimePickerNow(
-  now: Date | undefined,
-  constraints: TimePickerConstraints
-): { text: string; parts: TimeParts; aligned: boolean } {
-  const clock = now ?? new Date()
-  const parts = {
-    hours: clock.getHours(),
-    minutes: clock.getMinutes(),
-    seconds: clock.getSeconds()
-  }
-  const aligned = alignTimeToStep(parts, constraints)
-  const wasAligned =
-    aligned.hours === parts.hours &&
-    aligned.minutes === parts.minutes &&
-    aligned.seconds === parts.seconds
-  if (!wasAligned) {
-    devWarn(
-      'TimePicker.now',
-      `Clock time ${formatValue(parts, constraints.showSeconds)} is not on the configured step; using ${formatValue(aligned, constraints.showSeconds)}.`
-    )
-  }
-  return {
-    text: formatValue(aligned, constraints.showSeconds),
-    parts: aligned,
-    aligned: wasAligned
-  }
 }
 
 /** Snap a column's scroll offset onto the nearest step row. */

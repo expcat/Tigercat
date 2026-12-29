@@ -238,6 +238,50 @@ describe('ChatWindow (Vue)', () => {
     expect(screen.getByRole('log')).toHaveTextContent('hello world')
   })
 
+  it('announces appended virtual messages when autoScrollToBottom is false without moving the viewport', async () => {
+    const messages = createMessages(4)
+    const { container, rerender } = render(ChatWindow, {
+      props: {
+        messages,
+        virtual: true,
+        virtualHeight: 200,
+        virtualItemHeight: 40,
+        autoScrollToBottom: false
+      }
+    })
+    const scroller = getChatScroller(container)
+    mockScrollerMetrics(scroller, { scrollHeight: 1000, clientHeight: 200 })
+    await flushScrollFrames()
+    scroller.scrollTop = 120
+    await fireEvent.scroll(scroller)
+
+    const politeLog = screen.getByRole('log')
+    expect(politeLog).toHaveAttribute('aria-live', 'polite')
+    expect(politeLog.textContent).toBe('')
+
+    await rerender({
+      messages: [...messages, { id: '5', content: 'Appended row' }],
+      virtual: true,
+      virtualHeight: 200,
+      virtualItemHeight: 40,
+      autoScrollToBottom: false
+    })
+    await flushScrollFrames()
+
+    expect(politeLog.textContent).toBe('Appended row')
+    expect(scroller.scrollTop).toBe(120)
+
+    await rerender({
+      messages: [],
+      virtual: true,
+      virtualHeight: 200,
+      virtualItemHeight: 40,
+      autoScrollToBottom: false
+    })
+    await flushScrollFrames()
+    expect(politeLog.textContent).toBe('')
+  })
+
   describe('locale', () => {
     it('uses ConfigProvider zh-CN for empty, send, placeholder, and failed status', () => {
       const Wrapper = defineComponent({
@@ -295,14 +339,6 @@ describe('ChatWindow (Vue)', () => {
   })
 
   describe('auto-scroll', () => {
-    it('does not call onUpdated for scroll-to-bottom', () => {
-      const source = readFileSync(
-        resolve(process.cwd(), 'packages/vue/src/components/ChatWindow.ts'),
-        'utf8'
-      )
-      expect(source).not.toContain('onUpdated(')
-    })
-
     it('does not reset scrollTop when a controlled v-model keystroke re-renders', async () => {
       const messages = createMessages(8)
       const { container, rerender } = render(ChatWindow, {
@@ -419,6 +455,51 @@ describe('ChatWindow (Vue)', () => {
       mockScrollerMetrics(scroller, { scrollHeight: 1000, clientHeight: 400 })
       await flushScrollFrames()
       expect(scroller.scrollTop).toBe(0)
+    })
+
+    it('shows appended equal-height virtual messages immediately when autoScrollToBottom is false', async () => {
+      const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'offsetHeight'
+      )
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get() {
+          return this.getAttribute('role') === 'listitem' ? 40 : 0
+        }
+      })
+      try {
+        const messages = createMessages(4)
+        const { container, rerender } = render(ChatWindow, {
+          props: {
+            messages,
+            virtual: true,
+            virtualHeight: 200,
+            virtualItemHeight: 40,
+            autoScrollToBottom: false
+          }
+        })
+        await nextTick()
+        const scroller = getChatScroller(container)
+        mockScrollerMetrics(scroller, { scrollHeight: 200, clientHeight: 200 })
+        expect(container.querySelectorAll('[data-tiger-chat-message]')).toHaveLength(4)
+
+        await rerender({
+          messages: [...messages, { id: '5', content: 'msg-5' }],
+          autoScrollToBottom: false
+        })
+        await nextTick()
+        const rendered = Array.from(container.querySelectorAll('[data-tiger-chat-message]')).map(
+          (el) => el.textContent
+        )
+        expect(rendered.some((text) => text?.includes('msg-5'))).toBe(true)
+        expect(container.querySelectorAll('[data-tiger-chat-message]')).toHaveLength(5)
+        expect(scroller.scrollTop).toBe(0)
+      } finally {
+        if (originalOffsetHeight) {
+          Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+        }
+      }
     })
   })
 

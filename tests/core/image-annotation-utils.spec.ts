@@ -20,13 +20,13 @@ import {
   getImageAnnotationViewBox,
   getImageAnnotationToolButtonClasses,
   getImageEditorLabels,
-  getNextImageAnnotationTool,
   normalizeImageAnnotationBox,
   shouldCommitImageAnnotationBox,
   shouldCommitImageAnnotationPath,
   moveImageAnnotationDraw,
   startImageAnnotationDraw
 } from '@expcat/tigercat-core'
+import { getNextImageAnnotationTool } from '../../packages/core/src/utils/image-annotation-utils'
 
 describe('image-annotation-utils', () => {
   it('lands inactive tool buttons on registered surface/text, not locked white or bg aliases', () => {

@@ -7,6 +7,8 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { LineChart } from '@expcat/tigercat-react/LineChart'
+import { ScatterChart } from '@expcat/tigercat-react/ScatterChart'
+import { AreaChart } from '@expcat/tigercat-react/AreaChart'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils/render-helpers-react'
@@ -234,6 +236,64 @@ describe('LineChart', () => {
     expect(tooltip?.textContent).toContain('Jan: 30')
   })
 
+  it.each([
+    ['LineChart', LineChart],
+    ['AreaChart', AreaChart]
+  ] as const)(
+    'describes the keyboard-focused point with the open tooltip on %s',
+    (_name, Chart) => {
+      const { container, unmount } = renderWithProps(Chart, {
+        series: [
+          { name: 'Alpha', data: basicData.slice(0, 2) },
+          { name: 'Beta', data: basicData.slice(0, 2).map((d) => ({ ...d, y: d.y + 10 })) }
+        ],
+        hoverable: true,
+        showPoints: true,
+        ...defaultSize
+      })
+      const points = container.querySelectorAll<SVGElement>('circle[data-point-index]')
+      act(() => points[0].focus())
+      const firstDesc = points[0].getAttribute('aria-describedby')
+      expect(firstDesc).toBeTruthy()
+      const tooltip = document.getElementById(firstDesc!)
+      expect(tooltip).toHaveAttribute('role', 'tooltip')
+      expect(tooltip).toHaveTextContent('Alpha · Jan: 30')
+      expect(tooltip).toHaveTextContent('Beta · Jan: 40')
+      expect(points[1]).not.toHaveAttribute('aria-describedby')
+
+      fireEvent.keyDown(points[0], { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(points[1])
+      expect(points[0]).not.toHaveAttribute('aria-describedby')
+      expect(points[1]).toHaveAttribute('aria-describedby', firstDesc!)
+
+      fireEvent.keyDown(points[1], { key: 'Escape' })
+      expect(points[1]).not.toHaveAttribute('aria-describedby')
+      expect(document.getElementById(firstDesc!)).toBeNull()
+
+      act(() => points[0].focus())
+      fireEvent.mouseEnter(points[2])
+      expect(points[0]).not.toHaveAttribute('aria-describedby')
+      fireEvent.blur(points[0])
+      expect(Array.from(points).every((point) => !point.hasAttribute('aria-describedby'))).toBe(
+        true
+      )
+
+      unmount()
+      const blank = renderWithProps(Chart, {
+        series: [{ name: 'Alpha', data: basicData.slice(0, 2) }],
+        hoverable: true,
+        showPoints: true,
+        tooltipFormatter: () => '\n',
+        ...defaultSize
+      })
+      const blankPoint = blank.container.querySelector<SVGElement>('circle[data-point-index]')!
+      act(() => blankPoint.focus())
+      expect(blankPoint).not.toHaveAttribute('aria-describedby')
+      expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0)
+      blank.unmount()
+    }
+  )
+
   describe('responsive plot scale', () => {
     afterEach(() => {
       MockResizeObserver.reset()
@@ -348,6 +408,47 @@ describe('LineChart', () => {
     expect(hidden).toHaveAttribute('pointer-events', 'none')
     expect(hidden).not.toHaveAttribute('tabindex')
   })
+
+  it.each([
+    ['LineChart', LineChart],
+    ['ScatterChart', ScatterChart]
+  ] as const)(
+    'passes an explicit aria-label to the svg on %s while keeping fallback labels',
+    (_name, Chart) => {
+      const data = [{ x: 10, y: 20 }]
+      const explicit = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales',
+        desc: 'Revenue by month',
+        'aria-label': 'Sales trend'
+      })
+      const svg = explicit.container.querySelector('svg')
+      expect(svg).toHaveAttribute('aria-label', 'Sales trend')
+      expect(svg).not.toHaveAttribute('aria-labelledby')
+      expect(svg).toHaveAttribute('aria-describedby', svg!.querySelector('desc')!.id)
+      expect(explicit.container.firstElementChild).toHaveAttribute('aria-label', 'Sales trend')
+      explicit.unmount()
+
+      const titled = renderWithProps(Chart, {
+        data,
+        ...defaultSize,
+        title: 'Monthly sales'
+      })
+      expect(titled.container.querySelector('svg')).toHaveAttribute('aria-label', 'Monthly sales')
+      titled.unmount()
+
+      const zh = renderWithProps(Chart, { data, ...defaultSize, locale: zhCN })
+      expect(zh.container.querySelector('svg')).toHaveAttribute(
+        'aria-label',
+        _name === 'LineChart' ? '折线图' : '散点图'
+      )
+      zh.unmount()
+
+      const html = renderToString(<Chart data={data} {...defaultSize} aria-label="Sales trend" />)
+      expect(html).toContain('aria-label="Sales trend"')
+    }
+  )
 
   it('names an untitled line chart from the zh-CN locale, including SSR', () => {
     const props = { data: basicData, ...defaultSize, responsive: false }

@@ -32,6 +32,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartCanvas } from './ChartCanvas'
 import { renderOrgBind } from './w9-chart-bind'
 import { useTigerConfig } from './tiger-config'
@@ -97,7 +98,7 @@ export const OrgChart = defineComponent({
       resolveChartWritingDirection(config.value.direction, readPageWritingDirection())
     )
     const focusedIndex = ref<number | null>(null)
-    const markerClipPrefix = getOrgChartNodeClipId(useId())
+    const markerClipId = getOrgChartNodeClipId(useId())
     const orgZoom = ref(1)
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getChartLabels(mergedLocale.value, props.labels))
@@ -116,6 +117,9 @@ export const OrgChart = defineComponent({
         colors: props.colors,
         direction: direction.value
       })
+    )
+    const geometry = computed(() =>
+      getOrgChartNodeMarkerGeometry(props.nodeWidth, props.nodeHeight)
     )
     const resolvedPadding = computed(() => normalizeChartPadding(props.padding))
     const plotWidth = computed(() =>
@@ -207,8 +211,9 @@ export const OrgChart = defineComponent({
       if (nextEl instanceof HTMLElement || nextEl instanceof SVGElement) nextEl.focus()
     }
 
-    return () =>
-      h(
+    return () => {
+      const activeRovingIndex = rovingIndex()
+      return h(
         'div',
         {
           ...attrs,
@@ -238,6 +243,19 @@ export const OrgChart = defineComponent({
                     'data-series-type': 'org-chart'
                   },
                   [
+                    layout.value.nodes.length > 0
+                      ? h('defs', [
+                          h('clipPath', { id: markerClipId, clipPathUnits: 'userSpaceOnUse' }, [
+                            h('rect', {
+                              x: geometry.value.clip.x,
+                              y: geometry.value.clip.y,
+                              width: geometry.value.clip.width,
+                              height: geometry.value.clip.height,
+                              rx: geometry.value.clip.rx
+                            })
+                          ])
+                        ])
+                      : null,
                     h(
                       'g',
                       { 'data-org-chart-links': 'true' },
@@ -263,8 +281,6 @@ export const OrgChart = defineComponent({
                           ? resolveLinkHref(node.node.avatar)
                           : undefined
                         const textStart = avatarHref ? 58 : 16
-                        const geometry = getOrgChartNodeMarkerGeometry(node.width, node.height)
-                        const clipId = `${markerClipPrefix}-${node.index}`
                         const labelY = getOrgChartNodeTextY('label', node.height)
                         const titleY = node.node.title
                           ? getOrgChartNodeTextY('title', node.height)
@@ -282,7 +298,7 @@ export const OrgChart = defineComponent({
                             opacity: getNodeOpacity(node),
                             role: interactive ? 'button' : 'group',
                             tabindex: interactive
-                              ? node.index === rovingIndex()
+                              ? node.index === activeRovingIndex
                                 ? 0
                                 : -1
                               : undefined,
@@ -296,46 +312,35 @@ export const OrgChart = defineComponent({
                             onKeydown: (event: KeyboardEvent) => handleNodeKeyDown(event, node)
                           },
                           [
-                            h('defs', [
-                              h('clipPath', { id: clipId, clipPathUnits: 'userSpaceOnUse' }, [
-                                h('rect', {
-                                  x: geometry.clip.x,
-                                  y: geometry.clip.y,
-                                  width: geometry.clip.width,
-                                  height: geometry.clip.height,
-                                  rx: geometry.clip.rx
-                                })
-                              ])
-                            ]),
                             h('rect', {
                               'data-org-node-part': 'card',
                               width: node.width,
                               height: node.height,
-                              rx: geometry.radius,
+                              rx: geometry.value.radius,
                               class: orgChartNodeRectClasses
                             }),
                             h('rect', {
                               'data-org-node-part': 'marker',
-                              x: geometry.marker.x,
-                              y: geometry.marker.y,
-                              width: geometry.marker.width,
-                              height: geometry.marker.height,
+                              x: geometry.value.marker.x,
+                              y: geometry.value.marker.y,
+                              width: geometry.value.marker.width,
+                              height: geometry.value.marker.height,
                               fill: node.color,
                               stroke: 'none',
-                              'clip-path': `url(#${clipId})`,
+                              'clip-path': `url(#${markerClipId})`,
                               'aria-hidden': 'true'
                             }),
                             h('rect', {
                               'data-org-node-part': 'stroke',
                               width: node.width,
                               height: node.height,
-                              rx: geometry.radius,
+                              rx: geometry.value.radius,
                               class: orgChartNodeStrokeClasses,
                               fill: 'none',
                               'stroke-width': selected
-                                ? geometry.selectedStrokeWidth
-                                : geometry.strokeWidth,
-                              style: selected ? { stroke: node.color } : undefined
+                                ? geometry.value.selectedStrokeWidth
+                                : geometry.value.strokeWidth,
+                              ...styleProp(selected ? { stroke: node.color } : undefined)
                             }),
                             avatarHref
                               ? h('image', {
@@ -403,6 +408,7 @@ export const OrgChart = defineComponent({
             : null
         ]
       )
+    }
   }
 })
 

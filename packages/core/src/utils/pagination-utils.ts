@@ -167,20 +167,6 @@ export function getPageRange(current: number, pageSize: number, total: number): 
  * Clamp `current` to a finite page in `[1, totalPages]`.
  * Non-finite values become 1. Display always uses this value; events never emit NaN.
  */
-export function formatPaginationLiveText(
-  template: string,
-  current: number,
-  totalPages: number
-): string {
-  return template
-    .split('{current}')
-    .join(String(current))
-    .split('{total}')
-    .join(String(totalPages))
-    .split('{page}')
-    .join(String(current))
-}
-
 export function validateCurrentPage(current: number, totalPages: number): number {
   const pages = Number.isFinite(totalPages) ? Math.max(0, Math.trunc(totalPages)) : 0
   if (pages <= 0) return 1
@@ -358,7 +344,7 @@ export function paginationEllipsisPages(
   const pages: number[] = []
   for (let page = start; page <= end; page++) {
     const clamped = validateCurrentPage(page, totalPages)
-    if (!pages.includes(clamped)) pages.push(clamped)
+    if (pages[pages.length - 1] !== clamped) pages.push(clamped)
   }
   return pages
 }

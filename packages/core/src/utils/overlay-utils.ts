@@ -1,5 +1,7 @@
 import { isEscapeKey, isTabKey, type KeyLikeEvent } from './a11y-utils'
 import { isBrowser } from './env'
+import { isHTMLElement } from './focus-utils'
+import { isElementOfAnyRealm, isNodeOfAnyRealm } from './node-realm'
 import { prefersReducedMotion } from './transition'
 
 interface BodyScrollLockState {
@@ -42,10 +44,6 @@ function getComposedPath(event: Event): EventTarget[] {
   return []
 }
 
-function isNode(value: unknown): value is Node {
-  return typeof Node !== 'undefined' && value instanceof Node
-}
-
 export type ElementLike = {
   contains: (node: Node) => boolean
 }
@@ -86,7 +84,7 @@ export const OVERLAY_SWIPE_HANDLE_ATTR = 'data-tiger-overlay-handle'
 const OVERLAY_DRAG_INTERACTIVE_SELECTOR = 'a, button, input, textarea, select, [role="button"]'
 
 export function isOverlaySwipeHandleTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest(`[${OVERLAY_SWIPE_HANDLE_ATTR}]`))
+  return isElementOfAnyRealm(target) && Boolean(target.closest(`[${OVERLAY_SWIPE_HANDLE_ATTR}]`))
 }
 
 export function isScrollAtSwipeCloseEdge(
@@ -114,7 +112,7 @@ export function canStartOverlaySwipeClose(options: {
 
 export function isOverlayDragHandleEvent(event: { target: EventTarget | null }): boolean {
   const target = event.target
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return !target.closest(OVERLAY_DRAG_INTERACTIVE_SELECTOR)
 }
 
@@ -219,7 +217,7 @@ export function isEventOutside(
       return true
     }
 
-    if (isNode(target) && container.contains(target)) {
+    if (isNodeOfAnyRealm(target) && container.contains(target)) {
       return true
     }
 
@@ -230,7 +228,11 @@ export function isEventOutside(
 }
 
 function isDisabledFieldset(element: HTMLElement): boolean {
-  return element instanceof HTMLFieldSetElement && element.disabled
+  return (
+    isHTMLElement(element) &&
+    element.tagName === 'FIELDSET' &&
+    (element as HTMLFieldSetElement).disabled
+  )
 }
 
 function isInertElement(element: HTMLElement): boolean {
@@ -515,7 +517,7 @@ export function isFocusInForeignOverlay(
   container: HTMLElement,
   activeElement: Element | null
 ): boolean {
-  if (!(activeElement instanceof Element)) return false
+  if (!isElementOfAnyRealm(activeElement)) return false
   const foreignLayer = activeElement.closest('[data-tiger-overlay-layer]')
   if (!foreignLayer) return false
   const ownLayer = container.closest('[data-tiger-overlay-layer]') ?? container
@@ -533,7 +535,7 @@ export function setBackgroundInert(overlayRoot: HTMLElement): () => void {
 
     for (const child of Array.from(parent.children)) {
       if (
-        !(child instanceof HTMLElement) ||
+        !isHTMLElement(child) ||
         child === current ||
         current.contains(child) ||
         isLiveRegionElement(child) ||
@@ -591,6 +593,11 @@ export interface FocusScope {
 
 interface FocusScopeEntry {
   container: HTMLElement
+  /** Document holding the stack, listeners, inert and scroll lock. Follows the container. */
+  doc: Document
+  /** Activation order. Kept when the entry moves to another document's stack. */
+  order: number
+  options: FocusScopeOptions
   modal: boolean
   active: boolean
   covered: boolean
@@ -603,6 +610,8 @@ interface FocusScopeEntry {
 }
 
 const focusStacks = new WeakMap<Document, FocusScopeEntry[]>()
+const activeFocusScopes = new Set<FocusScopeEntry>()
+let focusScopeOrder = 0
 
 interface FocusScopeListeners {
   keydown: (event: KeyboardEvent) => void
@@ -638,7 +647,7 @@ function focusScopeTarget(entry: FocusScopeEntry, initialFocus?: HTMLElement | n
 }
 
 function isExemptFromFocusScope(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('[data-tiger-toast]') || target.closest('[data-tiger-live-region]'))
 }
 
@@ -710,7 +719,7 @@ function syncCoveredModals(doc: Document): void {
 
   const inertSiblings = (parent: HTMLElement, keep: HTMLElement): void => {
     for (const child of Array.from(parent.children)) {
-      if (!(child instanceof HTMLElement) || child === keep) continue
+      if (!isHTMLElement(child) || child === keep) continue
       if (child.contains(layer) || layer.contains(child)) continue
       if (skipInert(child)) continue
       if (exempt && child.contains(exempt)) {
@@ -732,17 +741,29 @@ function syncCoveredModals(doc: Document): void {
   ownedInert.set(doc, owned)
 }
 
-/** Reapply inert after an exempt target appears or moves. */
+/** Reapply inert after an exempt target appears or moves. Without a document, every document holding a scope is synced. */
 export function syncModalInert(targetDocument?: Document): void {
   if (!isBrowser()) return
-  syncCoveredModals(targetDocument ?? document)
+  if (targetDocument) {
+    syncCoveredModals(targetDocument)
+    return
+  }
+  const documents = new Set<Document>([document])
+  for (const entry of activeFocusScopes) documents.add(entry.doc)
+  for (const doc of documents) syncCoveredModals(doc)
 }
 
 function isScopeExempt(entry: FocusScopeEntry, target: EventTarget | null): boolean {
-  if (!(target instanceof Node)) return false
+  if (!isNodeOfAnyRealm(target)) return false
   const exempt = entry.getExempt?.()
   if (!exempt) return false
   return exempt === target || exempt.contains(target)
+}
+
+/** Whether the layer of `entry`, or its exempt target, holds the focus of `doc`. */
+function scopeHoldsFocus(entry: FocusScopeEntry, doc: Document): boolean {
+  const active = doc.activeElement
+  return entry.container.contains(active) || isScopeExempt(entry, active)
 }
 
 function onFocusScopeKeyDown(doc: Document, event: KeyboardEvent): void {
@@ -770,7 +791,7 @@ function onFocusScopeFocusIn(doc: Document, event: FocusEvent): void {
   const entry = topFocusScope(doc)
   if (!entry) return
   const target = event.target
-  if (!(target instanceof Node) || entry.container.contains(target)) return
+  if (!isNodeOfAnyRealm(target) || entry.container.contains(target)) return
   if (isExemptFromFocusScope(target) || isScopeExempt(entry, target)) return
   const focusables = getFocusableElements(entry.container)
   const next = focusables[0] ?? ensureContainerFocusable(entry.container)
@@ -796,9 +817,59 @@ function releaseFocusScopeListeners(doc: Document): void {
   focusStacks.delete(doc)
 }
 
+/** Register the entry with its document: stack, listeners, scroll lock, inert and Escape. */
+function enterFocusScope(entry: FocusScopeEntry): void {
+  const { container, doc, options } = entry
+  let stack = focusStacks.get(doc)
+  if (!stack) {
+    stack = []
+    focusStacks.set(doc, stack)
+  }
+  // Layers moved together keep their stacking order.
+  let index = stack.length
+  while (index > 0 && stack[index - 1].order > entry.order) index -= 1
+  stack.splice(index, 0, entry)
+  activeFocusScopes.add(entry)
+  ensureFocusScopeListeners(doc)
+  if (entry.modal) {
+    container.setAttribute(MODAL_LAYER_ATTRIBUTE, '')
+    // Read on every entry: a scope that moved into another document locks
+    // that document, whatever it locked before.
+    if (options.lockScroll !== false) entry.releaseScroll = lockBodyScroll(doc)
+  }
+  syncCoveredModals(doc)
+  if (options.onEscape) {
+    entry.releaseEscape = registerEscapeDismiss(doc, options.onEscape, () => container)
+  }
+}
+
+/** Undo `enterFocusScope` for the entry's document. Focus restore is left to the caller. */
+function leaveFocusScope(entry: FocusScopeEntry): void {
+  const { doc } = entry
+  const stack = focusStacks.get(doc)
+  if (stack) {
+    const index = stack.lastIndexOf(entry)
+    if (index >= 0) stack.splice(index, 1)
+  }
+  activeFocusScopes.delete(entry)
+  if (entry.covered) {
+    entry.container.inert = false
+    entry.container.removeAttribute('inert')
+    entry.covered = false
+  }
+  entry.releaseEscape?.()
+  entry.releaseEscape = null
+  entry.releaseScroll?.()
+  entry.releaseScroll = null
+  syncCoveredModals(doc)
+  releaseFocusScopeListeners(doc)
+}
+
 /**
  * One stacked focus scope: Tab cycle, focus pull-back, topmost Escape,
- * lower modals inert, and scroll lock for modal scopes.
+ * lower modals inert, and scroll lock for modal scopes. The scope follows
+ * its container into another document: a Teleport moves the node without
+ * changing it, so `activate` on the active scope moves the registration.
  */
 export function createFocusScope(
   container: HTMLElement,
@@ -811,12 +882,24 @@ export function createFocusScope(
     }
   }
 
-  const doc = container.ownerDocument
   let entry: FocusScopeEntry | null = null
 
   return {
     activate() {
-      if (entry?.active) return
+      const current = entry
+      if (current?.active) {
+        const next = container.ownerDocument
+        if (next === current.doc) return
+        // Focus inside the layer, or on the exempt target in either document,
+        // stays where it is. Otherwise the node lost focus with the move.
+        const focused = scopeHoldsFocus(current, current.doc) || scopeHoldsFocus(current, next)
+        leaveFocusScope(current)
+        current.doc = next
+        enterFocusScope(current)
+        if (!focused) focusScopeTarget(current, current.options.initialFocus)
+        return
+      }
+      const doc = container.ownerDocument
       const returnFocus = options.returnFocus ?? false
       const previouslyFocused =
         options.previouslyFocused !== undefined
@@ -826,6 +909,9 @@ export function createFocusScope(
             : null
       entry = {
         container,
+        doc,
+        order: ++focusScopeOrder,
+        options,
         modal: Boolean(options.modal),
         active: true,
         covered: false,
@@ -836,21 +922,7 @@ export function createFocusScope(
         releaseEscape: null,
         getExempt: options.exempt
       }
-      let stack = focusStacks.get(doc)
-      if (!stack) {
-        stack = []
-        focusStacks.set(doc, stack)
-      }
-      stack.push(entry)
-      ensureFocusScopeListeners(doc)
-      if (entry.modal) {
-        container.setAttribute(MODAL_LAYER_ATTRIBUTE, '')
-        if (options.lockScroll !== false) entry.releaseScroll = lockBodyScroll(doc)
-      }
-      syncCoveredModals(doc)
-      if (options.onEscape) {
-        entry.releaseEscape = registerEscapeDismiss(doc, options.onEscape, () => container)
-      }
+      enterFocusScope(entry)
       if (options.moveFocus || options.initialFocus) {
         focusScopeTarget(entry, options.initialFocus)
       }
@@ -859,30 +931,28 @@ export function createFocusScope(
       if (!entry?.active) return
       const current = entry
       current.active = false
-      const stack = focusStacks.get(doc)
-      if (stack) {
-        const index = stack.lastIndexOf(current)
-        if (index >= 0) stack.splice(index, 1)
-      }
-      if (current.covered) {
-        current.container.inert = false
-        current.container.removeAttribute('inert')
-        current.covered = false
-      }
-      current.releaseEscape?.()
-      current.releaseScroll?.()
-      syncCoveredModals(doc)
-      releaseFocusScopeListeners(doc)
+      leaveFocusScope(current)
       if (current.returnFocus && current.previouslyFocused) {
         const target = current.previouslyFocused
-        target.focus()
-        // Hiding the layer in the same turn can move focus again. A later turn
-        // puts it back, unless another scope is already open.
-        setTimeout(() => {
-          if (topFocusScope(doc)) return
-          if (!doc.contains(target)) return
+        // Focus held by another open layer, in any document, stays there: that
+        // layer owns it now. Focus inside the closing layer, as with nested
+        // layers of one document, goes back to the trigger as before.
+        const heldByOpenLayer = Array.from(activeFocusScopes).some(
+          (entry) =>
+            !current.container.contains(entry.doc.activeElement) &&
+            scopeHoldsFocus(entry, entry.doc)
+        )
+        if (!heldByOpenLayer) {
           target.focus()
-        }, 0)
+          // Hiding the layer in the same turn can move focus again. A later turn
+          // puts it back, unless a scope is open in any document: a layer that
+          // just moved into a frame owns the focus now.
+          setTimeout(() => {
+            if (activeFocusScopes.size) return
+            if (!current.doc.contains(target)) return
+            target.focus()
+          }, 0)
+        }
       }
       entry = null
     }

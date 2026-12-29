@@ -5,13 +5,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
-import { h } from 'vue'
+import { h, nextTick } from 'vue'
 import { VIEWPORT_FLOATING_FAB_OFFSET } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { FloatButton, FloatButtonGroup } from '@expcat/tigercat-vue/FloatButton'
 import { expectNoA11yViolations } from '../utils'
+import { createAdoptedElement } from '../utils/foreign-node'
 
 describe('FloatButton (Vue)', () => {
   it('names an icon-only button from locale', () => {
@@ -182,6 +183,38 @@ describe('FloatButtonGroup (Vue)', () => {
     }
   )
 
+  it('closes on an action adopted from another document', async () => {
+    // Created by another document and moved into the panel: it fails this realm's
+    // instanceof Element, so the panel must read the node itself to see the action.
+    const adopted = createAdoptedElement('button')
+    adopted.setAttribute('aria-label', 'Child')
+    render({
+      setup: () => () =>
+        h(
+          FloatButtonGroup,
+          { portal: false, defaultOpen: true },
+          {
+            trigger: () => h(FloatButton, { ariaLabel: 'Open' }),
+            default: () =>
+              h('span', {
+                ref: (el: unknown) => {
+                  const host = el as HTMLElement | null
+                  if (host && !host.firstChild) host.appendChild(adopted)
+                }
+              })
+          }
+        )
+    })
+    const trigger = screen.getByRole('button', { name: 'Open' })
+    expect(adopted.closest('[role="group"]')).not.toBeNull()
+    expect(adopted instanceof Element).toBe(false)
+
+    await fireEvent.click(adopted)
+
+    expect(adopted.isConnected).toBe(false)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it.each(['click', 'hover'] as const)(
     'preserves root mouse handlers with the %s trigger',
     async (trigger) => {
@@ -268,6 +301,83 @@ describe('FloatButtonGroup (Vue)', () => {
     expect(document.querySelector('.iframe-group')).toBeNull()
     iframe.remove()
     hostRoot.remove()
+  })
+
+  it('teleports the group into the document of its mount position', async () => {
+    // The component sits in a same-origin iframe document: the panel follows it there, so
+    // fixed insets use that viewport, instead of staying in the module document.
+    const iframe = document.createElement('iframe')
+    document.body.appendChild(iframe)
+    const childDocument = iframe.contentDocument!
+    const container = childDocument.createElement('div')
+    childDocument.body.appendChild(container)
+    const view = render(
+      {
+        setup: () => () =>
+          h(
+            FloatButtonGroup,
+            { className: 'iframe-mount-group', defaultOpen: true },
+            {
+              trigger: () => h(FloatButton, { ariaLabel: 'Open' }),
+              default: () => h(FloatButton, { ariaLabel: 'Child' })
+            }
+          )
+      },
+      { container }
+    )
+    try {
+      await nextTick()
+      const group = childDocument.querySelector('.iframe-mount-group') as HTMLElement
+      expect(group).toBeTruthy()
+      expect(group.className).toContain('fixed')
+      expect(group.ownerDocument).toBe(childDocument)
+      expect(group.querySelector('[role="group"]')?.ownerDocument).toBe(childDocument)
+      expect(container.querySelector('.iframe-mount-group')).toBeNull()
+      expect(document.querySelector('.iframe-mount-group')).toBeNull()
+      expect(document.querySelector('[role="group"]')).toBeNull()
+    } finally {
+      view.unmount()
+      container.remove()
+      expect(document.querySelector('.iframe-mount-group')).toBeNull()
+      expect(childDocument.querySelector('.iframe-mount-group')).toBeNull()
+      iframe.remove()
+    }
+  })
+
+  it('keeps the group in place in another document when portal is false', () => {
+    const iframe = document.createElement('iframe')
+    document.body.appendChild(iframe)
+    const childDocument = iframe.contentDocument!
+    const container = childDocument.createElement('div')
+    childDocument.body.appendChild(container)
+    const view = render(
+      {
+        setup: () => () =>
+          h(
+            FloatButtonGroup,
+            { className: 'iframe-inline-group', portal: false, defaultOpen: true },
+            {
+              trigger: () => h(FloatButton, { ariaLabel: 'Open' }),
+              default: () => h(FloatButton, { ariaLabel: 'Child' })
+            }
+          )
+      },
+      { container }
+    )
+    try {
+      const group = container.querySelector('.iframe-inline-group') as HTMLElement
+      expect(group).toBeTruthy()
+      expect(group.className).not.toContain('fixed')
+      expect(group.ownerDocument).toBe(childDocument)
+      const panel = group.querySelector('[role="group"]')
+      expect(panel?.ownerDocument).toBe(childDocument)
+      expect(childDocument.querySelector('[data-tiger-overlay-layer]')).toBeNull()
+      expect(document.querySelector('.iframe-inline-group')).toBeNull()
+    } finally {
+      view.unmount()
+      container.remove()
+      iframe.remove()
+    }
   })
 
   it('has no a11y violations when open on document.body', async () => {

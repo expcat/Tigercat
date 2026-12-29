@@ -213,37 +213,24 @@ function buildSheetCell(value: unknown, columnIndex: number, rowNumber: number):
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(cell.value)}</t></is></c>`
 }
 
-/**
- * Serialize columns + records into a real .xlsx workbook (zip binary)
- */
-export function exportDataToXlsx<T>(
-  columns: TableColumn<T>[],
-  data: T[],
-  options?: DataExportOptions<T>
-): Uint8Array {
-  const exportColumns = resolveExportColumns(columns, data, options)
-  assertDataExportCellCount(exportColumns.length, data.length)
-  const headerCells = exportColumns
-    .map((column, index) => buildSheetCell(column.title, index, 1))
-    .join('')
-  const rows = [`<row r="1">${headerCells}</row>`]
+// Shared header / row / footer writers for the sync and chunked drivers.
+// Lines are pre-sized so sparse holes stay at the same position as in data.map.
+interface ExportFormatCodec<T> {
+  headerLines: (columns: TableColumn<T>[]) => string[]
+  encodeRow: (
+    record: T,
+    columns: TableColumn<T>[],
+    rowIndex: number,
+    options?: DataExportOptions<T>
+  ) => string
+  finish: (lines: string[], options?: DataExportOptions<T>) => Uint8Array | string
+}
 
-  data.forEach((record, rowIndex) => {
-    const rowNumber = rowIndex + 2
-    const cells = exportColumns
-      .map((column, columnIndex) =>
-        buildSheetCell(getCellValue(record, column, options), columnIndex, rowNumber)
-      )
-      .join('')
-    rows.push(`<row r="${rowNumber}">${cells}</row>`)
-  })
-
+function buildXlsxArchive(sheetBody: string, sheetName?: string): Uint8Array {
   const sheetXml = `${XML_DECLARATION}
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.join('')}</sheetData></worksheet>`
-
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetBody}</sheetData></worksheet>`
   const workbookXml = `${XML_DECLARATION}
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${escapeXml(sanitizeSheetName(options?.sheetName))}" sheetId="1" r:id="rId1"/></sheets></workbook>`
-
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${escapeXml(sanitizeSheetName(sheetName))}" sheetId="1" r:id="rId1"/></sheets></workbook>`
   const encoder = new TextEncoder()
   return buildStoredZip([
     { name: '[Content_Types].xml', data: encoder.encode(XLSX_CONTENT_TYPES) },
@@ -255,6 +242,50 @@ export function exportDataToXlsx<T>(
   ])
 }
 
+function serializeDataExportSync<T>(
+  columns: TableColumn<T>[],
+  data: T[],
+  format: DataExportFormat,
+  options?: DataExportOptions<T>
+): Uint8Array | string {
+  const exportColumns = resolveExportColumns(columns, data, options)
+  assertDataExportCellCount(exportColumns.length, data.length)
+  const codec = createExportCodec<T>(format)
+  const header = codec.headerLines(exportColumns)
+  const lines = [...header]
+  lines.length = header.length + data.length
+  writeDataExportRange(lines, header.length, exportColumns, data, 0, data.length, codec, options)
+  return codec.finish(lines, options)
+}
+
+function writeDataExportRange<T>(
+  lines: string[],
+  offset: number,
+  columns: TableColumn<T>[],
+  data: T[],
+  start: number,
+  end: number,
+  codec: ExportFormatCodec<T>,
+  options?: DataExportOptions<T>
+): void {
+  for (let index = start; index < end; index++) {
+    if (index in data) {
+      lines[offset + index] = codec.encodeRow(data[index]!, columns, index, options)
+    }
+  }
+}
+
+/**
+ * Serialize columns + records into a real .xlsx workbook (zip binary)
+ */
+export function exportDataToXlsx<T>(
+  columns: TableColumn<T>[],
+  data: T[],
+  options?: DataExportOptions<T>
+): Uint8Array {
+  return serializeDataExportSync(columns, data, 'xlsx', options) as Uint8Array
+}
+
 // --- Markdown ---
 
 function escapeMarkdownCell(value: unknown): string {
@@ -264,6 +295,43 @@ function escapeMarkdownCell(value: unknown): string {
   return str.replace(/\[([^\]]*)\]\(([^)]*)\)/g, (_match, text: string, url: string) =>
     isAllowedLinkUrl(url) ? `[${text}](${url})` : text
   )
+}
+
+function createExportCodec<T>(format: DataExportFormat): ExportFormatCodec<T> {
+  if (format === 'csv') {
+    return {
+      headerLines: (columns) => [columns.map((column) => escapeCsvValue(column.title)).join(',')],
+      encodeRow: (record, columns, _rowIndex, options) =>
+        columns.map((column) => escapeCsvValue(getCellValue(record, column, options))).join(','),
+      finish: (lines) => `\uFEFF${lines.join('\r\n')}`
+    }
+  }
+  if (format === 'markdown') {
+    return {
+      headerLines: (columns) => [
+        `| ${columns.map((column) => escapeMarkdownCell(column.title)).join(' | ')} |`,
+        `| ${columns.map((column) => markdownSeparator(column.align)).join(' | ')} |`
+      ],
+      encodeRow: (record, columns, _rowIndex, options) =>
+        `| ${columns.map((column) => escapeMarkdownCell(getCellValue(record, column, options))).join(' | ')} |`,
+      finish: (lines) => lines.join('\n')
+    }
+  }
+  return {
+    headerLines: (columns) => [
+      `<row r="1">${columns.map((column, index) => buildSheetCell(column.title, index, 1)).join('')}</row>`
+    ],
+    encodeRow: (record, columns, rowIndex, options) => {
+      const rowNumber = rowIndex + 2
+      const cells = columns
+        .map((column, columnIndex) =>
+          buildSheetCell(getCellValue(record, column, options), columnIndex, rowNumber)
+        )
+        .join('')
+      return `<row r="${rowNumber}">${cells}</row>`
+    },
+    finish: (lines, options) => buildXlsxArchive(lines.join(''), options?.sheetName)
+  }
 }
 
 function markdownSeparator(align?: TableColumn['align']): string {
@@ -280,18 +348,7 @@ export function exportDataToMarkdown<T>(
   data: T[],
   options?: DataExportOptions<T>
 ): string {
-  const exportColumns = resolveExportColumns(columns, data, options)
-  assertDataExportCellCount(exportColumns.length, data.length)
-  const header = `| ${exportColumns.map((column) => escapeMarkdownCell(column.title)).join(' | ')} |`
-  const separator = `| ${exportColumns.map((column) => markdownSeparator(column.align)).join(' | ')} |`
-  const rows = data.map(
-    (record) =>
-      `| ${exportColumns
-        .map((column) => escapeMarkdownCell(getCellValue(record, column, options)))
-        .join(' | ')} |`
-  )
-
-  return [header, separator, ...rows].join('\n')
+  return serializeDataExportSync(columns, data, 'markdown', options) as string
 }
 
 /**
@@ -302,13 +359,7 @@ export function exportDataToCsv<T>(
   data: T[],
   options?: DataExportOptions<T>
 ): string {
-  const exportColumns = resolveExportColumns(columns, data, options)
-  assertDataExportCellCount(exportColumns.length, data.length)
-  const headers = exportColumns.map((column) => escapeCsvValue(column.title))
-  const rows = data.map((record) =>
-    exportColumns.map((column) => escapeCsvValue(getCellValue(record, column, options))).join(',')
-  )
-  return `\uFEFF${[headers.join(','), ...rows].join('\r\n')}`
+  return serializeDataExportSync(columns, data, 'csv', options) as string
 }
 
 // --- Serialize + download ---
@@ -322,9 +373,9 @@ export function exportData<T>(
   format: DataExportFormat,
   options?: DataExportOptions<T>
 ): Uint8Array | string {
-  if (format === 'xlsx') return exportDataToXlsx(columns, data, options)
-  if (format === 'csv') return exportDataToCsv(columns, data, options)
-  if (format === 'markdown') return exportDataToMarkdown(columns, data, options)
+  if (isDataExportFormat(format)) {
+    return serializeDataExportSync(columns, data, format, options)
+  }
   devWarn('DataExport.format', `Unknown export format "${String(format)}"`)
   throw new Error(`Unknown export format: ${String(format)}`)
 }
@@ -377,61 +428,24 @@ async function exportDataYielding<T>(
   options?: DataExportOptions<T>
 ): Promise<Uint8Array | string> {
   await yieldDataExportFrame()
-  if (format === 'csv') {
-    const headers = columns.map((column) => escapeCsvValue(column.title))
-    const rows: string[] = []
-    for (let index = 0; index < data.length; index++) {
-      await yieldBetweenExportChunks(index)
-      rows.push(
-        columns
-          .map((column) => escapeCsvValue(getCellValue(data[index]!, column, options)))
-          .join(',')
-      )
-    }
-    return `\uFEFF${[headers.join(','), ...rows].join('\r\n')}`
-  }
-  if (format === 'markdown') {
-    const header = `| ${columns.map((column) => escapeMarkdownCell(column.title)).join(' | ')} |`
-    const separator = `| ${columns.map((column) => markdownSeparator(column.align)).join(' | ')} |`
-    const rows: string[] = []
-    for (let index = 0; index < data.length; index++) {
-      await yieldBetweenExportChunks(index)
-      rows.push(
-        `| ${columns
-          .map((column) => escapeMarkdownCell(getCellValue(data[index]!, column, options)))
-          .join(' | ')} |`
-      )
-    }
-    return [header, separator, ...rows].join('\n')
-  }
-
-  const headerCells = columns
-    .map((column, index) => buildSheetCell(column.title, index, 1))
-    .join('')
-  const rows = [`<row r="1">${headerCells}</row>`]
-  for (let index = 0; index < data.length; index++) {
+  const codec = createExportCodec<T>(format)
+  const header = codec.headerLines(columns)
+  const lines = [...header]
+  lines.length = header.length + data.length
+  for (let index = 0; index < data.length; index += DATA_EXPORT_CHUNK_ROWS) {
     await yieldBetweenExportChunks(index)
-    const rowNumber = index + 2
-    const cells = columns
-      .map((column, columnIndex) =>
-        buildSheetCell(getCellValue(data[index]!, column, options), columnIndex, rowNumber)
-      )
-      .join('')
-    rows.push(`<row r="${rowNumber}">${cells}</row>`)
+    writeDataExportRange(
+      lines,
+      header.length,
+      columns,
+      data,
+      index,
+      Math.min(index + DATA_EXPORT_CHUNK_ROWS, data.length),
+      codec,
+      options
+    )
   }
-  const sheetXml = `${XML_DECLARATION}
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.join('')}</sheetData></worksheet>`
-  const workbookXml = `${XML_DECLARATION}
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${escapeXml(sanitizeSheetName(options?.sheetName))}" sheetId="1" r:id="rId1"/></sheets></workbook>`
-  const encoder = new TextEncoder()
-  return buildStoredZip([
-    { name: '[Content_Types].xml', data: encoder.encode(XLSX_CONTENT_TYPES) },
-    { name: '_rels/.rels', data: encoder.encode(XLSX_ROOT_RELS) },
-    { name: 'xl/workbook.xml', data: encoder.encode(workbookXml) },
-    { name: 'xl/_rels/workbook.xml.rels', data: encoder.encode(XLSX_WORKBOOK_RELS) },
-    { name: 'xl/styles.xml', data: encoder.encode(XLSX_STYLES) },
-    { name: 'xl/worksheets/sheet1.xml', data: encoder.encode(sheetXml) }
-  ])
+  return codec.finish(lines, options)
 }
 
 /**

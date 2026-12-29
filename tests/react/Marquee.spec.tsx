@@ -2,20 +2,59 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, expect, it } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import React, { useState } from 'react'
 import { Marquee } from '@expcat/tigercat-react/Marquee'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
+import { marqueeBaseStyles } from '@expcat/tigercat-core'
 import {
   MARQUEE_COPY_INDEX_VAR,
   MARQUEE_DURATION_VAR,
-  MARQUEE_INLINE_SIGN_VAR,
-  marqueeBaseStyles
-} from '@expcat/tigercat-core'
+  MARQUEE_INLINE_SIGN_VAR
+} from '../../packages/core/src/utils/marquee-utils'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
-import { expectNoA11yViolationsIsolated } from '../utils/react'
+import { MockResizeObserver } from '../utils/mock-observers'
+import { axe, expectNoA11yViolationsIsolated } from '../utils/react'
+
+function stubReducedMotion(initial: boolean): {
+  setMatches: (next: boolean) => void
+} {
+  let matches = initial
+  const listeners = new Set<() => void>()
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      get matches() {
+        return matches
+      },
+      media: query,
+      addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+      addListener: (fn: () => void) => listeners.add(fn),
+      removeListener: (fn: () => void) => listeners.delete(fn)
+    }))
+  )
+  return {
+    setMatches(next: boolean) {
+      matches = next
+      act(() => {
+        listeners.forEach((fn) => fn())
+      })
+    }
+  }
+}
+
+function stubRootOverflow(root: HTMLElement, scrollHeight: number, clientHeight = 50): void {
+  Object.defineProperties(root, {
+    scrollHeight: { configurable: true, get: () => scrollHeight },
+    clientHeight: { configurable: true, get: () => clientHeight },
+    scrollWidth: { configurable: true, get: () => 120 },
+    clientWidth: { configurable: true, get: () => 120 }
+  })
+}
 
 function getRoot(container: HTMLElement): HTMLElement {
   return container.querySelector('[data-marquee]') as HTMLElement
@@ -66,6 +105,39 @@ describe('Marquee', () => {
         updateChild()
       })
       expect(texts()).toEqual(['1', '1'])
+    })
+
+    it('keeps nested marquee clones owned by the inner marquee', async () => {
+      const { container } = render(
+        <Marquee repeat={2}>
+          <Marquee repeat={2}>
+            <button id="nested-live">A</button>
+          </Marquee>
+        </Marquee>
+      )
+      const roots = container.querySelectorAll('[data-marquee]')
+      const innerRoot = roots[1] as HTMLElement
+      const directClones = (root: HTMLElement) => {
+        const track = root.querySelector(':scope > [data-marquee-track]') as HTMLElement
+        return Array.from(track.children).filter((el) => el.hasAttribute('data-marquee-clone'))
+      }
+      expect(directClones(innerRoot)).toHaveLength(1)
+      expect(directClones(innerRoot)[0].querySelectorAll('button')).toHaveLength(1)
+      expect(directClones(innerRoot)[0].querySelectorAll('[data-marquee]')).toHaveLength(0)
+
+      const liveButton = innerRoot.querySelector('#nested-live') as HTMLButtonElement
+      liveButton.firstChild!.textContent = 'B'
+      await React.act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+
+      expect(directClones(innerRoot)[0].querySelectorAll('button')).toHaveLength(1)
+      expect(directClones(innerRoot)[0].textContent).toBe('B')
+      for (const clone of directClones(getRoot(container))) {
+        expect(clone.querySelectorAll('button')).toHaveLength(2)
+        expect(clone.textContent).toBe('BB')
+      }
+      expect(container.querySelectorAll('#nested-live')).toHaveLength(1)
     })
 
     it('forwards the ref to the root region', () => {
@@ -182,14 +254,6 @@ describe('Marquee', () => {
       expect(root).toHaveAttribute('data-marquee-paused', 'false')
     })
 
-    it('does not pause on hover when pauseOnHover is false', () => {
-      const { container } = render(<Marquee pauseOnHover={false}>Live</Marquee>)
-      const root = getRoot(container)
-      expect(root).toHaveAttribute('data-marquee-pause-on-hover', 'false')
-      fireEvent.mouseEnter(root)
-      expect(root).toHaveAttribute('data-marquee-paused', 'false')
-    })
-
     it('still pauses on focus when pauseOnHover is false', () => {
       const { container } = render(
         <Marquee pauseOnHover={false}>
@@ -197,6 +261,9 @@ describe('Marquee', () => {
         </Marquee>
       )
       const root = getRoot(container)
+      expect(root).toHaveAttribute('data-marquee-pause-on-hover', 'false')
+      fireEvent.mouseEnter(root)
+      expect(root).toHaveAttribute('data-marquee-paused', 'false')
       fireEvent.focusIn(screen.getByRole('button', { name: 'Item' }))
       expect(root).toHaveAttribute('data-marquee-paused', 'true')
     })
@@ -211,6 +278,38 @@ describe('Marquee', () => {
       const next = getRoot(container)
       fireEvent.mouseEnter(next)
       expect(next).toHaveAttribute('data-marquee-paused', 'false')
+    })
+
+    it('does not reconnect the observer or deep-copy clones when only paused changes', () => {
+      const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe')
+      const disconnectSpy = vi.spyOn(MutationObserver.prototype, 'disconnect')
+      const cloneSpy = vi.spyOn(Element.prototype, 'cloneNode')
+      try {
+        const { container, rerender } = render(
+          <Marquee repeat={3} paused={false}>
+            <span>Live</span>
+          </Marquee>
+        )
+        expect(container.querySelectorAll('[data-marquee-clone]')).toHaveLength(2)
+        observeSpy.mockClear()
+        disconnectSpy.mockClear()
+        cloneSpy.mockClear()
+
+        rerender(
+          <Marquee repeat={3} paused>
+            <span>Live</span>
+          </Marquee>
+        )
+
+        expect(getRoot(container)).toHaveAttribute('data-marquee-paused', 'true')
+        expect(observeSpy).not.toHaveBeenCalled()
+        expect(disconnectSpy).not.toHaveBeenCalled()
+        expect(cloneSpy.mock.calls.some(([deep]) => deep)).toBe(false)
+      } finally {
+        observeSpy.mockRestore()
+        disconnectSpy.mockRestore()
+        cloneSpy.mockRestore()
+      }
     })
 
     it('does not resume a stale focus pause after pauseOnFocus is turned back on', () => {
@@ -275,6 +374,267 @@ describe('Marquee', () => {
   })
 
   describe('a11y', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    it('adds tabindex=0 only for overflowing reduced-motion text without tabbable children', async () => {
+      const motion = stubReducedMotion(false)
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      const { container, rerender, unmount } = render(
+        <Marquee direction="up">Plain scrolling text</Marquee>
+      )
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      expect(root).not.toHaveAttribute('tabindex')
+
+      act(() => {
+        motion.setMatches(true)
+      })
+      expect(root).toHaveAttribute('tabindex', '0')
+      expect(root).not.toHaveAttribute('role')
+      expect(root).not.toHaveAttribute('aria-label')
+      const scanned = await axe(root, { rules: { region: { enabled: false } } })
+      expect(scanned.violations.map((v) => v.id)).not.toContain('scrollable-region-focusable')
+      await expectNoA11yViolationsIsolated(container)
+
+      // Non-overflowing content in reduced motion stays out of the Tab order.
+      stubRootOverflow(root, 40, 50)
+      act(() => {
+        MockResizeObserver.instances.forEach((instance) => instance.trigger(120, 50))
+      })
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // Tabbable source children already provide keyboard access.
+      stubRootOverflow(root, 200, 50)
+      rerender(
+        <Marquee direction="up">
+          <button type="button">Read more</button>
+        </Marquee>
+      )
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // Explicit user tabIndex wins and is preserved on leaving reduced motion.
+      rerender(
+        <Marquee direction="up" tabIndex={-1}>
+          Plain scrolling text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '-1')
+      act(() => {
+        motion.setMatches(false)
+      })
+      expect(root).toHaveAttribute('tabindex', '-1')
+
+      // Leaving reduced motion removes auto-added tabindex and resets scroll.
+      rerender(<Marquee direction="up">Plain scrolling text</Marquee>)
+      act(() => {
+        motion.setMatches(true)
+      })
+      expect(root).toHaveAttribute('tabindex', '0')
+      root.scrollTop = 80
+      act(() => {
+        motion.setMatches(false)
+      })
+      expect(root).not.toHaveAttribute('tabindex')
+      expect(root.scrollTop).toBe(0)
+      unmount()
+    })
+
+    it('preserves late explicit tabIndex and ignores hidden descendants when auto-tabbing', async () => {
+      const motion = stubReducedMotion(true)
+      const { container, rerender } = render(
+        <Marquee direction="up">
+          <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+          Plain text
+        </Marquee>
+      )
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      rerender(
+        <Marquee direction="up" tabIndex={0}>
+          <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+          Plain text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+      motion.setMatches(false)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      motion.setMatches(true)
+      for (const style of [{ display: 'none' }, { visibility: 'hidden' }]) {
+        rerender(
+          <Marquee direction="up">
+            <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+            <button type="button" style={style}>
+              Hidden
+            </button>
+            Plain text
+          </Marquee>
+        )
+        expect(root).toHaveAttribute('tabindex', '0')
+      }
+
+      rerender(
+        <Marquee direction="up">
+          <style>{'.o325-dn{display:none}.o325-vh{visibility:hidden}'}</style>
+          <div className="o325-dn">
+            <button type="button">Hidden</button>
+          </div>
+          <div className="o325-vh">
+            <button type="button">Also hidden</button>
+          </div>
+          Plain text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      rerender(
+        <Marquee direction="up">
+          <button type="button">Visible</button>
+          Plain text
+        </Marquee>
+      )
+      expect(root).not.toHaveAttribute('tabindex')
+
+      rerender(
+        <Marquee direction="up" {...{ tabindex: -1 }}>
+          Plain text
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '-1')
+      motion.setMatches(false)
+      expect(root).toHaveAttribute('tabindex', '-1')
+    })
+
+    it('cleans auto-added tabindex after StrictMode replay when leaving reduce or shrinking', () => {
+      const motion = stubReducedMotion(true)
+      MockResizeObserver.reset()
+      vi.stubGlobal('ResizeObserver', MockResizeObserver)
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 200)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 50)
+      const view = (childHeight: number, tabIndex?: number) => (
+        <React.StrictMode>
+          <Marquee direction="up" tabIndex={tabIndex}>
+            <div style={{ height: childHeight }}>Plain scrolling text</div>
+          </Marquee>
+        </React.StrictMode>
+      )
+      const { container, rerender, unmount } = render(view(200))
+      const root = getRoot(container)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      motion.setMatches(false)
+      expect(root).not.toHaveAttribute('tabindex')
+
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      stubRootOverflow(root, 50, 50)
+      rerender(view(20))
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // Explicit user tabIndex takes over an auto-added value and survives cleanup.
+      stubRootOverflow(root, 200, 50)
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+      rerender(view(200, 0))
+      expect(root).toHaveAttribute('tabindex', '0')
+      motion.setMatches(false)
+      expect(root).toHaveAttribute('tabindex', '0')
+
+      rerender(view(200, -1))
+      expect(root).toHaveAttribute('tabindex', '-1')
+      unmount()
+    })
+
+    it('auto-tabs root before contenteditable without explicit tabindex and skips root with tabbable children', async () => {
+      const motion = stubReducedMotion(true)
+      const user = userEvent.setup()
+      const outside = document.createElement('button')
+      outside.textContent = 'Outside'
+      document.body.appendChild(outside)
+      const ceChild = (attrs: Record<string, unknown> = {}) => (
+        <div
+          contentEditable="true"
+          suppressContentEditableWarning
+          {...attrs}
+          style={{ height: 200 }}>
+          Editable ticker text
+        </div>
+      )
+      const { container, rerender, unmount } = render(<Marquee direction="up">{ceChild()}</Marquee>)
+      const root = getRoot(container)
+      stubRootOverflow(root, 200, 50)
+      motion.setMatches(true)
+      expect(root).toHaveAttribute('tabindex', '0')
+      const editor = container.querySelector(
+        '[data-marquee-content]:not([data-marquee-clone]) [contenteditable="true"]'
+      ) as HTMLElement
+      expect(editor).not.toHaveAttribute('tabindex')
+      const scanned = await axe(root, { rules: { region: { enabled: false } } })
+      expect(scanned.violations.map((v) => v.id)).not.toContain('scrollable-region-focusable')
+
+      outside.focus()
+      await user.tab()
+      expect(root).toHaveFocus()
+      await user.tab()
+      expect(editor).toHaveFocus()
+      expect(editor).not.toHaveAttribute('tabindex')
+      expect(container.querySelectorAll('[contenteditable="true"]')).toHaveLength(2)
+
+      // Leaving reduce removes the auto-added root tabindex.
+      act(() => motion.setMatches(false))
+      expect(root).not.toHaveAttribute('tabindex')
+
+      act(() => motion.setMatches(true))
+      rerender(<Marquee direction="up">{ceChild({ tabIndex: 0 })}</Marquee>)
+      expect(root).not.toHaveAttribute('tabindex')
+      rerender(
+        <Marquee direction="up">
+          <button type="button">Native</button>
+        </Marquee>
+      )
+      expect(root).not.toHaveAttribute('tabindex')
+
+      // plaintext-only and nested contenteditable=false without explicit tabindex do not exempt the root.
+      rerender(
+        <Marquee direction="up">
+          <div
+            contentEditable="plaintext-only"
+            suppressContentEditableWarning
+            style={{ height: 200 }}>
+            Plaintext ticker
+          </div>
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+      rerender(
+        <Marquee direction="up">
+          <div contentEditable="true" suppressContentEditableWarning style={{ height: 200 }}>
+            <span contentEditable="false" suppressContentEditableWarning>
+              Nested non-editable
+            </span>
+          </div>
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '0')
+      // Explicit root tabindex is still respected when contenteditable needs scrolling access.
+      rerender(
+        <Marquee direction="up" tabIndex={-1}>
+          {ceChild()}
+        </Marquee>
+      )
+      expect(root).toHaveAttribute('tabindex', '-1')
+      unmount()
+      outside.remove()
+    })
+
     it('keeps cloned interactive nodes out of the tab order', async () => {
       const { container } = render(
         <Marquee ariaLabel={enUS.marquee?.ariaLabel}>

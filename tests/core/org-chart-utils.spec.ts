@@ -1,12 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   computeOrgChartLayout,
-  getOrgChartLinkPath,
   getOrgChartNodeAriaLabel,
   getOrgChartNodeClipId,
   getOrgChartNodeMarkerGeometry,
   nextOrgChartNodeIndex,
-  normalizeOrgChartData,
   orgChartNodeLabelClasses,
   orgChartNodeRectClasses,
   orgChartNodeStrokeClasses,
@@ -34,9 +32,12 @@ const orgData: OrgChartNode = {
 }
 
 describe('org-chart-utils', () => {
-  it('normalizes single root data into an array', () => {
-    expect(normalizeOrgChartData(orgData)).toEqual([orgData])
-    expect(normalizeOrgChartData([orgData])).toEqual([orgData])
+  it('lays out a single root and a one-element forest identically', () => {
+    const tree = computeOrgChartLayout(orgData)
+    const forest = computeOrgChartLayout([orgData])
+    expect(tree.nodes[0].node).toBe(orgData)
+    expect(forest.nodes[0].node).toBe(orgData)
+    expect(forest).toEqual(tree)
   })
 
   it('lays out parent nodes centered over their descendants', () => {
@@ -140,17 +141,61 @@ describe('org-chart-utils', () => {
     expect(layout.nodes.every((node) => node.width === 160 && node.height === 72)).toBe(true)
   })
 
+  it('indexes horizontal rtl link endpoints and keeps unmatched NaN links unchanged', () => {
+    const star: OrgChartNode = {
+      id: 'root',
+      label: 'Root',
+      children: [
+        ...Array.from({ length: 2999 }, (_, i) => ({ id: `n${i + 1}`, label: `Node ${i + 1}` })),
+        { id: NaN, label: 'Unmatched' }
+      ]
+    }
+    const options = {
+      orientation: 'horizontal' as const,
+      nodeWidth: 100,
+      nodeHeight: 40,
+      levelGap: 60,
+      siblingGap: 20
+    }
+    const ltr = computeOrgChartLayout(star, options)
+
+    const findSpy = vi.spyOn(Array.prototype, 'find')
+    let findCalls = -1
+    let rtl: ReturnType<typeof computeOrgChartLayout>
+    try {
+      rtl = computeOrgChartLayout(star, { ...options, direction: 'rtl' })
+      findCalls = findSpy.mock.calls.length
+    } finally {
+      findSpy.mockRestore()
+    }
+
+    expect(findCalls).toBe(0)
+    const maxX = 160 + 100
+    rtl.nodes.forEach((node, index) => {
+      expect(node.id).toBe(ltr.nodes[index].id)
+      expect(node.x).toBe(maxX - ltr.nodes[index].x - ltr.nodes[index].width)
+      expect(node.y).toBe(ltr.nodes[index].y)
+    })
+    const rootY = rtl.nodes[0].y + 20
+    const leafY = rtl.nodes[1].y + 20
+    expect(rtl.links[0]).toMatchObject({ sourceX: 160, targetX: 100 })
+    expect(rtl.links[0].path).toBe(`M 160 ${rootY} L 130 ${rootY} L 130 ${leafY} L 100 ${leafY}`)
+
+    const lastLink = rtl.links[rtl.links.length - 1]
+    const ltrLastLink = ltr.links[ltr.links.length - 1]
+    expect(Number.isNaN(lastLink.targetId)).toBe(true)
+    expect(lastLink.targetX).toBe(ltrLastLink.targetX)
+    expect(lastLink.path).toBe(ltrLastLink.path)
+  })
+
   it('builds stable curved link paths', () => {
-    expect(
-      getOrgChartLinkPath({
-        sourceId: 'a',
-        targetId: 'b',
-        sourceX: 50,
-        sourceY: 40,
-        targetX: 150,
-        targetY: 100
-      })
-    ).toBe('M 50 40 C 50 70, 150 70, 150 100')
+    const { links } = computeOrgChartLayout(orgData, {
+      nodeWidth: 100,
+      nodeHeight: 40,
+      levelGap: 60,
+      siblingGap: 20
+    })
+    expect(links[0].path).toBe('M 140 40 C 140 70, 50 70, 50 100')
   })
 
   it('combines node text for accessible labels', () => {

@@ -7,11 +7,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import React from 'react'
 import { Textarea } from '@expcat/tigercat-react/Textarea'
-import {
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 describe('Textarea', () => {
   const getTextarea = () => screen.getByRole('textbox') as HTMLTextAreaElement

@@ -10,7 +10,7 @@ import { Checkbox } from '@expcat/tigercat-vue/Checkbox'
 import { CheckboxGroup } from '@expcat/tigercat-vue/CheckboxGroup'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
-import { expectNoA11yViolationsIsolated, setThemeVariables, clearThemeVariables } from '../utils'
+import { expectNoA11yViolationsIsolated } from '../utils'
 
 const getBox = (container: HTMLElement) =>
   container.querySelector('input[type="checkbox"]') as HTMLInputElement
@@ -249,18 +249,20 @@ describe('Checkbox', () => {
       await fireEvent.click(inputs[0])
       expect(onUpdate).toHaveBeenLastCalledWith(['banana'])
     })
-    it('works as a controlled group with v-model', async () => {
+    it('keeps an independent snapshot of the accepted v-model selection after unbinding', async () => {
+      type Selection = (string | number | boolean)[]
+      const value = ref<Selection | undefined>(['apple'])
+      const onUpdate = vi.fn((next: Selection) => {
+        value.value = next
+      })
       const Wrapper = defineComponent({
         setup() {
-          const value = ref<(string | number | boolean)[]>(['apple'])
           return () =>
             h(
               CheckboxGroup,
               {
                 modelValue: value.value,
-                'onUpdate:modelValue': (v: (string | number | boolean)[]) => {
-                  value.value = v
-                }
+                'onUpdate:modelValue': onUpdate
               },
               {
                 default: () => [
@@ -277,6 +279,30 @@ describe('Checkbox', () => {
       await fireEvent.click(inputs[1])
       await nextTick()
       expect(inputs[1].checked).toBe(true)
+
+      const accepted = value.value!
+      accepted.splice(0, 1)
+      await nextTick()
+      expect(inputs[0].checked).toBe(false)
+
+      onUpdate.mockImplementation(() => {})
+      await fireEvent.click(inputs[0])
+      expect(onUpdate).toHaveBeenLastCalledWith(['banana', 'apple'])
+      expect(inputs[0].checked).toBe(true)
+      expect(inputs[0]).toHaveAttribute('aria-checked', 'false')
+
+      value.value = ['banana']
+      await nextTick()
+      expect(inputs[0].checked).toBe(true)
+      expect(inputs[0]).toHaveAttribute('aria-checked', 'false')
+
+      const lastAccepted = value.value!
+      value.value = undefined
+      lastAccepted[0] = 'apple'
+      await nextTick()
+      expect(inputs[0].checked).toBe(false)
+      expect(inputs[1].checked).toBe(true)
+      expect(onUpdate.mock.calls).toHaveLength(2)
     })
     it('does not emit when the group is disabled', async () => {
       const onChange = vi.fn()
@@ -514,7 +540,7 @@ describe('Checkbox', () => {
     })
 
     it('reads FormItem array values on CheckboxGroup', () => {
-      const { container } = render({
+      const { container, getByRole, getByText } = render({
         components: { Form, FormItem, Checkbox, CheckboxGroup },
         template: `<Form :model-value="{ tags: ['a'] }">
           <FormItem name="tags" label="Tags">
@@ -525,6 +551,11 @@ describe('Checkbox', () => {
           </FormItem>
         </Form>`
       })
+      const group = getByRole('group', { name: 'Tags' })
+      const label = getByText('Tags', { selector: 'label' })
+      expect(label).not.toHaveAttribute('for')
+      expect(label.id).toBeTruthy()
+      expect(group).toHaveAttribute('aria-labelledby', label.id)
       const boxes = getBoxes(container)
       expect(boxes[0]?.checked).toBe(true)
       expect(boxes[1]?.checked).toBe(false)

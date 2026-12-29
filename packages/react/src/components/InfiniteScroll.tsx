@@ -15,7 +15,8 @@ import {
   infiniteScrollLoaderClasses,
   infiniteScrollEndClasses,
   infiniteScrollSentinelClasses,
-  infiniteScrollContainerFocusClasses
+  infiniteScrollContainerFocusClasses,
+  isHTMLElement
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 
@@ -98,11 +99,14 @@ export const InfiniteScroll: React.FC<InfiniteScrollProps> = ({
     return root
   }, [root])
 
-  const checkScroll = useCallback(() => {
-    const el = containerRef.current
-    if (!el) return
-    if (shouldLoadMore(el, threshold, orientation, inverse, dir)) requestLoad()
-  }, [threshold, orientation, inverse, dir, requestLoad])
+  const checkScroll = useCallback(
+    (el: Element) => {
+      const near = shouldLoadMore(el, threshold, orientation, inverse, dir)
+      flightRef.current.noteSentinel(near)
+      if (near) requestLoad()
+    },
+    [threshold, orientation, inverse, dir, requestLoad]
+  )
 
   useEffect(() => {
     if (disabled || !hasMore) return
@@ -126,15 +130,22 @@ export const InfiniteScroll: React.FC<InfiniteScrollProps> = ({
 
     if (teardown) {
       const el = containerRef.current
-      if (observerRoot && observerRoot === el) checkScroll()
+      if (observerRoot && observerRoot === el) checkScroll(el)
       return teardown
     }
 
-    const scrollTarget: EventTarget | null = observerRoot === null ? window : containerRef.current
-    if (scrollTarget) {
-      scrollTarget.addEventListener('scroll', checkScroll, { passive: true })
-      checkScroll()
-      return () => scrollTarget.removeEventListener('scroll', checkScroll)
+    const el = observerRoot === null ? containerRef.current : observerRoot
+    if (!el) return
+    const targets: EventTarget[] = [el]
+    if (observerRoot === null) {
+      const win = el.ownerDocument?.defaultView ?? window
+      if (!targets.includes(win)) targets.push(win)
+    }
+    const onScroll = () => checkScroll(el)
+    for (const target of targets) target.addEventListener('scroll', onScroll, { passive: true })
+    checkScroll(el)
+    return () => {
+      for (const target of targets) target.removeEventListener('scroll', onScroll)
     }
   }, [
     disabled,
@@ -157,7 +168,7 @@ export const InfiniteScroll: React.FC<InfiniteScrollProps> = ({
     const el = containerRef.current
     if (!el) return
     const content = Array.from(el.children).find((child) => {
-      if (!(child instanceof HTMLElement)) return false
+      if (!isHTMLElement(child)) return false
       if (child.classList.contains(infiniteScrollSentinelClasses)) return false
       if (child.getAttribute('role') === 'status' || child.getAttribute('role') === 'alert')
         return false
@@ -223,7 +234,7 @@ export const InfiniteScroll: React.FC<InfiniteScrollProps> = ({
         type="button"
         disabled={disabled || undefined}
         onClick={() => {
-          if (disabled) return
+          if (disabled || loading || flightRef.current.inFlight) return
           flightRef.current.reset()
           const result = onLoadMoreRef.current?.()
           flightRef.current.begin(result)

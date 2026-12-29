@@ -3,6 +3,8 @@ import {
   computed,
   ref,
   h,
+  inject,
+  ssrContextKey,
   onBeforeUpdate,
   onUnmounted,
   toRaw,
@@ -17,7 +19,6 @@ import {
   EMPTY_TREE_DATA,
   applyLoadedChildren,
   applyTreeDrop,
-  applyTreeFilter,
   filterTreeNodes,
   applyTreeKeyboard,
   classNames,
@@ -30,6 +31,7 @@ import {
   createTreeKeyIdSet,
   decideAfterBranchLoad,
   gateBranchLoad,
+  getAutoExpandKeys,
   getCheckboxVisualClasses,
   getHighlightSegments,
   getSpinnerSVG,
@@ -39,6 +41,7 @@ import {
   getTreeNodeClasses,
   getTreeNodeExpandIconClasses,
   highlightMarkClasses,
+  isTypeaheadCharacter,
   lookupTreeNode,
   mergeLoadedChildren,
   mergeTigerLocale,
@@ -91,13 +94,24 @@ import {
   type TreeNodeKey,
   type TreeSelectionMode,
   type TreeView,
-  type VirtualListHandle
+  type VirtualListHandle,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { resolveTreeFilterExpansion } from '../../../core/src/internal/tree-filter'
+import {
+  TREE_INLINE_CONTROL_SELECTOR,
+  hasTreeInlineDescendantFocus,
+  isTreeRowEventTarget,
+  shouldPreventTreeRowMouseDown
+} from '../../../core/src/internal/tree-inline-controls'
+import { styleProp } from '../utils/style-prop'
 import { useDrag } from '../composables/useDrag'
 import { VirtualList } from './VirtualList'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 const spinnerSvg = getSpinnerSVG('spinner')
+const TREE_ROOT_SELECTOR = '[data-tiger-tree-root]'
 
 function checkedKeysInput(
   value: TreeNodeKey[] | TreeCheckedState | undefined
@@ -328,28 +342,27 @@ export const Tree = defineComponent({
       props.searchValue !== undefined ? props.searchValue : internalSearch.value
     )
 
-    const matchedKeys = computed(() =>
+    const matchNodes = () =>
       searchQuery.value
         ? filterTreeNodes(derivedTree.value, searchQuery.value, props.filterFn, props.filterMode)
         : undefined
-    )
+    // SSR can re-evaluate a computed after the immediate watch writes expanded keys.
+    const matchedKeys = inject(ssrContextKey, null) ? { value: matchNodes() } : computed(matchNodes)
 
     watch(
       [searchQuery, derivedTree, () => props.filterFn, () => props.filterMode],
       () => {
-        const result = applyTreeFilter({
-          treeData: derivedTree.value,
-          query: searchQuery.value,
-          filterFn: props.filterFn,
-          filterMode: props.filterMode,
-          autoExpandParent: props.autoExpandParent,
-          currentExpanded: computedExpanded.value,
-          savedExpanded: savedExpanded.value
-        })
-        savedExpanded.value = result.savedExpanded
-        if (sameKeyList(computedExpanded.value, result.nextExpandedKeys)) return
-        if (props.expandedKeys === undefined) internalExpanded.value = result.nextExpandedKeys
-        emit('update:expandedKeys', result.nextExpandedKeys)
+        const matches = matchedKeys.value
+        const [nextExpandedKeys, snapshot] = resolveTreeFilterExpansion(
+          uniqueTreeKeys,
+          computedExpanded.value,
+          savedExpanded.value,
+          matches && (props.autoExpandParent ? getAutoExpandKeys(derivedTree.value, matches) : [])
+        )
+        savedExpanded.value = snapshot
+        if (sameKeyList(computedExpanded.value, nextExpandedKeys)) return
+        if (props.expandedKeys === undefined) internalExpanded.value = nextExpandedKeys
+        emit('update:expandedKeys', nextExpandedKeys)
         if (props.expandedKeys !== undefined) warnControlledExpandedFilter(true)
       },
       { immediate: true }
@@ -362,8 +375,7 @@ export const Tree = defineComponent({
         selectedKeys: computedSelected.value,
         checkedState: computedChecked.value,
         matchedKeys: matchedKeys.value,
-        loadingKeys: [...loadingIds.value],
-        activeKey: activeKey.value,
+        loadingKeys: Array.from(loadingIds.value, parseTreeKeyId),
         checkable: props.checkable,
         selectable: selection.value.selectable,
         hasLoadData: hasLoadData.value
@@ -413,7 +425,10 @@ export const Tree = defineComponent({
       loadingIds.value = nextSet
       const nextTree = applyLoadedChildren(derivedTree.value, node.key, children)
       emit('load', node, children)
-      emit('update:loadedKeys', uniqueTreeKeys([...(props.loadedKeys ?? []), node.key]))
+      emit(
+        'update:loadedKeys',
+        uniqueTreeKeys([...(props.loadedKeys ?? []), ...Array.from(nextMap.keys(), parseTreeKeyId)])
+      )
       lastEmittedTree = nextTree
       emit('update:treeData', nextTree)
       const decision = decideAfterBranchLoad({
@@ -536,19 +551,21 @@ export const Tree = defineComponent({
     const typeahead = createTypeaheadHighlight()
 
     function handleKeyDown(event: KeyboardEvent, nodeKey: TreeNodeKey): void {
-      const labels = view.value.visibleItems.map((item) => item.node.label)
-      const from = view.value.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
-      const highlight = typeahead.push(
-        event.key,
-        labels,
-        from,
-        view.value.visibleItems.map((item) => Boolean(item.node.disabled))
-      )
-      if (highlight && highlight.index >= 0) {
-        event.preventDefault()
-        const row = view.value.visibleItems[highlight.index]
-        if (row) activeKey.value = row.key
-        return
+      if (isTypeaheadCharacter(event.key, event)) {
+        const labels = view.value.visibleItems.map((item) => item.node.label)
+        const from = view.value.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
+        const highlight = typeahead.push(
+          event.key,
+          labels,
+          from,
+          view.value.visibleItems.map((item) => Boolean(item.node.disabled))
+        )
+        if (highlight && highlight.index >= 0) {
+          event.preventDefault()
+          const row = view.value.visibleItems[highlight.index]
+          if (row) activeKey.value = row.key
+          return
+        }
       }
       const action = resolveTreeKeyboardAction({
         key: event.key,
@@ -606,8 +623,10 @@ export const Tree = defineComponent({
           position: dropPos.value
         })
         if (!nextTree) return
-        dropTree.value = nextTree
-        dropTreeFrom.value = treeDataProp.value
+        if (props.treeData === undefined || dropTree.value !== undefined) {
+          dropTree.value = nextTree
+          dropTreeFrom.value = treeDataProp.value
+        }
         emit('update:treeData', nextTree)
         emit('drop', {
           dragKey: event.item.id,
@@ -644,7 +663,8 @@ export const Tree = defineComponent({
         lastAlignedKey = key
         if (!activeKeyChanged && !focusInsideTree && !focusBeforeUpdate) return
         await nextTick()
-        itemRefs.get(treeKeyId(key))?.focus()
+        const rowEl = itemRefs.get(treeKeyId(key))
+        if (!hasTreeInlineDescendantFocus(rowEl)) rowEl?.focus()
       },
       { flush: 'post' }
     )
@@ -688,6 +708,7 @@ export const Tree = defineComponent({
       return h(
         'div',
         {
+          key: treeKeyId(node.key),
           class: classNames(
             getTreeNodeClasses(row.selected, row.disabled, props.blockNode || fillHeight, {
               active: isFocusable,
@@ -783,11 +804,14 @@ export const Tree = defineComponent({
                 dropIndicator.value = null
               }
             : undefined,
-          onFocus: () => {
-            if (!row.disabled) activeKey.value = node.key
+          onFocus: (event: FocusEvent) => {
+            if (!row.disabled && isTreeRowEventTarget(event)) activeKey.value = node.key
+          },
+          onMousedown: (event: MouseEvent) => {
+            if (!row.disabled && shouldPreventTreeRowMouseDown(event)) event.preventDefault()
           },
           onClick: (event: MouseEvent) => {
-            if (row.disabled) return
+            if (row.disabled || !isTreeRowEventTarget(event)) return
             activeKey.value = node.key
             emit('node-click', node, event)
             const gate = loadGate(node)
@@ -934,6 +958,14 @@ export const Tree = defineComponent({
     }
 
     return () => {
+      const {
+        class: attrClass,
+        style: attrStyle,
+        'aria-label': _ariaLabel,
+        'aria-labelledby': _labelledBy,
+        role,
+        ...restAttrs
+      } = attrs as Record<string, unknown>
       const labelledBy =
         typeof attrs['aria-labelledby'] === 'string' ? attrs['aria-labelledby'] : undefined
       const name = labelledBy
@@ -964,7 +996,8 @@ export const Tree = defineComponent({
         : h(
             'div',
             {
-              role: 'tree',
+              role: (typeof role === 'string' && role) || 'tree',
+              'data-tiger-tree-root': '',
               ref: treeRootRef,
               'aria-label': name,
               'aria-labelledby': labelledBy,
@@ -974,16 +1007,33 @@ export const Tree = defineComponent({
               },
               onFocusout: (event: FocusEvent) => {
                 const next = event.relatedTarget
-                if (next instanceof Node && (event.currentTarget as HTMLElement).contains(next)) {
+                if (isNodeOfAnyRealm(next) && (event.currentTarget as HTMLElement).contains(next)) {
                   return
                 }
                 focusInsideTree = false
               },
               onKeydown: (event: KeyboardEvent) => {
-                const attr = (event.target as HTMLElement)
-                  .closest('[data-tiger-treeitem-key]')
-                  ?.getAttribute('data-tiger-treeitem-key')
-                if (attr == null) return
+                const target = event.target as HTMLElement
+                if (typeof target?.closest !== 'function') return
+                const rowEl = target.closest('[data-tiger-treeitem-key]')
+                const attr = rowEl?.getAttribute('data-tiger-treeitem-key')
+                if (
+                  attr == null ||
+                  !rowEl ||
+                  rowEl.closest(TREE_ROOT_SELECTOR) !== event.currentTarget
+                ) {
+                  return
+                }
+                const control = target.closest(TREE_INLINE_CONTROL_SELECTOR)
+                if (
+                  control &&
+                  !(
+                    control.parentElement === rowEl &&
+                    control.getAttribute('aria-hidden') === 'true'
+                  )
+                ) {
+                  return
+                }
                 handleKeyDown(event, parseTreeKeyId(attr))
               }
             },
@@ -1008,14 +1058,6 @@ export const Tree = defineComponent({
               : view.value.rows.map((_, index) => renderRow(index, false))
           )
 
-      const {
-        class: attrClass,
-        style: attrStyle,
-        'aria-label': _ariaLabel,
-        'aria-labelledby': _labelledBy,
-        ...restAttrs
-      } = attrs as Record<string, unknown>
-
       return h(
         'div',
         {
@@ -1026,7 +1068,7 @@ export const Tree = defineComponent({
             props.className,
             coerceClassValue(attrClass)
           ),
-          style: attrStyle
+          ...styleProp(attrStyle as StyleValue | undefined)
         },
         [search, treeBody]
       )

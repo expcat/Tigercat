@@ -66,6 +66,7 @@ import {
   type WorkflowViewerNode,
   type WorkflowViewerProps as CoreWorkflowViewerProps
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { useTigerConfig } from './tiger-config'
 import { Tag } from './Tag'
@@ -352,14 +353,37 @@ function renderViewerLoop(
   )
 }
 
+function edgeCoordinateKey(row: number, col: number, colSpan: number): string {
+  return `${row},${col},${colSpan}`
+}
+
+function buildOutgoingEdgeKeys(edges: readonly WorkflowViewerLayoutEdge[]): Set<string> {
+  const keys = new Set<string>()
+  for (const edge of edges) keys.add(edgeCoordinateKey(edge.row, edge.col, edge.colSpan))
+  return keys
+}
+
+function groupTasksByNodeKey(tasks?: WorkflowTask[]): Map<string, WorkflowTask[]> | undefined {
+  if (!tasks) return undefined
+  const groups = new Map<string, WorkflowTask[]>()
+  for (const task of tasks) {
+    const nodeKey = task.nodeKey
+    const bucket = groups.get(nodeKey)
+    if (bucket) bucket.push(task)
+    else groups.set(nodeKey, [task])
+  }
+  return groups
+}
+
 function renderViewerGraph(
-  nodes: WorkflowViewerNode[],
+  layout: WorkflowViewerLayout,
   labels: Required<TigerLocaleWorkflowTimeline>,
   highlightPath: boolean,
   showRollbackPoint: boolean,
   tasks?: WorkflowTask[]
 ): VNode {
-  const layout = layoutWorkflowViewer(nodes)
+  const outgoingEdgeKeys = buildOutgoingEdgeKeys(layout.edges)
+  const tasksByNode = groupTasksByNodeKey(tasks)
   return h(
     'div',
     {
@@ -382,11 +406,8 @@ function renderViewerGraph(
             class: workflowViewerCellClasses,
             style: workflowViewerCardGridStyle(placement),
             'data-workflow-node': placement.key,
-            'data-workflow-outgoing': layout.edges.some(
-              (edge) =>
-                edge.row === placement.row &&
-                edge.col === placement.col &&
-                edge.colSpan === placement.colSpan
+            'data-workflow-outgoing': outgoingEdgeKeys.has(
+              edgeCoordinateKey(placement.row, placement.col, placement.colSpan)
             )
               ? 'true'
               : undefined
@@ -395,7 +416,13 @@ function renderViewerGraph(
             placement.forkChild
               ? h('div', { class: workflowViewerForkDropClasses, 'aria-hidden': 'true' })
               : null,
-            renderViewerCard(placement.node, labels, highlightPath, showRollbackPoint, tasks)
+            renderViewerCard(
+              placement.node,
+              labels,
+              highlightPath,
+              showRollbackPoint,
+              tasksByNode?.get(placement.key)
+            )
           ]
         )
       )
@@ -445,6 +472,7 @@ export const WorkflowViewer = defineComponent({
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const stepLabels = computed(() => getWorkflowTimelineLabels(mergedLocale.value, props.labels))
     const tree = computed(() => buildWorkflowViewerTree(props.steps, { tasks: props.tasks }))
+    const layout = computed(() => layoutWorkflowViewer(tree.value))
     const rootClasses = computed(() =>
       classNames(workflowViewerRootClasses, props.className, coerceClassValue(attrs.class))
     )
@@ -471,7 +499,7 @@ export const WorkflowViewer = defineComponent({
         {
           ...restAttrs,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           role: 'region',
           'aria-label':
             (typeof ariaLabel === 'string' ? ariaLabel : undefined) ??
@@ -480,7 +508,7 @@ export const WorkflowViewer = defineComponent({
         [
           renderViewerLegend(legendItems.value, stepLabels.value.legendAriaLabel),
           renderViewerGraph(
-            tree.value,
+            layout.value,
             stepLabels.value,
             props.highlightPath !== false,
             props.showRollbackPoint !== false,

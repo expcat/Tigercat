@@ -156,6 +156,71 @@ describe('List', () => {
     expect(screen.getByText('Total 48 items')).toBeInTheDocument()
   })
 
+  it('forwards pagination.ellipsisJump to focus the jumper input and jump on Enter', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      key: i + 1,
+      title: 'Item ' + (i + 1)
+    }))
+
+    render(
+      <List
+        dataSource={items}
+        pagination={{ pageSize: 10, ellipsisJump: true }}
+        onPageChange={onPageChange}
+      />
+    )
+
+    const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+    const inputs = Array.from(
+      screen.getByRole('navigation').querySelectorAll('input[aria-label="Go to page"]')
+    )
+    expect(buttons.length).toBeGreaterThan(0)
+
+    await user.click(buttons[0])
+    expect(inputs[0]).toHaveFocus()
+    expect(onPageChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+
+    await user.type(inputs[0], '15')
+    expect(onPageChange).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(onPageChange).toHaveBeenCalledWith({ current: 15, pageSize: 10 })
+    expect(screen.getByRole('button', { name: 'Page 15' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Item 141')).toBeInTheDocument()
+  })
+
+  it('keeps plain ellipsis when pagination.ellipsisJump is false or omitted', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      key: i + 1,
+      title: 'Item ' + (i + 1)
+    }))
+
+    const { rerender } = render(
+      <List
+        dataSource={items}
+        pagination={{ pageSize: 10, ellipsisJump: false }}
+        onPageChange={onPageChange}
+      />
+    )
+    for (let pass = 0; pass < 2; pass++) {
+      expect(screen.queryByRole('button', { name: 'Go to page' })).not.toBeInTheDocument()
+      const ellipsis = Array.from(
+        screen.getByRole('navigation').querySelectorAll('span[aria-hidden="true"]')
+      ).find((el) => el.textContent === '...')
+      expect(ellipsis?.textContent).toBe('...')
+      if (ellipsis) await user.click(ellipsis)
+      expect(onPageChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+      rerender(
+        <List dataSource={items} pagination={{ pageSize: 10 }} onPageChange={onPageChange} />
+      )
+    }
+  })
+
   it('keeps client-side slicing when remote is not set (regression)', () => {
     const items = Array.from({ length: 15 }, (_, i) => ({
       key: i + 1,
@@ -199,12 +264,68 @@ describe('List', () => {
     expect(screen.queryByText('Item 11')).not.toBeInTheDocument()
   })
 
-  it('applies grid gutter as gap style', () => {
-    render(<List dataSource={sampleData} grid={{ gutter: 12, column: 3 }} bordered={false} />)
+  it('applies grid gutter and keeps grid precedence over virtual', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      render(
+        <List
+          dataSource={sampleData}
+          grid={{ gutter: 12, column: 3 }}
+          bordered={false}
+          virtual
+          virtualHeight={20}
+          virtualItemHeight={20}
+          virtualOverscan={0}
+        />
+      )
 
-    const grid = document.querySelector('.grid') as HTMLElement | null
-    expect(grid).toBeTruthy()
-    expect(grid?.style.gap).toBe('12px')
+      const grid = screen.getByRole('list')
+      expect(grid.tagName).toBe('UL')
+      expect(grid.style.gap).toBe('12px')
+      expect(screen.getAllByRole('listitem')).toHaveLength(sampleData.length)
+      expect(warn).toHaveBeenCalledWith('List: `virtual` is ignored when `grid` is set.')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('renders only the windowed rows’ item callbacks in virtual mode', async () => {
+    const dataSource = Array.from({ length: 25 }, (_, id) => ({ id, title: `Item ${id}` }))
+    const rowKey = vi.fn((_item: unknown, index: number) => `row-${index}`)
+    const renderItem = vi.fn((item: (typeof dataSource)[number], _index: number) => item.title)
+    const actions = vi.fn((_item: unknown, index: number) => `Action ${index}`)
+
+    render(
+      <List
+        dataSource={dataSource}
+        pagination={{ pageSize: 10 }}
+        virtual
+        virtualHeight={80}
+        virtualItemHeight={20}
+        virtualOverscan={0}
+        rowKey={rowKey}
+        renderItem={renderItem}
+        actions={actions}
+      />
+    )
+
+    const expectWindowCalls = (expected: number[]) => {
+      const rendered = renderItem.mock.calls.map(([, index]) => index)
+      expect([...new Set(rendered)]).toEqual(expected)
+      expect(rowKey.mock.calls.map(([, index]) => index)).toEqual(rendered)
+      expect(actions.mock.calls.map(([, index]) => index)).toEqual(rendered)
+    }
+
+    expectWindowCalls([0, 1, 2, 3])
+    renderItem.mockClear()
+    rowKey.mockClear()
+    actions.mockClear()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    expectWindowCalls([10, 11, 12, 13])
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.getByText('Item 10')).toBeInTheDocument()
   })
 
   it('provides a named virtual list with keyboard scrolling and one semantic item per row', async () => {

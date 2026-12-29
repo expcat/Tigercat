@@ -1,4 +1,14 @@
-import { defineComponent, h, ref, computed, watch, onMounted, onBeforeUnmount, PropType } from 'vue'
+import {
+  defineComponent,
+  h,
+  ref,
+  computed,
+  watch,
+  onMounted,
+  onUpdated,
+  onBeforeUnmount,
+  PropType
+} from 'vue'
 import {
   classNames,
   coerceClassValue,
@@ -22,6 +32,7 @@ import {
   type ViewportOffset,
   type ViewportPlacement
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueBackTopProps extends BackTopProps {
@@ -101,10 +112,6 @@ export const BackTop = defineComponent({
 
     const hostRef = ref<HTMLElement | null>(null)
     const resolveRoot = () => resolveScrollRoot(props.target, { from: hostRef.value })
-    const resolvedKey = computed(() => {
-      const root = resolveRoot()
-      return root.isWindow ? 'window' : root.target
-    })
     let visibilityController: BackTopVisibilityController | undefined
     let boundTarget: EventTarget | null = null
 
@@ -149,9 +156,14 @@ export const BackTop = defineComponent({
       bind()
     })
 
-    watch(resolvedKey, () => {
+    const rebindIfRootChanged = () => {
+      const root = resolveRoot()
+      const eventTarget = getScrollRootEventTarget(root)
+      if (boundTarget && eventTarget === boundTarget && visibilityController) return
       bind()
-    })
+    }
+
+    onUpdated(rebindIfRootChanged)
 
     watch(
       () => props.visibilityHeight,
@@ -202,7 +214,7 @@ export const BackTop = defineComponent({
           ref: hostRef,
           type: 'button',
           class: buttonClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           'aria-label': ariaLabel,
           'aria-hidden': visible.value ? undefined : 'true',
           tabindex: visible.value ? 0 : -1,

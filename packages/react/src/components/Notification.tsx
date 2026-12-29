@@ -6,7 +6,6 @@ import {
   type NotificationPosition
 } from '@expcat/tigercat-core'
 
-export { NotificationContainer } from './NotificationContainer'
 export type { NotificationContainerProps } from './NotificationContainer'
 
 function open(
@@ -30,16 +29,7 @@ export const notification = {
     return open('error', options)
   },
   clear(position?: NotificationPosition) {
-    const scope = getActiveFeedbackScope()
-    if (!scope) return
-    if (!position) {
-      clearNotifications(scope)
-      return
-    }
-    scope.notifications
-      .getSnapshot()
-      .filter((item) => item.position === position)
-      .forEach((item) => scope.notifications.remove(item.id))
+    clearNotifications(getActiveFeedbackScope(), position)
   }
 }
 

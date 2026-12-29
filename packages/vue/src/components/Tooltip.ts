@@ -19,6 +19,7 @@ import {
   type FloatingPlacement,
   type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueTooltipProps {
   open?: boolean
@@ -130,7 +131,7 @@ export const Tooltip = defineComponent({
           ...restAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: props.style
+          ...styleProp(props.style)
         },
         [
           renderOverlayTrigger({

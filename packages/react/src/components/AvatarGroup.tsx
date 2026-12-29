@@ -1,4 +1,4 @@
-import React, { createContext, isValidElement, useMemo } from 'react'
+import React, { isValidElement, useMemo } from 'react'
 import {
   avatarOverflowName,
   getAvatarGroupClasses,
@@ -8,22 +8,16 @@ import {
   getAvatarGroupOverflowLabel,
   getAvatarGroupOverflowText,
   mergeTigerLocale,
-  type AvatarShape,
-  type AvatarSize,
   type AvatarGroupProps as CoreAvatarGroupProps,
   type TigerLocale,
   type TigerLocaleAvatarGroup
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { Avatar } from './Avatar'
+import { AvatarGroupContext, type AvatarGroupContextValue } from './AvatarGroupContext'
 import { Popover } from './Popover'
 
-export interface AvatarGroupContextValue {
-  size?: AvatarSize
-  shape?: AvatarShape
-  itemClass: string
-}
-
-export const AvatarGroupContext = createContext<AvatarGroupContextValue | null>(null)
+export { AvatarGroupContext, type AvatarGroupContextValue }
 
 export interface AvatarGroupProps
   extends CoreAvatarGroupProps, React.HTMLAttributes<HTMLDivElement> {
@@ -34,8 +28,22 @@ export interface AvatarGroupProps
 
 function isAvatarElement(child: React.ReactNode): boolean {
   if (!isValidElement(child)) return false
-  const type = child.type as { displayName?: string; name?: string }
-  return type.displayName === 'Avatar' || type.name === 'Avatar'
+  const type = child.type as {
+    displayName?: string
+    name?: string
+    $$typeof?: symbol
+    type?: unknown
+  }
+  if (type.displayName === 'Avatar' || type.name === 'Avatar') return true
+
+  // Only unwrap one memo(Avatar) layer, leaving custom display names alone.
+  return (
+    typeof type === 'object' &&
+    type.displayName === undefined &&
+    type.$$typeof === Symbol.for('react.memo') &&
+    type.type === Avatar &&
+    Avatar.displayName === 'Avatar'
+  )
 }
 
 export const AvatarGroup: React.FC<AvatarGroupProps> = ({

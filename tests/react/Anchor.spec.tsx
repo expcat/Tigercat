@@ -10,6 +10,46 @@ import { Anchor, AnchorLink } from '@expcat/tigercat-react/Anchor'
 import { expectNoA11yViolationsIsolated } from '../utils/react'
 import { MockIntersectionObserver } from '../utils/mock-observers'
 
+const scrollLockCounts = vi.hoisted(() => ({ create: 0, dispose: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    createProgrammaticScrollLock: (
+      ...args: Parameters<typeof actual.createProgrammaticScrollLock>
+    ) => {
+      scrollLockCounts.create += 1
+      const inner = actual.createProgrammaticScrollLock(...args)
+      return {
+        ...inner,
+        dispose: () => {
+          scrollLockCounts.dispose += 1
+          inner.dispose()
+        }
+      }
+    }
+  }
+})
+
+const makeEl = (tag: string, css: string) => {
+  const el = document.createElement(tag)
+  el.style.cssText = css
+  document.body.appendChild(el)
+  return el
+}
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('Anchor', () => {
   let scrollContainer: HTMLDivElement
 
@@ -72,7 +112,7 @@ describe('Anchor', () => {
       replace.mockRestore()
     })
     it('should render with default props', () => {
-      const { container } = render(
+      render(
         <Anchor getContainer={() => scrollContainer}>
           <AnchorLink href="#section1" title="Link 1" />
           <AnchorLink href="#section2" title="Link 2" />
@@ -551,5 +591,146 @@ describe('Anchor', () => {
       expect(screen.getByText('Link 1')).not.toHaveClass('font-medium')
       expect(onChange.mock.calls.length).toBe(changeCallsAfterClick)
     })
+  })
+
+  it('migrates on updates when a stable getContainer getter or ancestor overflow changes, never without render', async () => {
+    const outerA = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const outerB = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const bpOuter = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    let current = outerA
+    const stableGetter = () => current
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    const links = <AnchorLink href="#section1" title="One" />
+    try {
+      const { rerender, unmount } = render(
+        <Anchor affix={false} getContainer={stableGetter}>
+          {links}
+        </Anchor>
+      )
+      await waitFor(() => expect(ta.net('scroll')).toBe(1))
+      await new Promise((r) => setTimeout(r, 20))
+      current = outerB
+      await new Promise((r) => setTimeout(r, 30))
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+      rerender(
+        <Anchor affix={false} getContainer={stableGetter} className="tick-1">
+          {links}
+        </Anchor>
+      )
+      expect(tb.net('scroll')).toBe(1)
+      expect(ta.net('scroll')).toBe(0)
+      unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      const mountHost = document.createElement('div')
+      bpOuter.appendChild(mountHost)
+      const bpRender = render(<Anchor affix={false}>{links}</Anchor>, { container: mountHost })
+      await waitFor(() => expect(tbp.net('scroll')).toBe(1))
+      await new Promise((r) => setTimeout(r, 20))
+      bpOuter.style.overflowY = 'visible'
+      await new Promise((r) => setTimeout(r, 30))
+      expect(tbp.net('scroll')).toBe(1)
+      bpRender.rerender(
+        <Anchor affix={false} className="bp-tick">
+          {links}
+        </Anchor>
+      )
+      expect(tbp.net('scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(1)
+      bpRender.unmount()
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+    }
+  })
+
+  it('binds an implicit overflow ancestor once on mount and unbinds it symmetrically', async () => {
+    const outer = makeEl('div', 'width:400px;height:300px;overflow:auto')
+    const mountHost = document.createElement('div')
+    outer.appendChild(mountHost)
+    const tw = trackListeners(window)
+    const adds = vi.spyOn(outer, 'addEventListener')
+    const rems = vi.spyOn(outer, 'removeEventListener')
+    const countType = (spy: typeof adds, type: string) =>
+      spy.mock.calls.filter(([name]) => name === type).length
+    try {
+      const { rerender, unmount } = render(
+        <Anchor affix={false}>
+          <AnchorLink href="#section1" title="One" />
+          <AnchorLink href="#section2" title="Two" />
+        </Anchor>,
+        { container: mountHost }
+      )
+      await new Promise((r) => setTimeout(r, 30))
+      expect(countType(adds, 'scroll')).toBe(1)
+      expect(countType(rems, 'scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(0)
+
+      rerender(
+        <Anchor affix={false} className="tick">
+          <AnchorLink href="#section1" title="One" />
+          <AnchorLink href="#section2" title="Two" />
+        </Anchor>
+      )
+      await new Promise((r) => setTimeout(r, 20))
+      expect(countType(adds, 'scroll')).toBe(1)
+      expect(countType(rems, 'scroll')).toBe(0)
+
+      unmount()
+      expect(countType(rems, 'scroll')).toBe(1)
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      adds.mockRestore()
+      rems.mockRestore()
+      tw.restore()
+      outer.remove()
+    }
+  })
+
+  it('creates the programmatic scroll lock once on demand across rerenders and disposes it on unmount', () => {
+    scrollLockCounts.create = 0
+    scrollLockCounts.dispose = 0
+    const getContainer = () => scrollContainer
+    const links = [
+      <AnchorLink key="1" href="#section1" title="One" />,
+      <AnchorLink key="2" href="#section2" title="Two" />
+    ]
+    const view = render(
+      <Anchor affix={false} getContainer={getContainer}>
+        {links}
+      </Anchor>
+    )
+    expect(scrollLockCounts.create).toBe(0)
+    for (let i = 1; i <= 5; i++) {
+      view.rerender(
+        <Anchor affix={false} getContainer={getContainer} data-tick={i}>
+          {links}
+        </Anchor>
+      )
+    }
+    expect(scrollLockCounts.create).toBe(0)
+    fireEvent.click(screen.getByText('Two'))
+    expect(scrollLockCounts.create).toBe(1)
+    for (let i = 6; i <= 10; i++) {
+      view.rerender(
+        <Anchor affix={false} getContainer={getContainer} data-tick={i}>
+          {links}
+        </Anchor>
+      )
+    }
+    expect(scrollLockCounts.create).toBe(1)
+    expect(scrollLockCounts.dispose).toBe(0)
+    view.unmount()
+    expect(scrollLockCounts.dispose).toBe(1)
   })
 })

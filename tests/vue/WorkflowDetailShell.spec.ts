@@ -99,6 +99,48 @@ describe('WorkflowDetailShell (Vue)', () => {
     expect(container.querySelector('[data-slot="body"]')).toHaveTextContent('0')
   })
 
+  it('renders native slot elements that have no children', () => {
+    const cases = [
+      {
+        slot: 'header',
+        node: h('button', { type: 'button', 'aria-label': '编辑标题' }),
+        selector: 'button[aria-label="编辑标题"]'
+      },
+      {
+        slot: 'form',
+        node: h('input', { type: 'checkbox', 'aria-label': '同意条款' }),
+        selector: 'input[type="checkbox"]'
+      },
+      {
+        slot: 'tabs',
+        node: h('img', { src: 'https://example.com/flow.png', alt: '流程图' }),
+        selector: 'img[alt="流程图"]'
+      },
+      {
+        slot: 'action',
+        node: h('hr'),
+        selector: 'hr'
+      }
+    ]
+
+    for (const { slot, node, selector } of cases) {
+      const { container, unmount } = render(WorkflowDetailShell, {
+        props: { title: 'Fallback title' },
+        slots: { [slot]: () => node }
+      })
+
+      expect(container.querySelector(selector)).toBeInTheDocument()
+      if (slot === 'header') {
+        expect(container.querySelector('[data-slot="header"] h1')).toBeNull()
+      } else {
+        expect(container.querySelector(`[data-slot="${slot}"]`)).toContainElement(
+          container.querySelector(selector)
+        )
+      }
+      unmount()
+    }
+  })
+
   it('has no accessibility violations', async () => {
     const { container } = render(WorkflowDetailShell, {
       slots: {

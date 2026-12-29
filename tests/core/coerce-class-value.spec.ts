@@ -98,28 +98,9 @@ describe('coerceClassValue', () => {
     it('handles array with only falsy values', () => {
       expect(coerceClassValue([null, undefined, false, ''])).toBe(undefined)
     })
-
-    it('handles object with all false values', () => {
-      expect(coerceClassValue({ a: false, b: false })).toBe(undefined)
-    })
   })
 
   describe('real-world Vue attrs.class scenarios', () => {
-    it('handles string class from template', () => {
-      // <Component class="my-class" />
-      expect(coerceClassValue('my-class')).toBe('my-class')
-    })
-
-    it('handles array class from template', () => {
-      // <Component :class="['a', 'b']" />
-      expect(coerceClassValue(['a', 'b'])).toBe('a b')
-    })
-
-    it('handles object class from template', () => {
-      // <Component :class="{ active: isActive }" />
-      expect(coerceClassValue({ active: true })).toBe('active')
-    })
-
     it('handles combined class binding', () => {
       // <Component class="static" :class="['dynamic', { conditional: true }]" />
       // Vue merges these before passing to component

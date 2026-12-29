@@ -30,8 +30,6 @@ import {
   modalBodyClasses,
   modalDragStyle,
   modalFooterClasses,
-  createDismissActionEvent,
-  settleDismissAction,
   type DismissActionEvent,
   getModalLabels,
   mergeTigerLocale,
@@ -46,6 +44,7 @@ import {
   OVERLAY_SWIPE_HANDLE_ATTR,
   createDocumentDragSession,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type GesturePoint,
   type TigerLocale,
   type TigerLocaleModal,
@@ -56,7 +55,6 @@ import {
   getActiveFeedbackScope,
   type ConfirmModalInput,
   type ConfirmModalKind,
-  isBrowser,
   isHTMLElement
 } from '@expcat/tigercat-core'
 import {
@@ -67,6 +65,8 @@ import {
   closeIconPathStrokeWidth
 } from '@expcat/tigercat-core/icons/common'
 
+import { styleProp } from '../utils/style-prop'
+import { useConfirmAction } from '../utils/use-confirm-action'
 import { Button } from './Button'
 import { renderVueOverlayOutlet } from '../utils/overlay-outlet'
 import { useTigerConfig } from './tiger-config'
@@ -319,6 +319,13 @@ export const Modal = defineComponent({
     const leaving = ref(false)
 
     const { anchorRef, target: portalTarget } = useVueOverlayPortalTarget('viewport')
+    // Without an outlet the server renders the layer in place. Until mounted,
+    // a hydration renders the same structure; the next render moves the layer
+    // into its target.
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
     const dialogRef = ref<HTMLElement | null>(null)
     const rootRef = ref<HTMLElement | null>(null)
     const closeButtonRef = ref<HTMLButtonElement | null>(null)
@@ -354,21 +361,28 @@ export const Modal = defineComponent({
       }
       cleanupDragSession()
       dragging.value = true
+      let lastX = 0
+      let lastY = 0
+      const updateOffset = ({ deltaX, deltaY }: DocumentDragSessionEvent) => {
+        if (deltaX === lastX && deltaY === lastY) return
+        lastX = deltaX
+        lastY = deltaY
+        dragOffset.value = clampOverlayDragOffset(
+          { x: originX, y: originY },
+          { x: deltaX, y: deltaY },
+          startRect,
+          viewport
+        )
+      }
       dragSession = createDocumentDragSession({
         startX: e.clientX,
         startY: e.clientY,
         ownerDocument: (e.currentTarget as HTMLElement | null)?.ownerDocument,
         pointerId: e.pointerId,
         pointerTarget: e.currentTarget instanceof Element ? e.currentTarget : null,
-        onMove: ({ deltaX, deltaY }) => {
-          dragOffset.value = clampOverlayDragOffset(
-            { x: originX, y: originY },
-            { x: deltaX, y: deltaY },
-            startRect,
-            viewport
-          )
-        },
-        onEnd: () => {
+        onMove: updateOffset,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateOffset(payload)
           dragSession = null
           dragging.value = false
         }
@@ -392,37 +406,27 @@ export const Modal = defineComponent({
       emit('close')
     }
 
-    const confirming = ref(false)
     const vueInstance = getCurrentInstance()
-    const handleOk = async () => {
-      if (confirming.value) return
-      const event = createDismissActionEvent()
-      const raw = (vueInstance?.vnode.props as { onOk?: unknown } | null)?.onOk
-      const handlers = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
-        (handler): handler is (event: DismissActionEvent) => unknown =>
-          typeof handler === 'function'
-      )
-      let result: unknown
-      try {
+    const { confirming, confirm: handleOk } = useConfirmAction(
+      () => props.open,
+      (event) => {
+        const raw = (vueInstance?.vnode.props as { onOk?: unknown } | null)?.onOk
+        const handlers = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
+          (handler): handler is (event: DismissActionEvent) => unknown =>
+            typeof handler === 'function'
+        )
+        let result: unknown
         for (const handler of handlers) {
           const value = handler(event)
           if (result === undefined) result = value
         }
-      } catch {
-        return
+        return result
+      },
+      () => {
+        emit('update:open', false)
+        emit('close')
       }
-      if (event.defaultPrevented) return
-      const pending =
-        typeof result === 'object' &&
-        result !== null &&
-        typeof (result as Promise<unknown>).then === 'function'
-      if (pending) confirming.value = true
-      const outcome = await settleDismissAction(result, event)
-      if (pending) confirming.value = false
-      if (outcome !== 'close') return
-      emit('update:open', false)
-      emit('close')
-    }
+    )
 
     const handleMaskClick = (event: MouseEvent) => {
       if (shouldCloseOnMaskClick(event, props.maskClosable)) {
@@ -442,30 +446,28 @@ export const Modal = defineComponent({
       sheetOffset.value = 0
     }
 
-    watch(
-      () => [props.open, props.zIndex] as const,
-      ([open, zIndex]) => {
-        releaseOverlayZ?.()
-        releaseOverlayZ = undefined
-        if (!open) {
-          stackedZ.value = undefined
-          return
-        }
-        if (zIndex !== undefined) {
-          stackedZ.value = zIndex
-          return
-        }
-        // SSR renders never release the process-level overlay z serial
-        // (renderToString does not run onBeforeUnmount); the static
-        // OVERLAY_Z_INDEX fallback already styles the layer, matching React.
-        if (!isBrowser()) return
-        const layer = acquireOverlayZ()
-        stackedZ.value = layer.zIndex
-        releaseOverlayZ = layer.release
-      },
-      { immediate: true }
-    )
+    // The server renders the static OVERLAY_Z_INDEX fallback: registration
+    // would never be released, as renderToString does not unmount. Register
+    // after the first client render so hydration matches the server markup,
+    // then whenever the inputs change.
+    const syncStackZ = () => {
+      releaseOverlayZ?.()
+      releaseOverlayZ = undefined
+      if (!props.open) {
+        stackedZ.value = undefined
+        return
+      }
+      if (props.zIndex !== undefined) {
+        stackedZ.value = props.zIndex
+        return
+      }
+      const layer = acquireOverlayZ()
+      stackedZ.value = layer.zIndex
+      releaseOverlayZ = layer.release
+    }
 
+    watch(() => [props.open, props.zIndex], syncStackZ)
+    onMounted(syncStackZ)
     onBeforeUnmount(() => {
       releaseOverlayZ?.()
     })
@@ -524,7 +526,6 @@ export const Modal = defineComponent({
     }
 
     const overlayOpen = computed(() => props.open)
-    const escapeEnabled = computed(() => props.open && props.keyboard)
     let cleanupEscape: (() => void) | undefined
 
     useVueBodyScrollLock(overlayOpen)
@@ -543,13 +544,16 @@ export const Modal = defineComponent({
       containerRef: rootRef,
       inert: true,
       autoFocus: true,
-      initialFocusRef: focusTarget
+      initialFocusRef: focusTarget,
+      sharedScrollLock: true
     })
 
     onMounted(() => {
       cleanupEscape = useVueEscapeKey({
-        enabled: escapeEnabled,
-        onEscape: handleClose,
+        enabled: overlayOpen,
+        onEscape: () => {
+          if (props.keyboard) handleClose()
+        },
         layerRef: rootRef
       })
     })
@@ -662,9 +666,11 @@ export const Modal = defineComponent({
                 class: modalHeaderClasses,
                 [OVERLAY_SWIPE_HANDLE_ATTR]: '',
                 onPointerdown: props.draggable ? handleDragPointerDown : undefined,
-                style: props.draggable
-                  ? `cursor: ${dragging.value ? 'grabbing' : 'grab'}; user-select: none; touch-action: none`
-                  : undefined
+                ...styleProp(
+                  props.draggable
+                    ? `cursor: ${dragging.value ? 'grabbing' : 'grab'}; user-select: none; touch-action: none`
+                    : undefined
+                )
               },
               [
                 props.title || slots.title
@@ -764,7 +770,7 @@ export const Modal = defineComponent({
                 {
                   ...(forwardedAttrs as Record<string, unknown>),
                   class: mergedClass,
-                  style: finalStyle,
+                  ...styleProp(finalStyle),
                   role: 'dialog',
                   'aria-modal': 'true',
                   'aria-labelledby': ariaLabelledby,
@@ -791,7 +797,16 @@ export const Modal = defineComponent({
         ]
       )
 
-      return [anchor, renderVueOverlayOutlet(instanceId.value, renderedWrapper, portalTarget.value)]
+      return [
+        anchor,
+        renderVueOverlayOutlet(
+          instanceId.value,
+          renderedWrapper,
+          portalTarget.value,
+          false,
+          mounted
+        )
+      ]
     }
   }
 })

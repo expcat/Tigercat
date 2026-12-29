@@ -3,8 +3,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/vue'
-import { h } from 'vue'
+import { fireEvent, render, screen, within } from '@testing-library/vue'
+import { createSSRApp, h, nextTick } from 'vue'
+import { renderToString } from '@vue/server-renderer'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { CronEditor } from '@expcat/tigercat-vue/CronEditor'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -25,6 +26,36 @@ describe('CronEditor', () => {
 
     expect(screen.getByLabelText('Cron expression')).toHaveValue('0 12 * * 1')
     expect(screen.getByLabelText('Hour mode')).toHaveValue('specific')
+  })
+
+  it('adds the next run after hydration while preserving the focused editor and form value', async () => {
+    const app = createSSRApp(CronEditor, { defaultValue: '0 9 * * *', name: 'job' })
+    const warnHandler = vi.fn()
+    app.config.warnHandler = warnHandler
+    const container = document.createElement('div')
+    container.innerHTML = await renderToString(app)
+    const summary = container.querySelector('[data-tiger-cron-summary]')
+    const ruleSummary = 'Runs at minute 0, hour 9, every day, every month.'
+    expect(summary?.textContent).toBe(ruleSummary)
+
+    const input = within(container).getByLabelText('Cron expression')
+    document.body.append(container)
+    input.focus()
+    app.mount(container)
+    try {
+      expect(summary?.textContent).toBe(ruleSummary)
+      await nextTick()
+
+      expect(warnHandler).not.toHaveBeenCalled()
+      expect(container.querySelector('[data-tiger-cron-summary]')).toBe(summary)
+      expect(summary?.textContent).toContain(`${ruleSummary} Next `)
+      expect(input).toHaveFocus()
+      expect(input).toHaveValue('0 9 * * *')
+      expect(container.querySelector('input[name="job"]')).toHaveValue('0 9 * * *')
+    } finally {
+      app.unmount()
+      container.remove()
+    }
   })
 
   it('reseeds numeric sticky modes from compatible external token shapes', async () => {

@@ -25,7 +25,13 @@ export const TEST_GROUPS = Object.freeze([
 const FRAMEWORKS = new Set(['react', 'vue'])
 
 const FRAMEWORK_EXTRAS = {
-  basic: ['ButtonSpinnerLazy', 'ImagePreview.ssr', 'example-zh-cn-locale'],
+  basic: [
+    'ButtonSpinnerLazy',
+    'ImagePreview.ssr',
+    'example-zh-cn-locale',
+    'event-realm',
+    'style-prop'
+  ],
   form: [
     'custom-text',
     'useFormController',
@@ -36,6 +42,7 @@ const FRAMEWORK_EXTRAS = {
   ],
   feedback: [
     'Notification',
+    'escape-key-document',
     'focus-trap-rebind',
     'feedback-ssr',
     'overlay-positioning',
@@ -48,9 +55,14 @@ const FRAMEWORK_EXTRAS = {
   layout: ['Grid', 'LayoutSections'],
   navigation: ['Spotlight.ssr'],
   data: ['TableState', 'w9-data-components', 'w9-t02'],
-  charts: ['ChartSubComponents', 'useChartInteraction', 'useResponsiveChartSize'],
+  charts: [
+    'ChartSubComponents',
+    'useChartInteraction',
+    'useResponsiveChartSize',
+    'chart-hover-geometry'
+  ],
   advanced: ['DragEnhancements', 'useDrag'],
-  composite: ['useControlledState', 'w9-render-wire', 'w9-t07']
+  composite: ['useControlledState', 'w9-render-wire', 'w9-t07', 'emit-with-return']
 }
 
 const CORE_EXTRAS = {

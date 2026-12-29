@@ -2,7 +2,7 @@
 
 3.0 不向前兼容。本文只列从 2.x 调用点改到 3.0 要换的导入、prop，以及会改变默认结果的约定。组件的完整 props 在 `skills/tigercat`，示例在 `examples`。
 
-`tigercat migrate` 只改导入说明符和 `scripts/lib/public-components.mjs` 里的 `REMOVED_PUBLIC_NAMES` / `REMOVED_PUBLIC_NAMES_BY_PACKAGE`。它不改 props，运行时也不留旧名字。
+`tigercat migrate` 按 `scripts/lib/public-components.mjs` 里的 `REMOVED_IMPORT_SPECIFIERS`、`REMOVED_PUBLIC_NAMES`、`REMOVED_PUBLIC_NAMES_BY_PACKAGE` 和 `REMOVED_DATEPICKER_LOCALES` 改导入说明符与旧名称。无法自动迁移的旧日期声明会原样保留并逐条报告。它不改 props，运行时也不留旧名字。
 
 下面没有点名的公开组件，导入名和 prop 名与 2.x 相同。
 
@@ -274,7 +274,7 @@ Tooltip 气泡用 `--tiger-text` 作底、`--tiger-surface` 作字，圆角 `--t
 
 ## Tour
 
-只在打开和换步时把目标滚进视口一次。默认洞只是视觉。关掉后，非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。
+两端打开与换步时都把视区外目标滚入视区，嵌套滚动容器内的目标滚入容器；目标已在视区内时不动。正常关闭后回到打开前的窗口位置。打开时文档已被别的层锁住，则由最外层的锁归还位置，Tour 自己不记也不还原。默认洞只是视觉。关掉后，非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。
 
 ## Message / notification / LoadingBar
 

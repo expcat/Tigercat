@@ -5,6 +5,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  onUpdated,
   PropType,
   ref,
   watch
@@ -16,7 +17,6 @@ import {
   coerceClassValue,
   createProgrammaticScrollLock,
   createScrollSpyObserver,
-  createSectionScrollModel,
   createScrollSpyPayload,
   flattenScrollSpyItems,
   getInitialScrollSpyActiveKey,
@@ -41,6 +41,7 @@ import {
   type ScrollSpyKey,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export const ScrollSpy = defineComponent({
@@ -118,10 +119,29 @@ export const ScrollSpy = defineComponent({
       currentActiveKey.value === undefined ? '' : getScrollSpyKeyString(currentActiveKey.value)
     )
     const flatItems = computed(() => flattenScrollSpyItems(props.items))
+    const depthMap = computed(() => {
+      const map = new Map<string, number>()
+      for (const flat of flatItems.value) {
+        const key = getScrollSpyKeyString(flat.key)
+        if (!map.has(key)) map.set(key, flat.depth)
+      }
+      return map
+    })
     const hostRef = ref<HTMLElement | null>(null)
     let stopObserver: (() => void) | null = null
+    let boundContainer: Window | Element | null = null
+    let boundItems: ScrollSpyItem[] = []
+    let boundOffset = 0
+    let boundBounds = props.bounds
     const resolveContainer = () =>
       resolveScrollSpyContainer(props.getContainer, hostRef.value, props.items)
+    const resolveContainerDoc = () => {
+      const container = resolveContainer()
+      if (!container) return hostRef.value?.ownerDocument ?? null
+      return (container as Window).window === container
+        ? (container as Window).document
+        : ((container as HTMLElement).ownerDocument ?? null)
+    }
     const scrollLock = createProgrammaticScrollLock(() => resolveContainer())
 
     const emitActive = (item: ScrollSpyItem, source: ScrollSpyChangePayload['source']) => {
@@ -134,10 +154,15 @@ export const ScrollSpy = defineComponent({
       emit('change', item.key, item, payload)
     }
 
-    const setupObserver = () => {
+    const setupObserver = (container = resolveContainer()) => {
       stopObserver?.()
+      stopObserver = null
+      boundContainer = container
+      boundItems = props.items
+      boundOffset = offset.value
+      boundBounds = props.bounds
       stopObserver = createScrollSpyObserver(props.items, {
-        container: props.getContainer,
+        container,
         from: hostRef.value,
         offsetTop: offset.value,
         bounds: props.bounds,
@@ -148,12 +173,26 @@ export const ScrollSpy = defineComponent({
       })
     }
 
+    const syncObserver = () => {
+      const container = resolveContainer()
+      if (
+        stopObserver &&
+        container === boundContainer &&
+        boundItems === props.items &&
+        boundOffset === offset.value &&
+        boundBounds === props.bounds
+      ) {
+        return
+      }
+      setupObserver(container)
+    }
+
     const handleClick = (item: ScrollSpyItem, event: MouseEvent) => {
       if (item.disabled) {
         event.preventDefault()
         return
       }
-      if (!shouldActivateScrollSpyClick(item, event)) return
+      if (!shouldActivateScrollSpyClick(item, event, resolveContainerDoc())) return
 
       event.preventDefault()
       emit('click', item, event)
@@ -163,21 +202,12 @@ export const ScrollSpy = defineComponent({
     }
 
     onMounted(() => {
-      nextTick(() => setupObserver())
+      nextTick(syncObserver)
     })
 
-    watch(
-      [
-        () => props.items,
-        offset,
-        () => props.bounds,
-        () => {
-          const container = resolveContainer()
-          return container === window ? 'window' : container
-        }
-      ],
-      () => nextTick(() => setupObserver())
-    )
+    watch([() => props.items, offset, () => props.bounds], () => nextTick(syncObserver))
+
+    onUpdated(syncObserver)
 
     watch(
       () => [props.items, props.defaultActiveKey],
@@ -196,6 +226,8 @@ export const ScrollSpy = defineComponent({
 
     onBeforeUnmount(() => {
       stopObserver?.()
+      stopObserver = null
+      boundContainer = null
       scrollLock.dispose()
     })
 
@@ -206,9 +238,7 @@ export const ScrollSpy = defineComponent({
         items.map((item) => {
           const keyString = getScrollSpyKeyString(item.key)
           const isActive = keyString === activeKeyString.value
-          const depth =
-            flatItems.value.find((flat) => getScrollSpyKeyString(flat.key) === keyString)?.depth ??
-            0
+          const depth = depthMap.value.get(keyString) ?? 0
           const safeHref = resolveLinkHref(item.href, { disabled: item.disabled })
           const hasHref = Boolean(safeHref)
           const tag = hasHref ? 'a' : 'span'
@@ -235,10 +265,6 @@ export const ScrollSpy = defineComponent({
     return () => {
       const attrsRecord = attrs as Record<string, unknown>
       const activeItem = getScrollSpyItemByKey(props.items, currentActiveKey.value)
-      const sectionModel = createSectionScrollModel({
-        activeHref: activeItem?.href ?? '',
-        container: props.getContainer
-      })
       return h(
         'nav',
         {
@@ -248,14 +274,16 @@ export const ScrollSpy = defineComponent({
             getScrollSpyRootClasses(props.sticky, props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(
-            getScrollSpyRootStyle(props.sticky, offset.value),
-            attrsRecord.style,
-            props.style
+          ...styleProp(
+            mergeStyleValues(
+              getScrollSpyRootStyle(props.sticky, offset.value),
+              attrsRecord.style,
+              props.style
+            )
           ),
           'aria-label': props.ariaLabel ?? labels.value.ariaLabel,
-          'data-tiger-section-behavior': sectionScrollBehavior(sectionModel.reducedMotion),
-          'data-tiger-section-active': sectionModel.activeHref
+          'data-tiger-section-behavior': sectionScrollBehavior(),
+          'data-tiger-section-active': activeItem?.href ?? ''
         },
         renderItems(props.items)
       )

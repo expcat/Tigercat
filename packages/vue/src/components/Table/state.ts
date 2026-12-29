@@ -6,6 +6,15 @@ import {
   EMPTY_TABLE_HIDDEN_KEYS,
   EMPTY_TABLE_RECORDS,
   applyTableColumnOrder,
+  calculatePagination,
+  buildTableGroupBlocks,
+  getFixedColumnOffsets,
+  hasTableSelectionColumn,
+  paginateData,
+  resolveTableDisplayColumns,
+  resolveTablePaginationTotal,
+  resolveTableProcessedRows,
+  indexTableDataSource,
   commitTableCellEdit,
   freezeTableColumnWidths,
   getNextTableColumnFixed,
@@ -19,24 +28,45 @@ import {
   dragMoveAnnouncement,
   nextMultiSort,
   reorderByHandle,
-  resolveFormattedExportRows,
   toggleCollapsedKey,
   coerceTableEditValue,
   getTableCellValue,
   getTableSelectionState,
+  resolveTableColumnWidth,
   resolveTableExportRecords,
   resolveTableKeyList,
   resolveTableQueryPage,
   resolveTableRowKeys,
   resolveTableSelectLoadedKeys,
-  resolveTableView,
   shouldSkipTableLocalProcessing,
   tableRowKeyId,
   type TableColumn,
   type TableFixedPosition
 } from '@expcat/tigercat-core'
 import { downloadTableExport, exportTableData } from '@expcat/tigercat-core/utils/table-export'
+import { formatTableCsvColumns } from '../../../../core/src/internal/table-csv'
+import {
+  prepareTableData,
+  projectTableData,
+  type TablePipelineOps
+} from '../../../../core/src/internal/table-pipeline'
 import type { TableContext, TableEmitFn, TableInternalProps } from './types'
+
+const EMPTY_TABLE_COLUMN_WIDTHS: Record<string, number> = {}
+
+const tablePipelineOps: TablePipelineOps = {
+  indexTableDataSource,
+  resolveTableProcessedRows,
+  resolveTableDisplayColumns,
+  resolveTableRowKeys,
+  paginateData,
+  buildTableGroupBlocks,
+  resolveTablePaginationTotal,
+  calculatePagination,
+  getTableSelectionState,
+  hasTableSelectionColumn,
+  getFixedColumnOffsets
+}
 
 /**
  * Owns reactive state for Table. Submitters and the derived view live in core.
@@ -156,8 +186,9 @@ export function useTableState(
     isColumnFixedControlled.value ? (props.columnFixed ?? {}) : fixedOverrides.value
   )
 
+  const getRowKeyFn = computed(() => props.rowSelection?.getRowKey)
   const sourceRowKeys = computed(() =>
-    resolveTableRowKeys(sourceData.value, props.rowKey, props.rowSelection?.getRowKey)
+    resolveTableRowKeys(sourceData.value, props.rowKey, getRowKeyFn.value)
   )
 
   const multiSort = ref(props.sorts)
@@ -167,13 +198,7 @@ export function useTableState(
       multiSort.value = value
     }
   )
-  const widthMap = ref<Record<string, number>>({ ...(props.columnWidths ?? {}) })
-  watch(
-    () => props.columnWidths,
-    (value) => {
-      if (value) widthMap.value = { ...value }
-    }
-  )
+  const widthMap = computed(() => props.columnWidths ?? EMPTY_TABLE_COLUMN_WIDTHS)
   const collapsedGroups = ref<string[]>([...(props.collapsedGroupKeys ?? [])])
   watch(
     () => props.collapsedGroupKeys,
@@ -186,8 +211,9 @@ export function useTableState(
   const dragLive = ref('')
   const previousSelectionCount = ref<number | null>(null)
 
-  const view = computed(() =>
-    resolveTableView({
+  const skipLocalProcessing = computed(() => shouldSkipTableLocalProcessing(paginationMerged.value))
+  const prepared = computed(() =>
+    prepareTableData(tablePipelineOps, {
       columns: props.columns,
       dataSource: sourceData.value,
       hiddenColumnKeys: hiddenColumnKeys.value,
@@ -198,20 +224,27 @@ export function useTableState(
       filterMode: props.filterMode,
       advancedFilterRules: props.advancedFilterRules ?? EMPTY_TABLE_FILTER_RULES,
       groupBy: props.groupBy,
+      skipLocalProcessing: skipLocalProcessing.value,
+      rowKey: props.rowKey,
+      getRowKey: getRowKeyFn.value,
+      sourceRowKeys: sourceRowKeys.value,
+      sortLocale: sortLocale?.value,
+      sorts: multiSort.value
+    })
+  )
+  const view = computed(() =>
+    projectTableData(tablePipelineOps, {
+      prepared: prepared.value,
       pagination: paginationMerged.value,
       currentPage: currentPage.value,
       currentPageSize: currentPageSize.value,
-      rowKey: props.rowKey,
-      getRowKey: props.rowSelection?.getRowKey,
-      sourceRowKeys: sourceRowKeys.value,
       rowSelection: props.rowSelection,
       expandable: props.expandable,
       selectedRowKeys: selectedRowKeys.value,
+      columnWidths: widthMap.value,
       measuredColumnWidths: measuredColumnWidths.value,
       containerWidth: containerSize?.value.width,
-      sortLocale: sortLocale?.value,
-      rowDraggable: props.rowDraggable,
-      sorts: multiSort.value
+      rowDraggable: props.rowDraggable
     })
   )
 
@@ -250,7 +283,8 @@ export function useTableState(
       frozenColumnWidths.value = freezeTableColumnWidths(
         displayColumns.value,
         measuredColumnWidths.value,
-        frozenColumnWidths.value
+        frozenColumnWidths.value,
+        widthMap.value
       )
     },
     { immediate: true }
@@ -521,40 +555,19 @@ export function useTableState(
   }
 
   function handleExport() {
-    const formatted = resolveFormattedExportRows({
-      scope:
-        props.exportScope === 'page'
-          ? 'page'
-          : props.exportScope === 'selected'
-            ? 'selected'
-            : 'all',
-      pageRecords: paginatedData.value as Record<string, unknown>[],
-      processedRecords: processedData.value,
-      processedKeys: processedRowKeys.value,
-      selectedKeys: selectedRowKeys.value,
-      columns: displayColumns.value
-    })
-    const rows = resolveTableExportRecords({
+    const options = {
       scope: props.exportScope,
       pageRecords: paginatedData.value,
       processedRecords: processedData.value,
       processedKeys: processedRowKeys.value,
       selectedKeys: selectedRowKeys.value
-    })
-    if (displayColumns.value.some((column) => column.cellFormatter)) {
-      const formattedRecords = formatted.rows.map((row) => {
-        const record: Record<string, unknown> = {}
-        displayColumns.value.forEach((column, index) => {
-          record[column.dataKey || column.key] = row[index] ?? ''
-        })
-        return record
-      })
-      const content = exportTableData(displayColumns.value, formattedRecords)
-      downloadTableExport(content, props.exportFilename)
-      emit('export', content)
-      return
     }
-    const content = exportTableData(displayColumns.value, rows)
+    const columns = displayColumns.value
+    const formatColumns = columns.some((column) => column.cellFormatter)
+    const rows = resolveTableExportRecords(options)
+    const content = formatColumns
+      ? exportTableData(...formatTableCsvColumns(columns, rows))
+      : exportTableData(columns, rows)
     downloadTableExport(content, props.exportFilename)
     emit('export', content)
   }
@@ -570,12 +583,6 @@ export function useTableState(
     multiSort.value = next
     emit('update:sorts', next)
     emit('sort-change', next[0] ?? null)
-  }
-
-  function applyColumnWidth(key: string, width: number) {
-    widthMap.value = { ...widthMap.value, [key]: width }
-    measuredColumnWidths.value = { ...measuredColumnWidths.value, [key]: width }
-    emit('update:columnWidths', widthMap.value)
   }
 
   function toggleGroup(key: string) {
@@ -641,6 +648,14 @@ export function useTableState(
     displayColumns,
     fixedColumnsInfo,
     frozenColumnWidths,
+    columnWidth: (column) =>
+      resolveTableColumnWidth(
+        column,
+        props.columnLockable || fixedColumnsInfo.value.hasFixedColumns
+          ? frozenColumnWidths.value
+          : undefined,
+        widthMap.value
+      ),
     columnByKey,
     processedData,
     paginatedData,
@@ -687,7 +702,6 @@ export function useTableState(
     handleRowDragStart,
     handleRowDrop,
     applyMultiSort,
-    applyColumnWidth,
     toggleGroup,
     replaceSelectedKeys,
     multiSort,

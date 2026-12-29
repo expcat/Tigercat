@@ -9,6 +9,7 @@ import {
   toActivityTimelineItems,
   type ActivityItem
 } from '@expcat/tigercat-core'
+import { activityDateGroupZone } from '../../packages/core/src/internal/activity-feed-dates'
 
 const items: ActivityItem[] = [
   { id: 1, title: 'One' },
@@ -41,5 +42,28 @@ describe('activity-feed-utils groups', () => {
     const items = [{ time: '2024-05-02T20:00:00.000Z', title: 'Evening' }]
     expect(groupActivityByDate(items, 'UTC')).toEqual([{ title: '2024-05-02', items }])
     expect(groupActivityByDate(items, 'Asia/Shanghai')[0]?.title).toBe('2024-05-03')
+  })
+})
+
+describe('activityDateGroupZone', () => {
+  it('keeps a valid explicit zone before and after mount', () => {
+    expect(activityDateGroupZone('Asia/Shanghai', null)).toBe('Asia/Shanghai')
+    expect(activityDateGroupZone('UTC', 'America/New_York')).toBe('UTC')
+  })
+
+  it('buckets an omitted zone by UTC on the first render', () => {
+    expect(activityDateGroupZone(undefined, null)).toBe('UTC')
+    expect(activityDateGroupZone(null, null)).toBe('UTC')
+    expect(activityDateGroupZone('', null)).toBe('UTC')
+  })
+
+  it('follows the browser zone after mount only for an omitted zone', () => {
+    expect(activityDateGroupZone(undefined, 'America/New_York')).toBe('America/New_York')
+    expect(activityDateGroupZone('Mars/Olympus', 'America/New_York')).toBe('UTC')
+    expect(activityDateGroupZone('Mars/Olympus', null)).toBe('UTC')
+  })
+
+  it('falls back to UTC when the resolved browser zone is invalid', () => {
+    expect(activityDateGroupZone(undefined, 'Mars/Olympus')).toBe('UTC')
   })
 })

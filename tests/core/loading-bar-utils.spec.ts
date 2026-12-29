@@ -2,18 +2,20 @@
  * @vitest-environment node
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import {
+  createLoadingBarController,
+  DEFAULT_LOADING_BAR_COLOR,
+  DEFAULT_LOADING_BAR_HEIGHT,
+  getLoadingBarContainerClasses,
+  getLoadingBarFillClasses,
+  getLoadingBarFillStyle
+} from '@expcat/tigercat-core'
 import {
   clampLoadingBarPercentage,
   createInitialLoadingBarState,
-  createLoadingBarController,
   DEFAULT_LOADING_BAR_ARIA_LABEL,
-  DEFAULT_LOADING_BAR_COLOR,
-  DEFAULT_LOADING_BAR_HEIGHT,
   getLoadingBarColorClasses,
-  getLoadingBarContainerClasses,
-  getLoadingBarFillClasses,
-  getLoadingBarFillStyle,
   LOADING_BAR_FINISH_HIDE_DELAY_MS,
   LOADING_BAR_MAX_TRICKLE_PERCENTAGE,
   LOADING_BAR_START_PERCENTAGE,
@@ -24,7 +26,7 @@ import {
   resolveLoadingBarFillColor,
   resolveLoadingBarHeight,
   resolveLoadingBarMountTarget
-} from '@expcat/tigercat-core'
+} from '../../packages/core/src/utils/loading-bar-utils'
 
 describe('loading-bar-utils', () => {
   describe('resolvers', () => {

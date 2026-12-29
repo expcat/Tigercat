@@ -2,6 +2,7 @@ import {
   defineComponent,
   computed,
   ref,
+  shallowRef,
   provide,
   inject,
   PropType,
@@ -12,6 +13,7 @@ import {
   VNode,
   cloneVNode,
   watch,
+  watchSyncEffect,
   useId,
   type ComputedRef
 } from 'vue'
@@ -34,7 +36,6 @@ import {
   getContextMenuSubKeys,
   getContextMenuSubPlacement,
   getOverlayTriggerAria,
-  type ContextMenuVirtualReference,
   CONTEXT_MENU_ENTER_CLASS,
   CONTEXT_MENU_SUB_HIDE_DELAY_MS,
   CONTEXT_MENU_SUB_CHEVRON_PATH,
@@ -50,8 +51,6 @@ import {
   POPUP_MENU_SUBMENU_SURFACE_CLASSES,
   nextPopupMenuCheck,
   getNavLabels,
-  createTypeaheadHighlight,
-  markTypeaheadMatch,
   type PopupMenuItem,
   type PopupMenuCheckChange,
   handleMenuNavigation,
@@ -61,6 +60,10 @@ import {
   type ContextMenuPoint,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { captureContextMenuFocus } from '../../../core/src/internal/context-menu-focus'
+import { isPanelWithinClippingBounds } from '../../../core/src/internal/inline-submenu'
+import { usePopupMenuTypeahead } from '../utils/use-popup-menu-typeahead'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 import type {
@@ -74,7 +77,9 @@ import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-
 
 export interface VueContextMenuMenuProps extends CoreContextMenuMenuProps {}
 
-export const ContextMenuMenu = defineComponent({
+// PURE on each component in this file lets a bundle drop the ones it does not import.
+// An imported component is unchanged, because defineComponent returns the options object as is.
+export const ContextMenuMenu = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuMenu',
   inheritAttrs: false,
   props: {
@@ -113,7 +118,7 @@ export const ContextMenuMenu = defineComponent({
             coerceClassValue(attrsClass)
           ),
           role: 'menu',
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         slots.default?.()
       )
@@ -132,7 +137,7 @@ export interface ContextMenuContext {
 
 export type VueContextMenuItemProps = CoreContextMenuItemProps
 
-export const ContextMenuItem = defineComponent({
+export const ContextMenuItem = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuItem',
   inheritAttrs: false,
   props: {
@@ -210,7 +215,7 @@ export const ContextMenuItem = defineComponent({
           'aria-disabled': props.disabled || undefined,
           disabled: isLink ? undefined : props.disabled,
           onClick: handleClick,
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         slots.default?.()
       )
@@ -220,7 +225,7 @@ export const ContextMenuItem = defineComponent({
 
 export interface VueContextMenuSubProps extends CoreContextMenuSubProps {}
 
-export const ContextMenuSub = defineComponent({
+export const ContextMenuSub = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuSub',
   inheritAttrs: false,
   props: {
@@ -325,16 +330,46 @@ export const ContextMenuSub = defineComponent({
 
     const focusChildOnOpen = ref(false)
 
+    onBeforeUnmount(() => {
+      focusChildOnOpen.value = false
+    })
+
+    const panelInBounds = ref(false)
+    watch(
+      [
+        portalEnabled,
+        isExpanded,
+        () => overlay.positioned.value,
+        () => overlay.floatingStyles.value
+      ],
+      () => {
+        const style = overlay.floatingStyles.value
+        panelInBounds.value = Boolean(
+          !portalEnabled.value &&
+          isExpanded.value &&
+          overlay.positioned.value &&
+          style.visibility === 'hidden' &&
+          popupRef.value &&
+          isPanelWithinClippingBounds(popupRef.value)
+        )
+      },
+      { flush: 'post', immediate: true }
+    )
+
     const focusOpenChild = () => {
       const popup = popupRef.value
-      if (!focusChildOnOpen.value || !popup) return
-      if (!overlay.positioned.value || overlay.referenceHidden.value) return
+      if (!focusChildOnOpen.value || !popup || !overlay.positioned.value) return
+      if (overlay.referenceHidden.value && !panelInBounds.value) return
+      if (popup.style.visibility === 'hidden') {
+        nextTick(focusOpenChild)
+        return
+      }
       focusChildOnOpen.value = false
       focusFirstMenuItem(popup)
     }
 
     watch(
-      [() => overlay.positioned.value, () => overlay.referenceHidden.value],
+      [() => overlay.positioned.value, () => overlay.referenceHidden.value, panelInBounds],
       () => {
         focusOpenChild()
       },
@@ -374,7 +409,10 @@ export const ContextMenuSub = defineComponent({
       }
     }
 
+    const handleTypeahead = usePopupMenuTypeahead()
     const handlePopupKeyDown = (event: KeyboardEvent) => {
+      // Inline declarative submenus previously delegated typeahead to the root.
+      if (!portalEnabled.value && handleTypeahead(event)) return
       if (popupRef.value) {
         handleMenuNavigation(popupRef.value, event)
       }
@@ -400,6 +438,13 @@ export const ContextMenuSub = defineComponent({
     }
 
     const mergedStyle = computed(() => mergeStyleValues(attrsStyle, props.style))
+
+    const menuPopupStyle = computed(() => {
+      const style = overlay.floatingStyles.value
+      return !portalEnabled.value && overlay.positioned.value && panelInBounds.value
+        ? { ...style, visibility: 'visible' as const }
+        : style
+    })
 
     const popupClasses = computed(() =>
       classNames(overlay.floatingClasses.value, CONTEXT_MENU_ENTER_CLASS)
@@ -428,7 +473,7 @@ export const ContextMenuSub = defineComponent({
             props.className,
             coerceClassValue(attrsClass)
           ),
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: 'menuitem',
           tabindex: -1,
           'aria-haspopup': 'menu',
@@ -485,7 +530,7 @@ export const ContextMenuSub = defineComponent({
         {
           ref: popupRef,
           class: popupClasses.value,
-          style: overlay.floatingStyles.value,
+          style: menuPopupStyle.value,
           'data-positioned': overlay.positioned.value,
           'data-tiger-context-menu-sub': '',
           onMouseenter: handleMouseEnter,
@@ -531,7 +576,7 @@ export const ContextMenuSub = defineComponent({
  * Schema popup branch. Each nesting level owns its open key so opening a
  * nested submenu keeps its ancestors open and closes only its siblings.
  */
-const ContextMenuPopupBranch = defineComponent({
+const ContextMenuPopupBranch = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenuPopupBranch',
   props: {
     entries: { type: Array as PropType<PopupMenuItem[]>, required: true },
@@ -548,16 +593,7 @@ const ContextMenuPopupBranch = defineComponent({
     const tigerConfig = useTigerConfig()
     const openKey = ref<string | number | null>(null)
     const submenuRef = ref<HTMLElement | null>(null)
-    const focusSubmenuOnOpen = ref(false)
-
-    watch(openKey, () => {
-      if (!focusSubmenuOnOpen.value) return
-      focusSubmenuOnOpen.value = false
-      nextTick(() => {
-        const menu = submenuRef.value
-        if (menu) focusFirstMenuItem(menu)
-      })
-    })
+    const handleTypeahead = usePopupMenuTypeahead({ openKey })
 
     return (): VNode[] =>
       props.entries.map((item) => {
@@ -577,8 +613,16 @@ const ContextMenuPopupBranch = defineComponent({
           let trigger: HTMLElement | null = null
           const openSubmenu = (focusChild: boolean) => {
             if (item.disabled) return
-            if (focusChild) focusSubmenuOnOpen.value = true
-            openKey.value = item.key
+            const key = item.key
+            openKey.value = key
+            if (!focusChild) return
+
+            const focusChildItem = () => {
+              const menu = submenuRef.value
+              if (openKey.value === key && menu) focusFirstMenuItem(menu)
+            }
+            if (expanded && submenuRef.value) focusChildItem()
+            else nextTick(focusChildItem)
           }
           return h(
             'div',
@@ -637,6 +681,7 @@ const ContextMenuPopupBranch = defineComponent({
                           trigger?.focus()
                           return
                         }
+                        if (handleTypeahead(event)) return
                         if (handleMenuNavigation(event.currentTarget as HTMLElement, event)) {
                           event.stopPropagation()
                         }
@@ -716,7 +761,7 @@ export interface VueContextMenuProps extends CoreContextMenuProps {
 
 export type ContextMenuProps = VueContextMenuProps
 
-export const ContextMenu = defineComponent({
+export const ContextMenu = /* @__PURE__ */ defineComponent({
   name: 'TigerContextMenu',
   inheritAttrs: false,
   props: {
@@ -768,10 +813,6 @@ export const ContextMenu = defineComponent({
     const attrsClass = (attrsRecord as { class?: unknown }).class
     const attrsStyle = (attrsRecord as { style?: unknown }).style
 
-    onMounted(() => {
-      if (currentVisible.value) ensurePoint()
-    })
-
     const menuId = `tiger-context-menu-${useId()}`
     const previousActiveElement = ref<HTMLElement | null>(null)
     const internalVisible = ref(props.defaultOpen)
@@ -784,12 +825,13 @@ export const ContextMenu = defineComponent({
     const floatingRef = ref<HTMLElement | null>(null)
     const point = ref<ContextMenuPoint>({ x: 0, y: 0 })
     const pointRevision = computed(() => `${point.value.x},${point.value.y}`)
-    const virtualReference = createContextMenuVirtualReference(
-      point.value,
-      typeof document === 'undefined' ? null : document.documentElement
-    ) as ContextMenuVirtualReference
-    const positionReferenceRef = ref<ContextMenuVirtualReference | null>(virtualReference)
-    watch(point, (next) => virtualReference.setPoint(next), { deep: true })
+    const positionReferenceRef = shallowRef(createContextMenuVirtualReference(point.value))
+    // Bind the point to the trigger's viewport before useVueAnchoredOverlay subscribes.
+    watchSyncEffect(() => {
+      const doc = triggerRef.value?.ownerDocument ?? containerRef.value?.ownerDocument
+      positionReferenceRef.value.setPoint(point.value)
+      positionReferenceRef.value.contextElement = doc?.documentElement
+    })
     const hasExplicitPoint = ref(false)
 
     const setVisible = (visible: boolean) => {
@@ -808,27 +850,24 @@ export const ContextMenu = defineComponent({
       }
     }
 
-    const ensurePoint = () => {
-      if (hasExplicitPoint.value) return
-      point.value = getContextMenuOpenPoint(null, triggerRef.value)
+    const handleVisibleChange = (visible: boolean) => {
+      if (!visible || !isBrowser()) return
+      previousActiveElement.value = captureContextMenuFocus(captureActiveElement, triggerRef.value)
+      if (!hasExplicitPoint.value) {
+        point.value = getContextMenuOpenPoint(null, triggerRef.value)
+      }
+      nextTick(() => {
+        requestAnimationFrame(() => {
+          if (currentVisible.value && floatingRef.value) {
+            focusFirstMenuItem(floatingRef.value)
+          }
+        })
+      })
     }
 
-    watch(
-      currentVisible,
-      (visible) => {
-        if (!visible || !isBrowser()) return
-        previousActiveElement.value = captureActiveElement()
-        ensurePoint()
-        nextTick(() => {
-          requestAnimationFrame(() => {
-            if (currentVisible.value && floatingRef.value) {
-              focusFirstMenuItem(floatingRef.value)
-            }
-          })
-        })
-      },
-      { immediate: true }
-    )
+    // An initially open menu needs the mounted trigger to identify its document.
+    onMounted(() => handleVisibleChange(currentVisible.value))
+    watch(currentVisible, handleVisibleChange)
 
     const handleItemClick = () => {
       if (props.closeOnClick) setVisible(false)
@@ -853,7 +892,7 @@ export const ContextMenu = defineComponent({
       openAt(getContextMenuOpenPoint(null, triggerRef.value))
     }
 
-    const typeahead = createTypeaheadHighlight()
+    const handleTypeahead = usePopupMenuTypeahead()
 
     const handleMenuKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') {
@@ -861,21 +900,7 @@ export const ContextMenu = defineComponent({
         return
       }
       if (!floatingRef.value) return
-      const nodes = Array.from(
-        floatingRef.value.querySelectorAll<HTMLElement>('[role^="menuitem"]')
-      )
-      const highlight = typeahead.push(
-        event.key,
-        nodes.map((node) => node.textContent ?? ''),
-        -1,
-        nodes.map((node) => node.getAttribute('aria-disabled') === 'true')
-      )
-      if (highlight && highlight.index >= 0) {
-        event.preventDefault()
-        markTypeaheadMatch(nodes, highlight.index)
-        nodes[highlight.index]?.focus()
-        return
-      }
+      if (handleTypeahead(event)) return
       handleMenuNavigation(floatingRef.value, event)
     }
 
@@ -924,12 +949,16 @@ export const ContextMenu = defineComponent({
       let menuNode: VNode | null = null
 
       if (props.items && props.items.length > 0 && !menuNode) {
-        menuNode = h(ContextMenuMenu, {}, () =>
-          h(ContextMenuPopupBranch, {
-            entries: props.items ?? [],
-            onCheck: (change: PopupMenuCheckChange) => emit('check', change),
-            onClose: handleItemClick
-          })
+        // Clipping inline submenus scrolls the menu on focus and retriggers hover on close.
+        menuNode = h(
+          ContextMenuMenu,
+          { className: 'has-[[data-tiger-popup-submenu]]:overflow-visible' },
+          () =>
+            h(ContextMenuPopupBranch, {
+              entries: props.items ?? [],
+              onCheck: (change: PopupMenuCheckChange) => emit('check', change),
+              onClose: handleItemClick
+            })
         )
       }
 
@@ -999,7 +1028,7 @@ export const ContextMenu = defineComponent({
           ...restAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         [trigger, menu]
       )

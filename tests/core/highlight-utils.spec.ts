@@ -6,20 +6,22 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_HIGHLIGHT_CASE_SENSITIVE,
   DEFAULT_HIGHLIGHT_GLOBAL,
-  escapeHighlightKeyword,
   findHighlightRanges,
   getHighlightMarkClasses,
   getHighlightRootClasses,
   getHighlightSegments,
   highlightMarkClasses,
   highlightRootClasses,
-  mergeHighlightRanges,
-  normalizeHighlightKeywords,
-  resolveHighlightCaseSensitive,
-  resolveHighlightGlobal,
   resolveHighlightText,
   sliceTextByHighlightRanges
 } from '@expcat/tigercat-core'
+import {
+  escapeHighlightKeyword,
+  mergeHighlightRanges,
+  normalizeHighlightKeywords,
+  resolveHighlightCaseSensitive,
+  resolveHighlightGlobal
+} from '../../packages/core/src/utils/highlight-utils'
 
 describe('highlight-utils', () => {
   describe('escapeHighlightKeyword', () => {

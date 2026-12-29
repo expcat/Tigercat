@@ -763,15 +763,11 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
       }),
     [actions, buttonPolicy, addsignPositions, stepLabels, isStarter, viewerRole]
   )
-  const sortedActions = useMemo(
-    () => sortWorkflowActionBarItems(resolvedActions),
-    [resolvedActions]
-  )
   const derivedReturnTargets = useMemo(
     () => (returnTargets !== undefined ? returnTargets : listWorkflowReturnTargets(steps)),
     [returnTargets, steps]
   )
-  const showActionBar = shouldShowWorkflowActions(steps, sortedActions, showActions)
+  const showActionBar = shouldShowWorkflowActions(steps, resolvedActions, showActions)
   const rootClasses = useMemo(() => classNames(workflowTimelineRootClasses, className), [className])
 
   const handleRenderItem = (item: TimelineItem, index: number) => {
@@ -781,12 +777,12 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
   }
 
   const actionBar =
-    showActionBar && sortedActions.length > 0 ? (
+    showActionBar && resolvedActions.length > 0 ? (
       renderActions ? (
-        renderActions(sortedActions)
+        renderActions(sortWorkflowActionBarItems(resolvedActions))
       ) : (
         <WorkflowActionBar
-          items={sortedActions}
+          items={resolvedActions}
           buttonPolicy={buttonPolicy}
           confirm={confirm}
           commentInput={commentInput}

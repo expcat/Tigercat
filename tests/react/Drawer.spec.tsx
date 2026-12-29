@@ -86,10 +86,38 @@ describe('Drawer', () => {
     expect(dialog).toHaveStyle({ width: '80px' })
     expect(separator).toHaveAttribute('aria-valuenow', '80')
     fireEvent.pointerMove(window, { clientX: 0 })
-    fireEvent.pointerUp(window)
+    fireEvent.pointerMove(window, { clientX: 125 })
+    fireEvent.pointerUp(window, { clientX: 60 })
     expect(dialog).toHaveStyle({ width: '110px' })
     expect(separator).toHaveAttribute('aria-valuenow', '110')
     expect(separator).toHaveAttribute('aria-valuemax', '110')
+  })
+
+  it('stops consuming resize moves after pointer cancellation or unmount', () => {
+    const { unmount } = render(<Drawer open resizable width={320} fullscreenOnMobile={false} />)
+    const dialog = screen.getByRole('dialog')
+    Object.defineProperty(dialog, 'offsetWidth', { configurable: true, value: 320 })
+    const separator = screen.getByRole('separator')
+    const down = { button: 0, pointerId: 1, clientX: 800 }
+
+    fireEvent.pointerDown(separator, down)
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 780 })
+    fireEvent.pointerCancel(window, { pointerId: 1 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 730 })
+    expect(dialog).toHaveStyle({ width: '340px' })
+    expect(separator).toHaveAttribute('aria-valuenow', '340')
+
+    // Once the panel is gone, a coordinate read reveals a stale drag listener.
+    const move = new PointerEvent('pointermove', { pointerId: 1 })
+    const readX = vi.fn(() => 780)
+    Object.defineProperty(move, 'clientX', { get: readX })
+    fireEvent.pointerDown(separator, down)
+    fireEvent(window, move)
+    expect(dialog).toHaveStyle({ width: '360px' })
+    unmount()
+    readX.mockClear()
+    fireEvent(window, move)
+    expect(readX).not.toHaveBeenCalled()
   })
 
   it('resizes to the new viewport limit during an active drag', () => {
@@ -607,6 +635,23 @@ describe('Drawer', () => {
 
     rerender(<Drawer open />)
     await expectNoA11yViolations(screen.getByRole('dialog'))
+  })
+
+  it('updates the push and mask when another drawer opens and closes independently', () => {
+    render(<Drawer open title="Lower" />)
+    const lower = screen.getByRole('dialog', { name: 'Lower' })
+    const masks = () => document.querySelectorAll('[data-tiger-drawer-mask]')
+    expect(masks()).toHaveLength(1)
+
+    const upper = render(<Drawer open title="Upper" />)
+    expect(lower.style.transform).toBe('translate(-180px, 0px)')
+    expect(masks()).toHaveLength(1)
+    expect(lower.parentElement).not.toContainElement(masks()[0])
+
+    upper.rerender(<Drawer open={false} title="Upper" />)
+    expect(lower.style.transform).toBe('')
+    expect(masks()).toHaveLength(1)
+    expect(lower.parentElement).toContainElement(masks()[0])
   })
 
   it('closes a nested drawer before the outer drawer on Escape', async () => {

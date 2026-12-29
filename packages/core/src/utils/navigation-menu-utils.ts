@@ -144,21 +144,6 @@ export function getNavigationMenuBarItems(container: HTMLElement): HTMLElement[]
 }
 
 /**
- * Initialise roving tabindex on a menubar. Prefer the existing tab stop.
- * Frameworks should set `tabIndex` from `tabStopValue` and only call this
- * when that value is still empty.
- */
-export function initNavigationMenuRovingTabIndex(root: HTMLElement): HTMLElement | null {
-  const items = getNavigationMenuBarItems(root)
-  if (items.length === 0) return null
-  const active = items.find((el) => el.tabIndex === 0) ?? items[0]
-  items.forEach((el) => {
-    el.tabIndex = el === active ? 0 : -1
-  })
-  return active
-}
-
-/**
  * Get navigation menu root container classes
  */
 export function getNavigationMenuClasses(): string {

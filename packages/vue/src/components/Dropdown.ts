@@ -34,8 +34,6 @@ import {
   nextPopupMenuCheck,
   getContextMenuSubKeys,
   getContextMenuSubPlacement,
-  createTypeaheadHighlight,
-  markTypeaheadMatch,
   getNavLabels,
   DROPDOWN_CHEVRON_PATH,
   DROPDOWN_ENTER_CLASS,
@@ -51,6 +49,7 @@ import {
   type DropdownTrigger,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 import type {
@@ -60,12 +59,17 @@ import type {
   PopupMenuCheckChange,
   PopupMenuItem
 } from '@expcat/tigercat-core'
+import { restoreDropdownFocus } from '../../../core/src/internal/dropdown-focus'
+import { isPanelWithinClippingBounds } from '../../../core/src/internal/inline-submenu'
+import { usePopupMenuTypeahead } from '../utils/use-popup-menu-typeahead'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { assignOverlayTriggerRef, renderOverlayTrigger } from '../utils/overlay-trigger'
 
 export interface VueDropdownMenuProps extends CoreDropdownMenuProps {}
 
-export const DropdownMenu = defineComponent({
+// PURE on each component in this file lets a bundle drop the ones it does not import.
+// An imported component is unchanged, because defineComponent returns the options object as is.
+export const DropdownMenu = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdownMenu',
   inheritAttrs: false,
   props: {
@@ -105,7 +109,7 @@ export const DropdownMenu = defineComponent({
           ),
           role: 'menu',
           'data-tiger-dropdown-menu': '',
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         slots.default?.()
       )
@@ -123,7 +127,7 @@ export interface DropdownContext {
 
 export type VueDropdownItemProps = CoreDropdownItemProps
 
-export const DropdownItem = defineComponent({
+export const DropdownItem = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdownItem',
   inheritAttrs: false,
   props: {
@@ -244,7 +248,7 @@ export const DropdownItem = defineComponent({
             handleKeyDown(event)
             callUnknownEventHandler(restAttrs.onKeydown, event)
           },
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         [
           slots.default?.(),
@@ -332,7 +336,7 @@ function renderPopupItems(
 
 export type DropdownProps = VueDropdownProps
 
-export const Dropdown = defineComponent({
+export const Dropdown = /* @__PURE__ */ defineComponent({
   name: 'TigerDropdown',
   inheritAttrs: false,
   props: {
@@ -418,7 +422,7 @@ export const Dropdown = defineComponent({
       }
     })
 
-    const setVisible = (visible: boolean) => {
+    const setVisible = (visible: boolean, escape = false) => {
       if (props.disabled && visible) return
 
       if (visible && !currentVisible.value) {
@@ -436,7 +440,12 @@ export const Dropdown = defineComponent({
       hoverController.cancel()
       if (!skipRestore.value) {
         skipRestore.value = true
-        restoreFocus(previousActiveElement.value)
+        restoreDropdownFocus(
+          restoreFocus,
+          previousActiveElement.value,
+          escape ? floatingRef.value : null,
+          triggerRef.value
+        )
       }
       previousActiveElement.value = null
       skipRestore.value = false
@@ -507,7 +516,7 @@ export const Dropdown = defineComponent({
       }
     }
 
-    const typeahead = createTypeaheadHighlight()
+    const handleTypeahead = usePopupMenuTypeahead({ stopPropagation: true })
 
     const handleMenuKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') {
@@ -526,27 +535,12 @@ export const Dropdown = defineComponent({
           event.preventDefault()
           event.stopPropagation()
           skipRestore.value = false
-          setVisible(false)
+          setVisible(false, event.key === 'Escape')
           return
         }
       }
       if (!floatingRef.value) return
-      const nodes = Array.from(
-        floatingRef.value.querySelectorAll<HTMLElement>('[role^="menuitem"]')
-      )
-      const highlight = typeahead.push(
-        event.key,
-        nodes.map((node) => node.textContent ?? ''),
-        -1,
-        nodes.map((node) => node.getAttribute('aria-disabled') === 'true')
-      )
-      if (highlight && highlight.index >= 0) {
-        event.preventDefault()
-        event.stopPropagation()
-        markTypeaheadMatch(nodes, highlight.index)
-        nodes[highlight.index]?.focus()
-        return
-      }
+      if (handleTypeahead(event)) return
       handleMenuNavigation(floatingRef.value, event)
     }
 
@@ -561,9 +555,9 @@ export const Dropdown = defineComponent({
       containerRef,
       dismissOnOutside: true,
       dismissOnEscape: true,
-      onDismiss: () => {
+      onDismiss: (reason) => {
         skipRestore.value = false
-        setVisible(false)
+        setVisible(false, reason === 'escape')
       }
     })
 
@@ -588,6 +582,20 @@ export const Dropdown = defineComponent({
     const menuWrapperClasses = computed(() =>
       classNames(overlay.floatingClasses.value, DROPDOWN_ENTER_CLASS)
     )
+    const menuWrapperStyle = computed(() => {
+      const style = overlay.floatingStyles.value
+      if (
+        parentMenu &&
+        !props.portal &&
+        overlay.positioned.value &&
+        style.visibility === 'hidden' &&
+        floatingRef.value &&
+        isPanelWithinClippingBounds(floatingRef.value)
+      ) {
+        return { ...style, visibility: 'visible' as const }
+      }
+      return style
+    })
 
     const dropdownContext = reactive<DropdownContext>({
       closeOnClick: props.closeOnClick,
@@ -702,7 +710,7 @@ export const Dropdown = defineComponent({
               {
                 ref: floatingRef,
                 class: menuWrapperClasses.value,
-                style: overlay.floatingStyles.value,
+                style: menuWrapperStyle.value,
                 'data-positioned': overlay.positioned.value,
                 'data-tiger-dropdown-menu': '',
                 onMouseenter: handleMouseEnter,
@@ -739,7 +747,7 @@ export const Dropdown = defineComponent({
             props.className,
             coerceClassValue(attrsClass)
           ),
-          style: mergedStyle.value
+          ...styleProp(mergedStyle.value)
         },
         [trigger, menu]
       )

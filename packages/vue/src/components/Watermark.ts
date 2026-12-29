@@ -15,6 +15,7 @@ import {
   type WatermarkRenderController,
   type WatermarkFont
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueWatermarkProps {
   content?: string | string[]
@@ -153,7 +154,7 @@ export const Watermark = defineComponent({
             props.className,
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style)
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style))
         },
         [
           slots.default?.(),

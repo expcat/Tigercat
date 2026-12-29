@@ -124,9 +124,15 @@ export const Signature = forwardRef<SignatureRef, SignatureProps>(function Signa
     () =>
       getSignatureLabels(mergedLocale, {
         ...labelsOverride,
-        ariaLabel: ariaLabel?.trim() || labelsOverride?.ariaLabel,
-        undoText: undoText?.trim() || labelsOverride?.undoText,
-        clearText: clearText?.trim()
+        ariaLabel:
+          ariaLabel?.trim() ||
+          (labelsOverride?.ariaLabel?.trim() ? labelsOverride.ariaLabel : undefined),
+        undoText:
+          undoText?.trim() ||
+          (labelsOverride?.undoText?.trim() ? labelsOverride.undoText : undefined),
+        clearText:
+          clearText?.trim() ||
+          (labelsOverride?.clearText?.trim() ? labelsOverride.clearText : undefined)
       }),
     [ariaLabel, clearText, labelsOverride, mergedLocale, undoText]
   )
@@ -369,6 +375,11 @@ export const Signature = forwardRef<SignatureRef, SignatureProps>(function Signa
         if (payload.cancelled) {
           dropActiveStroke(pointerId)
           return
+        }
+        const point = getPoint(payload.currentX, payload.currentY)
+        const last = sessionRef.current.activeStroke?.points.at(-1)
+        if (last && (last.x !== point.x || last.y !== point.y)) {
+          sessionRef.current = appendSignaturePoint(sessionRef.current, point, pointerId)
         }
         endDrawing(pointerId)
       }

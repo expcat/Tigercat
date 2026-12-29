@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
@@ -250,6 +250,102 @@ describe('notification (Vue)', () => {
     await nextTick()
     expect(onClose).toHaveBeenCalledWith('one')
     app.unmount()
+  })
+
+  it('keeps independent outlet entries for same-position declarative containers', async () => {
+    const showSecond = ref(true)
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () =>
+        h(ConfigProvider, null, () => [
+          h(NotificationContainer, {
+            key: 'first',
+            position: 'top-right',
+            notifications: [{ id: 'first', type: 'info', title: 'First', duration: 0 }]
+          }),
+          showSecond.value
+            ? h(NotificationContainer, {
+                key: 'second',
+                position: 'top-right',
+                notifications: [{ id: 'second', type: 'info', title: 'Second', duration: 0 }]
+              })
+            : null
+        ])
+    })
+    app.mount(root)
+    try {
+      await flushHost()
+      const entries = () => root.querySelectorAll('[data-tiger-overlay-root] > .contents')
+      const containers = () => [...root.querySelectorAll('[data-tiger-notification-container]')]
+      expect(
+        containers().map((container) => [
+          container.getAttribute('data-tiger-notification-position'),
+          container
+            .querySelector('[data-tiger-notification-id]')
+            ?.getAttribute('data-tiger-notification-id')
+        ])
+      ).toEqual([
+        ['top-right', 'first'],
+        ['top-right', 'second']
+      ])
+      expect(entries()).toHaveLength(2)
+
+      showSecond.value = false
+      await flushHost()
+      expect(containers()).toHaveLength(1)
+      expect(
+        containers()[0]
+          .querySelector('[data-tiger-notification-id]')
+          ?.getAttribute('data-tiger-notification-id')
+      ).toBe('first')
+      expect(entries()).toHaveLength(1)
+    } finally {
+      app.unmount()
+      root.remove()
+    }
+  })
+
+  it('moves one declarative container without retaining its old outlet entry', async () => {
+    const show = ref(true)
+    const position = ref<'top-right' | 'top-left'>('top-right')
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () =>
+        h(ConfigProvider, null, () =>
+          show.value
+            ? h(NotificationContainer, {
+                position: position.value,
+                notifications: [{ id: 'first', type: 'info', title: 'First', duration: 0 }]
+              })
+            : null
+        )
+    })
+    app.mount(root)
+    try {
+      await flushHost()
+      const entries = () => root.querySelectorAll('[data-tiger-overlay-root] > .contents')
+      expect(entries()).toHaveLength(1)
+
+      position.value = 'top-left'
+      await flushHost()
+      expect(root.querySelectorAll('[data-tiger-notification-container]')).toHaveLength(1)
+      expect(
+        root
+          .querySelector('[data-tiger-notification-container]')
+          ?.getAttribute('data-tiger-notification-position')
+      ).toBe('top-left')
+      expect(entries()).toHaveLength(1)
+
+      show.value = false
+      await flushHost()
+      expect(root.querySelectorAll('[data-tiger-notification-container]')).toHaveLength(0)
+      expect(entries()).toHaveLength(0)
+    } finally {
+      app.unmount()
+      root.remove()
+    }
   })
 
   it('keeps one live role per toast and none on an empty container', async () => {

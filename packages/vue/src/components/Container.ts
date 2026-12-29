@@ -1,10 +1,19 @@
-import { defineComponent, computed, h, PropType, Component, resolveDynamicComponent } from 'vue'
+import {
+  defineComponent,
+  computed,
+  h,
+  normalizeStyle,
+  PropType,
+  Component,
+  resolveDynamicComponent
+} from 'vue'
 import {
   coerceClassValue,
   getContainerClasses,
   getContainerMaxWidthStyle,
   type ContainerMaxWidth
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueContainerProps {
   as?: string | Component
@@ -58,7 +67,7 @@ export const Container = defineComponent({
         {
           ...restAttrs,
           class: [containerClasses.value, coerceClassValue(attrsClass)],
-          style: [maxWidthStyle.value, attrsStyle]
+          ...styleProp(normalizeStyle([maxWidthStyle.value, attrsStyle]))
         },
         slots.default?.()
       )

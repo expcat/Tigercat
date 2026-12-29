@@ -922,5 +922,3 @@ export const arSA: TigerLocale = {
     collapse: 'طي'
   }
 }
-
-export default arSA

@@ -22,6 +22,9 @@ are present, `data-tiger-color-scheme="light"` wins over a `dark` class.
 provider owns `<html>`: theme, color scheme, `dir`, and `lang`. Nested providers update
 `useTigerConfig()` and apply an explicit theme to their subtree. Each root keeps its own scope.
 An earlier root unmounting does not clear a later sibling's `dir`.
+`<html>` is the document element of the document that holds this provider's host element
+(`app.mount`, Teleport, or Portal target), so a root provider mounted into an iframe writes
+the iframe's `<html>` and registers its locale owner there, not on the main document.
 
 `lang` on `<html>` is this layer's locale id (`locale.locale`). A locale overlay with no id
 does not replace an existing `lang`.
@@ -29,16 +32,20 @@ does not replace an existing `lang`.
 ```ts
 import {
   createTigerThemeScope,
+  isBrowser,
   readTigerDocumentTheme,
-  setThemeColors,
-  getThemeColor
+  setCssVarsCached,
+  THEME_CSS_VARS
 } from '@expcat/tigercat-core'
 
 const scope = createTigerThemeScope()
 scope.setTheme('high-contrast')
 scope.setColorScheme('light') // 'light' | 'dark' | 'auto'
-setThemeColors({ primary: '#2563eb' })
-const primary = getThemeColor('primary')
+if (isBrowser()) {
+  const el = document.documentElement
+  setCssVarsCached(el, { [THEME_CSS_VARS.primary]: '#2563eb' })
+  const primary = getComputedStyle(el).getPropertyValue(THEME_CSS_VARS.primary).trim() || undefined
+}
 readTigerDocumentTheme() // { theme, colorScheme: 'light' | 'dark' }
 scope.dispose()
 ```
@@ -46,8 +53,12 @@ scope.dispose()
 A scope merges the preset onto the default theme for that scheme, then writes colors, radius,
 typography, motion, and spacing. Switching scheme does not drop radius or motion.
 
-`getThemeColor` reads canonical keys (`textSecondary`, `surfaceMuted`, `surface`). There is no
-`textMuted` / `fill` / `bg` alias.
+`setThemeAndColorScheme(theme, scheme)` sets both and paints once, so prefer it when both
+change together. An unregistered theme is rejected the way `setTheme` rejects it: the current
+theme is kept and the scheme still applies.
+
+For a local override, read and write on the same host element. `THEME_CSS_VARS` uses canonical
+keys (`textSecondary`, `surfaceMuted`, `surface`). There is no `textMuted` / `fill` / `bg` alias.
 
 Solid fills use on-color tokens: `--tiger-primary-foreground`, `--tiger-secondary-foreground`,
 `--tiger-error-foreground`.
@@ -96,5 +107,9 @@ import {
 
 Component motion should read those variables. Route transitions use `startTigercatViewTransition()`
 and degrade when View Transitions or reduced motion are unavailable.
+
+Under `prefers-reduced-motion: reduce`, `tokens.css` and the plugin also zero animation and
+transition delays and set `scroll-behavior: auto` on `.tiger-motion-aware` and
+`[data-tiger-motion]`. Those three carry no `!important`, so author rules still override them.
 
 Next: [getting-started.md](getting-started.md) · [tokens.md](tokens.md) · [i18n.md](i18n.md)

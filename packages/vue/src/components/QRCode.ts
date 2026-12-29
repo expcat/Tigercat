@@ -20,6 +20,7 @@ import {
   type QRCodeStatus,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueQRCodeProps {
@@ -53,14 +54,17 @@ export const QRCode = defineComponent({
     const config = useTigerConfig()
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getQRCodeLabels(mergedLocale.value))
-    const encoded = computed(() => resolveQRMatrix(props.value, props.errorLevel))
+    const encoded = computed(() => {
+      const result = resolveQRMatrix(props.value, props.errorLevel)
+      if (!result.ok) return null
+      return { moduleCount: result.matrix.length, darkPath: qrDarkModulesPath(result.matrix) }
+    })
 
     return () => {
       const attrsRecord = attrs as Record<string, unknown>
       const result = encoded.value
-      const failed = !result.ok
-      const modules = result.ok ? result.matrix : []
-      const viewBox = qrViewBoxSize(modules.length || 1)
+      const failed = !result
+      const viewBox = qrViewBoxSize(result?.moduleCount || 1)
       const scannedText = labels.value.scannedText
       const statusText = failed
         ? labels.value.errorText
@@ -90,8 +94,6 @@ export const QRCode = defineComponent({
         )
       }
 
-      const darkPath = result.ok ? qrDarkModulesPath(modules) : ''
-
       const svg = h(
         'svg',
         {
@@ -104,7 +106,7 @@ export const QRCode = defineComponent({
         },
         [
           h('rect', { width: viewBox, height: viewBox, fill: props.bgColor }),
-          darkPath ? h('path', { d: darkPath, fill: props.color }) : null,
+          result?.darkPath ? h('path', { d: result.darkPath, fill: props.color }) : null,
           props.icon && !slots.icon
             ? h('path', {
                 d: props.icon,
@@ -192,10 +194,12 @@ export const QRCode = defineComponent({
             props.className,
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, {
-            width: `${props.size}px`,
-            height: `${props.size}px`
-          })
+          ...styleProp(
+            mergeStyleValues(attrsRecord.style, {
+              width: `${props.size}px`,
+              height: `${props.size}px`
+            })
+          )
         },
         children
       )

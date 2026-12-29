@@ -55,6 +55,7 @@ import {
   type CropRect,
   type CropResult,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type ImageCropperProps as CoreImageCropperProps
 } from '@expcat/tigercat-core'
 import { useControlledState } from '../hooks/useControlledState'
@@ -188,6 +189,10 @@ export const ImageCropper = forwardRef<ImageCropperRef, ImageCropperProps>(
         )
     })
 
+    // A resize must start from the displayed crop even if the parent declined the last edit.
+    const displayedControlledCrop = useRef<CropRect | undefined>(undefined)
+    displayedControlledCrop.current = controlledCropRect === undefined ? undefined : cropRect
+
     useEffect(() => {
       displayDimsRef.current = { w: displayWidth, h: displayHeight }
     }, [displayWidth, displayHeight])
@@ -215,10 +220,12 @@ export const ImageCropper = forwardRef<ImageCropperRef, ImageCropperProps>(
           displayDimsRef.current = { w: size.width, h: size.height }
           setDisplayWidth(size.width)
           setDisplayHeight(size.height)
-          const initial =
-            defaultCropRectRef.current ??
-            getInitialCropRect(size.width, size.height, aspectRef.current, minWidth, minHeight)
-          setCropRect(initial)
+          if (!displayedControlledCrop.current) {
+            setCropRect(
+              defaultCropRectRef.current ??
+                getInitialCropRect(size.width, size.height, aspectRef.current, minWidth, minHeight)
+            )
+          }
           setStatus('ready')
           onReadyRef.current?.()
         },
@@ -231,17 +238,16 @@ export const ImageCropper = forwardRef<ImageCropperRef, ImageCropperProps>(
       return () => loader.dispose()
     }, [src, minWidth, minHeight, setCropRect])
 
-    const loadedAspectRef = useRef(aspectRatio)
+    const loadedAspectRef = useRef({ aspectRatio, preset, aspectPreset })
     useEffect(() => {
-      if (status !== 'ready') {
-        loadedAspectRef.current = aspectRatio
-        return
-      }
-      if (Object.is(loadedAspectRef.current, aspectRatio)) return
-      loadedAspectRef.current = aspectRatio
+      const previous = loadedAspectRef.current
+      loadedAspectRef.current = { aspectRatio, preset, aspectPreset }
+      if (status !== 'ready' || Object.is(previous.aspectRatio, aspectRatio)) return
+      const fromToolbar = preset !== previous.preset && aspectPreset === previous.aspectPreset
+      if (displayedControlledCrop.current && !fromToolbar) return
       const dims = displayDimsRef.current
       setCropRect(getInitialCropRect(dims.w, dims.h, aspectRatio, minWidth, minHeight))
-    }, [aspectRatio, minHeight, minWidth, setCropRect, status])
+    }, [aspectRatio, preset, aspectPreset, minHeight, minWidth, setCropRect, status])
 
     useEffect(() => {
       const container = containerRef.current
@@ -267,7 +273,7 @@ export const ImageCropper = forwardRef<ImageCropperRef, ImageCropperProps>(
         displayDimsRef.current = { w: next.width, h: next.height }
         setCropRect((prev) =>
           remapCropRect(
-            prev,
+            displayedControlledCrop.current ?? prev,
             current.w,
             current.h,
             next.width,
@@ -334,32 +340,49 @@ export const ImageCropper = forwardRef<ImageCropperRef, ImageCropperProps>(
         event.stopPropagation()
         const startRect = { ...cropRect }
         dragSessionRef.current?.dispose()
+        let last = startRect
+        const updateRect = (
+          { event, deltaX, deltaY }: DocumentDragSessionEvent,
+          ending = false
+        ) => {
+          if (!ending && event.cancelable) event.preventDefault()
+          const { w, h } = displayDimsRef.current
+          const next =
+            mode === 'resize' && handle
+              ? resizeCropRect(
+                  startRect,
+                  handle,
+                  deltaX,
+                  deltaY,
+                  w,
+                  h,
+                  aspectRatio,
+                  minWidth,
+                  minHeight
+                )
+              : moveCropRect(startRect, deltaX, deltaY, w, h)
+          // A controlled parent may still be displaying the initial rect.
+          if (
+            ending &&
+            next.x === last.x &&
+            next.y === last.y &&
+            next.width === last.width &&
+            next.height === last.height
+          ) {
+            return
+          }
+          last = next
+          setCropRect(next)
+        }
         dragSessionRef.current = createDocumentDragSession({
           startX: event.clientX,
           startY: event.clientY,
           ownerDocument: event.currentTarget.ownerDocument,
           pointerId: event.pointerId,
           pointerTarget: event.currentTarget,
-          onMove: ({ event: moveEvent, deltaX, deltaY }) => {
-            if (moveEvent.cancelable) moveEvent.preventDefault()
-            const dims = displayDimsRef.current
-            const next =
-              mode === 'move'
-                ? moveCropRect(startRect, deltaX, deltaY, dims.w, dims.h)
-                : resizeCropRect(
-                    startRect,
-                    handle!,
-                    deltaX,
-                    deltaY,
-                    dims.w,
-                    dims.h,
-                    aspectRatio,
-                    minWidth,
-                    minHeight
-                  )
-            setCropRect(next)
-          },
-          onEnd: () => {
+          onMove: updateRect,
+          onEnd: (payload) => {
+            if (!payload.cancelled) updateRect(payload, true)
             dragSessionRef.current = null
           }
         })

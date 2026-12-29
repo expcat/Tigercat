@@ -37,7 +37,9 @@ import {
   getGanttTaskClasses,
   isBrowser,
   moveGanttTaskByPx,
+  readPageWritingDirection,
   resolveCallerInstant,
+  resolveChartWritingDirection,
   type ChartPadding,
   type GanttDateValue,
   type GanttLayoutTask,
@@ -48,6 +50,7 @@ import {
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
 import { ChartCanvas } from './ChartCanvas'
+import { useResponsiveChartSize } from '../composables/useResponsiveChartSize'
 import { renderGanttBind } from './w9-chart-bind'
 import { useTigerConfig } from './tiger-config'
 
@@ -70,6 +73,7 @@ interface GanttBarDragSession {
   timelineWidth: number
   deltaX: number
   captureTarget: Element | null
+  moveEvents: WeakSet<PointerEvent>
 }
 
 export interface VueGanttProps extends CoreGanttProps {
@@ -145,6 +149,13 @@ export const Gantt = defineComponent({
     const config = useTigerConfig()
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getChartLabels(mergedLocale.value, props.labels))
+    const direction = computed(() => {
+      const attrDir = typeof attrs.dir === 'string' ? attrs.dir : undefined
+      return resolveChartWritingDirection(
+        attrDir || config.value.direction || mergedLocale.value?.direction,
+        readPageWritingDirection()
+      )
+    })
     const innerSelectedId = ref<string | number | null>(null)
     const hoveredId = ref<string | number | null>(null)
     const focusedIndex = ref(0)
@@ -159,9 +170,20 @@ export const Gantt = defineComponent({
     )
     const canDrag = computed(() => props.draggable)
     const resolvedPadding = computed(() => normalizeChartPadding(props.padding))
+    const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
+      () => props.width,
+      () => props.height,
+      () => props.padding,
+      () => props.responsive
+    )
+    const layoutInputWidth = computed(() =>
+      props.responsive
+        ? innerRect.value.width
+        : Math.max(0, props.width - resolvedPadding.value.left - resolvedPadding.value.right)
+    )
     const layout = computed(() =>
       computeGanttLayout(props.data, {
-        width: Math.max(0, props.width - resolvedPadding.value.left - resolvedPadding.value.right),
+        width: layoutInputWidth.value,
         rowHeight: props.rowHeight,
         barHeight: props.barHeight,
         taskLabelWidth: props.taskLabelWidth,
@@ -173,7 +195,8 @@ export const Gantt = defineComponent({
         colors: props.colors,
         today: props.showToday ? (resolveCallerInstant(props.now) ?? undefined) : undefined,
         dateFormatter: props.dateFormatter,
-        weekStartsOn: props.weekStartsOn
+        weekStartsOn: props.weekStartsOn,
+        direction: direction.value
       })
     )
     const plotWidth = computed(() =>
@@ -278,6 +301,10 @@ export const Gantt = defineComponent({
     const moveBarDrag = (event: PointerEvent) => {
       const session = dragSession.value
       if (!session || event.pointerId !== session.pointerId) return
+      if (event.type === 'pointermove') {
+        if (session.moveEvents.has(event)) return
+        session.moveEvents.add(event)
+      }
       // Mutations without reactive notification (e.g. an in-place Date
       // rewrite) surface here at the latest instead of committing later.
       if (isBarDragStale(session)) {
@@ -290,7 +317,8 @@ export const Gantt = defineComponent({
         session.barX,
         session.barWidth,
         session.taskLabelWidth,
-        session.layoutWidth
+        session.layoutWidth,
+        direction.value
       )
       session.deltaX = deltaX
       dragPreview.value = { id: session.task.id, deltaX }
@@ -387,7 +415,8 @@ export const Gantt = defineComponent({
         maxMs: current.maxMs,
         timelineWidth: current.timelineWidth,
         deltaX: 0,
-        captureTarget
+        captureTarget,
+        moveEvents: new WeakSet()
       }
       dragPreview.value = { id: task.id, deltaX: 0 }
       captureBarPointer(event.currentTarget, event.pointerId)
@@ -448,7 +477,8 @@ export const Gantt = defineComponent({
               title: props.title,
               desc: props.desc,
               'aria-label':
-                props.ariaLabel ?? (props.title ? undefined : labels.value.ganttAriaLabel)
+                props.ariaLabel ?? (props.title ? undefined : labels.value.ganttAriaLabel),
+              onResolvedSizeChange
             },
             {
               default: () =>
@@ -465,8 +495,8 @@ export const Gantt = defineComponent({
                   ]),
                   h('g', { 'data-gantt-axis': 'true' }, [
                     h('line', {
-                      x1: props.taskLabelWidth,
-                      x2: layout.value.width,
+                      x1: layout.value.timelineX,
+                      x2: layout.value.timelineX + layout.value.timelineWidth,
                       y1: props.timelineHeight - 1,
                       y2: props.timelineHeight - 1,
                       stroke: 'var(--tiger-border)'

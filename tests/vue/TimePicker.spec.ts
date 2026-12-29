@@ -11,25 +11,8 @@ import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
 
-function mockLayout(desktop: boolean) {
-  window.matchMedia = ((query: string) => {
-    const matches = query.includes('min-width: 640px') ? desktop : false
-    return {
-      matches,
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => true,
-      onchange: null
-    }
-  }) as typeof window.matchMedia
-}
-
 describe('TimePicker', () => {
   beforeEach(() => {
-    mockLayout(true)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(20, 20, 240, 32)
     )
@@ -42,8 +25,8 @@ describe('TimePicker', () => {
     await userEvent.click(screen.getByLabelText('Toggle time picker'))
     const panel = await screen.findByRole('dialog')
     const hour = panel.querySelector<HTMLElement>('[data-tiger-timepicker-unit="hour"]')!
-    hour.focus()
-    expect(hour).toHaveFocus()
+    await waitFor(() => expect(hour).toHaveFocus())
+    expect(panel).toHaveAttribute('data-positioned', 'true')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(input).toHaveFocus())
     expect(input).toHaveAttribute('aria-expanded', 'false')

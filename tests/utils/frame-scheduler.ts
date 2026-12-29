@@ -37,8 +37,6 @@ export function createFrameScheduler() {
   }
 }
 
-export type FrameScheduler = ReturnType<typeof createFrameScheduler>
-
 /** Overlay outside-dismiss waits one macrotask so the opening click cannot close it. */
 export async function flushOverlayOutsideDismiss(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -95,5 +93,3 @@ export function installFrameScheduler() {
     }
   }
 }
-
-export type InstalledFrameScheduler = ReturnType<typeof installFrameScheduler>

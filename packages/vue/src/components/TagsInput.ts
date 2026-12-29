@@ -23,14 +23,19 @@ import {
   shouldSubmitNativeField,
   coerceTagsFormValue,
   runShakeAnimation,
+  isHTMLElement,
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { Icon } from './Icon'
 import { Tag } from './Tag'
+
+const TAG_DRAG_TYPE = 'application/x-tigercat-tags-input'
+let nextDragId = 0
 
 export type VueTagsInputProps = InstanceType<typeof TagsInput>['$props']
 export type TagsInputProps = VueTagsInputProps
@@ -109,6 +114,17 @@ export const TagsInput = defineComponent({
     const highlightedIndex = ref<number | null>(null)
     const rejection = ref('')
     const isInteractive = computed(() => !effectiveDisabled.value && !props.readOnly)
+    let dragState: { id: string; tag: string; index: number } | null = null
+
+    watch(
+      () => [isInteractive.value, tags.value] as const,
+      () => {
+        if (dragState && (!isInteractive.value || tags.value[dragState.index] !== dragState.tag)) {
+          dragState = null
+        }
+      },
+      { flush: 'post' }
+    )
 
     watch(
       () => [props.modelValue, formValue.value] as const,
@@ -233,7 +249,8 @@ export const TagsInput = defineComponent({
         return
       }
       const result = commitCandidates(pasted.candidates, pasted.pending)
-      inputText.value = result.pending
+      const fallback = pasted.pending || (pasted.candidates.at(-1) ?? '')
+      inputText.value = result.added.length > 0 ? pasted.pending : result.pending || fallback
       if (inputRef.value) inputRef.value.value = inputText.value
     }
 
@@ -259,7 +276,7 @@ export const TagsInput = defineComponent({
     }
 
     function handleContainerClick(event: MouseEvent) {
-      if (event.target instanceof HTMLButtonElement) return
+      if (isHTMLElement(event.target) && event.target.tagName === 'BUTTON') return
       inputRef.value?.focus()
     }
 
@@ -307,14 +324,29 @@ export const TagsInput = defineComponent({
                   role: 'listitem',
                   draggable: isInteractive.value,
                   onDragstart: (event: DragEvent) => {
-                    event.dataTransfer?.setData('text/plain', String(index))
+                    if (!isInteractive.value || !event.dataTransfer) return
+                    const dragId = `${uid}-${++nextDragId}`
+                    event.dataTransfer.setData(TAG_DRAG_TYPE, dragId)
+                    dragState = { id: dragId, tag, index }
+                  },
+                  onDragend: () => {
+                    dragState = null
                   },
                   onDragover: (event: DragEvent) => event.preventDefault(),
                   onDrop: (event: DragEvent) => {
                     event.preventDefault()
-                    const from = Number(event.dataTransfer?.getData('text/plain'))
-                    if (!Number.isInteger(from)) return
-                    setTags(moveTag(tags.value, from, index))
+                    const drag = dragState
+                    if (
+                      !isInteractive.value ||
+                      !drag ||
+                      event.dataTransfer?.getData(TAG_DRAG_TYPE) !== drag.id
+                    ) {
+                      return
+                    }
+                    dragState = null
+                    if (tags.value[drag.index] === drag.tag) {
+                      setTags(moveTag(tags.value, drag.index, index))
+                    }
                   }
                 },
                 [
@@ -441,9 +473,11 @@ export const TagsInput = defineComponent({
             !hasExtras ? props.className : undefined,
             !hasExtras ? coerceClassValue(attrClass) : undefined
           ),
-          style: !hasExtras
-            ? mergeStyleValues(props.style, attrStyle as Record<string, unknown> | undefined)
-            : undefined,
+          ...(!hasExtras
+            ? styleProp(
+                mergeStyleValues(props.style, attrStyle as Record<string, unknown> | undefined)
+              )
+            : undefined),
           'data-state': isFull ? 'full' : undefined,
           [TIGER_CHROME_ATTR]: '',
           onClick: (event: MouseEvent) => {

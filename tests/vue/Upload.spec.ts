@@ -2,17 +2,23 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent, waitFor } from '@testing-library/vue'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, fireEvent, waitFor, screen } from '@testing-library/vue'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Upload } from '@expcat/tigercat-vue/Upload'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
-import type { UploadFile, UploadRequestOptions } from '@expcat/tigercat-core'
-import { defineComponent, h } from 'vue'
+import {
+  getImageViewerLabels,
+  type UploadFile,
+  type UploadRequestOptions
+} from '@expcat/tigercat-core'
+import { defineComponent, h, reactive } from 'vue'
 import { axe, renderWithProps, expectNoA11yViolations } from '../utils'
+
+const previewLabels = getImageViewerLabels()
 
 describe('Upload', () => {
   describe('Rendering', () => {
@@ -318,6 +324,110 @@ describe('Upload', () => {
       )
       expect(customRequest).toHaveBeenCalledTimes(2)
       expect(onError).toHaveBeenCalledOnce()
+    })
+
+    it('settles chunk-limit files on manual submit and keeps the queue moving', async () => {
+      const onError = vi.fn()
+      const customRequest = vi.fn(({ onSuccess }: UploadRequestOptions) => onSuccess?.({}))
+      let uploadRef: { submit: () => Promise<void> } | undefined
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(Upload, {
+              ref: (instance) => {
+                uploadRef = (instance ?? undefined) as { submit: () => Promise<void> } | undefined
+              },
+              autoUpload: false,
+              queue: true,
+              chunkSize: 1,
+              customRequest,
+              onError
+            })
+        }
+      })
+      const { container, getByText } = render(Host)
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement
+
+      await fireEvent.change(input, {
+        target: { files: [new File([new Uint8Array(10_001)], 'over.bin')] }
+      })
+      await uploadRef?.submit()
+
+      await waitFor(() => expect(onError).toHaveBeenCalledOnce())
+      expect(onError).toHaveBeenCalledWith(
+        new Error('Upload exceeds the chunk limit of 10000'),
+        expect.objectContaining({ name: 'over.bin', status: 'error' })
+      )
+      const errorRow = getByText('over.bin').closest('li')
+      const errorText = getByText('Upload exceeds the chunk limit of 10000')
+      expect(errorRow).toHaveAttribute('aria-describedby', errorText.id)
+      expect(errorText.id).not.toBe('')
+
+      await fireEvent.change(input, { target: { files: [new File(['k'], 'ok.txt')] } })
+      await uploadRef?.submit()
+
+      await waitFor(() => expect(customRequest).toHaveBeenCalledOnce())
+      expect(customRequest.mock.calls[0]?.[0].file.name).toBe('ok.txt')
+    })
+
+    it('slices queued chunks once on submit and keeps customRequest order after queue-change', async () => {
+      const file = new File(['abcdefghijkl'], 'queued.bin', { type: 'application/octet-stream' })
+      let sliceCount = 0
+      const originalSlice = file.slice.bind(file)
+      file.slice = (start, end) => {
+        sliceCount += 1
+        return originalSlice(start, end)
+      }
+      const customRequest = vi.fn((req: UploadRequestOptions) => {
+        req.onProgress?.(50)
+        req.onSuccess?.({})
+      })
+      const onQueueChange = vi.fn((items: import('@expcat/tigercat-core').UploadQueueItem[]) => {
+        for (const item of items) {
+          item.chunks.reverse()
+          if (item.chunks[0]) item.chunks[0].start = -1
+        }
+      })
+      const onChunkProgress = vi.fn()
+      let uploadRef: { submit: () => Promise<void> } | undefined
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(Upload, {
+              ref: (instance) => {
+                uploadRef = (instance ?? undefined) as { submit: () => Promise<void> } | undefined
+              },
+              autoUpload: false,
+              queue: true,
+              chunkSize: 2,
+              customRequest,
+              onQueueChange,
+              onChunkProgress
+            })
+        }
+      })
+      const { container } = render(Host)
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement
+
+      await fireEvent.change(input, { target: { files: [file] } })
+      expect(customRequest).not.toHaveBeenCalled()
+
+      await uploadRef?.submit()
+
+      await waitFor(() => expect(customRequest).toHaveBeenCalledTimes(6))
+      expect(sliceCount).toBe(6)
+      expect(customRequest.mock.calls.map(([req]) => req.chunkIndex)).toEqual([0, 1, 2, 3, 4, 5])
+      expect(customRequest.mock.calls.map(([req]) => [req.chunk?.start, req.chunk?.end])).toEqual([
+        [0, 2],
+        [2, 4],
+        [4, 6],
+        [6, 8],
+        [8, 10],
+        [10, 12]
+      ])
+      expect(onChunkProgress).toHaveBeenCalledTimes(6)
+      expect(onChunkProgress.mock.calls.map(([chunk]) => chunk.start)).toEqual([0, 2, 4, 6, 8, 10])
+      expect(onQueueChange.mock.lastCall?.[0]?.[0]?.status).toBe('success')
     })
 
     it('should emit change event when file is selected', async () => {
@@ -671,6 +781,69 @@ describe('Upload', () => {
         view.unmount()
         expect(createObjectURL).toHaveBeenCalledTimes(2)
         expect(revokeObjectURL).toHaveBeenCalledTimes(2)
+      } finally {
+        createObjectURL.mockRestore()
+        revokeObjectURL.mockRestore()
+      }
+    })
+
+    it('updates local thumbnails when controlled fileList replaces File with the same uid', async () => {
+      const createObjectURL = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValueOnce('blob:first')
+        .mockReturnValueOnce('blob:second')
+      const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+      const firstFile = new File(['first'], 'first.png', { type: 'image/png' })
+      const secondFile = new File(['second'], 'second.png', { type: 'image/png' })
+      const firstItem: UploadFile = {
+        uid: 'same',
+        name: 'first.png',
+        status: 'ready',
+        file: firstFile
+      }
+
+      try {
+        const view = render(Upload, {
+          props: { fileList: [firstItem], listType: 'picture-card' }
+        })
+        expect(view.container.querySelector('img')).toHaveAttribute('src', 'blob:first')
+
+        await view.rerender({
+          fileList: [{ ...firstItem, progress: 40 }],
+          listType: 'picture-card'
+        })
+        expect(view.container.querySelector('img')).toHaveAttribute('src', 'blob:first')
+        expect(createObjectURL).toHaveBeenCalledTimes(1)
+        expect(revokeObjectURL).not.toHaveBeenCalled()
+
+        const list = reactive([firstItem])
+        await view.rerender({ fileList: list, listType: 'picture-card' })
+        list[0].file = secondFile
+        await view.rerender({ fileList: list, listType: 'picture-card' })
+        await waitFor(() =>
+          expect(view.container.querySelector('img')).toHaveAttribute('src', 'blob:second')
+        )
+        expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:first')
+
+        await view.rerender({
+          fileList: [
+            {
+              uid: 'same',
+              name: 'remote.png',
+              status: 'success',
+              url: 'https://cdn.example/remote.png',
+              file: secondFile
+            }
+          ],
+          listType: 'picture-card'
+        })
+        expect(view.container.querySelector('img')).toHaveAttribute(
+          'src',
+          'https://cdn.example/remote.png'
+        )
+        view.unmount()
+        expect(revokeObjectURL).toHaveBeenCalledTimes(2)
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('https://cdn.example/remote.png')
       } finally {
         createObjectURL.mockRestore()
         revokeObjectURL.mockRestore()
@@ -1032,6 +1205,169 @@ describe('Upload', () => {
       })
 
       await expectNoA11yViolations(container)
+    })
+  })
+
+  describe('Built-in preview', () => {
+    const fileList: UploadFile[] = [
+      { uid: 'file-1', name: 'test.jpg', status: 'success', url: 'https://example.com/test.jpg' }
+    ]
+
+    // 预览实现按需加载，这里记录它的模块第一次被求值的时机。
+    // failNextLoad 让下一次读取 ImagePreview 导出失败，等于加载它的 promise 拒绝一次，之后恢复真实实现。
+    const previewModule = { loads: vi.fn(), failNextLoad: false }
+
+    const mockImagePreview = async (importOriginal: <T>() => Promise<T>) => {
+      previewModule.loads()
+      const actual = await importOriginal<typeof import('@expcat/tigercat-vue/ImagePreview')>()
+      return {
+        ...actual,
+        get ImagePreview() {
+          if (previewModule.failNextLoad) {
+            previewModule.failNextLoad = false
+            throw new Error('Failed to fetch dynamically imported module')
+          }
+          return actual.ImagePreview
+        }
+      }
+    }
+
+    // 预览组件在模块级缓存，mock 模块也只求值一次，所以每个用例都重新注册 mock 并重新导入 Upload。
+    beforeEach(() => {
+      vi.resetModules()
+      vi.doMock('@expcat/tigercat-vue/ImagePreview', mockImagePreview)
+    })
+
+    it('loads the preview implementation on the first preview and restores focus on close', async () => {
+      const { Upload: FreshUpload } = await import('@expcat/tigercat-vue/Upload')
+      const { container } = render(FreshUpload, {
+        props: { fileList, listType: 'picture-card' }
+      })
+
+      expect(previewModule.loads).not.toHaveBeenCalled()
+      const previewButton = container.querySelector(
+        '[aria-label="Preview test.jpg"]'
+      ) as HTMLButtonElement
+      previewButton.focus()
+      await fireEvent.click(previewButton)
+
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+      const dialog = document.querySelector('[role="dialog"]') as HTMLElement
+      expect(previewModule.loads).toHaveBeenCalledTimes(1)
+      expect(dialog.querySelector('img')).toHaveAttribute('src', 'https://example.com/test.jpg')
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+
+      await fireEvent.click(
+        screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel })
+      )
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument())
+      expect(previewButton).toHaveFocus()
+
+      await fireEvent.click(previewButton)
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+      expect(previewModule.loads).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps an open preview on the previous image until close and cleans retired URLs on unmount', async () => {
+      const createObjectURL = vi
+        .spyOn(URL, 'createObjectURL')
+        .mockReturnValueOnce('blob:first')
+        .mockReturnValueOnce('blob:second')
+        .mockReturnValueOnce('blob:third')
+      const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+      const firstItem: UploadFile = {
+        uid: 'same',
+        name: 'first.png',
+        status: 'success',
+        file: new File(['first'], 'first.png', { type: 'image/png' })
+      }
+
+      try {
+        const { Upload: FreshUpload } = await import('@expcat/tigercat-vue/Upload')
+        const { container, rerender, unmount } = render(FreshUpload, {
+          props: { fileList: [firstItem], listType: 'picture-card' }
+        })
+        const previewButton = container.querySelector(
+          '[aria-label="Preview first.png"]'
+        ) as HTMLButtonElement
+        await fireEvent.click(previewButton)
+        await waitFor(() => {
+          const dialog = document.querySelector('[role="dialog"]')
+          expect(dialog?.querySelector('img')).toHaveAttribute('src', 'blob:first')
+        })
+
+        const secondItem: UploadFile = {
+          ...firstItem,
+          name: 'second.png',
+          file: new File(['second'], 'second.png', { type: 'image/png' })
+        }
+        await rerender({ fileList: [secondItem], listType: 'picture-card' })
+        await waitFor(() =>
+          expect(container.querySelector('img')).toHaveAttribute('src', 'blob:second')
+        )
+
+        expect(document.querySelector('[role="dialog"] img')).toHaveAttribute('src', 'blob:first')
+        expect(revokeObjectURL).not.toHaveBeenCalledWith('blob:first')
+
+        await fireEvent.click(
+          screen.getByRole('button', { name: previewLabels.closePreviewAriaLabel })
+        )
+        await waitFor(() =>
+          expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument()
+        )
+        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:first'))
+        expect(revokeObjectURL).toHaveBeenCalledTimes(1)
+
+        const secondPreview = container.querySelector(
+          '[aria-label="Preview second.png"]'
+        ) as HTMLButtonElement
+        await fireEvent.click(secondPreview)
+        await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+        await rerender({
+          fileList: [
+            {
+              ...secondItem,
+              name: 'third.png',
+              file: new File(['third'], 'third.png', { type: 'image/png' })
+            }
+          ],
+          listType: 'picture-card'
+        })
+        unmount()
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:second')
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:third')
+        expect(revokeObjectURL).toHaveBeenCalledTimes(3)
+      } finally {
+        createObjectURL.mockRestore()
+        revokeObjectURL.mockRestore()
+      }
+    })
+
+    it('keeps Upload mounted after a failed preview load and retries on the next preview', async () => {
+      const errorHandler = vi.fn()
+      const { Upload: FreshUpload } = await import('@expcat/tigercat-vue/Upload')
+      const { container } = render(FreshUpload, {
+        props: { fileList, listType: 'picture-card' },
+        global: { config: { errorHandler } }
+      })
+      const previewButton = container.querySelector(
+        '[aria-label="Preview test.jpg"]'
+      ) as HTMLButtonElement
+
+      previewModule.failNextLoad = true
+      await fireEvent.click(previewButton)
+
+      await waitFor(() => expect(errorHandler).toHaveBeenCalledTimes(1))
+      expect(errorHandler.mock.calls[0][0]).toHaveProperty(
+        'message',
+        'Failed to fetch dynamically imported module'
+      )
+      expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument()
+      expect(container.querySelector('[aria-label="Preview test.jpg"]')).toBeInTheDocument()
+
+      await fireEvent.click(previewButton)
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeInTheDocument())
+      expect(errorHandler).toHaveBeenCalledTimes(1)
     })
   })
 })

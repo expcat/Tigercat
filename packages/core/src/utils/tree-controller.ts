@@ -12,6 +12,7 @@ import type {
   TreeNodeKey,
   TreeSelectionMode
 } from '../types/tree'
+import { resolveTreeFilterExpansion } from '../internal/tree-filter'
 import { devWarn } from './dev-warn'
 import {
   buildTreeIndex,
@@ -53,14 +54,6 @@ export function resolveTreeSelection(options: {
     selectable: mode !== 'none',
     multiple: mode === 'multiple'
   }
-}
-
-export function resolveTreeKeyList(value: TreeNodeKey[] | undefined): {
-  controlled: boolean
-  keys: TreeNodeKey[]
-} {
-  if (value === undefined) return { controlled: false, keys: EMPTY_TREE_KEYS }
-  return { controlled: true, keys: value }
 }
 
 export function resolveInitialExpandedKeys(options: {
@@ -157,15 +150,6 @@ export function resolveCheckedInput(
   return calculateCheckedState(treeData, source, checkStrictly)
 }
 
-/** Filter ancestors to show before a controlled `expandedKeys` write-back. */
-export function resolveDisplayedExpandedKeys(options: {
-  expandedKeys: readonly TreeNodeKey[]
-  autoExpandKeys: readonly TreeNodeKey[]
-}): TreeNodeKey[] {
-  if (options.autoExpandKeys.length === 0) return uniqueTreeKeys(options.expandedKeys)
-  return uniqueTreeKeys([...options.expandedKeys, ...options.autoExpandKeys])
-}
-
 export function applyTreeFilter(options: {
   treeData: TreeNode[]
   query: string
@@ -182,31 +166,24 @@ export function applyTreeFilter(options: {
   nextExpandedKeys: TreeNodeKey[]
   savedExpanded: TreeNodeKey[] | null
 } {
-  if (!options.query) {
-    const restored = options.savedExpanded
-      ? uniqueTreeKeys(options.savedExpanded)
-      : uniqueTreeKeys(options.currentExpanded)
-    return {
-      matchedKeys: undefined,
-      autoExpandKeys: [],
-      nextExpandedKeys: restored,
-      savedExpanded: null
-    }
-  }
-
-  const matchedKeys = filterTreeNodes(
-    options.treeData,
-    options.query,
-    options.filterFn,
-    options.filterMode ?? 'subtree'
+  const matchedKeys = options.query
+    ? filterTreeNodes(
+        options.treeData,
+        options.query,
+        options.filterFn,
+        options.filterMode ?? 'subtree'
+      )
+    : undefined
+  const autoExpandKeys =
+    matchedKeys && options.autoExpandParent
+      ? [...getAutoExpandKeys(options.treeData, matchedKeys)]
+      : []
+  const [nextExpandedKeys, savedExpanded] = resolveTreeFilterExpansion(
+    uniqueTreeKeys,
+    options.currentExpanded,
+    options.savedExpanded,
+    matchedKeys && autoExpandKeys
   )
-  const savedExpanded = options.savedExpanded
-    ? uniqueTreeKeys(options.savedExpanded)
-    : uniqueTreeKeys(options.currentExpanded)
-  const autoExpandKeys = options.autoExpandParent
-    ? [...getAutoExpandKeys(options.treeData, matchedKeys)]
-    : []
-  const nextExpandedKeys = uniqueTreeKeys([...options.currentExpanded, ...autoExpandKeys])
   return { matchedKeys, autoExpandKeys, nextExpandedKeys, savedExpanded }
 }
 

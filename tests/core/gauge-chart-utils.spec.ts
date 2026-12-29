@@ -220,9 +220,9 @@ describe('createGaugeAnimation', () => {
 
   it('stop() cancels the animation', () => {
     const onUpdate = vi.fn()
-    let callback: FrameRequestCallback | null = null
+    let _callback: FrameRequestCallback | null = null
     const rAF = vi.fn((cb: FrameRequestCallback) => {
-      callback = cb
+      _callback = cb
       return 42
     })
     const cAF = vi.fn()

@@ -14,17 +14,19 @@ import {
   getInitialSubmenuHeightTransitionStyle,
   initRovingTabIndex,
   matchesMenuSearch,
-  menuBaseClasses,
   menuCollapsedIconClasses,
-  menuDarkThemeClasses,
   menuItemIconClasses,
-  menuLightThemeClasses,
   moveFocusInMenu,
   normalizeMenuSearchQuery,
   submenuHeightTransitionClasses,
   type MenuItem,
   type SubmenuHeightTransitionElement
 } from '@expcat/tigercat-core'
+import {
+  menuBaseClasses,
+  menuDarkThemeClasses,
+  menuLightThemeClasses
+} from '../../packages/core/src/utils/menu-utils'
 
 function createFrameScheduler() {
   let nextFrame = 1
@@ -460,7 +462,7 @@ describe('menu-utils roving tabindex helpers', () => {
   })
 
   it('focusFirstChildItem focuses the first item of the submenu under the title', () => {
-    const root = buildMenu()
+    const _root = buildMenu()
     const title = document.getElementById('b3') as HTMLElement
     focusFirstChildItem(title)
     const first = document.getElementById('b3a') as HTMLButtonElement

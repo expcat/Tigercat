@@ -4,6 +4,7 @@ import {
   h,
   inject,
   onBeforeUnmount,
+  onMounted,
   provide,
   ref,
   watch,
@@ -17,6 +18,7 @@ import {
   resolveTigerConfig,
   createDocumentConfigHandle,
   devWarn,
+  isBrowser,
   type TigerConfig,
   type TigerLocale,
   type TigerLocaleInput,
@@ -82,6 +84,9 @@ export const ConfigProvider = defineComponent({
     const isDocumentOwner = computed(() => props.document !== false && !parentOwnsDocument.value)
     const parent = parentInjected ?? computed(() => ({ locale: enUS }) as TigerConfig)
     let documentHandle: DocumentConfigHandle | null = null
+    let documentHandleRoot: HTMLElement | undefined
+    let mainHtmlHadClass = true
+    let mainHtmlHadStyle = true
     let nestedScope: TigerThemeScope | null = null
     const hostRef = ref<HTMLElement | null>(null)
     // Explicit prop wins over the parent registry; the fallback is created on
@@ -164,9 +169,17 @@ export const ConfigProvider = defineComponent({
         if (!values.ownsDocument) {
           documentHandle?.dispose()
           documentHandle = null
+          documentHandleRoot = undefined
           return
         }
-        if (!documentHandle) documentHandle = createDocumentConfigHandle()
+        if (!documentHandle) {
+          documentHandleRoot = hostRef.value?.ownerDocument.documentElement
+          if (!documentHandleRoot && isBrowser()) {
+            mainHtmlHadClass = document.documentElement.hasAttribute('class')
+            mainHtmlHadStyle = document.documentElement.hasAttribute('style')
+          }
+          documentHandle = createDocumentConfigHandle(documentHandleRoot)
+        }
         documentHandle.apply({
           theme: values.theme,
           colorScheme: values.colorScheme,
@@ -178,35 +191,61 @@ export const ConfigProvider = defineComponent({
       { immediate: true }
     )
 
+    // Template refs land in post-flush jobs that run before mount() returns;
+    // onMounted is the last synchronous hook before mount() returns. Only a
+    // cross-document host migrates, so same-document writes stay untouched.
+    onMounted(() => {
+      const root = hostRef.value?.ownerDocument.documentElement
+      if (!root || !documentHandle || !isDocumentOwner.value) return
+      const currentRoot = documentHandleRoot ?? (isBrowser() ? document.documentElement : null)
+      if (root === currentRoot) return
+      documentHandle.dispose()
+      if (currentRoot && !mainHtmlHadClass && currentRoot.getAttribute('class') === '') {
+        currentRoot.removeAttribute('class')
+      }
+      if (currentRoot && !mainHtmlHadStyle && currentRoot.getAttribute('style') === '') {
+        currentRoot.removeAttribute('style')
+      }
+      documentHandleRoot = root
+      documentHandle = createDocumentConfigHandle(root)
+      documentHandle.apply({
+        theme: merged.value.theme,
+        colorScheme: merged.value.colorScheme,
+        direction: merged.value.direction,
+        lang: resolvedLocale.value?.locale
+      })
+      documentHandle.setLocale(merged.value.locale)
+    })
+
     watch(
-      () => ({
-        blocked: isDocumentOwner.value || props.document === false,
-        host: hostRef.value,
-        theme: props.theme,
-        colorScheme: props.colorScheme ?? parent.value.colorScheme
-      }),
-      (values) => {
-        if (values.blocked) {
-          nestedScope?.dispose()
-          nestedScope = null
-          return
-        }
-        if (!values.host || !values.theme) {
+      // One value-compared source per input. A getter returning a fresh object
+      // fires on every parent re-merge, repainting this host for a parent theme,
+      // locale or direction change that leaves its own inputs untouched.
+      [
+        () => isDocumentOwner.value || props.document === false,
+        () => hostRef.value,
+        () => props.theme,
+        () => props.colorScheme ?? parent.value.colorScheme
+      ],
+      ([blocked, host, theme, colorScheme]) => {
+        if (blocked || !host || !theme) {
           nestedScope?.dispose()
           nestedScope = null
           return
         }
         if (!nestedScope) {
           nestedScope = createTigerThemeScope({
-            root: values.host,
+            root: host,
             nested: true,
-            theme: values.theme,
-            colorScheme: values.colorScheme ?? 'auto'
+            theme,
+            colorScheme: colorScheme ?? 'auto'
           })
+          nestedScope.apply()
+        } else {
+          // Reset to auto instead of re-applying a stale explicit scheme, and
+          // paint both values once instead of once per setter.
+          nestedScope.setThemeAndColorScheme!(theme, colorScheme ?? 'auto')
         }
-        nestedScope.setTheme(values.theme)
-        // Reset to auto instead of re-applying a stale explicit scheme.
-        nestedScope.setColorScheme(values.colorScheme ?? 'auto')
       }
     )
 

@@ -3,8 +3,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent } from '@testing-library/vue'
+import { render, fireEvent, screen, waitFor } from '@testing-library/vue'
+import { ref } from 'vue'
 import { Rate } from '@expcat/tigercat-vue/Rate'
+import { Form } from '@expcat/tigercat-vue/Form'
+import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { rateHalfStarInnerClasses, rateInactiveColor } from '@expcat/tigercat-core'
 import { renderWithProps, expectNoA11yViolationsIsolated } from '../utils'
 
@@ -38,13 +41,25 @@ describe('Rate', () => {
   })
 
   // --- Selection (mouse) ---
-  it('selects a star on click', async () => {
-    const onChange = vi.fn()
-    const { container } = render(Rate, {
-      props: { modelValue: 0, 'onUpdate:modelValue': onChange }
+  it('skips a repeated value and emits both events in order on selection', async () => {
+    const events: Array<[string, number]> = []
+    const { container, getByRole } = render(Rate, {
+      props: {
+        modelValue: 0,
+        'onUpdate:modelValue': (next: number) => events.push(['update', next]),
+        onChange: (next: number) => events.push(['change', next])
+      }
     })
+    const slider = getByRole('slider')
+    await fireEvent.keyDown(slider, { key: 'Home' })
+    expect(events).toEqual([])
+
     await fireEvent.click(getStars(container)[2])
-    expect(onChange).toHaveBeenCalledWith(3)
+    expect(events).toEqual([
+      ['update', 3],
+      ['change', 3]
+    ])
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
   })
 
   it('reflects the current value via aria-valuenow (single source, no multi-checked)', () => {
@@ -100,12 +115,31 @@ describe('Rate', () => {
 
   // --- Allow clear ---
   it('clears value when clicking same star with allowClear', async () => {
+    const onUpdate = vi.fn()
     const onChange = vi.fn()
-    const { container } = render(Rate, {
-      props: { modelValue: 3, allowClear: true, 'onUpdate:modelValue': onChange }
+    const { container, getByRole, rerender } = render(Rate, {
+      props: { modelValue: 3, allowClear: true, 'onUpdate:modelValue': onUpdate, onChange }
     })
     await fireEvent.click(getStars(container)[2])
-    expect(onChange).toHaveBeenCalledWith(0)
+    const slider = getByRole('slider')
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
+    await rerender({ modelValue: 0 })
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
+    await fireEvent.keyDown(slider, { key: 'Home' })
+    expect(onUpdate.mock.calls).toEqual([[0]])
+    expect(onChange.mock.calls).toEqual([[0]])
+  })
+
+  it('skips both value events when clicking the current star with allowClear disabled', async () => {
+    const onUpdate = vi.fn()
+    const onChange = vi.fn()
+    const { container, getByRole } = render(Rate, {
+      props: { defaultValue: 3, allowClear: false, 'onUpdate:modelValue': onUpdate, onChange }
+    })
+    await fireEvent.click(getStars(container)[2])
+    expect(onUpdate).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(getByRole('slider')).toHaveAttribute('aria-valuenow', '3')
   })
 
   it('keeps a prevented ArrowRight at 2 and runs caller keydown and mouseleave', async () => {
@@ -219,5 +253,137 @@ describe('Rate', () => {
       const { container } = render(Rate)
       await expectNoA11yViolationsIsolated(container)
     })
+  })
+
+  it('binds a named FormItem field value and writes back on selection and submit', async () => {
+    const onSubmit = vi.fn()
+    const { container } = render({
+      components: { Form, FormItem, Rate },
+      setup() {
+        return { model: ref({ score: 3 }), onSubmit }
+      },
+      template: `
+        <Form v-model="model" @submit="onSubmit">
+          <FormItem name="score" label="Score"><Rate /></FormItem>
+          <button type="submit">Submit</button>
+        </Form>
+      `
+    })
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
+
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(slider).toHaveAttribute('aria-valuenow', '4')
+    await fireEvent.click(getStars(container)[1])
+    expect(slider).toHaveAttribute('aria-valuenow', '2')
+
+    await fireEvent.submit(slider.closest('form') as HTMLFormElement)
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({ valid: true, values: { score: 2 }, errors: [] })
+    )
+  })
+
+  it('links FormItem label, description, required and disabled to the slider and validates on blur', async () => {
+    const rules = [{ trigger: 'blur' as const, validator: () => 'Score needs review' }]
+    const { container, rerender } = render({
+      components: { Form, FormItem, Rate },
+      props: { itemDisabled: false },
+      setup(props) {
+        return { props, model: ref({ score: 3 }), rules }
+      },
+      template: `
+        <Form v-model="model">
+          <FormItem
+            name="score"
+            label="Score"
+            extra="Pick a rating"
+            required
+            :rules="rules"
+            :disabled="props.itemDisabled">
+            <Rate />
+          </FormItem>
+        </Form>
+      `
+    })
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    const label = screen.getByText('Score')
+    expect.soft(label.tagName).toBe('LABEL')
+    expect.soft(label).toHaveAttribute('for', slider.id)
+    expect.soft(slider).toHaveAttribute('aria-labelledby', label.id)
+    expect.soft(slider).toHaveAttribute('aria-required', 'true')
+    const extraId = container.querySelector('.tiger-schema-form__extra')?.id as string
+    expect(extraId).toBeTruthy()
+    expect.soft((slider.getAttribute('aria-describedby') ?? '').split(' ')).toContain(extraId)
+
+    await fireEvent.blur(slider)
+    let blurValidated = true
+    try {
+      await waitFor(() => {
+        expect(screen.queryByText('Score needs review')).not.toBeNull()
+      })
+    } catch {
+      blurValidated = false
+    }
+    expect.soft(blurValidated).toBe(true)
+    const error = screen.queryByText('Score needs review')
+    if (error) {
+      const ids = slider.getAttribute('aria-describedby')?.split(' ') ?? []
+      expect.soft(ids).toContain(error.id)
+      expect.soft(ids).toContain(extraId)
+    }
+
+    await rerender({ itemDisabled: true })
+    const disabledSlider = container.querySelector('[role="slider"]') as HTMLElement
+    expect.soft(disabledSlider).toHaveAttribute('aria-disabled', 'true')
+    expect.soft(disabledSlider).toHaveAttribute('tabindex', '-1')
+    await fireEvent.keyDown(disabledSlider, { key: 'ArrowRight' })
+    await fireEvent.click(getStars(container)[4])
+    expect.soft(disabledSlider).toHaveAttribute('aria-valuenow', '3')
+  })
+
+  it('links an unnamed FormItem label, description, required and disabled without field writes', async () => {
+    const formUpdate = vi.fn()
+    const rateChange = vi.fn()
+    const { container, rerender } = render({
+      components: { Form, FormItem, Rate },
+      props: { itemDisabled: false, value: undefined as number | undefined },
+      setup(props) {
+        return { props, formUpdate, rateChange, model: { other: 4 } }
+      },
+      template: `
+        <Form :model-value="model" @update:model-value="formUpdate">
+          <FormItem label="Rating" extra="Pick a rating" required :disabled="props.itemDisabled">
+            <Rate :default-value="2" :model-value="props.value" @change="rateChange" />
+          </FormItem>
+        </Form>
+      `
+    })
+    const slider = container.querySelector('[role="slider"]') as HTMLElement
+    const label = screen.getByText('Rating')
+    expect.soft(label.tagName).toBe('LABEL')
+    expect.soft(slider.id).toBeTruthy()
+    expect.soft(label).toHaveAttribute('for', slider.id)
+    expect.soft(slider).toHaveAttribute('aria-labelledby', label.id)
+    expect.soft(slider).toHaveAttribute('aria-required', 'true')
+    const extraId = container.querySelector('.tiger-schema-form__extra')?.id as string
+    expect.soft(extraId).toBeTruthy()
+    expect.soft((slider.getAttribute('aria-describedby') ?? '').split(' ')).toContain(extraId)
+
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect.soft(rateChange).toHaveBeenCalledWith(3)
+    expect.soft(slider).toHaveAttribute('aria-valuenow', '3')
+    expect.soft(formUpdate).not.toHaveBeenCalled()
+
+    await rerender({ itemDisabled: false, value: 1 })
+    expect.soft(slider).toHaveAttribute('aria-valuenow', '1')
+
+    await rerender({ itemDisabled: true, value: undefined })
+    expect.soft(slider).toHaveAttribute('aria-disabled', 'true')
+    expect.soft(slider).toHaveAttribute('tabindex', '-1')
+    rateChange.mockClear()
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    await fireEvent.click(getStars(container)[4])
+    expect.soft(rateChange).not.toHaveBeenCalled()
+    expect.soft(formUpdate).not.toHaveBeenCalled()
   })
 })

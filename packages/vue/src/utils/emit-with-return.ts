@@ -117,20 +117,13 @@ export function emitWithReturn(
   }
 
   const pending = results.filter(isThenable)
-  if (syncError !== undefined) {
-    if (pending.length === 0) return Promise.reject(syncError)
-    return Promise.allSettled(pending).then((settled) => {
-      const rejected = settled.find((entry) => entry.status === 'rejected') as
-        PromiseRejectedResult | undefined
-      if (rejected) throw rejected.reason
-      throw syncError
-    })
-  }
-  if (pending.length === 0) return undefined
+  if (pending.length === 0) return syncError === undefined ? undefined : Promise.reject(syncError)
   return Promise.allSettled(pending).then((settled) => {
     const rejected = settled.find((entry) => entry.status === 'rejected') as
       PromiseRejectedResult | undefined
+    // An async rejection wins over the stored sync error.
     if (rejected) throw rejected.reason
+    if (syncError !== undefined) throw syncError
     return settled.map((entry) => (entry as PromiseFulfilledResult<unknown>).value)
   })
 }

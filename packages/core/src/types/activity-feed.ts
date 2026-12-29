@@ -185,7 +185,7 @@ export interface ActivityFeedProps {
    * @default true
    */
   showTime?: boolean
-  /** IANA timezone. Without it, the first render omits clocks. */
+  /** IANA timezone. Without it the first render omits clocks and uses UTC date groups. */
   timeZone?: string
   /**
    * Show group title

@@ -29,7 +29,6 @@ export interface UseCartesianSeriesPointsOptions<T> {
   getFlatPoints: () => ChartPointRef[]
   onPointHover?: (seriesIndex: number | null, pointIndex: number | null, datum: T | null) => void
   onPointActivate: (seriesIndex: number, pointIndex: number) => void
-  pointClickable: MaybeRefOrGetter<boolean>
 }
 
 export function useCartesianSeriesPoints<T>(options: UseCartesianSeriesPointsOptions<T>) {

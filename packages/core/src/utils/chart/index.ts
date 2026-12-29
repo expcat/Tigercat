@@ -11,8 +11,39 @@
 
 export * from './color'
 export * from './scale'
-export * from './axis'
-export * from './path'
+export {
+  getChartAxisTicks,
+  getLinearChartTickValues,
+  getChartGridLineDasharray,
+  getChartAxisGeometry,
+  getChartGridLines
+} from './axis'
+export type {
+  ChartAxisTickGeometry,
+  ChartAxisLabelGeometry,
+  ChartAxisGeometry,
+  ChartGridLineSpec
+} from './axis'
+export {
+  polarToCartesian,
+  getPieArcs,
+  createPieArcPath,
+  computePieHoverOffset,
+  computePieLabelLine,
+  getRadarAngles,
+  createRadarSeriesPath,
+  createPolygonPath,
+  createPolygonRingPath,
+  createCircleRingPath,
+  getRadarLabelAlign,
+  createLinePath,
+  createAreaPath,
+  clampBarWidth,
+  ensureBarMinHeight,
+  getBarValueLabelY,
+  getScatterPointPath
+} from './path'
+export type { PieArcDatum, RadarPoint } from './path'
 export * from './format'
 export * from './layout'
 export * from './polar'

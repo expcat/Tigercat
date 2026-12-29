@@ -31,7 +31,9 @@ import {
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { createStatusIcon } from '../utils/icon-helpers'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export interface VueAlertProps {
   locale?: Partial<TigerLocale>
@@ -209,10 +211,10 @@ export const Alert = defineComponent({
     const dismissed = ref(false)
     const ratio = ref(1)
     const alertRef = ref<HTMLElement | null>(null)
-    const inserted = isAlertInsertedAfterPaint()
     const shown = computed(() =>
       props.open === false ? false : props.open === true ? true : !dismissed.value
     )
+    const inserted = computed(() => shown.value && isAlertInsertedAfterPaint())
 
     const requestClose = (fromCloseButton: boolean) => {
       const event = new Event('close', { cancelable: true })
@@ -241,7 +243,7 @@ export const Alert = defineComponent({
     const enteringAlert = (event: FocusEvent) => {
       const next = event.relatedTarget
       return !(
-        next instanceof Node &&
+        isNodeOfAnyRealm(next) &&
         event.currentTarget instanceof Node &&
         event.currentTarget.contains(next)
       )
@@ -379,7 +381,7 @@ export const Alert = defineComponent({
       }
 
       const hasContent = hasTitle || hasDescription || hasDefault || !!slots.action
-      const live = resolveAlertLive(props.type, hasContent, inserted)
+      const live = resolveAlertLive(props.type, hasContent, inserted.value)
       const role = typeof attrsRole === 'string' ? attrsRole : live.role
 
       return h(
@@ -388,7 +390,7 @@ export const Alert = defineComponent({
           ...attrs,
           ref: alertRef,
           class: classNames(alertClasses.value, props.className, coerceClassValue(attrsClass)),
-          style: mergeStyleValues(attrsStyle, props.style),
+          ...styleProp(mergeStyleValues(attrsStyle, props.style)),
           role,
           'aria-live': live.ariaLive,
           onPointerenter: (event: PointerEvent) => {

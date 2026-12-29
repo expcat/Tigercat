@@ -1,4 +1,5 @@
 import {
+  defineAsyncComponent,
   defineComponent,
   ref,
   computed,
@@ -55,11 +56,11 @@ import {
   type InputStatus
 } from '@expcat/tigercat-core'
 
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { Button } from './Button'
 import { Icon } from './Icon'
-import { ImagePreview } from './ImagePreview'
 
 export interface VueUploadProps {
   accept?: string
@@ -104,6 +105,11 @@ export interface UploadRef {
   abort: (uid?: string) => void
   retry: (file: UploadFile) => Promise<void>
 }
+
+// 预览实现只在打开预览时加载。加载失败由 Vue 上报，下次点击换一个 key 重新挂载，才会再次加载。
+const AsyncImagePreview = defineAsyncComponent(() =>
+  import('./ImagePreview').then((module) => module.ImagePreview)
+)
 
 export const Upload = defineComponent({
   name: 'TigerUpload',
@@ -169,6 +175,9 @@ export const Upload = defineComponent({
     const rootRef = ref<HTMLElement | null>(null)
     const isDragging = ref(false)
     const previewSrc = ref<string | null>(null)
+    const previewKey = ref(0)
+    const previewUrlVersion = ref(0)
+    let retainedPreviewSrc: string | null = null
     const showSingleFileNote = ref(false)
     const seeded = ref(false)
     const previewUrls = createUploadPreviewUrlCache()
@@ -237,7 +246,22 @@ export const Upload = defineComponent({
       formItemControl.onChange(props.defaultFileList)
     }
 
-    watch(fileListValue, (files) => previewUrls.sync(files), { deep: true, immediate: true })
+    watch(
+      [fileListValue, previewSrc],
+      () => {
+        const before = fileListValue.value.map((file) => previewUrls.get(file))
+        previewUrls.sync(fileListValue.value)
+        if (previewSrc.value !== retainedPreviewSrc) {
+          if (retainedPreviewSrc) previewUrls.release?.(retainedPreviewSrc)
+          retainedPreviewSrc = previewSrc.value
+          if (retainedPreviewSrc) previewUrls.retain?.(retainedPreviewSrc)
+        }
+        if (fileListValue.value.some((file, index) => previewUrls.get(file) !== before[index])) {
+          previewUrlVersion.value += 1
+        }
+      },
+      { deep: true, immediate: true }
+    )
     watch(
       () => [status.value, formItemControl?.shakeTrigger.value] as const,
       (current, previous) => {
@@ -248,6 +272,10 @@ export const Upload = defineComponent({
     )
 
     onBeforeUnmount(() => {
+      if (retainedPreviewSrc) {
+        previewUrls.release?.(retainedPreviewSrc)
+        retainedPreviewSrc = null
+      }
       previewUrls.dispose()
       controller.dispose()
     })
@@ -335,8 +363,10 @@ export const Upload = defineComponent({
       await controller.processFiles(read.files)
     }
 
-    const previewUrlFor = (file: UploadFile) =>
-      filterUploadPreviewUrl(previewUrls.get(file), props.allowedPreviewOrigins)
+    const previewUrlFor = (file: UploadFile) => {
+      void previewUrlVersion.value
+      return filterUploadPreviewUrl(previewUrls.get(file), props.allowedPreviewOrigins)
+    }
 
     const handleFileChange = async (event: Event) => {
       event.stopPropagation()
@@ -364,7 +394,10 @@ export const Upload = defineComponent({
         return
       }
       const url = previewUrlFor(file)
-      if (url && isImageUploadFile(file)) previewSrc.value = url
+      if (url && isImageUploadFile(file)) {
+        previewKey.value += 1
+        previewSrc.value = url
+      }
     }
 
     const handleFocusOut = (event: FocusEvent) => {
@@ -739,7 +772,7 @@ export const Upload = defineComponent({
             props.className,
             coerceClassValue((attrs as Record<string, unknown>).class)
           ),
-          style: mergeStyleValues((attrs as Record<string, unknown>).style, props.style),
+          ...styleProp(mergeStyleValues((attrs as Record<string, unknown>).style, props.style)),
           onFocusout: handleFocusOut
         },
         [
@@ -779,7 +812,8 @@ export const Upload = defineComponent({
           trigger,
           list,
           previewSrc.value
-            ? h(ImagePreview, {
+            ? h(AsyncImagePreview, {
+                key: previewKey.value,
                 images: [previewSrc.value],
                 open: true,
                 'onUpdate:open': (open: boolean) => {

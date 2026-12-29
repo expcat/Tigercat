@@ -2,16 +2,67 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { createSSRApp, h, nextTick } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { GaugeChart } from '@expcat/tigercat-vue/GaugeChart'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
+import { installFrameScheduler } from '../utils/frame-scheduler'
 import { fireEvent, render } from '@testing-library/vue'
 
 const defaultSize = { width: 280, height: 200 }
 
 describe('GaugeChart (Vue)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('stops an in-flight animation when animated turns false and stays at target', async () => {
+    const frames = installFrameScheduler()
+    const props = { responsive: false, showTicks: false, ...defaultSize }
+    const needleOf = (el: Element) =>
+      el.querySelector('path[fill="var(--tiger-text)"]')?.getAttribute('d')
+    const target = renderWithProps(GaugeChart, { ...props, value: 80, animated: false })
+    const targetNeedle = needleOf(target.container)
+    target.unmount()
+
+    const { container, rerender, unmount } = renderWithProps(GaugeChart, {
+      ...props,
+      value: 20,
+      animated: true
+    })
+    const initialNeedle = needleOf(container)
+
+    await rerender({ value: 80 })
+    expect(frames.pendingCount()).toBe(1)
+    frames.flush(1000)
+    await nextTick()
+    frames.flush(1100)
+    await nextTick()
+    expect(frames.pendingCount()).toBe(1)
+    expect(needleOf(container)).not.toBe(initialNeedle)
+    expect(needleOf(container)).not.toBe(targetNeedle)
+
+    await rerender({ animated: false })
+    expect(needleOf(container)).toBe(targetNeedle)
+    expect(frames.pendingCount()).toBe(0)
+
+    frames.flush(1200)
+    frames.flush(1600)
+    await nextTick()
+    expect(needleOf(container)).toBe(targetNeedle)
+    expect(frames.pendingCount()).toBe(0)
+
+    await rerender({ animated: true })
+    expect(frames.pendingCount()).toBe(0)
+    expect(needleOf(container)).toBe(targetNeedle)
+
+    await rerender({ value: 40 })
+    expect(frames.pendingCount()).toBe(1)
+    unmount()
+    expect(frames.pendingCount()).toBe(0)
+  })
+
   it('chains root mouse listeners with and without tooltips', async () => {
     const onMousemove = vi.fn()
     const onMouseleave = vi.fn()

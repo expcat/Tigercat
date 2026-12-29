@@ -40,6 +40,7 @@ import {
   resolveFileOpen,
   buildFileBreadcrumb,
   applyFileManagerReorder,
+  navigateToFolder,
   clampFileManagerFocusIndex,
   resolveFileManagerItemKeydown,
   resolveFileItemExtension,
@@ -70,8 +71,10 @@ import {
   type FileSortOrder,
   type FileColumn,
   type TigerLocale,
-  type FileManagerProps as CoreFileManagerProps
+  type FileManagerProps as CoreFileManagerProps,
+  type StyleValue
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { useDrag } from '../composables/useDrag'
 
@@ -123,11 +126,11 @@ export const FileManager = defineComponent({
       default: 'asc'
     },
     currentPath: {
-      type: Array as PropType<string[]>,
+      type: Array as PropType<(string | number)[]>,
       default: undefined
     },
     defaultCurrentPath: {
-      type: Array as PropType<string[]>,
+      type: Array as PropType<(string | number)[]>,
       default: undefined
     },
     showHidden: { type: Boolean, default: false },
@@ -225,7 +228,14 @@ export const FileManager = defineComponent({
           model.value.processedItems
         )
         if (!result) return
-        emit('reorder', result.layer, fromIndex, toIndex)
+        const source = navigateToFolder(tree.value, resolvedPath.value)
+        const sourceFrom = source.findIndex(
+          (item) => item.key === model.value.processedItems[fromIndex].key
+        )
+        const sourceTo = source.findIndex(
+          (item) => item.key === model.value.processedItems[toIndex].key
+        )
+        emit('reorder', result.layer, sourceFrom, sourceTo)
         emit('update:files', result.files)
       }
     })
@@ -408,14 +418,16 @@ export const FileManager = defineComponent({
       const rowHeights = new Map<number, number>()
       let rowGap = 0
       let changed = false
-      host.querySelectorAll<HTMLElement>('[data-option-index]').forEach((node) => {
+      const nodes = host.querySelectorAll<HTMLElement>('[data-option-index]')
+      const firstParent = nodes[0]?.parentElement
+      if (firstParent) {
+        rowGap = Number.parseFloat(getComputedStyle(firstParent).rowGap) || 0
+      }
+      nodes.forEach((node) => {
         const index = Number(node.dataset.optionIndex)
         const row = Math.floor(index / columns)
         const height = node.getBoundingClientRect().height
         rowHeights.set(row, Math.max(rowHeights.get(row) ?? 0, height))
-        if (node.parentElement) {
-          rowGap = Number.parseFloat(getComputedStyle(node.parentElement).rowGap) || 0
-        }
       })
       rowHeights.forEach((height, row) => {
         const next = height + rowGap
@@ -549,7 +561,7 @@ export const FileManager = defineComponent({
               if (!item.disabled) focusedIndex.value = index
             },
             class: classNames(itemClass, dragProps?.class as string | undefined),
-            style: dragProps?.style,
+            ...styleProp(dragProps?.style as StyleValue | undefined),
             onKeydown: (event: KeyboardEvent) => {
               const onKey = dragProps?.onKeydown as ((event: KeyboardEvent) => void) | undefined
               if (drag.isDragging.value) onKey?.(event)
@@ -574,8 +586,8 @@ export const FileManager = defineComponent({
       )
       const fileWindow =
         props.viewMode === 'grid'
-          ? measure.windowFor(
-              model.value.processedItems.map((item) => item.key),
+          ? measure.windowForItems(
+              model.value.processedItems,
               scrollTop.value,
               viewport.value,
               props.gridColumns
@@ -589,7 +601,11 @@ export const FileManager = defineComponent({
       const visible = fileWindow.virtual
         ? model.value.processedItems.slice(fileWindow.start, fileWindow.end)
         : model.value.processedItems
-      const rows = visible.map((item) => renderItem(item, model.value.processedItems.indexOf(item)))
+      // Window slices processedItems, so start + localIndex is its index (0-based when non-virtual).
+      // Same-folder keys are unique, so siblings never share an item reference.
+      const rows = visible.map((item, localIndex) =>
+        renderItem(item, fileWindow.start + localIndex)
+      )
       const content =
         model.value.processedItems.length > 0
           ? h(
@@ -599,9 +615,11 @@ export const FileManager = defineComponent({
                 class: fileWindow.virtual
                   ? fileManagerContentClasses
                   : getFileManagerContentClasses(props.viewMode),
-                style: fileWindow.virtual
-                  ? undefined
-                  : getFileManagerGridStyle(props.viewMode, props.gridColumns),
+                ...styleProp(
+                  fileWindow.virtual
+                    ? undefined
+                    : getFileManagerGridStyle(props.viewMode, props.gridColumns)
+                ),
                 role: 'listbox',
                 'aria-label': `${labels.value.listboxAriaLabel}, ${countText}`,
                 'aria-multiselectable': props.multiple || undefined,
@@ -668,7 +686,7 @@ export const FileManager = defineComponent({
         {
           ...forwardedAttrs,
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           'aria-busy': props.loading || undefined
         },
         [

@@ -21,10 +21,7 @@ import {
   selectEmptyStateClasses,
   selectInGroupClasses,
   selectListboxClasses,
-  selectSearchInputClasses,
-  selectSearchWrapClasses,
   selectStandaloneClasses,
-  selectTrailingSlotClasses,
   popupListInlinePaddingClass
 } from './select-utils'
 import { fixedSizeStrategy, scrollTopForVirtualAlign } from './virtual-list-utils'
@@ -52,13 +49,10 @@ const CASCADER_OPTION_PAD_Y: Record<ComponentSize, string> = {
 
 export const cascaderBaseClasses = selectBaseClasses
 export const cascaderDropdownClasses = classNames(selectDropdownBaseClasses, 'min-w-0', 'w-max')
-export const cascaderSearchInputClasses = selectSearchInputClasses
-export const cascaderSearchWrapClasses = selectSearchWrapClasses
 export const cascaderEmptyStateClasses = selectEmptyStateClasses
 export const cascaderListboxClasses = selectListboxClasses
 export const cascaderDoneActionClasses = selectDoneActionClasses
 export const cascaderDoneButtonClasses = selectDoneButtonClasses
-export const cascaderTrailingSlotClasses = selectTrailingSlotClasses
 
 export const cascaderColumnsClasses = 'flex min-w-0 max-sm:block'
 export const cascaderBackButtonClasses = classNames(
@@ -139,10 +133,6 @@ export function getCascaderColumnClasses(focused: boolean): string {
   )
 }
 
-export function getCascaderPanelStyle(listHeight: number): { maxHeight: string } {
-  return { maxHeight: `${listHeight}px` }
-}
-
 export function getCascaderColumnStyle(listHeight: number): {
   height: string
   maxHeight: string
@@ -200,23 +190,6 @@ export function gateCascaderLoad(
     loaded,
     loading
   })
-}
-
-export function getCascaderOptionPath(
-  options: CascaderOption[],
-  valuePath: CascaderValue
-): CascaderOption[] {
-  const result: CascaderOption[] = []
-  let currentOptions = options
-
-  for (const value of valuePath) {
-    const option = findCascaderOption(currentOptions, value)
-    if (!option) break
-    result.push(option)
-    currentOptions = option.children ?? []
-  }
-
-  return result
 }
 
 export function cascaderPathKey(valuePath: CascaderValue): string {
@@ -345,14 +318,6 @@ export function shouldSeedCascaderFormDefault(options: {
   if (options.controlledValue !== undefined) return false
   if (options.defaultValue === undefined) return false
   return options.formValue === '' || options.formValue == null
-}
-
-export function getCascaderOptionsAtLevel(
-  options: CascaderOption[],
-  selectedPath: CascaderValue,
-  level: number
-): CascaderOption[] {
-  return getCascaderColumns(options, selectedPath.slice(0, level))[level]?.options ?? []
 }
 
 export function flattenCascaderOptions(

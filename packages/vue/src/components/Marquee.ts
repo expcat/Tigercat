@@ -9,7 +9,6 @@ import {
   getMarqueeRootClasses,
   getMarqueeTrackClasses,
   getMarqueeTrackStyle,
-  syncMarqueeClones,
   isMarqueeFocusInside,
   isMarqueePaused,
   mergeStyleValues,
@@ -23,6 +22,12 @@ import {
   type TigerLocale,
   type TigerLocaleMarquee
 } from '@expcat/tigercat-core'
+import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
+import {
+  createMarqueeScrollFocus,
+  type MarqueeScrollFocusController
+} from '../../../core/src/internal/marquee-scroll-focus'
+import { styleProp } from '../utils/style-prop'
 export interface VueMarqueeProps {
   direction?: MarqueeDirection
   duration?: number
@@ -139,16 +144,32 @@ export const Marquee = defineComponent({
     }
   },
   setup(props, { slots, attrs }) {
+    const rootRef = ref<HTMLElement | null>(null)
     const trackRef = ref<HTMLElement | null>(null)
-    let stopCloneSync = (): void => {}
-    const syncClones = (): void => {
-      stopCloneSync()
-      stopCloneSync = syncMarqueeClones(trackRef.value)
-    }
-    onMounted(syncClones)
-    onUpdated(syncClones)
+    let cloneSync: ReturnType<typeof createMarqueeCloneSync> | undefined
+    let scrollFocus: MarqueeScrollFocusController | undefined
+    const hasUserTabIndex = (): boolean =>
+      (attrs as Record<string, unknown>).tabindex !== undefined ||
+      (attrs as Record<string, unknown>).tabIndex !== undefined
+    onMounted(() => {
+      cloneSync = createMarqueeCloneSync(trackRef.value)
+      cloneSync.syncOnCommit(resolveMarqueeRepeat(props.repeat))
+      scrollFocus = createMarqueeScrollFocus({
+        root: () => rootRef.value,
+        track: () => trackRef.value,
+        canAutoTab: () => !hasUserTabIndex()
+      })
+      scrollFocus.sync()
+    })
+    onUpdated(() => {
+      cloneSync?.syncOnCommit(resolveMarqueeRepeat(props.repeat))
+      scrollFocus?.sync()
+    })
     onBeforeUnmount(() => {
-      stopCloneSync()
+      cloneSync?.stop()
+      cloneSync = undefined
+      scrollFocus?.stop()
+      scrollFocus = undefined
     })
 
     const hovered = ref(false)
@@ -210,6 +231,7 @@ export const Marquee = defineComponent({
         'div',
         {
           ...attrs,
+          ref: rootRef,
           class: classNames(
             getMarqueeRootClasses({
               direction,
@@ -222,7 +244,7 @@ export const Marquee = defineComponent({
             }),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           role: region.role,
           'aria-label': region.ariaLabel,
           'data-marquee': '',
@@ -231,15 +253,15 @@ export const Marquee = defineComponent({
           'data-marquee-pause-on-hover': pauseOnHover ? 'true' : 'false',
           'data-marquee-pause-on-focus': pauseOnFocus ? 'true' : 'false',
           onMouseenter: (event: MouseEvent) => {
-            if (pauseOnHover) hovered.value = true
+            hovered.value = true
             callAttrHandler(attrsRecord.onMouseenter, event)
           },
           onMouseleave: (event: MouseEvent) => {
-            if (pauseOnHover) hovered.value = false
+            hovered.value = false
             callAttrHandler(attrsRecord.onMouseleave, event)
           },
           onFocusin: (event: FocusEvent) => {
-            if (pauseOnFocus) focused.value = true
+            focused.value = true
             callAttrHandler(attrsRecord.onFocusin, event)
           },
           onFocusout: (event: FocusEvent) => {

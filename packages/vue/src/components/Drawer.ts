@@ -2,6 +2,8 @@ import {
   defineComponent,
   computed,
   ref,
+  shallowRef,
+  triggerRef,
   watch,
   PropType,
   h,
@@ -20,6 +22,7 @@ import {
   drawerShowsMask,
   prefersReducedMotion,
   registerDrawerLayer,
+  subscribeDrawerLayers,
   resolveSheetReducedMotion,
   resolveSheetRelease,
   getDrawerLabels,
@@ -52,7 +55,6 @@ import {
   type DrawerSize,
   type StyleValue,
   OVERLAY_Z_INDEX,
-  isBrowser,
   isHTMLElement
 } from '@expcat/tigercat-core'
 import {
@@ -69,6 +71,7 @@ import {
   useVueFocusTrap,
   useVueOverlayPortalTarget
 } from '../utils/overlay'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueDrawerProps {
@@ -274,6 +277,13 @@ export const Drawer = defineComponent({
     const leaving = ref(false)
 
     const { anchorRef, target: portalTarget } = useVueOverlayPortalTarget('viewport')
+    // Without an outlet the server renders the layer in place. Until mounted,
+    // a hydration renders the same structure; the next render moves the layer
+    // into its target.
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
     const dialogRef = ref<HTMLElement | null>(null)
     const rootRef = ref<HTMLElement | null>(null)
     const closeButtonRef = ref<HTMLButtonElement | null>(null)
@@ -287,7 +297,7 @@ export const Drawer = defineComponent({
     const resolvedPlacement = computed(() =>
       resolveDrawerPlacement(props.placement, writingDirection.value)
     )
-    const layerId = ref<number | null>(null)
+    const layerId = shallowRef<number | null>(null)
     const stackedZ = ref<number | undefined>(undefined)
     let releaseOverlayZ: (() => void) | undefined
     let releaseDrawerLayer: (() => void) | undefined
@@ -300,30 +310,32 @@ export const Drawer = defineComponent({
       layerId.value = null
     }
 
-    watch(
-      () => [props.open, resolvedPlacement.value, props.zIndex] as const,
-      ([open, placement, zIndex]) => {
-        releaseStack()
-        if (!open) return
-        // SSR renders never release the process-level overlay z serial or the
-        // drawer layer registry (renderToString does not run onBeforeUnmount).
-        // Static fallbacks (OVERLAY_Z_INDEX, null layerId) already cover SSR,
-        // matching React, whose registration effect does not run on the server.
-        if (!isBrowser()) return
-        if (zIndex === undefined) {
-          const layer = acquireOverlayZ()
-          stackedZ.value = layer.zIndex
-          releaseOverlayZ = layer.release
-        } else {
-          stackedZ.value = zIndex
-        }
-        const registered = registerDrawerLayer(placement)
-        layerId.value = registered.id
-        releaseDrawerLayer = registered.release
-      },
-      { immediate: true }
-    )
+    // The server renders the static fallbacks (OVERLAY_Z_INDEX, null layerId):
+    // registration would never be released, as renderToString does not unmount,
+    // and the registry must not grow per request. Register after the first
+    // client render so hydration matches the server markup, then whenever the
+    // inputs change. The layer re-renders with its stacked z-index and mask.
+    const syncStack = () => {
+      releaseStack()
+      if (!props.open) return
+      if (props.zIndex === undefined) {
+        const layer = acquireOverlayZ()
+        stackedZ.value = layer.zIndex
+        releaseOverlayZ = layer.release
+      } else {
+        stackedZ.value = props.zIndex
+      }
+      const registered = registerDrawerLayer(resolvedPlacement.value)
+      layerId.value = registered.id
+      const unsubscribe = subscribeDrawerLayers(() => triggerRef(layerId))
+      releaseDrawerLayer = () => {
+        unsubscribe()
+        registered.release()
+      }
+    }
 
+    watch(() => [props.open, resolvedPlacement.value, props.zIndex], syncStack)
+    onMounted(syncStack)
     onBeforeUnmount(releaseStack)
 
     const titleId = computed(() => `${instanceId.value}-title`)
@@ -358,6 +370,9 @@ export const Drawer = defineComponent({
     const measuredLength = ref(80)
     const maxResizeLength = ref(80)
     const resizing = ref(false)
+    let stopResize: (() => void) | null = null
+    watch([() => props.open, () => props.resizable, resolvedPlacement], () => stopResize?.())
+    onBeforeUnmount(() => stopResize?.())
     const readResizeLength = () =>
       resizedLength.value ??
       (resolvedPlacement.value === 'left' || resolvedPlacement.value === 'right'
@@ -486,7 +501,6 @@ export const Drawer = defineComponent({
     }
 
     const overlayOpen = computed(() => props.open)
-    const escapeEnabled = computed(() => props.open && props.keyboard)
     let cleanupEscape: (() => void) | undefined
 
     useVueBodyScrollLock(overlayOpen)
@@ -505,13 +519,16 @@ export const Drawer = defineComponent({
       containerRef: rootRef,
       inert: true,
       autoFocus: true,
-      initialFocusRef: focusTarget
+      initialFocusRef: focusTarget,
+      sharedScrollLock: true
     })
 
     onMounted(() => {
       cleanupEscape = useVueEscapeKey({
-        enabled: escapeEnabled,
-        onEscape: handleClose,
+        enabled: overlayOpen,
+        onEscape: () => {
+          if (props.keyboard) handleClose()
+        },
         layerRef: rootRef
       })
     })
@@ -701,7 +718,7 @@ export const Drawer = defineComponent({
         {
           ...(forwardedAttrs as Record<string, unknown>),
           class: panelClasses,
-          style: mergedStyle,
+          ...styleProp(mergedStyle),
           role: 'dialog',
           'aria-modal': 'true',
           'aria-labelledby': ariaLabelledby,
@@ -762,28 +779,42 @@ export const Drawer = defineComponent({
                 onPointerdown: (event: PointerEvent) => {
                   if (event.button !== 0) return
                   event.preventDefault()
+                  stopResize?.()
                   resizing.value = true
+                  const { pointerId } = event
                   const startX = event.clientX
                   const startY = event.clientY
                   const start = readResizeLength()
+                  let lastDelta = 0
                   const move = (pointer: PointerEvent) => {
+                    if (pointer.pointerId !== pointerId) return
                     const delta = drawerResizeDelta(
                       resolvedPlacement.value,
                       pointer.clientX - startX,
                       pointer.clientY - startY
                     )
+                    if (pointer.type === 'pointerup' && delta === lastDelta) return
+                    lastDelta = delta
                     resizedLength.value = Math.min(
                       maxResizeLength.value,
                       Math.max(80, start + delta)
                     )
                   }
-                  const end = () => {
+                  const end = (pointer: PointerEvent) => {
+                    if (pointer.pointerId !== pointerId) return
+                    if (pointer.type === 'pointerup') move(pointer)
+                    stopResize?.()
+                  }
+                  stopResize = () => {
+                    stopResize = null
                     resizing.value = false
                     window.removeEventListener('pointermove', move)
                     window.removeEventListener('pointerup', end)
+                    window.removeEventListener('pointercancel', end)
                   }
                   window.addEventListener('pointermove', move)
                   window.addEventListener('pointerup', end)
+                  window.addEventListener('pointercancel', end)
                 }
               })
             : null
@@ -812,7 +843,10 @@ export const Drawer = defineComponent({
         ]
       )
 
-      return [anchor, renderVueOverlayOutlet(instanceId.value, root, portalTarget.value)]
+      return [
+        anchor,
+        renderVueOverlayOutlet(instanceId.value, root, portalTarget.value, false, mounted)
+      ]
     }
   }
 })

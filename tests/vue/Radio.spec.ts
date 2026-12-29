@@ -11,7 +11,7 @@ import { Radio } from '@expcat/tigercat-vue/Radio'
 import { RadioGroup } from '@expcat/tigercat-vue/RadioGroup'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
-import { expectNoA11yViolationsIsolated, setThemeVariables, clearThemeVariables } from '../utils'
+import { expectNoA11yViolationsIsolated } from '../utils'
 
 const getRadio = (container: HTMLElement) =>
   container.querySelector('input[type="radio"]') as HTMLInputElement
@@ -305,18 +305,19 @@ describe('Radio', () => {
       expect(inputs[0].checked).toBe(true)
     })
 
-    it('should work as a controlled group with v-model', async () => {
+    it('keeps the last accepted selection when v-model stops controlling the group', async () => {
+      const value = ref<string | undefined>('a')
+      const onUpdate = vi.fn((next: string) => {
+        value.value = next
+      })
       const Wrapper = defineComponent({
         setup() {
-          const value = ref<string | undefined>('a')
           return () =>
             h(
               RadioGroup,
               {
                 modelValue: value.value,
-                'onUpdate:modelValue': (v: string) => {
-                  value.value = v
-                }
+                'onUpdate:modelValue': onUpdate
               },
               {
                 default: () => [
@@ -335,6 +336,17 @@ describe('Radio', () => {
       await nextTick()
       expect(inputs[0].checked).toBe(false)
       expect(inputs[1].checked).toBe(true)
+
+      onUpdate.mockImplementation(() => {})
+      await fireEvent.click(inputs[0])
+      expect(onUpdate).toHaveBeenLastCalledWith('a')
+      expect(inputs[1].checked).toBe(true)
+
+      value.value = 'a'
+      value.value = undefined
+      await nextTick()
+      expect(inputs[1].checked).toBe(true)
+      expect(onUpdate.mock.calls).toEqual([['b'], ['a']])
     })
 
     it('should apply an explicit name to all radios', () => {

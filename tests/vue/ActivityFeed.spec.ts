@@ -229,6 +229,36 @@ describe('ActivityFeed (Vue)', () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores Retry while a manual retry is pending, then retries after settle', async () => {
+    const deferreds: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = []
+    const onLoadMore = vi.fn(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          deferreds.push({ resolve, reject })
+        })
+    )
+    render(ActivityFeed, {
+      props: { hasMore: true, loadError: true, items: [{ id: 1, title: 'One' }], onLoadMore }
+    })
+    const retry = screen.getByRole('alert').querySelector('button')!
+    await fireEvent.click(retry)
+    await fireEvent.click(retry)
+    expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+    deferreds[0]!.resolve(undefined)
+    await waitFor(async () => {
+      await fireEvent.click(retry)
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+    })
+
+    deferreds[1]!.reject(new Error('retry failed'))
+    await waitFor(async () => {
+      await fireEvent.click(retry)
+      expect(onLoadMore).toHaveBeenCalledTimes(3)
+    })
+    deferreds[2]!.resolve(undefined)
+  })
+
   describe('locale', () => {
     it('uses ConfigProvider zh-CN empty and loading copy when props are omitted', () => {
       const EmptyWrapper = defineComponent({

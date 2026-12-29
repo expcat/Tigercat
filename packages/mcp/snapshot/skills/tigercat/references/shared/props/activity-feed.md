@@ -15,7 +15,7 @@ description: Compact generated Tigercat Composite props reference
 
 Uses: `Timeline`, `Avatar`, `Tag`, `Card`, `Text`, `Link`, `Loading`, `VirtualList`, `Button`.
 
-Note: `groups` 一旦传入（含 `[]`）不再回落 `items`。根是 `region`，短列表时间线是 `list`；满 40 行后改为可聚焦的虚拟列表，方向键滚动后可用 Tab 进入后续动作。空态和加载态不自称 feed。已有条目时加载保留列表并写出加载说明。新的一条用组件自己的礼貌区域。`content` 只在标题和描述都空时当正文。默认显示时间时，首屏等客户端时区稳定后再写钟点。无 `href` 的动作是 Button。与命令式 toast 无关。
+Note: `groups` 一旦传入（含 `[]`）不再回落 `items`。根是 `region`，短列表时间线是 `list`；满 40 行后改为可聚焦的虚拟列表，方向键滚动后可用 Tab 进入后续动作。空态和加载态不自称 feed。已有条目时加载保留列表并写出加载说明。新的一条用组件自己的礼貌区域。`content` 只在标题和描述都空时当正文。默认显示时间时，首屏等客户端时区稳定后再写钟点。`groupByDate` 的日期组首屏用有效显式时区或稳定的 UTC 分桶，挂载后缺省时区才改用浏览器时区。无效显式时区恒用 UTC 日期桶，钟点照旧留空。时间值用带偏移的 ISO 或 epoch，日界才跨宿主稳定。无 `href` 的动作是 Button。与命令式 toast 无关。
 
 | Prop          | Type                             | Default | Notes                                               |
 | ------------- | -------------------------------- | ------- | --------------------------------------------------- |
@@ -33,7 +33,7 @@ Note: `groups` 一旦传入（含 `[]`）不再回落 `items`。根是 `region`�
 - `labels?`: `Partial<import('./locale').TigerLocaleActivityFeed>`; default `-`. Flat custom-text overrides for single-language use (no i18n needed). Takes precedence o...
 - `showAvatar?`: `boolean`; default `true`. Show avatar
 - `showTime?`: `boolean`; default `true`. Show time label
-- `timeZone?`: `string`; default `-`. IANA timezone. Without it, the first render omits clocks.
+- `timeZone?`: `string`; default `-`. IANA timezone. Without it the first render omits clocks and uses UTC date groups.
 - `showGroupTitle?`: `boolean`; default `true`. Show group title
 - `renderItem?`: `(item: ActivityItem, index: number, group?: ActivityGroup) => unknown`; default `-`. Custom render for activity item
 - `renderGroupHeader?`: `(group: ActivityGroup) => unknown`; default `-`. Custom render for group header

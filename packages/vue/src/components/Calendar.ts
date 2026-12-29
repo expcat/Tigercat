@@ -12,6 +12,7 @@ import {
 } from 'vue'
 import { calendarWeekNumber, classNames, coerceClassValue } from '@expcat/tigercat-core'
 import type {
+  CalendarDateCellExtra,
   CalendarEvent,
   CalendarMode,
   WeekStartsOn,
@@ -20,7 +21,6 @@ import type {
 } from '@expcat/tigercat-core'
 import {
   appendCalendarEventCountLabel,
-  buildCalendarDateCellExtra,
   calendarDateCellBodyClasses,
   calendarDateCellDotClasses,
   calendarDateCellExtraClasses,
@@ -34,6 +34,7 @@ import {
   followCalendarValue,
   formatCalendarDayLabel,
   formatCalendarDayNumber,
+  formatDate,
   getCalendarEventDotStyle,
   formatMonthYear,
   getCalendarContainerClasses,
@@ -67,7 +68,11 @@ import {
   toCalendarDate,
   toIsoDate
 } from '@expcat/tigercat-core'
+import { createCalendarEventLookup } from '../../../core/src/internal/calendar-events'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
+
+const calendarEventDateUtils = { formatDate, toCalendarDate }
 
 export interface VueCalendarProps extends Omit<
   CoreCalendarProps,
@@ -119,7 +124,13 @@ export const Calendar = defineComponent({
 
     const wallClock = ref<Date | null>(null)
     onMounted(() => {
-      if (!(props.now && !Number.isNaN(props.now.getTime()))) wallClock.value = new Date()
+      watch(
+        () => props.now,
+        (now) => {
+          if (!now || Number.isNaN(now.getTime())) wallClock.value = new Date()
+        },
+        { immediate: true }
+      )
     })
     const today = computed(() => {
       const source = props.now && !Number.isNaN(props.now.getTime()) ? props.now : wallClock.value
@@ -148,9 +159,7 @@ export const Calendar = defineComponent({
       (ymd) => {
         const next = view.value
           ? followCalendarValue(view.value, selected.value, followedYmd.value)
-          : selected.value
-            ? { viewYear: selected.value.getFullYear(), viewMonth: selected.value.getMonth() }
-            : null
+          : getInitialCalendarView(selected.value, today.value)
         followedYmd.value = ymd
         if (next) view.value = next
       }
@@ -333,12 +342,6 @@ export const Calendar = defineComponent({
         disabledDate: props.disabledDate,
         activeIso: activeIso.value
       })
-      const rovingMonthIdx = resolveCalendarRovingMonth({
-        viewMonth: panel.viewMonth,
-        viewYear: panel.viewYear,
-        disabledDate: props.disabledDate,
-        activeMonthIdx: activeMonthIdx.value
-      })
       const rangeStart = props.rangeValue?.[0] ?? null
       const rangeEnd = props.rangeValue?.[1] ?? null
 
@@ -389,6 +392,12 @@ export const Calendar = defineComponent({
 
       let body: ReturnType<typeof h>
       if (mode.value === 'year') {
+        const rovingMonthIdx = resolveCalendarRovingMonth({
+          viewMonth: panel.viewMonth,
+          viewYear: panel.viewYear,
+          disabledDate: props.disabledDate,
+          activeMonthIdx: activeMonthIdx.value
+        })
         body = h(
           'div',
           {
@@ -430,6 +439,7 @@ export const Calendar = defineComponent({
           )
         )
       } else {
+        const getDayEvents = createCalendarEventLookup(calendarEventDateUtils, props.events)
         const weekGridClass = getCalendarWeekGridClasses(!!props.fullscreen)
         const weekNumberClass = getCalendarWeekNumberClasses(!!props.fullscreen)
         const weekdayRow = h('div', { class: weekGridClass, role: 'row' }, [
@@ -461,14 +471,14 @@ export const Calendar = defineComponent({
               )
               const isTodayDate = today.value ? isSameDay(date, today.value) : false
               const isDisabled = isCalendarDateDisabled(date, props.disabledDate)
-              const extra = buildCalendarDateCellExtra({
-                date,
-                events: props.events,
+              const extra: CalendarDateCellExtra = {
+                iso,
+                events: getDayEvents(date),
                 inCurrentMonth: isCurrentMonth,
                 today: isTodayDate,
                 selected: isSelected,
                 disabled: isDisabled
-              })
+              }
               const customCell = slots.dateCell?.({ date, events: extra.events, extra })
               const hasExtra = Boolean(customCell) || extra.events.length > 0
               const eventTitles = extra.events.map((event) => event.title).filter(Boolean)
@@ -573,7 +583,7 @@ export const Calendar = defineComponent({
           ...restAttrs,
           ref: rootEl,
           class: containerClass,
-          style: mergeStyleValues(attrStyle),
+          ...styleProp(mergeStyleValues(attrStyle)),
           'data-tiger': 'calendar'
         },
         [h('div', { 'aria-live': 'polite', class: 'sr-only' }, viewLive.value), header, body]

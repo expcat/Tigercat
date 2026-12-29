@@ -9,11 +9,7 @@ import React from 'react'
 import { Slider } from '@expcat/tigercat-react/Slider'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import {
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 const getThumb = (container: HTMLElement) =>
   container.querySelector('[role="slider"]') as HTMLElement
@@ -201,6 +197,31 @@ describe('Slider', () => {
   })
 
   describe('Pointer drag', () => {
+    it('should reset both thumbs after pointer cancellation and allow the next drag', () => {
+      const onChange = vi.fn()
+      const { container } = render(
+        <Slider defaultValue={[40, 50]} range pushApart step={10} onChange={onChange} />
+      )
+      stubTrackRect(container, 200)
+      const [minThumb, maxThumb] = getThumbs(container)
+
+      fireEvent.pointerDown(minThumb, { clientX: 80, pointerId: 1, button: 0 })
+      fireEvent.pointerMove(document, { clientX: 160, pointerId: 1 })
+      expect(minThumb).toHaveAttribute('aria-valuenow', '50')
+      expect(maxThumb).toHaveAttribute('aria-valuenow', '60')
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.pointerCancel(document, { clientX: 160, pointerId: 1 })
+      expect(minThumb).toHaveAttribute('aria-valuenow', '40')
+      expect(maxThumb).toHaveAttribute('aria-valuenow', '50')
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.pointerDown(minThumb, { clientX: 80, pointerId: 1, button: 0 })
+      fireEvent.pointerMove(document, { clientX: 60, pointerId: 1 })
+      fireEvent.pointerUp(document, { clientX: 60, pointerId: 1 })
+      expect(onChange.mock.calls).toEqual([[[30, 50]]])
+    })
+
     it('should update value via mouse drag', () => {
       const onChange = vi.fn()
       const { container } = render(
@@ -260,17 +281,66 @@ describe('Slider', () => {
   describe('Track click', () => {
     it('should set value via track click, and ignore it when disabled', () => {
       const onChange = vi.fn()
+      const onPointerDown = vi.fn()
       const { container } = render(
-        <Slider value={0} min={0} max={100} step={1} onChange={onChange} />
+        <Slider
+          value={0}
+          min={0}
+          max={100}
+          step={1}
+          onChange={onChange}
+          onPointerDown={onPointerDown}
+        />
       )
       fireEvent.pointerDown(stubTrackRect(container, 200), { clientX: 80, pointerId: 1, button: 0 })
+      expect(onPointerDown).toHaveBeenCalledTimes(1)
       fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onChange).toHaveBeenCalledTimes(1)
       expect(onChange).toHaveBeenCalledWith(40)
 
       const off = vi.fn()
-      const { container: disabled } = render(<Slider value={0} disabled onChange={off} />)
+      const { container: disabled } = render(
+        <Slider value={0} disabled onChange={off} onPointerDown={onPointerDown} />
+      )
       fireEvent.pointerDown(stubTrackRect(disabled, 200), { clientX: 80, pointerId: 1, button: 0 })
+      expect(onPointerDown).toHaveBeenCalledTimes(2)
       expect(off).not.toHaveBeenCalled()
+    })
+
+    it('should notify once on track, hit area and thumb when the pointerdown is canceled', () => {
+      const onChange = vi.fn()
+      const received: Array<[EventTarget, boolean]> = []
+      const { container } = render(
+        <Slider
+          defaultValue={0}
+          onChange={onChange}
+          onPointerDown={(event) => {
+            received.push([event.currentTarget, event.defaultPrevented])
+            event.preventDefault()
+          }}
+        />
+      )
+      const track = stubTrackRect(container)
+      const area = track.parentElement!
+      const thumb = getThumb(container)
+      const event = new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 80,
+        pointerId: 1
+      })
+
+      fireEvent(track, event)
+      fireEvent(area, event)
+      fireEvent(thumb, event)
+      expect(received).toEqual([
+        [track, false],
+        [area, true],
+        [thumb, true]
+      ])
+      expect(thumb).toHaveAttribute('aria-valuenow', '0')
+      fireEvent.pointerUp(document, { clientX: 80, pointerId: 1 })
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it.each([

@@ -18,10 +18,13 @@ import {
   getRateLabels,
   formatRateValueText,
   sliderNormalizeValue,
+  mergeAriaDescribedBy,
+  readFiniteFormNumber,
   type TigerLocale,
   type TigerLocaleRate
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { useFormItemControlContext } from './FormItemContext'
 import { useControlledState } from '../hooks/useControlledState'
 
 export interface RateProps
@@ -61,10 +64,23 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   ref
 ) {
   const config = useTigerConfig()
+  const formItemControl = useFormItemControlContext()
+  const formItemName = formItemControl?.name
+  const formItemOnChange = formItemName ? formItemControl?.onChange : undefined
+  const effectiveValue =
+    value !== undefined
+      ? value
+      : formItemName
+        ? (readFiniteFormNumber(formItemControl?.value) ?? 0)
+        : undefined
+  const emitChange = (next: number) => {
+    onChange?.(next)
+    formItemOnChange?.(next)
+  }
   const [currentValue, setCurrentValue] = useControlledState({
-    value,
+    value: effectiveValue,
     defaultValue,
-    onChange
+    onChange: emitChange
   })
   const [hoverValue, setHoverValue] = useState(0)
   const mergedLocale = useMemo(
@@ -77,12 +93,22 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
   )
   const count = resolveRateCount(countProp)
   const isReadOnly = readOnly
-  const locked = disabled || isReadOnly
+  const effectiveDisabled = Boolean(disabled || formItemControl?.disabled)
+  const locked = effectiveDisabled || isReadOnly
   const step = allowHalf ? 0.5 : 1
   const normalized = sliderNormalizeValue(currentValue, 0, count, step)
   const displayValue = !locked && hoverValue > 0 ? hoverValue : normalized
   const isChar = character != null && character !== false
-  const emptyColor = disabled ? 'text-[var(--tiger-text-disabled)]' : rateInactiveColor
+  const emptyColor = effectiveDisabled ? 'text-[var(--tiger-text-disabled)]' : rateInactiveColor
+  const describedBy = mergeAriaDescribedBy(
+    typeof rest['aria-describedby'] === 'string' ? rest['aria-describedby'] : undefined,
+    formItemControl?.describedBy
+  )
+  const ariaLabelledby = rest['aria-labelledby']
+  const labelledby =
+    typeof ariaLabelledby === 'string' && ariaLabelledby.trim()
+      ? ariaLabelledby
+      : formItemControl?.labelId
 
   useEffect(() => {
     if (!locked || hoverValue === 0) return
@@ -107,6 +133,11 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
 
   const commit = (next: number) => {
     if (locked) return
+    if (effectiveValue !== undefined) {
+      if (Object.is(next, effectiveValue)) return
+      emitChange(next)
+      return
+    }
     setCurrentValue(next)
   }
 
@@ -163,16 +194,24 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
       ref={ref}
       className={classNames(rateBaseClasses, className)}
       role="slider"
-      aria-label={ariaLabel ?? labels.ariaLabel}
+      aria-label={labelledby ? undefined : (ariaLabel ?? labels.ariaLabel)}
       aria-valuemin={0}
       aria-valuemax={count}
       aria-valuenow={normalized}
       aria-valuetext={valueText}
-      aria-disabled={disabled || undefined}
+      aria-disabled={effectiveDisabled || undefined}
       aria-readonly={isReadOnly || undefined}
       aria-orientation="horizontal"
-      tabIndex={disabled ? -1 : 0}
+      tabIndex={effectiveDisabled ? -1 : 0}
       {...rest}
+      id={rest.id ?? formItemControl?.id}
+      aria-labelledby={labelledby}
+      aria-describedby={describedBy}
+      aria-required={rest['aria-required'] ?? (formItemControl?.required ? true : undefined)}
+      onBlur={(event) => {
+        rest.onBlur?.(event)
+        formItemControl?.onBlur?.()
+      }}
       onMouseLeave={(event) => {
         onMouseLeave?.(event)
         if (event.defaultPrevented || (locked && hoverValue === 0)) return
@@ -181,7 +220,7 @@ export const Rate = forwardRef<HTMLDivElement, RateProps>(function Rate(
       }}
       onKeyDown={(e) => {
         onKeyDown?.(e)
-        if (e.defaultPrevented || disabled) return
+        if (e.defaultPrevented || effectiveDisabled) return
         const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
         const next = rateKeyboardValue(e.key, normalized, count, step, rtl)
         if (next == null) return

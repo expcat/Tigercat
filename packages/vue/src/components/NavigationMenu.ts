@@ -65,9 +65,11 @@ import {
   getOpenPanelFromMenubar,
   shouldKeepNavigationMenuOpen,
   warnNavigationMenuOpenWithoutValue,
+  isHTMLElement,
   type NavigationMenuValue,
   type FloatingPlacement
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 import type {
   NavigationMenuProps as CoreNavigationMenuProps,
@@ -78,14 +80,22 @@ import type {
 } from '@expcat/tigercat-core'
 import { useVueAnchoredOverlay, renderVueOverlayTeleport } from '../utils/overlay'
 
+function findNavigationMenuValueElement(
+  list: HTMLElement,
+  current: NavigationMenuValue
+): HTMLElement | undefined {
+  const id = navigationMenuValueId(current)
+  return Array.from(
+    list.querySelectorAll<HTMLElement>(`[${NAVIGATION_MENU_ITEM_VALUE_ATTR}]`)
+  ).find((element) => element.getAttribute(NAVIGATION_MENU_ITEM_VALUE_ATTR) === id)
+}
+
 function indicatorStyle(
   list: HTMLElement | null,
   current: NavigationMenuValue | null | undefined
 ): Record<string, string> {
   if (!list || current == null) return getNavigationMenuIndicatorStyle(0, 0)
-  const trigger = list.querySelector<HTMLElement>(
-    `[data-tiger-navigation-menu-value="${navigationMenuValueId(current)}"]`
-  )
+  const trigger = findNavigationMenuValueElement(list, current)
   if (!trigger) return getNavigationMenuIndicatorStyle(0, 0)
   const dir = getComputedStyle(list).direction === 'rtl' ? 'rtl' : 'ltr'
   const measured = measureNavigationIndicator(
@@ -191,9 +201,9 @@ function navigationMenuContentNodeIsMega(node: VNode): boolean {
 
 function commitMenubarKey(root: NavigationMenuContext | null, event: KeyboardEvent): boolean {
   if (!root?.menubarRef.value) return false
-  if (isTypeaheadCharacter(event.key)) {
+  if (isTypeaheadCharacter(event.key, event)) {
     const nodes = getNavigationMenuBarItems(root.menubarRef.value)
-    const current = event.target instanceof HTMLElement ? event.target : null
+    const current = isHTMLElement(event.target) ? event.target : null
     const hit = root.typeahead.push(
       event.key,
       nodes.map((node) => (node.textContent ?? '').trim()),
@@ -338,7 +348,7 @@ export const NavigationMenuLink = defineComponent({
           rel: isAnchor ? address.rel : undefined,
           type: tag === 'button' ? 'button' : undefined,
           class: linkClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: inMegaPanel ? undefined : 'menuitem',
           tabindex: tabIndex,
           [NAVIGATION_MENU_BAR_ITEM_ATTR]: inPanel || isDisabled ? undefined : '',
@@ -486,7 +496,7 @@ export const NavigationMenuTrigger = defineComponent({
           ref: item.triggerRef,
           type: 'button',
           class: triggerClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: 'menuitem',
           tabindex: getNavigationMenuRovingTabIndex(item.value, root?.tabStopValue.value),
           [NAVIGATION_MENU_BAR_ITEM_ATTR]: disabled.value ? undefined : '',
@@ -674,7 +684,7 @@ export const NavigationMenuContent = defineComponent({
               ...restAttrs,
               id: item.contentId,
               class: innerClasses.value,
-              style: mergedStyle.value,
+              ...styleProp(mergedStyle.value),
               role: props.mega ? undefined : 'menu'
             },
             slots.default?.()
@@ -694,7 +704,7 @@ export const NavigationMenuContent = defineComponent({
               id: item.contentId,
               ref: item.contentRef,
               class: innerClasses.value,
-              style: mergedStyle.value,
+              ...styleProp(mergedStyle.value),
               role: 'menu',
               'data-tiger-navigation-menu-content': '',
               onMouseenter: (event: MouseEvent) => {
@@ -845,7 +855,7 @@ export const NavigationMenuItem = defineComponent({
         {
           ...restAttrs,
           class: itemClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: 'none',
           'data-tiger-navigation-menu-item': '',
           'data-state': isOpen.value ? 'open' : 'closed'
@@ -919,9 +929,7 @@ export const NavigationMenuList = defineComponent({
       publishIndicator()
       window.addEventListener('resize', publishIndicator)
       if (typeof ResizeObserver === 'undefined') return
-      const trigger = list.querySelector<HTMLElement>(
-        `[${NAVIGATION_MENU_ITEM_VALUE_ATTR}="${navigationMenuValueId(current)}"]`
-      )
+      const trigger = findNavigationMenuValueElement(list, current)
       resizeObserver = new ResizeObserver(() => {
         publishIndicator()
       })
@@ -967,7 +975,7 @@ export const NavigationMenuList = defineComponent({
           ...restAttrs,
           ref: listRef,
           class: listClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: 'menubar',
           'data-tiger-navigation-menu-list': ''
         },
@@ -1243,7 +1251,7 @@ export const NavigationMenu = defineComponent({
           ...restAttrs,
           ref: rootRef,
           class: containerClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           'data-tiger-navigation-menu': '',
           'data-tiger-navigation-viewport': props.viewport ? 'true' : undefined,
           'data-state': currentOpen.value ? 'open' : 'closed',

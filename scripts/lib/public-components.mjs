@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export const CATEGORIES = {
   Basic: [
@@ -193,7 +193,8 @@ export const FRAMEWORK_COMPONENTS = {
         name: 'theme?',
         type: 'string',
         defaultValue: '-',
-        description: 'Theme name applied to the document by the outermost provider'
+        description:
+          "Theme name applied to the host document's <html> by the outermost provider (nested providers scope it to their own host)"
       },
       {
         name: 'colorScheme?',
@@ -206,7 +207,8 @@ export const FRAMEWORK_COMPONENTS = {
         name: 'document?',
         type: 'boolean',
         defaultValue: '-',
-        description: 'When false, this provider only supplies context and does not write <html>.'
+        description:
+          'When false, this provider only supplies context and does not write <html> of its host document.'
       },
       {
         name: 'iconRegistry?',
@@ -266,7 +268,7 @@ export const FRAMEWORK_COMPONENTS = {
   }
 }
 
-export const PUBLIC_PROPS_TYPE_EXCEPTIONS = new Map()
+export const PUBLIC_PROPS_TYPE_EXCEPTIONS = new Map([['vue:WaterfallChart', 'WaterfallChartProps']])
 
 // 别名经 MCP normalizeName 归一化后按子串匹配任务文本;中文别名须 ≥2 字且避免
 // 过泛词(如 选择器/提示/步骤/编辑器),否则会在无关任务里误命中组件。
@@ -557,13 +559,6 @@ export const FRAMEWORK_ROOT_PACKAGE_EXPORT = {
   default: './dist/index.mjs'
 }
 
-export function kebabToPascal(value) {
-  return value
-    .split('-')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join('')
-}
-
 export function pascalToKebab(value) {
   return value
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
@@ -588,13 +583,6 @@ export function propsInterfaceToComponentName(propsInterface) {
   if (NON_COMPONENT_TYPE_NAMES.has(name)) return null
   if (/^(Base|Generic|Use|Tiger|React|Vue)$/.test(name)) return null
   return name
-}
-
-export function propsToPublicComponents(propsInterfaces, publicComponentNames) {
-  return propsInterfaces
-    .map(propsInterfaceToComponentName)
-    .filter(Boolean)
-    .filter((name) => publicComponentNames.has(name))
 }
 
 export function getCategoryForTypeName(typeName) {
@@ -669,7 +657,7 @@ export function buildCorePackageEntries() {
       subpath: '.',
       types: './dist/index.d.ts',
       import: './dist/index.js',
-      source: 'src/index.ts'
+      source: 'src/root-entry.ts'
     },
     {
       subpath: './tailwind',
@@ -727,8 +715,20 @@ export function buildCorePackageExports() {
   return exports
 }
 
+// Build-only entries behind the published root. They are not package exports.
+// The aggregate stays the single source of exports, and the theme leaf and the
+// token barrel get their own output so the root can re-export them directly.
+// Splitting moves the shared code into chunks that the root imports directly,
+// so the emitted `internal/*.js` files end up unreferenced. The entries still
+// decide the chunk boundaries and must stay.
+const CORE_INTERNAL_BUILD_ENTRIES = {
+  'internal/aggregate': 'src/index.ts',
+  'internal/theme': 'src/themes/default/theme.ts',
+  'internal/tokens': 'src/tokens/index.ts'
+}
+
 export function buildCoreTsupEntries() {
-  return Object.fromEntries(
+  const published = Object.fromEntries(
     buildCorePackageEntries()
       .filter((entry) => entry.source)
       .map((entry) => [
@@ -736,9 +736,9 @@ export function buildCoreTsupEntries() {
         entry.source
       ])
   )
+  const { index, ...rest } = published
+  return { index, ...CORE_INTERNAL_BUILD_ENTRIES, ...rest }
 }
-
-export const REQUIRED_CORE_PACKAGE_EXPORTS = Object.keys(buildCorePackageExports())
 
 function frameworkFileExport(dir, file) {
   return {
@@ -781,9 +781,44 @@ export function collectFrameworkRuntimeSubpaths(indexContent, framework) {
   return exports
 }
 
+/**
+ * esbuild plugin for the framework tsup build. The lazy LoadingBar host renders
+ * `LoadingBarContainer`, which the root entry also re-exports. With `splitting`, a module
+ * reached from both the root entry and a dynamic chunk stays in the root's static closure,
+ * so any named root import would load the container. The host reads a private copy that
+ * only its own chunk reaches. The copy keeps the real path, so its imports still resolve
+ * to the shared modules.
+ */
+export function createLazyLoadingBarHostPlugin() {
+  const namespace = 'tigercat-lazy-loading-bar-host'
+
+  return {
+    name: namespace,
+    setup(build) {
+      build.onResolve({ filter: /^\.\/LoadingBarContainer$/ }, (args) => {
+        const host = /[/\\]src[/\\]components[/\\]LoadingBar(\.tsx?)$/.exec(args.importer)
+        if (!host) return null
+        return {
+          // esbuild writes `namespace:path` as a comment into the chunk, so keep the checkout
+          // directory out of it and pass the real file through pluginData.
+          path: `src/components/LoadingBarContainer${host[1]}`,
+          namespace,
+          pluginData: `${args.importer.slice(0, -host[1].length)}Container${host[1]}`
+        }
+      })
+      build.onLoad({ filter: /\.tsx?$/, namespace }, (args) => ({
+        contents: readFileSync(args.pluginData, 'utf8'),
+        loader: args.pluginData.endsWith('.tsx') ? 'tsx' : 'ts',
+        resolveDir: dirname(args.pluginData)
+      }))
+    }
+  }
+}
+
 export function buildFrameworkTsupEntries(components, framework, indexContent) {
   const ext = framework === 'react' ? 'tsx' : 'ts'
   const entries = new Set([framework === 'react' ? 'src/index.tsx' : 'src/index.ts'])
+  entries.add('src/internal/imperative-bridge.ts')
 
   for (const component of components) {
     entries.add(`src/components/${getComponentPackageTarget(component)}.${ext}`)
@@ -791,7 +826,7 @@ export function buildFrameworkTsupEntries(components, framework, indexContent) {
 
   const hookDir = framework === 'react' ? 'hooks' : 'composables'
   const runtime = collectFrameworkRuntimeSubpaths(indexContent, framework)
-  for (const [subpath, target] of Object.entries(runtime)) {
+  for (const target of Object.values(runtime)) {
     const file = target.import
       .split('/')
       .pop()
@@ -1037,10 +1072,6 @@ export function formatComponentIndexType(typeSource) {
     .replace(/ and /g, ', ')
 }
 
-export function getDocTarget(componentName) {
-  return componentName
-}
-
 export function componentSlug(component) {
   return pascalToKebab(component)
 }
@@ -1049,10 +1080,6 @@ export function categoryTestGroup(category) {
   return CATEGORY_SLUGS[category] || String(category || 'other').toLowerCase()
 }
 
-/**
- * Names the CLI may resolve but must not offer as addable components.
- * Grid is Row + Col. Notification is the imperative API. DonutChart is PieChart.
- */
 /**
  * Deleted compat names. `tigercat migrate` reads this list. Do not copy it.
  * Values are the 3.0 names. Import specifier replacements are separate.
@@ -1078,12 +1105,18 @@ export const REMOVED_PUBLIC_NAMES_BY_PACKAGE = {
 
 /** Old import specifiers rewritten by `tigercat migrate`. */
 export const REMOVED_IMPORT_SPECIFIERS = {
-  '@expcat/tigercat-core/tailwind/modern': '@expcat/tigercat-core/tailwind',
-  '@expcat/tigercat-core/datepicker-locales': '@expcat/tigercat-core/locales'
+  '@expcat/tigercat-core/tailwind/modern': '@expcat/tigercat-core/tailwind'
 }
 
-export const CLI_ADD_RESOLUTIONS = {
-  Grid: ['Row', 'Col'],
-  Notification: [],
-  DonutChart: ['PieChart']
+/**
+ * Removed DatePicker locale paths. Each `locales/<id>` module exports one
+ * locale object whose `datePicker` field is the old preset, and the registry
+ * is gone, so `tigercat migrate` keeps declarations on these paths and
+ * reports them. A side-effect import of a published locale id is the only
+ * form it rewrites, to `replacement/<id>`.
+ */
+export const REMOVED_DATEPICKER_LOCALES = {
+  specifier: '@expcat/tigercat-core/datepicker-locales',
+  replacement: '@expcat/tigercat-core/locales',
+  localeIds: CORE_LOCALE_IDS
 }

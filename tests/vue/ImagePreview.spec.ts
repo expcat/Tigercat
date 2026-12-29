@@ -64,6 +64,20 @@ describe('ImagePreview', () => {
     expect(document.body.textContent).toContain('3 / 3')
   })
 
+  it('falls back to the first image for non-finite currentIndex through the shared clamp helper', async () => {
+    const { rerender } = render(ImagePreview, {
+      props: { open: true, images, currentIndex: Number.POSITIVE_INFINITY }
+    })
+    expect(document.querySelector('[role="dialog"] img')).toHaveAttribute('src', '/img1.jpg')
+    expect(document.body.textContent).toContain('1 / 3')
+    await rerender({ open: true, images, currentIndex: 2.7 })
+    expect(document.querySelector('[role="dialog"] img')).toHaveAttribute('src', '/img3.jpg')
+    expect(document.body.textContent).toContain('3 / 3')
+    await rerender({ open: true, images, currentIndex: Number.NaN })
+    expect(document.querySelector('[role="dialog"] img')).toHaveAttribute('src', '/img1.jpg')
+    expect(document.body.textContent).toContain('1 / 3')
+  })
+
   it('uses per-item alt and locale fallback', async () => {
     const { rerender } = render(ImagePreview, {
       props: { open: true, images: [{ src: '/cat.jpg', alt: 'Cat' }] }

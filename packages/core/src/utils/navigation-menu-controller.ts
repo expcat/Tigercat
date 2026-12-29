@@ -12,7 +12,6 @@ import {
 } from './focus-utils'
 import { getFocusableElements } from './overlay-utils'
 import {
-  NAVIGATION_MENU_BAR_ITEM_ATTR,
   NAVIGATION_MENU_ITEM_VALUE_ATTR,
   getNavigationMenuBarItems,
   isNavigationMenuValueOpen,
@@ -346,8 +345,4 @@ export function warnNavigationMenuOpenWithoutValue(
     'NavigationMenu.open.noValue',
     'NavigationMenu: `open={true}` does not open a panel without `value` / `defaultValue`.'
   )
-}
-
-export function isNavigationMenuBarItem(element: Element): boolean {
-  return element.hasAttribute(NAVIGATION_MENU_BAR_ITEM_ATTR)
 }

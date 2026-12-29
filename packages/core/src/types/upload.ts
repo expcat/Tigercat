@@ -138,6 +138,8 @@ export interface UploadProps {
 
   /**
    * Controlled file list. `undefined` is uncontrolled; `[]` is a real empty list.
+   * Local thumbnails keep their blob URL while the same File is present and use a
+   * new URL when the File changes for the same uid.
    */
   fileList?: UploadFile[]
 
@@ -231,12 +233,15 @@ export interface UploadProps {
 
   /**
    * Chunk size in bytes. When set, customRequest is called once per chunk.
+   * Files exceeding 10,000 chunks settle as `error` and fire `onError` without blocking others.
    */
   chunkSize?: number
 
   /**
-   * When true, pass `resumeKey` (`name:size:lastModified`) into `customRequest`.
-   * Does not skip completed chunks or persist progress.
+   * Retry skips completed chunks only for the same item, File and effective chunk size.
+   * @remarks The controller keeps the last response with a usable URL for that plan.
+   * Success, removal or disposal clears it. A new selection starts at byte zero.
+   * Also passes `resumeKey` to `customRequest`.
    * @default false
    */
   resumable?: boolean
@@ -357,7 +362,7 @@ export interface UploadRequestOptions {
   /** Total chunk count for the original file. */
   totalChunks?: number
 
-  /** Stable resume key for the original file. */
+  /** `name:size:lastModified` when resumable. Different files can share this key. */
   resumeKey?: string
 
   /**

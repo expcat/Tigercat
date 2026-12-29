@@ -9,7 +9,6 @@ import {
   type UseTableStateInput
 } from '../../packages/react/src/components/Table/state'
 import { tableRowKeyId } from '@expcat/tigercat-core'
-import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 const columns = [
   { key: 'name', title: 'Name', sortable: true, width: 120 },
@@ -335,21 +334,87 @@ describe('useTableState', () => {
     })
   })
 
-  describe('Accessibility', () => {
-    it('supports accessible table semantics derived from state', async () => {
-      const container = document.createElement('div')
-      container.innerHTML = `
-        <main>
-          <table>
-            <thead><tr><th scope="col">Name</th><th scope="col">Age</th></tr></thead>
-            <tbody><tr><td>Carol</td><td>31</td></tr></tbody>
-          </table>
-        </main>
-      `
+  describe('Pipeline cache boundaries (O193)', () => {
+    it('keeps stable sort cached across page changes and parent updates with a stable pagination object', () => {
+      let sortCalls = 0
+      const countedColumns = [
+        {
+          key: 'name',
+          title: 'Name',
+          sortFn: (a: unknown, b: unknown) => {
+            sortCalls++
+            return String(a).localeCompare(String(b))
+          }
+        },
+        { key: 'age', title: 'Age' }
+      ]
+      const pagination = { defaultPageSize: 2 }
+      const defaultSort = { key: 'name', direction: 'asc' as const }
+      const stableInput = makeInput({ columns: countedColumns, pagination, defaultSort })
+      const { result, rerender } = renderHook(
+        ({ input }: { input: UseTableStateInput }) => useTableState(input),
+        {
+          initialProps: { input: stableInput }
+        }
+      )
 
-      await expectNoA11yViolationsIsolated(container)
+      sortCalls = 0
+      act(() => result.current.handlePageChange(2))
+      expect(result.current.currentPage).toBe(2)
+      expect(result.current.paginatedData.map((row) => row.name)).toEqual(['Carol', 'Dora'])
+      expect(sortCalls).toBe(0)
+
+      rerender({ input: { ...stableInput } })
+      expect(sortCalls).toBe(0)
+
+      act(() => result.current.handleFilter('status', 'enabled'))
+      expect(result.current.processedData.every((row) => row.status === 'enabled')).toBe(true)
+      expect(sortCalls).toBeGreaterThan(0)
     })
 
+    it('does not re-sort stable rows on row selection or measured geometry changes', () => {
+      let sortCalls = 0
+      const countedColumns = [
+        {
+          key: 'name',
+          title: 'Name',
+          sortFn: (a: unknown, b: unknown) => {
+            sortCalls++
+            return String(a).localeCompare(String(b))
+          }
+        }
+      ]
+      const rowSelection = { showCheckbox: true }
+      const defaultSort = { key: 'name', direction: 'asc' as const }
+      const baseInput = makeInput({
+        columns: countedColumns,
+        pagination: false,
+        rowSelection,
+        defaultSort
+      })
+      const { result, rerender } = renderHook(
+        ({ input }: { input: UseTableStateInput }) => useTableState(input),
+        { initialProps: { input: baseInput } }
+      )
+
+      sortCalls = 0
+      act(() => result.current.handleSelectRow(2, true))
+      expect(result.current.selectedRowKeys).toContain(2)
+      expect(result.current.someSelected).toBe(true)
+      expect(sortCalls).toBe(0)
+
+      rerender({
+        input: { ...baseInput, measuredColumnWidths: { name: 140 }, containerWidth: 640 }
+      })
+      expect(sortCalls).toBe(0)
+
+      rerender({ input: { ...baseInput, sort: { key: 'name', direction: 'desc' } } })
+      expect(sortCalls).toBeGreaterThan(0)
+      expect(result.current.paginatedData[0].name).toBe('Dora')
+    })
+  })
+
+  describe('Accessibility', () => {
     it('derives selection flags for checkbox header state', () => {
       const { result } = renderHook(() =>
         useTableState(makeInput({ rowSelection: { defaultSelectedRowKeys: [1] } }))
@@ -367,5 +432,158 @@ describe('useTableState', () => {
       expect(result.current.expandedRowKeySet.has(tableRowKeyId(1))).toBe(true)
       expect(result.current.expandedRowKeySet.has(tableRowKeyId(2))).toBe(false)
     })
+  })
+
+  describe('default pageSize fallback', () => {
+    const manyRows = Array.from({ length: 25 }, (_, i) => ({
+      id: i + 1,
+      name: 'Row ' + (i + 1),
+      age: 20 + i,
+      status: 'enabled'
+    }))
+
+    it('uses pageSize 10 when pagination is undefined and pages by 10', () => {
+      const onPageChange = vi.fn()
+      const { result } = renderHook(() =>
+        useTableState(makeInput({ dataSource: manyRows, pagination: undefined, onPageChange }))
+      )
+
+      expect(result.current.currentPageSize).toBe(10)
+      expect(result.current.currentPage).toBe(1)
+      expect(result.current.paginatedData).toHaveLength(10)
+      expect(result.current.paginationInfo).toMatchObject({
+        total: 25,
+        totalPages: 3,
+        startIndex: 1,
+        endIndex: 10
+      })
+
+      act(() => result.current.handlePageChange(2))
+      expect(result.current.currentPage).toBe(2)
+      expect(result.current.paginatedData).toHaveLength(10)
+      expect(result.current.paginatedData[0].id).toBe(11)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 2, pageSize: 10 })
+
+      act(() => result.current.handlePageSizeChange(5))
+      expect(result.current.currentPageSize).toBe(5)
+      expect(result.current.paginatedData).toHaveLength(5)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 1, pageSize: 5 })
+    })
+
+    it('uses pageSize 10 for empty pagination and updates to 5 via handlePageSizeChange', () => {
+      const onPageChange = vi.fn()
+      const { result } = renderHook(() =>
+        useTableState(makeInput({ dataSource: manyRows, pagination: {}, onPageChange }))
+      )
+
+      expect(result.current.currentPageSize).toBe(10)
+      expect(result.current.currentPage).toBe(1)
+      expect(result.current.paginatedData).toHaveLength(10)
+      expect(result.current.paginationInfo?.totalPages).toBe(3)
+
+      act(() => result.current.handlePageSizeChange(5))
+      expect(result.current.currentPageSize).toBe(5)
+      expect(result.current.paginatedData).toHaveLength(5)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 1, pageSize: 5 })
+
+      act(() => result.current.handlePageChange(2))
+      expect(result.current.currentPage).toBe(2)
+      expect(result.current.paginatedData).toHaveLength(5)
+      expect(result.current.paginatedData[0].id).toBe(6)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 2, pageSize: 5 })
+    })
+
+    it('prefers defaultPageSize 3 over the fallback 10', () => {
+      const onPageChange = vi.fn()
+      const { result } = renderHook(() =>
+        useTableState(
+          makeInput({ dataSource: manyRows, pagination: { defaultPageSize: 3 }, onPageChange })
+        )
+      )
+
+      expect(result.current.currentPageSize).toBe(3)
+      expect(result.current.paginatedData).toHaveLength(3)
+      expect(result.current.paginationInfo?.totalPages).toBe(9)
+
+      act(() => result.current.handlePageChange(2))
+      expect(result.current.currentPage).toBe(2)
+      expect(result.current.paginatedData).toHaveLength(3)
+      expect(result.current.paginatedData[0].id).toBe(4)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 2, pageSize: 3 })
+
+      act(() => result.current.handlePageSizeChange(5))
+      expect(result.current.currentPageSize).toBe(5)
+      expect(result.current.paginatedData).toHaveLength(5)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 1, pageSize: 5 })
+    })
+
+    it('honors controlled pageSize 4 and keeps payload pageSize at 4', () => {
+      const onPageChange = vi.fn()
+      const { result } = renderHook(() =>
+        useTableState(
+          makeInput({ dataSource: manyRows, pagination: { pageSize: 4 }, onPageChange })
+        )
+      )
+
+      expect(result.current.currentPageSize).toBe(4)
+      expect(result.current.paginatedData).toHaveLength(4)
+      expect(result.current.paginationInfo?.totalPages).toBe(7)
+
+      act(() => result.current.handlePageChange(2))
+      expect(result.current.currentPage).toBe(2)
+      expect(result.current.paginatedData).toHaveLength(4)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 2, pageSize: 4 })
+
+      act(() => result.current.handlePageSizeChange(8))
+      expect(result.current.currentPageSize).toBe(4)
+      expect(onPageChange).toHaveBeenLastCalledWith({ current: 1, pageSize: 8 })
+    })
+
+    it('initializes uncontrolled currentPageSize to 10 even when pagination is false on mount', () => {
+      const { result } = renderHook(() =>
+        useTableState(makeInput({ dataSource: manyRows, pagination: false }))
+      )
+
+      expect(result.current.paginationConfig).toBeNull()
+      expect(result.current.currentPageSize).toBe(10)
+      expect(result.current.paginationInfo).toBeNull()
+      expect(result.current.paginatedData).toHaveLength(25)
+    })
+
+    it.each([
+      ['empty pagination object', {}],
+      ['explicit undefined defaultPageSize', { defaultPageSize: undefined }]
+    ])(
+      'keeps the fallback pageSize 10 when mounting with pagination false then enabling %s',
+      (_label, nextPagination) => {
+        const onPageChange = vi.fn()
+        let input = makeInput({ dataSource: manyRows, pagination: false, onPageChange })
+        const { result, rerender } = renderHook(
+          ({ value }: { value: UseTableStateInput }) => useTableState(value),
+          { initialProps: { value: input } }
+        )
+
+        expect(result.current.currentPageSize).toBe(10)
+
+        input = { ...input, pagination: nextPagination }
+        rerender({ value: input })
+
+        expect(result.current.currentPageSize).toBe(10)
+        expect(result.current.currentPage).toBe(1)
+        expect(result.current.paginatedData).toHaveLength(10)
+        expect(result.current.paginationInfo?.totalPages).toBe(3)
+
+        act(() => result.current.handlePageChange(2))
+        expect(result.current.currentPage).toBe(2)
+        expect(result.current.paginatedData).toHaveLength(10)
+        expect(result.current.paginatedData[0].id).toBe(11)
+        expect(onPageChange).toHaveBeenLastCalledWith({ current: 2, pageSize: 10 })
+
+        act(() => result.current.handlePageSizeChange(5))
+        expect(result.current.currentPageSize).toBe(5)
+        expect(result.current.paginatedData).toHaveLength(5)
+        expect(onPageChange).toHaveBeenLastCalledWith({ current: 1, pageSize: 5 })
+      }
+    )
   })
 })

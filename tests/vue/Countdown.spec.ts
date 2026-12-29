@@ -189,6 +189,45 @@ describe('Countdown', () => {
     expect(screen.getByRole('timer')).toHaveTextContent('00:00:05')
   })
 
+  it('rebuilds once when target and format or interval change in the same batch', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(baseTime)
+    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
+
+    const { emitted, rerender, unmount } = renderWithProps(Countdown, {
+      value: baseTime + 10000,
+      now: baseTime,
+      format: 'HH:mm:ss',
+      interval: 1000
+    })
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1)
+
+    await rerender({ value: baseTime + 2000, format: 'mm:ss' })
+    await nextTick()
+    expect(setIntervalSpy).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(screen.getByRole('timer')).toHaveTextContent('00:02')
+
+    await rerender({ value: baseTime + 3000, interval: 500 })
+    await nextTick()
+    expect(setIntervalSpy).toHaveBeenCalledTimes(3)
+    expect(setIntervalSpy).toHaveBeenLastCalledWith(expect.any(Function), 500)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(screen.getByRole('timer')).toHaveTextContent('00:03')
+
+    vi.setSystemTime(baseTime + 3000)
+    await vi.advanceTimersByTimeAsync(500)
+    await nextTick()
+    vi.setSystemTime(baseTime + 6000)
+    await vi.advanceTimersByTimeAsync(3000)
+    await nextTick()
+    expect(emitted().finish).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('updates when now changes', async () => {
     const { rerender } = renderWithProps(Countdown, { value: baseTime + 5000, now: baseTime })
     await rerender({ value: baseTime + 5000, now: baseTime + 2000 })

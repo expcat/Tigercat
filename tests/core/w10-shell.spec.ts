@@ -23,7 +23,7 @@ const props = { Kanban: true }
     const next = rewriteSource(source)
     expect(next).toContain('TaskBoard')
     expect(next).toContain('@expcat/tigercat-vue/TaskBoard')
-    expect(next).toContain('@expcat/tigercat-core/locales/zh-CN')
+    expect(next).toContain("import { x } from '@expcat/tigercat-core/datepicker-locales/zh-CN'")
     expect(next).toContain('const props = { Kanban: true }')
   })
 
@@ -32,11 +32,29 @@ const props = { Kanban: true }
     mkdirSync(join(dir, 'src'))
     const file = join(dir, 'src', 'page.ts')
     writeFileSync(file, `import { DonutChart } from '@expcat/tigercat-react'\n`)
-    const planned = planMigrate(dir)
-    expect(planned).toHaveLength(1)
+    const localeFile = join(dir, 'src', 'locale.ts')
+    const localeSource = [
+      '// Old DatePicker locale.',
+      `import { zhCNDatePickerLocale } from '@expcat/tigercat-core/datepicker-locales/zh-CN'`,
+      ''
+    ].join('\n')
+    writeFileSync(localeFile, localeSource)
+    const { files, manual } = planMigrate(dir)
+    expect(files).toHaveLength(1)
+    expect(manual).toEqual([
+      {
+        file: localeFile,
+        line: 2,
+        source: `import { zhCNDatePickerLocale } from '@expcat/tigercat-core/datepicker-locales/zh-CN'`,
+        hint: expect.stringContaining(
+          "'@expcat/tigercat-core/locales/zh-CN' exports the locale object instead"
+        )
+      }
+    ])
     expect(readFileSync(file, 'utf8')).toContain('DonutChart')
-    writeFileSync(planned[0].file, planned[0].next)
+    writeFileSync(files[0].file, files[0].next)
     expect(readFileSync(file, 'utf8')).toContain('PieChart')
+    expect(readFileSync(localeFile, 'utf8')).toBe(localeSource)
   })
 
   it('creates a shell preset that references AppShell and a static route table', () => {

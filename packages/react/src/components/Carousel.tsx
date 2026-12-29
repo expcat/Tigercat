@@ -64,7 +64,6 @@ import {
   type TigerLocale,
   type TigerLocaleCarousel
 } from '@expcat/tigercat-core'
-import { useControlledState } from '../hooks/useControlledState'
 import { useTigerConfig } from './tiger-config'
 
 export interface CarouselProps
@@ -141,12 +140,35 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     }, [])
     const autoplayEnabled = isCarouselAutoplayEnabled(autoplay, autoplaySpeed, reducedMotion)
 
-    const [currentIndex, setCurrentIndexValue] = useControlledState({
-      value: controlledCurrentIndex,
-      defaultValue: defaultCurrentIndex,
-      onChange: onCurrentIndexChange,
-      postState: (index) => clampSlideIndex(index, slideCount)
-    })
+    const isControlled = controlledCurrentIndex !== undefined
+    const [internalIndex, setInternalIndex] = useState(() =>
+      clampSlideIndex(
+        controlledCurrentIndex !== undefined ? controlledCurrentIndex : defaultCurrentIndex,
+        slideCount
+      )
+    )
+    const currentIndex = clampSlideIndex(
+      controlledCurrentIndex !== undefined ? controlledCurrentIndex : internalIndex,
+      slideCount
+    )
+    const canAdvance = slideCount > 1 && (infinite || currentIndex < slideCount - 1)
+    // Keep valueRef aligned with rendered values so controlled rejections keep
+    // their existing onCurrentIndexChange deduplication, while uncontrolled
+    // storage stays separate from the display clamp.
+    const valueRef = useRef(currentIndex)
+    valueRef.current = currentIndex
+    const wasControlledRef = useRef(isControlled)
+    const displayedRef = useRef(currentIndex)
+    if (
+      !isControlled &&
+      wasControlledRef.current &&
+      !Object.is(internalIndex, displayedRef.current)
+    ) {
+      setInternalIndex(displayedRef.current)
+    }
+    wasControlledRef.current = isControlled
+    displayedRef.current = currentIndex
+    const windowStart = getCarouselWindowStart(currentIndex, slideCount, perView, looping)
     const [hovered, setHovered] = useState(false)
     const [focused, setFocused] = useState(false)
     const [userPaused, setUserPaused] = useState(false)
@@ -171,8 +193,30 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     const trackRef = useRef<HTMLDivElement | null>(null)
     const wrappingRef = useRef(false)
     const pendingTransitionRef = useRef<CarouselWindowTransition | null>(null)
-    const requestedIndexRef = useRef(
-      controlledCurrentIndex !== undefined ? controlledCurrentIndex : defaultCurrentIndex
+    const transitionFramesRef = useRef<{ outer?: number; inner?: number } | null>(null)
+    const cancelTransitionFrames = useCallback(() => {
+      const chain = transitionFramesRef.current
+      transitionFramesRef.current = null
+      if (chain?.outer) cancelAnimationFrame(chain.outer)
+      if (chain?.inner) cancelAnimationFrame(chain.inner)
+    }, [])
+    const scheduleTransitionFrames = useCallback(
+      (settle: () => void, valid?: () => boolean) => {
+        cancelTransitionFrames()
+        const chain: { outer?: number; inner?: number } = {}
+        transitionFramesRef.current = chain
+        chain.outer = requestAnimationFrame(() => {
+          chain.outer = undefined
+          if (transitionFramesRef.current !== chain) return
+          chain.inner = requestAnimationFrame(() => {
+            chain.inner = undefined
+            if (transitionFramesRef.current !== chain) return
+            transitionFramesRef.current = null
+            if (!valid || valid()) settle()
+          })
+        })
+      },
+      [cancelTransitionFrames]
     )
     const pointerRef = useRef<{
       id: number
@@ -198,8 +242,10 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
 
     const onChangeRef = useRef(onChange)
     const onBeforeChangeRef = useRef(onBeforeChange)
+    const onCurrentIndexChangeRef = useRef(onCurrentIndexChange)
     onChangeRef.current = onChange
     onBeforeChangeRef.current = onBeforeChange
+    onCurrentIndexChangeRef.current = onCurrentIndexChange
     const currentIndexRef = useRef(currentIndex)
     currentIndexRef.current = currentIndex
     const baseIndexRef = useRef(baseIndex)
@@ -223,43 +269,52 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     const reducedMotionRef = useRef(reducedMotion)
     reducedMotionRef.current = reducedMotion
 
-    const applyWindowPlan = useCallback((plan: CarouselWindowTransition) => {
-      pendingTransitionRef.current = null
-      // Reduced motion forces a 0ms duration through the shared CSS rule, so
-      // a wrap must not wait for a transitionend that never fires.
-      const duration = speedRef.current <= 0 || reducedMotionRef.current ? 0 : speedRef.current
-      if (plan.fromOffset === plan.toOffset || duration === 0) {
-        wrappingRef.current = false
-        setSnapPending(false)
-        setBaseIndex(plan.windowStart)
-        setTrackOffset(0)
-        return
-      }
-      wrappingRef.current = true
-      pendingTransitionRef.current = plan
-      if (plan.normalizeAfter) {
-        setSnapPending(false)
-        setBaseIndex(plan.base)
-        setTrackOffset(plan.toOffset)
-        return
-      }
-      setSnapPending(true)
-      setBaseIndex(plan.base)
-      setTrackOffset(plan.fromOffset)
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (pendingTransitionRef.current !== plan) return
+    useEffect(() => {
+      return () => cancelTransitionFrames()
+    }, [cancelTransitionFrames])
+
+    const applyWindowPlan = useCallback(
+      (plan: CarouselWindowTransition) => {
+        cancelTransitionFrames()
+        pendingTransitionRef.current = null
+        // Reduced motion forces a 0ms duration through the shared CSS rule, so
+        // a wrap must not wait for a transitionend that never fires.
+        const duration = speedRef.current <= 0 || reducedMotionRef.current ? 0 : speedRef.current
+        if (plan.fromOffset === plan.toOffset || duration === 0) {
+          wrappingRef.current = false
           setSnapPending(false)
+          setBaseIndex(plan.windowStart)
+          setTrackOffset(0)
+          return
+        }
+        wrappingRef.current = true
+        pendingTransitionRef.current = plan
+        if (plan.normalizeAfter) {
+          setSnapPending(false)
+          setBaseIndex(plan.base)
           setTrackOffset(plan.toOffset)
-        })
-      })
-    }, [])
+          return
+        }
+        setSnapPending(true)
+        setBaseIndex(plan.base)
+        setTrackOffset(plan.fromOffset)
+        scheduleTransitionFrames(
+          () => {
+            setSnapPending(false)
+            setTrackOffset(plan.toOffset)
+          },
+          () => pendingTransitionRef.current === plan
+        )
+      },
+      [cancelTransitionFrames, scheduleTransitionFrames]
+    )
 
     // Re-plan the window from the live track state. An in-flight plan already
     // heading to the same window absorbs the input; otherwise the rendered
     // offset is sampled so the next plan resumes from the visible position.
     const syncWindow = useCallback(
       (to: number, source: 'step' | 'goto', from: number) => {
+        if (effectRef.current === 'fade') return
         const count = slideCountRef.current
         const loopingNow = shouldLoopCarousel(infiniteRef.current, count, effectRef.current)
         const target = getCarouselWindowStart(to, count, perViewRef.current, loopingNow)
@@ -291,6 +346,20 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       [applyWindowPlan]
     )
 
+    const setCurrentIndexValue = useCallback(
+      (next: number) => {
+        const prev = valueRef.current
+        const clamped = clampSlideIndex(next, slideCountRef.current)
+        if (Object.is(clamped, prev)) return
+        valueRef.current = clamped
+        if (controlledCurrentIndex === undefined) {
+          setInternalIndex(clamped)
+        }
+        onCurrentIndexChangeRef.current?.(clamped)
+      },
+      [controlledCurrentIndex]
+    )
+
     const navigateToIndex = useCallback(
       (index: number, source: 'step' | 'goto' = 'goto') => {
         const count = slideCountRef.current
@@ -301,14 +370,13 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
         onBeforeChangeRef.current?.(current, clampedIndex)
         // Controlled carousels re-plan from the prop-driven layout effect once
         // the parent accepts the requested index.
-        if (controlledCurrentIndex === undefined) {
+        if (!isControlled) {
           syncWindow(clampedIndex, source, current)
         }
-        requestedIndexRef.current = clampedIndex
         setCurrentIndexValue(clampedIndex)
         onChangeRef.current?.(clampedIndex, current)
       },
-      [controlledCurrentIndex, setCurrentIndexValue, syncWindow]
+      [isControlled, setCurrentIndexValue, syncWindow]
     )
 
     const navigateByDirection = useCallback(
@@ -341,9 +409,63 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
 
     useImperativeHandle(ref, () => ({ next, prev, goTo }), [next, prev, goTo])
 
+    const previousEffectRef = useRef(effect)
+    const previousSlideCountRef = useRef(slideCount)
     useLayoutEffect(() => {
+      const countChanged = slideCount !== previousSlideCountRef.current
+      previousSlideCountRef.current = slideCount
+
+      let storedClamped = false
+      if (!isControlled) {
+        const stored = internalIndex
+        const clampedStored = clampSlideIndex(stored, slideCount)
+        if (clampedStored !== stored) {
+          valueRef.current = clampedStored
+          setInternalIndex(clampedStored)
+          storedClamped = true
+        }
+      }
+
+      if (effect !== previousEffectRef.current || effect === 'fade') {
+        previousEffectRef.current = effect
+        cancelTransitionFrames()
+        pendingTransitionRef.current = null
+        wrappingRef.current = false
+        setSnapPending(false)
+        setBaseIndex(windowStart)
+        setTrackOffset(0)
+        return
+      }
+      if (countChanged && storedClamped) {
+        // Rebase a window plan whose target slide no longer exists. Keep the
+        // reset instant so the reordered track never glides from the stale base.
+        cancelTransitionFrames()
+        pendingTransitionRef.current = null
+        wrappingRef.current = false
+        setBaseIndex(windowStart)
+        setTrackOffset(0)
+        if (speedRef.current <= 0 || reducedMotionRef.current) {
+          setSnapPending(false)
+        } else {
+          setSnapPending(true)
+          scheduleTransitionFrames(() => setSnapPending(false))
+        }
+        return
+      }
       syncWindow(currentIndex, 'goto', currentIndex)
-    }, [currentIndex, slideCount, looping, perView, syncWindow])
+    }, [
+      effect,
+      currentIndex,
+      internalIndex,
+      slideCount,
+      looping,
+      perView,
+      windowStart,
+      isControlled,
+      syncWindow,
+      cancelTransitionFrames,
+      scheduleTransitionFrames
+    ])
 
     const effectiveDuration = speed <= 0 || reducedMotion ? 0 : speed
     // A reduced-motion switch or a zero speed does not cancel an already
@@ -355,18 +477,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     }, [effectiveDuration, applyWindowPlan])
 
     useEffect(() => {
-      const requested =
-        controlledCurrentIndex !== undefined ? controlledCurrentIndex : requestedIndexRef.current
-      const clamped = clampSlideIndex(requested, slideCount)
-      if (clamped === requested) return
-      requestedIndexRef.current = clamped
-      if (clamped !== currentIndexRef.current) {
-        navigateToIndex(clamped, 'goto')
-      }
-    }, [slideCount, controlledCurrentIndex, navigateToIndex])
-
-    useEffect(() => {
-      if (!autoplayEnabled || paused) return
+      if (!autoplayEnabled || !canAdvance || paused) return
       const controller = createCarouselAutoplayController({
         interval: autoplaySpeed,
         onAdvance: () => {
@@ -375,7 +486,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       })
       controller.start()
       return () => controller.stop()
-    }, [autoplayEnabled, autoplaySpeed, paused, navigateByDirection])
+    }, [autoplayEnabled, autoplaySpeed, paused, canAdvance, navigateByDirection])
 
     useEffect(() => {
       const viewport = viewportRef.current
@@ -459,32 +570,26 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       setSnapPending(true)
       setBaseIndex(plan.windowStart)
       setTrackOffset(0)
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => setSnapPending(false))
-      })
+      scheduleTransitionFrames(() => setSnapPending(false))
     }
 
     const handleMouseEnter = (event: React.MouseEvent<HTMLDivElement>) => {
-      if (pauseOnHover && autoplayEnabled) setHovered(true)
+      setHovered(true)
       onMouseEnter?.(event)
     }
 
     const handleMouseLeave = (event: React.MouseEvent<HTMLDivElement>) => {
-      if (pauseOnHover && autoplayEnabled) setHovered(false)
+      setHovered(false)
       onMouseLeave?.(event)
     }
 
     const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
-      if (pauseOnFocus && autoplayEnabled) setFocused(true)
+      setFocused(true)
       onFocus?.(event)
     }
 
     const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
-      if (
-        pauseOnFocus &&
-        autoplayEnabled &&
-        !isCarouselFocusInside(event.currentTarget, event.relatedTarget)
-      ) {
+      if (!isCarouselFocusInside(event.currentTarget, event.relatedTarget)) {
         setFocused(false)
       }
       onBlur?.(event)
@@ -508,6 +613,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
     const isNextArrowDisabled = isNextDisabled(currentIndex, slideCount, infinite)
     const carouselDuration = snapPending || speed <= 0 ? '0ms' : `${speed}ms`
     const trackInstant = snapPending || speed <= 0
+    const fadeDuration = speed <= 0 ? '0ms' : `${speed}ms`
 
     const renderArrowButton = (
       type: 'prev' | 'next',
@@ -538,8 +644,6 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
       </button>
     )
 
-    const windowStart = getCarouselWindowStart(currentIndex, slideCount, perView, looping)
-
     const renderSlide = (slide: React.ReactNode, logicalIndex: number) => {
       const active = logicalIndex === currentIndex
       const slideId = `${instanceId}-slide-${logicalIndex}`
@@ -555,7 +659,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
           className={getCarouselSlideClasses({ effect, active })}
           style={
             effect === 'fade'
-              ? ({ ['--tiger-carousel-duration']: carouselDuration } as React.CSSProperties)
+              ? ({ ['--tiger-carousel-duration']: fadeDuration } as React.CSSProperties)
               : (getCarouselSlideSizeStyle(axis, perView) as React.CSSProperties)
           }
           role="group"
@@ -586,7 +690,7 @@ export const Carousel = forwardRef<CarouselRef, CarouselProps>(
         <div
           className={classNames(
             carouselTrackFadeClasses,
-            trackInstant && carouselTrackInstantClasses
+            speed <= 0 && carouselTrackInstantClasses
           )}
           data-tiger-carousel-track="">
           {slideNodes}

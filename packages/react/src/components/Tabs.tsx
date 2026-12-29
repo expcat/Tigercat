@@ -30,6 +30,7 @@ import {
   getTabKeyboardDelta,
   getTabSwipeDelta,
   isSwipeBlockedByNestedScroll,
+  isHTMLElement,
   measureTabIndicatorBox,
   formatTabKey,
   parseTabKey,
@@ -154,9 +155,7 @@ export const TabPane: React.FC<TabPaneProps> = ({
 
     const tabList = (event.currentTarget as HTMLElement).closest('[role="tablist"]')
     const dir =
-      tabList instanceof HTMLElement && getComputedStyle(tabList).direction === 'rtl'
-        ? 'rtl'
-        : 'ltr'
+      isHTMLElement(tabList) && getComputedStyle(tabList).direction === 'rtl' ? 'rtl' : 'ltr'
     const delta = getTabKeyboardDelta(event.key, tabsContext.tabPosition, dir)
 
     if (event.key === 'Enter' || event.key === ' ') {
@@ -166,6 +165,8 @@ export const TabPane: React.FC<TabPaneProps> = ({
     }
 
     if (delta == null) return
+    // Ctrl, Alt and Meta combos are browser or OS shortcuts, not tab navigation.
+    if (event.ctrlKey || event.altKey || event.metaKey) return
     event.preventDefault()
 
     const tabButtons = Array.from(
@@ -222,15 +223,7 @@ export const TabPane: React.FC<TabPaneProps> = ({
         {icon != null && <span className="flex items-center">{icon}</span>}
         <span id={`${tabId}-label`}>{label}</span>
         {isClosable && (
-          <button
-            type="button"
-            className={tabCloseButtonClasses}
-            aria-label={tabsContext.labels.closeTabAriaLabel.replace(
-              '{label}',
-              typeof label === 'string' ? label : String(tabKey)
-            )}
-            onClick={handleClose}
-            onKeyDown={(event) => event.stopPropagation()}>
+          <span className={tabCloseButtonClasses} aria-hidden="true" onClick={handleClose}>
             <svg
               className="w-4 h-4"
               fill="none"
@@ -244,7 +237,7 @@ export const TabPane: React.FC<TabPaneProps> = ({
                 d={closeIconPathD}
               />
             </svg>
-          </button>
+          </span>
         )}
       </div>
     )
@@ -344,16 +337,17 @@ export const Tabs: React.FC<TabsProps> = ({
   const tabNavClasses = getTabNavClasses(tabPosition, type)
   const tabNavListClasses = getTabNavListClasses(tabPosition, centered, type)
 
-  const { tabItems, tabPanes, tabRecords, labelByKey } = useMemo(() => {
+  const { tabItems, tabPanes, tabRecords, recordByKey } = useMemo(() => {
     const items: ReactElement[] = []
     const panes: ReactElement[] = []
     const records: TabRecord[] = []
+    const recordByKey = new Map<string, TabRecord>()
 
     React.Children.forEach(children, (child) => {
       if (!isTabPaneElement(child)) return
       const key = readTabPaneKey(child.props as unknown as Record<string, unknown>)
       if (key === undefined) return
-      records.push({
+      const record: TabRecord = {
         key,
         disabled: Boolean(child.props.disabled),
         closable:
@@ -361,7 +355,9 @@ export const Tabs: React.FC<TabsProps> = ({
             ? child.props.closable
             : closable && type === 'editable-card',
         label: typeof child.props.label === 'string' ? child.props.label : undefined
-      })
+      }
+      records.push(record)
+      recordByKey.set(formatTabKey(key), record)
       const tabId = `${idBase}-tab-${formatTabKey(key)}`
       const panelId = `${idBase}-panel-${formatTabKey(key)}`
       items.push(
@@ -382,16 +378,7 @@ export const Tabs: React.FC<TabsProps> = ({
       )
     })
 
-    const labelByKey = new Map<string, string>()
-    React.Children.forEach(children, (child) => {
-      if (!isTabPaneElement(child)) return
-      const key = readTabPaneKey(child.props as unknown as Record<string, unknown>)
-      if (key === undefined) return
-      const label = child.props.label
-      labelByKey.set(formatTabKey(key), typeof label === 'string' ? label : String(key))
-    })
-
-    return { tabItems: items, tabPanes: panes, tabRecords: records, labelByKey }
+    return { tabItems: items, tabPanes: panes, tabRecords: records, recordByKey }
   }, [children, idBase, closable, type])
 
   const requestedKey = controlledActiveKey !== undefined ? controlledActiveKey : internalActiveKey
@@ -427,13 +414,13 @@ export const Tabs: React.FC<TabsProps> = ({
     if (!list) return
     const buttons = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'))
     const keys = buttons.map(
-      (button) => parseTabKey(button.getAttribute('data-tiger-tab-key')) ?? button.id
+      (button) => button.getAttribute('data-tiger-tab-key') ?? formatTabKey(button.id)
     )
     const inlineSizes: number[] = []
     const blockSizes: number[] = []
     buttons.forEach((button, index) => {
       const rect = button.getBoundingClientRect()
-      const cacheKey = String(keys[index])
+      const cacheKey = keys[index]
       if (rect.width > 0 && rect.height > 0) {
         tabSizeCache.current.set(cacheKey, { inline: rect.width, block: rect.height })
       }
@@ -442,26 +429,70 @@ export const Tabs: React.FC<TabsProps> = ({
       blockSizes.push(cached?.block ?? rect.height)
     })
     const vertical = tabPosition === 'left' || tabPosition === 'right'
-    const gapRaw = vertical ? getComputedStyle(list).rowGap : getComputedStyle(list).columnGap
+    const listStyle = getComputedStyle(list)
+    const gapRaw = vertical ? listStyle.rowGap : listStyle.columnGap
     const gapValue = Number.parseFloat(gapRaw)
-    const split = resolveTabListOverflow({
+    const portWidth = list.clientWidth
+    const portHeight = list.clientHeight
+    let candidateWidth = portWidth
+    let candidateHeight = portHeight
+    const nav = list.parentElement
+    let more = nav?.querySelector<HTMLElement>('[data-tiger-tabs-more]') ?? null
+    while (more && more.parentElement !== nav) more = more.parentElement
+    if (more && nav) {
+      const navStyle = getComputedStyle(nav)
+      const navGap = Number.parseFloat(vertical ? navStyle.rowGap : navStyle.columnGap)
+      const spacing = Number.isFinite(navGap) ? navGap : 0
+      let permanentSize = 0
+      let permanentCount = 0
+      Array.from(nav.children).forEach((child) => {
+        if (child === list || child === more || child.classList.contains('sr-only')) return
+        const style = getComputedStyle(child)
+        if (
+          style.display === 'none' ||
+          style.position === 'absolute' ||
+          style.position === 'fixed'
+        ) {
+          return
+        }
+        const rect = child.getBoundingClientRect()
+        permanentSize += vertical ? rect.height : rect.width
+        permanentCount += 1
+      })
+      if (vertical) {
+        candidateHeight = Math.max(0, nav.clientHeight - permanentSize - permanentCount * spacing)
+      } else {
+        candidateWidth = Math.max(0, nav.clientWidth - permanentSize - permanentCount * spacing)
+      }
+    }
+    const measurement = {
       position: tabPosition,
       keys,
       inlineSizes,
       blockSizes,
-      clientWidth: list.clientWidth,
-      clientHeight: list.clientHeight,
-      activeKey,
+      clientWidth: candidateWidth,
+      clientHeight: candidateHeight,
+      activeKey: activeKey === undefined ? undefined : formatTabKey(activeKey),
       gap: Number.isFinite(gapValue) ? gapValue : 0
-    })
+    }
+    let split = resolveTabListOverflow(measurement)
+    // More sits outside the port. Only the all-fit check uses its restored capacity.
+    if (more && split.overflow.length > 0) {
+      split = resolveTabListOverflow({
+        ...measurement,
+        clientWidth: portWidth,
+        clientHeight: portHeight
+      })
+    }
+    const overflow = split.overflow.map((key) => parseTabKey(key) ?? key)
     setOverflowKeys((previous) => {
       if (
         previous.length === split.overflow.length &&
-        previous.every((key, index) => isKeyActive(key, split.overflow[index]))
+        previous.every((key, index) => formatTabKey(key) === split.overflow[index])
       ) {
         return previous
       }
-      return split.overflow
+      return overflow
     })
   }, [activeKey, tabPosition])
 
@@ -477,6 +508,7 @@ export const Tabs: React.FC<TabsProps> = ({
       measureOverflow()
     })
     observer.observe(list)
+    if (list.parentElement) observer.observe(list.parentElement)
     Array.from(list.querySelectorAll('[role="tab"]')).forEach((node) => observer.observe(node))
     return () => observer.disconnect()
   }, [measureOverflow, updateIndicator, tabItems])
@@ -507,10 +539,18 @@ export const Tabs: React.FC<TabsProps> = ({
       if (pending != null && !isKeyActive(pending, activeKey)) pendingFocusKey.current = null
       return
     }
-    pendingFocusKey.current = null
+    const list = tabListRef.current
     const id = `${idBase}-tab-${formatTabKey(pending)}`
-    tabListRef.current?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus()
-  }, [activeKey, idBase])
+    const tab = list?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    if (tab?.hidden) return
+    pendingFocusKey.current = null
+    if (!tab) return
+    const doc = tab.ownerDocument
+    if (doc.activeElement !== doc.body && !list?.parentElement?.contains(doc.activeElement)) {
+      return
+    }
+    tab.focus()
+  }, [activeKey, idBase, overflowKeys])
 
   const handleTabClose = useCallback(
     (key: string | number, event: React.SyntheticEvent) => {
@@ -631,16 +671,35 @@ export const Tabs: React.FC<TabsProps> = ({
       </div>
       {overflowKeys.length > 0 ? (
         <Dropdown
-          items={overflowKeys.map((key) => ({
-            key,
-            label: labelByKey.get(formatTabKey(key)) ?? String(key)
-          }))}
-          onItemSelect={(item) => handleTabClick(item.key)}>
+          items={overflowKeys.map((key) => {
+            const tab = recordByKey.get(formatTabKey(key))
+            return { key, label: tab?.label ?? String(key), disabled: tab?.disabled }
+          })}
+          onItemSelect={(item) => handleTabClick(item.key, { focus: true })}>
           <button type="button" data-tiger-tabs-more="">
             {labels.moreTabs}
           </button>
         </Dropdown>
       ) : null}
+      {tabRecords
+        .filter((tab) => tab.closable && !tab.disabled)
+        .map((tab) => {
+          const closeLabel = labels.closeTabAriaLabel.replace(
+            '{label}',
+            String(tab.label ?? tab.key)
+          )
+          return (
+            <button
+              key={`close-${formatTabKey(tab.key)}`}
+              type="button"
+              className="sr-only"
+              tabIndex={-1}
+              aria-label={closeLabel}
+              onClick={(event) => handleTabClose(tab.key, event)}>
+              {closeLabel}
+            </button>
+          )
+        })}
       {type === 'editable-card' && (
         <button
           type="button"

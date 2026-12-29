@@ -56,12 +56,14 @@ import {
   type ListProps as CoreListProps,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { VirtualList } from './VirtualList'
 import { Pagination } from './Pagination'
 import { Empty } from './Empty'
 import { Loading } from './Loading'
 import { useDrag } from '../composables/useDrag'
 import { useTigerConfig } from './tiger-config'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 type RawChildren = string | number | boolean | VNode | VNodeArrayChildren
 
@@ -76,7 +78,7 @@ export interface VueListProps extends CoreListProps {
 export type ListProps = VueListProps
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('button, a, input, textarea, select, [data-list-drag-handle]'))
 }
 
@@ -411,7 +413,7 @@ export const List = defineComponent({
       if (props.virtual && props.grid) {
         devWarn('List.virtualGrid', 'List: `virtual` is ignored when `grid` is set.')
       }
-      if (paginatedData.value.length === 0) {
+      if (paginatedData.value.length === 0 && !props.loading) {
         return h('div', { class: listEmptyStateClasses }, [
           h(Empty, {
             description: props.emptyText ?? mergedLocale.value?.common?.emptyText,
@@ -420,23 +422,7 @@ export const List = defineComponent({
           })
         ])
       }
-      const items = paginatedData.value.map((item, index) => renderListItem(item, index))
-      if (props.grid) {
-        return h(
-          'ul',
-          {
-            class: classNames(
-              listGridContainerClasses,
-              getListGridColumnClass(gridColumnCount.value),
-              props.grid.gutter === undefined && 'gap-4'
-            ),
-            style: getListGridGapStyle(props.grid.gutter),
-            ...(props.draggable ? drag.getDropZoneAttrs() : {})
-          },
-          items
-        )
-      }
-      if (props.virtual) {
+      if (props.virtual && !props.grid) {
         return h(
           VirtualList,
           {
@@ -457,6 +443,22 @@ export const List = defineComponent({
               return item ? renderListItem(item, index) : null
             }
           }
+        )
+      }
+      const items = paginatedData.value.map((item, index) => renderListItem(item, index))
+      if (props.grid) {
+        return h(
+          'ul',
+          {
+            class: classNames(
+              listGridContainerClasses,
+              getListGridColumnClass(gridColumnCount.value),
+              props.grid.gutter === undefined && 'gap-4'
+            ),
+            ...styleProp(getListGridGapStyle(props.grid.gutter)),
+            ...(props.draggable ? drag.getDropZoneAttrs() : {})
+          },
+          items
         )
       }
       return h('ul', props.draggable ? drag.getDropZoneAttrs() : {}, items)
@@ -482,6 +484,7 @@ export const List = defineComponent({
           total: paginationTotal.value,
           simple,
           showQuickJumper,
+          ellipsisJump: paginationConfig.ellipsisJump,
           showSizeChanger: paginationConfig.showSizeChanger !== false,
           showTotal: paginationConfig.showTotal !== false,
           totalText,
@@ -507,7 +510,7 @@ export const List = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(attrs.style, props.style)
+          ...styleProp(mergeStyleValues(attrs.style, props.style))
         },
         [
           slots.header || props.header != null

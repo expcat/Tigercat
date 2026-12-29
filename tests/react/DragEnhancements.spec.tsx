@@ -134,7 +134,7 @@ describe('Modal - Drag Enhancements', () => {
   it('applies transform on drag', async () => {
     render(<Modal open title="Draggable Modal" draggable />)
     const header = document.querySelector('[data-tiger-modal] h3')?.parentElement as HTMLElement
-    const dialog = document.querySelector('[data-tiger-modal]') as HTMLElement
+    const dialog = screen.getByRole('dialog')
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
     dialog.getBoundingClientRect = () =>
@@ -152,7 +152,9 @@ describe('Modal - Drag Enhancements', () => {
 
     fireEvent.pointerDown(header, { clientX: 100, clientY: 100, button: 0 })
     expect(document.documentElement.style.userSelect).toBe('none')
-    fireEvent.pointerUp(document)
+    fireEvent.pointerMove(document, { clientX: 150, clientY: 120 })
+    fireEvent.pointerUp(document, { clientX: 185, clientY: 160 })
+    expect(dialog.style.transform).toBe('translate(85px, 60px)')
     expect(document.documentElement.style.userSelect).not.toBe('none')
     expect(dialog).toBeTruthy()
   })
@@ -163,13 +165,13 @@ describe('Modal - Drag Enhancements', () => {
 
     fireEvent.pointerDown(header, { clientX: 100, clientY: 100, button: 0 })
     fireEvent.pointerMove(document, { clientX: 200, clientY: 200 })
-    fireEvent.pointerUp(document)
+    fireEvent.pointerUp(document, { clientX: 200, clientY: 200 })
 
     // Close and reopen
     rerender(<Modal open={false} title="Draggable Modal" draggable />)
     rerender(<Modal open title="Draggable Modal" draggable />)
 
-    const dialog = document.querySelector('[data-tiger-modal]') as HTMLElement
+    const dialog = screen.getByRole('dialog')
     expect(dialog.style.transform).toBe('')
   })
   describe('Accessibility', () => {

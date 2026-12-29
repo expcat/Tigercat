@@ -922,5 +922,3 @@ export const idID: TigerLocale = {
     collapse: 'Ciutkan'
   }
 }
-
-export default idID

@@ -14,22 +14,24 @@ type FullscreenElement = Element & {
   webkitRequestFullscreen?: () => Promise<void> | void
 }
 
-export function isFullscreenSupported(): boolean {
-  if (!isBrowser()) return false
-  const el = document.documentElement as FullscreenElement
+function fullscreenDocument(target?: Element | null): FullscreenDocument | null {
+  return isBrowser() ? (target?.ownerDocument ?? document) : null
+}
+
+export function isFullscreenSupported(target: Element | null = null): boolean {
+  const el: FullscreenElement | undefined = fullscreenDocument(target)?.documentElement
   return (
-    typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function'
+    typeof el?.requestFullscreen === 'function' || typeof el?.webkitRequestFullscreen === 'function'
   )
 }
 
-export function getFullscreenElement(): Element | null {
-  if (!isBrowser()) return null
-  const doc = document as FullscreenDocument
-  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null
+export function getFullscreenElement(target: Element | null = null): Element | null {
+  const doc = fullscreenDocument(target)
+  return doc?.fullscreenElement ?? doc?.webkitFullscreenElement ?? null
 }
 
 export function isElementFullscreen(target: Element | null | undefined): boolean {
-  const current = getFullscreenElement()
+  const current = getFullscreenElement(target)
   if (!current) return false
   if (!target) return true
   return current === target
@@ -54,13 +56,10 @@ export async function requestElementFullscreen(target: Element): Promise<void> {
  * Omit `target` to exit whatever is fullscreen. A different target is a no-op.
  */
 export async function exitElementFullscreen(target?: Element | null): Promise<void> {
-  if (!isBrowser()) return
-  const current = getFullscreenElement()
-  if (!current) return
-  if (target != null && current !== target) return
-  const doc = document as FullscreenDocument
-  if (typeof document.exitFullscreen === 'function') {
-    await document.exitFullscreen()
+  const doc = fullscreenDocument(target)
+  if (!doc || !isElementFullscreen(target)) return
+  if (typeof doc.exitFullscreen === 'function') {
+    await doc.exitFullscreen()
     return
   }
   if (typeof doc.webkitExitFullscreen === 'function') {
@@ -68,13 +67,17 @@ export async function exitElementFullscreen(target?: Element | null): Promise<vo
   }
 }
 
-export function subscribeFullscreenChange(onChange: () => void): () => void {
-  if (!isBrowser()) return () => undefined
-  document.addEventListener('fullscreenchange', onChange)
-  document.addEventListener('webkitfullscreenchange', onChange)
+export function subscribeFullscreenChange(
+  onChange: () => void,
+  target: Element | null = null
+): () => void {
+  const doc = fullscreenDocument(target)
+  if (!doc) return () => undefined
+  doc.addEventListener('fullscreenchange', onChange)
+  doc.addEventListener('webkitfullscreenchange', onChange)
   return () => {
-    document.removeEventListener('fullscreenchange', onChange)
-    document.removeEventListener('webkitfullscreenchange', onChange)
+    doc.removeEventListener('fullscreenchange', onChange)
+    doc.removeEventListener('webkitfullscreenchange', onChange)
   }
 }
 

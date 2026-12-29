@@ -4,7 +4,7 @@
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
-import { h } from 'vue'
+import { h, ref } from 'vue'
 import { Menu, MenuItem, MenuItemGroup, SubMenu } from '@expcat/tigercat-vue/Menu'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import * as core from '@expcat/tigercat-core'
@@ -123,6 +123,51 @@ describe('Menu', () => {
       await fireEvent.update(screen.getByRole('searchbox'), 'Roles')
       expect(getItem('Roles')).toBeVisible()
       expect(getItem('Administration')).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    it('exposes search matches to the keyboard before controlled openKeys are written back', async () => {
+      const { emitted, rerender } = render(Menu, {
+        props: { items: dataItems, mode: 'inline', searchable: true, openKeys: [] }
+      })
+      const input = screen.getByRole('searchbox')
+      await fireEvent.update(input, 'Roles')
+      const title = getItem('Administration')
+      expect(title).toHaveAttribute('aria-expanded', 'true')
+      await fireEvent.keyDown(input, { key: 'ArrowDown' })
+      expect(title).toHaveFocus()
+      await fireEvent.keyDown(title, { key: 'ArrowRight' })
+      expect(getItem('Roles')).toHaveFocus()
+      expect(emitted()['open-change']).toBeUndefined()
+
+      await rerender({ openKeys: ['admin'] })
+      await fireEvent.update(input, '')
+      expect(emitted()['update:openKeys']).toEqual([[['admin']], [[]]])
+      expect(title).toHaveAttribute('aria-expanded', 'true')
+      await rerender({ openKeys: [] })
+      expect(title).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('menuitem', { name: 'Roles' })).toBeNull()
+    })
+
+    it('keeps the full search path visible but toggles only the actual controlled keys', async () => {
+      const { emitted, rerender } = render(Menu, {
+        props: {
+          items: [{ key: 'site', label: 'Site', children: dataItems }],
+          searchable: true,
+          openKeys: ['site'],
+          openMultiple: false
+        }
+      })
+      const input = screen.getByRole('searchbox')
+      await fireEvent.update(input, 'Roles')
+      expect(emitted()['update:openKeys']).toEqual([[['site', 'admin']]])
+      await rerender({ openKeys: [] })
+      expect(getItem('Roles')).toBeVisible()
+      await fireEvent.click(getItem('Administration'))
+      expect(emitted()['open-change']).toEqual([['admin', { openKeys: ['admin'] }]])
+      expect(getItem('Roles')).toBeVisible()
+      await fireEvent.update(input, '')
+      expect(getItem('Site')).toHaveAttribute('aria-expanded', 'false')
+      expect(emitted()['update:openKeys']).toEqual([[['site', 'admin']], [['admin']]])
     })
 
     it('keeps a matching parent as a submenu', () => {
@@ -298,6 +343,18 @@ describe('Menu', () => {
 
       const alpha = getItem('Alpha')
       const beta = getItem('Beta')
+      const press = async (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        await fireEvent(alpha, event)
+        return event
+      }
+      for (const modifiers of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+        alpha.focus()
+        expect((await press({ key: 'b', ...modifiers })).defaultPrevented).toBe(false)
+        expect(alpha).toHaveFocus()
+      }
+      expect((await press({ key: 'B', shiftKey: true })).defaultPrevented).toBe(true)
+      expect(beta).toHaveFocus()
       alpha.focus()
       await fireEvent.keyDown(alpha, { key: 'b' })
       expect(beta).toHaveFocus()
@@ -323,6 +380,82 @@ describe('Menu', () => {
       expect(item2).toHaveFocus()
       expect(item2).toHaveAttribute('tabindex', '0')
       expect(item1).toHaveAttribute('tabindex', '-1')
+    })
+
+    it('keeps the roving tab stop when controlled selection changes', async () => {
+      const items: CoreMenuItem[] = [
+        { key: 'alpha', label: 'Alpha' },
+        { key: 'beta', label: 'Beta' },
+        { key: 'gamma', label: 'Gamma' }
+      ]
+      const { container, rerender } = render(Menu, {
+        props: { items, mode: 'inline', selectedKeys: ['alpha'] }
+      })
+
+      const alpha = getItem('Alpha')
+      const beta = getItem('Beta')
+      const gamma = getItem('Gamma')
+      alpha.focus()
+      await fireEvent.keyDown(alpha, { key: 'ArrowDown' })
+      await rerender({ items, mode: 'inline', selectedKeys: ['gamma'] })
+
+      expect(beta).toHaveFocus()
+      expect(beta).toHaveAttribute('data-tiger-selected', 'false')
+      expect(gamma).toHaveAttribute('data-tiger-selected', 'true')
+      expect([alpha, beta, gamma].map((item) => item.getAttribute('tabindex'))).toEqual([
+        '-1',
+        '0',
+        '-1'
+      ])
+      expect(enabledTabStops(container)).toEqual([beta])
+    })
+
+    it('falls back to the selected key when the active tab stop is disabled', async () => {
+      const items: CoreMenuItem[] = [
+        { key: 1, label: 'Numeric one' },
+        { key: '1', label: 'String one' },
+        { key: 2, label: 'Numeric two' }
+      ]
+      const { container, rerender } = render(Menu, {
+        props: { items, selectedKeys: ['1'] }
+      })
+
+      const stringOne = getItem('String one')
+      const numericTwo = getItem('Numeric two')
+      expect(stringOne).toHaveAttribute('tabindex', '0')
+      stringOne.focus()
+      await fireEvent.keyDown(stringOne, { key: 'ArrowDown' })
+      expect(numericTwo).toHaveAttribute('tabindex', '0')
+
+      const disabledItems = items.map((item) =>
+        item.key === 2 ? { ...item, disabled: true } : item
+      )
+      await rerender({ items: disabledItems, selectedKeys: ['1'] })
+
+      expect(enabledTabStops(container)).toEqual([stringOne])
+
+      const slotDisabled = ref(false)
+      const { container: slotContainer } = render(Menu, {
+        props: { selectedKeys: ['slot-selected'] },
+        slots: {
+          default: () => [
+            h(MenuItem, { itemKey: 'slot-selected' }, () => 'Slot selected'),
+            h(
+              MenuItem,
+              { itemKey: 'slot-active', disabled: slotDisabled.value ? '' : false },
+              () => 'Slot active'
+            )
+          ]
+        }
+      })
+      const slotSelected = getItem('Slot selected')
+      const slotActive = getItem('Slot active')
+      slotSelected.focus()
+      await fireEvent.keyDown(slotSelected, { key: 'ArrowDown' })
+      expect(slotActive).toHaveAttribute('tabindex', '0')
+
+      slotDisabled.value = true
+      await waitFor(() => expect(enabledTabStops(slotContainer)).toEqual([slotSelected]))
     })
 
     it('enters an already open inline submenu with ArrowRight', async () => {

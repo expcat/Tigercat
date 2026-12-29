@@ -214,6 +214,68 @@ describe('DataExport', () => {
     expect(info.dataSource).toEqual([{ name: 'X:Ada' }])
   })
 
+  it('reports duplicate export fields through onError and unlocks the trigger', async () => {
+    const customExport = vi.fn()
+    const onError = vi.fn()
+    const onExport = vi.fn()
+    const dupColumns: TableColumn[] = [
+      { key: 'before', dataKey: 'v', title: 'Before' },
+      { key: 'after', dataKey: 'v', title: 'After' }
+    ]
+    render(
+      <DataExport
+        columns={dupColumns}
+        dataSource={[{ v: 1 }]}
+        formats={['csv']}
+        cellFormatter={(value, column) => `${column.key}:${value}`}
+        customExport={customExport}
+        onError={onError}
+        onExport={onExport}
+      />
+    )
+
+    const button = screen.getByRole('button', { name: 'Export CSV' })
+    fireEvent.click(button)
+
+    await waitFor(() => expect(onError).toHaveBeenCalled())
+    expect((onError.mock.calls[0][0] as Error).message).toBe(
+      'Duplicate export field "v" (columns "before" and "after")'
+    )
+    expect(customExport).not.toHaveBeenCalled()
+    expect(onExport).not.toHaveBeenCalled()
+    expect(await screen.findByRole('status')).toHaveTextContent('Export failed')
+    await waitFor(() => expect(button).not.toBeDisabled())
+    expect(button).not.toHaveAttribute('aria-busy')
+  })
+
+  it('gives customExport both values for distinct alias dataKeys', async () => {
+    const customExport = vi.fn()
+    const aliasColumns: TableColumn[] = [
+      { key: 'before', dataKey: 'before', title: 'Before' },
+      { key: 'after', dataKey: 'after', title: 'After' }
+    ]
+    const rows = [{ v: 1 }].map((row) => ({ ...row, before: row.v, after: row.v }))
+    render(
+      <DataExport
+        columns={aliasColumns}
+        dataSource={rows}
+        formats={['csv']}
+        cellFormatter={(value, column) => `${column.key}:${value}`}
+        customExport={customExport}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }))
+
+    await waitFor(() => expect(customExport).toHaveBeenCalled())
+    const info = customExport.mock.calls[0][0] as {
+      columns: TableColumn[]
+      dataSource: Array<Record<string, unknown>>
+    }
+    expect(info.columns.map((column) => column.key)).toEqual(['before', 'after'])
+    expect(info.dataSource).toEqual([{ before: 'before:1', after: 'after:1' }])
+  })
+
   it('has no a11y violations for single, open menu, disabled, and error states', async () => {
     const single = render(<DataExport columns={columns} dataSource={data} formats={['xlsx']} />)
     await expectNoA11yViolations(single.container)

@@ -24,6 +24,7 @@ import {
 } from '@expcat/tigercat-core'
 import { useFormContext } from './Form'
 import { FormItemControlProvider } from './FormItemContext'
+import { FormItemRawValueProvider } from '../internal/form-item-raw-value'
 export { useFormItemControlContext } from './FormItemContext'
 import { renderOverlayPortal, useAnchoredOverlay } from '../utils/overlay'
 
@@ -209,6 +210,7 @@ export const FormItem: React.FC<FormItemProps> = ({
   )
   const hasFieldBinding = Boolean(name && formContext)
   const fieldValue = name ? formContext?.getFieldValue(name) : undefined
+  const rawFieldValue = name ? formContext?.getFieldValue(name) : undefined
 
   const childArray = React.Children.toArray(children)
   const onlyChild = childArray[0] ?? null
@@ -395,7 +397,11 @@ export const FormItem: React.FC<FormItemProps> = ({
         }}>
         <div className={FIELD_CLASSES} {...fieldWrapperProps}>
           {enhancedChild ? (
-            <FormItemControlProvider value={controlValue}>{enhancedChild}</FormItemControlProvider>
+            <FormItemControlProvider value={controlValue}>
+              <FormItemRawValueProvider value={rawFieldValue}>
+                {enhancedChild}
+              </FormItemRawValueProvider>
+            </FormItemControlProvider>
           ) : null}
           {childArray.slice(1)}
         </div>

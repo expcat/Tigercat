@@ -7,7 +7,9 @@ import type {
   CronFieldMode,
   CronPreset,
   CronValidationResult,
-  InputStatus
+  InputStatus,
+  TigerLocale,
+  TigerLocaleCronEditor
 } from '@expcat/tigercat-core'
 import {
   applyCronFieldMode,
@@ -56,6 +58,34 @@ export interface CronEditorProps
   onValidate?: (validation: CronValidationResult) => void
   onBlur?: React.FocusEventHandler<HTMLElement>
   style?: React.CSSProperties
+}
+
+// Keep the editor's live inputs outside the summary's mount update.
+function CronScheduleSummary({
+  expression,
+  locale,
+  labels
+}: {
+  expression: string | null
+  locale?: Partial<TigerLocale>
+  labels: TigerLocaleCronEditor
+}) {
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  if (expression === null) return null
+
+  const summary = describeCronExpression(expression, locale, labels) ?? ''
+  const nextRun = mounted ? describeNextCronRun(expression, locale, labels) : ''
+  return (
+    <p
+      className="min-w-0 break-words text-sm text-[var(--tiger-text-secondary)]"
+      data-tiger-cron-summary="">
+      {nextRun ? `${summary} ${nextRun}` : summary}
+    </p>
+  )
 }
 
 const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function CronEditor(
@@ -498,14 +528,13 @@ const CronEditorInner = forwardRef<HTMLInputElement, CronEditorProps>(function C
           )
         })}
       </div>
-      {validation.valid && !isCronExpressionEmpty(expressionDraft) ? (
-        <p
-          className="min-w-0 break-words text-sm text-[var(--tiger-text-secondary)]"
-          data-tiger-cron-summary="">
-          {describeCronExpression(expressionDraft, mergedLocale, labels)}{' '}
-          {describeNextCronRun(expressionDraft, mergedLocale, labels)}
-        </p>
-      ) : null}
+      <CronScheduleSummary
+        expression={
+          validation.valid && !isCronExpressionEmpty(expressionDraft) ? expressionDraft : null
+        }
+        locale={mergedLocale}
+        labels={labels}
+      />
     </div>
   )
 })

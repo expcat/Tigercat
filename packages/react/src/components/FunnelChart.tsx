@@ -33,6 +33,7 @@ import { ChartTooltip } from './ChartTooltip'
 import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface FunnelChartProps
   extends
@@ -207,7 +208,7 @@ export const FunnelChart: React.FC<FunnelChartProps> = ({
       const node = event.currentTarget.parentElement?.querySelector(
         `[data-funnel-segment][data-index="${next}"]`
       )
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }

@@ -4,6 +4,7 @@ import {
   ref,
   watch,
   onMounted,
+  onBeforeUnmount,
   onUnmounted,
   useId,
   PropType,
@@ -70,6 +71,7 @@ import {
   type TigerLocaleCarousel
 } from '@expcat/tigercat-core'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface CarouselProps extends CoreCarouselProps {
@@ -195,6 +197,28 @@ export const Carousel = defineComponent({
       props.currentIndex !== undefined ? props.currentIndex : props.defaultCurrentIndex
     )
     let pendingTransition: CarouselWindowTransition | null = null
+    let transitionFrames: { outer?: number; inner?: number } | null = null
+    const cancelTransitionFrames = () => {
+      const chain = transitionFrames
+      transitionFrames = null
+      if (chain?.outer) cancelAnimationFrame(chain.outer)
+      if (chain?.inner) cancelAnimationFrame(chain.inner)
+    }
+    const scheduleTransitionFrames = (settle: () => void, valid?: () => boolean) => {
+      cancelTransitionFrames()
+      const chain: { outer?: number; inner?: number } = {}
+      transitionFrames = chain
+      chain.outer = requestAnimationFrame(() => {
+        chain.outer = undefined
+        if (transitionFrames !== chain) return
+        chain.inner = requestAnimationFrame(() => {
+          chain.inner = undefined
+          if (transitionFrames !== chain) return
+          transitionFrames = null
+          if (!valid || valid()) settle()
+        })
+      })
+    }
 
     let autoplayController: CarouselAutoplayController | null = null
     let pointerSession: {
@@ -215,6 +239,9 @@ export const Carousel = defineComponent({
     )
     const looping = computed(() =>
       shouldLoopCarousel(props.infinite, slideCount.value, props.effect)
+    )
+    const canAdvance = computed(
+      () => slideCount.value > 1 && (props.infinite || currentIndex.value < slideCount.value - 1)
     )
     const perView = computed(() => getCarouselSlidesPerView(props.slidesPerView, slideCount.value))
     // An explicit root dir attribute wins over the provider direction so the
@@ -248,6 +275,7 @@ export const Carousel = defineComponent({
     const carouselDuration = computed(() =>
       snapPending.value || props.speed <= 0 ? '0ms' : `${props.speed}ms`
     )
+    const fadeDuration = computed(() => (props.speed <= 0 ? '0ms' : `${props.speed}ms`))
     const trackInstant = computed(() => snapPending.value || props.speed <= 0)
     // Reduced motion forces a 0ms duration through the shared CSS rule, so a
     // wrap must not wait for a transitionend that never fires.
@@ -256,6 +284,7 @@ export const Carousel = defineComponent({
     )
 
     const applyWindowPlan = (plan: CarouselWindowTransition) => {
+      cancelTransitionFrames()
       pendingTransition = null
       if (plan.fromOffset === plan.toOffset || effectiveDuration.value === 0) {
         wrapping.value = false
@@ -275,19 +304,20 @@ export const Carousel = defineComponent({
       snapPending.value = true
       baseIndex.value = plan.base
       trackOffset.value = plan.fromOffset
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (pendingTransition !== plan) return
+      scheduleTransitionFrames(
+        () => {
           snapPending.value = false
           trackOffset.value = plan.toOffset
-        })
-      })
+        },
+        () => pendingTransition === plan
+      )
     }
 
     // Re-plan the window from the live track state. An in-flight plan already
     // heading to the same window absorbs the input; otherwise the rendered
     // offset is sampled so the next plan resumes from the visible position.
     const syncWindow = (to: number, source: 'step' | 'goto', from: number) => {
+      if (props.effect === 'fade') return
       const count = slideCount.value
       const target = getCarouselWindowStart(to, count, perView.value, looping.value)
       if (wrapping.value) {
@@ -343,7 +373,7 @@ export const Carousel = defineComponent({
     }
 
     const startAutoplay = () => {
-      if (!autoplayEnabled.value || paused.value || autoplayController) return
+      if (!autoplayEnabled.value || !canAdvance.value || paused.value || autoplayController) return
       autoplayController = createCarouselAutoplayController({
         interval: props.autoplaySpeed,
         onAdvance: next
@@ -423,9 +453,18 @@ export const Carousel = defineComponent({
       }
     )
 
-    // Layout input changes re-clamp the window so the current page stays
-    // inside the visible span instead of leaking a stale rotation.
-    watch([perView, looping], () => {
+    // Layout input or effect changes reset the window from the current logical
+    // index so scroll transitions never leak into or out of fade mode.
+    watch([perView, looping, () => props.effect], ([, , nextEffect], [, , prevEffect]) => {
+      if (nextEffect !== prevEffect || nextEffect === 'fade') {
+        cancelTransitionFrames()
+        pendingTransition = null
+        wrapping.value = false
+        snapPending.value = false
+        baseIndex.value = windowStart.value
+        trackOffset.value = 0
+        return
+      }
       syncWindow(currentIndex.value, 'goto', currentIndex.value)
     })
 
@@ -453,11 +492,12 @@ export const Carousel = defineComponent({
           pendingTransition = null
           wrapping.value = false
           snapPending.value = true
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              if (!pendingTransition) snapPending.value = false
-            })
-          })
+          scheduleTransitionFrames(
+            () => {
+              snapPending.value = false
+            },
+            () => !pendingTransition
+          )
         }
         if (!wrapping.value) {
           baseIndex.value = windowStart.value
@@ -467,7 +507,7 @@ export const Carousel = defineComponent({
       { flush: 'sync' }
     )
 
-    watch([autoplayEnabled, () => props.autoplaySpeed, paused], syncAutoplay)
+    watch([autoplayEnabled, () => props.autoplaySpeed, paused, canAdvance], syncAutoplay)
 
     onMounted(() => {
       viewportNode = viewportRef.value
@@ -478,6 +518,10 @@ export const Carousel = defineComponent({
         viewportNode.addEventListener('pointercancel', handlePointerCancel)
       }
       if (autoplayEnabled.value) startAutoplay()
+    })
+
+    onBeforeUnmount(() => {
+      cancelTransitionFrames()
     })
 
     onUnmounted(() => {
@@ -574,7 +618,7 @@ export const Carousel = defineComponent({
             class: getCarouselSlideClasses({ effect: props.effect, active }),
             style:
               props.effect === 'fade'
-                ? { '--tiger-carousel-duration': carouselDuration.value }
+                ? { '--tiger-carousel-duration': fadeDuration.value }
                 : getCarouselSlideSizeStyle(props.axis, perView.value),
             role: 'group',
             'aria-roledescription': labels.value.slideRoleDescription,
@@ -609,10 +653,8 @@ export const Carousel = defineComponent({
         snapPending.value = true
         baseIndex.value = plan.windowStart
         trackOffset.value = 0
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            snapPending.value = false
-          })
+        scheduleTransitionFrames(() => {
+          snapPending.value = false
         })
       }
 
@@ -623,7 +665,7 @@ export const Carousel = defineComponent({
               {
                 class: classNames(
                   carouselTrackFadeClasses,
-                  trackInstant.value ? carouselTrackInstantClasses : ''
+                  props.speed <= 0 ? carouselTrackInstantClasses : ''
                 ),
                 'data-tiger-carousel-track': ''
               },
@@ -675,7 +717,7 @@ export const Carousel = defineComponent({
             getCarouselContainerClasses(props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           'data-tiger-carousel': '',
           'data-axis': props.axis,
           'data-slides-per-view': String(getCarouselSlidesPerView(props.slidesPerView, count)),
@@ -683,23 +725,19 @@ export const Carousel = defineComponent({
           'aria-roledescription': labels.value.roleDescription,
           'aria-label': region.ariaLabel,
           onMouseenter: (event: MouseEvent) => {
-            if (props.pauseOnHover && autoplayEnabled.value) hovered.value = true
+            hovered.value = true
             invokeListener(attrsRecord.onMouseenter, event)
           },
           onMouseleave: (event: MouseEvent) => {
-            if (props.pauseOnHover && autoplayEnabled.value) hovered.value = false
+            hovered.value = false
             invokeListener(attrsRecord.onMouseleave, event)
           },
           onFocusin: (event: FocusEvent) => {
-            if (props.pauseOnFocus && autoplayEnabled.value) focused.value = true
+            focused.value = true
             invokeListener(attrsRecord.onFocusin, event)
           },
           onFocusout: (event: FocusEvent) => {
-            if (
-              props.pauseOnFocus &&
-              autoplayEnabled.value &&
-              !isCarouselFocusInside(event.currentTarget, event.relatedTarget)
-            ) {
+            if (!isCarouselFocusInside(event.currentTarget, event.relatedTarget)) {
               focused.value = false
             }
             invokeListener(attrsRecord.onFocusout, event)

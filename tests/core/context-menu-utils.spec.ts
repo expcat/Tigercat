@@ -5,16 +5,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   CONTEXT_MENU_ENTER_CLASS,
-  CONTEXT_MENU_POINT_SIZE,
   CONTEXT_MENU_SUB_CHEVRON_PATH,
+  createContextMenuVirtualReference,
   DROPDOWN_ENTER_CLASS,
   getContextMenuContainerClasses,
   getContextMenuItemClasses,
   getContextMenuMenuClasses,
   getContextMenuOpenPoint,
-  getContextMenuPointFromElement,
-  getContextMenuPointFromEvent,
-  getContextMenuPointStyle,
   getContextMenuSubTriggerClasses,
   getDropdownItemClasses,
   getDropdownMenuClasses,
@@ -37,11 +34,6 @@ describe('context-menu-utils', () => {
 
     it('falls back to an element rect when no event is given', () => {
       expect(
-        getContextMenuPointFromElement({
-          getBoundingClientRect: () => ({ left: 12, top: 24 })
-        })
-      ).toEqual({ x: 12, y: 24 })
-      expect(
         getContextMenuOpenPoint(null, {
           getBoundingClientRect: () => ({ left: 12, top: 24 })
         })
@@ -52,24 +44,26 @@ describe('context-menu-utils', () => {
       expect(getContextMenuOpenPoint(undefined, undefined)).toEqual({ x: 0, y: 0 })
     })
 
-    it('reads client coordinates from an event helper', () => {
-      expect(getContextMenuPointFromEvent({ clientX: 3, clientY: 7 })).toEqual({ x: 3, y: 7 })
+    it('reads client coordinates from an event', () => {
+      expect(getContextMenuOpenPoint({ clientX: 3, clientY: 7 }, null)).toEqual({ x: 3, y: 7 })
     })
   })
 
-  describe('getContextMenuPointStyle', () => {
-    it('emits a 1px fixed virtual reference at the cursor', () => {
-      expect(getContextMenuPointStyle({ x: 16, y: 32 })).toEqual({
-        position: 'fixed',
-        left: '16px',
-        top: '32px',
-        width: `${CONTEXT_MENU_POINT_SIZE}px`,
-        height: `${CONTEXT_MENU_POINT_SIZE}px`,
-        margin: '0px',
-        padding: '0px',
-        border: '0px',
-        pointerEvents: 'none'
+  describe('createContextMenuVirtualReference', () => {
+    it('exposes a zero-size reference at the cursor point without a DOM node', () => {
+      const reference = createContextMenuVirtualReference({ x: 16, y: 32 })
+      expect(reference.getBoundingClientRect()).toMatchObject({
+        x: 16,
+        y: 32,
+        left: 16,
+        top: 32,
+        right: 16,
+        bottom: 32,
+        width: 0,
+        height: 0
       })
+      reference.setPoint({ x: 1, y: 2 })
+      expect(reference.getBoundingClientRect()).toMatchObject({ left: 1, top: 2 })
     })
   })
 

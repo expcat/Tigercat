@@ -1,0 +1,8 @@
+{
+  "id": "mentions-05",
+  "title": "长列表的键盘导航",
+  "description": "输入 @ 打开列表，再用 Home 和 End 跳到首末项。锚定列表最大高 256 px，小屏全屏使用可用空间。",
+  "entry": "App.vue",
+  "order": 5,
+  "viewport": { "mode": "auto", "minHeight": 160, "maxHeight": 720 }
+}

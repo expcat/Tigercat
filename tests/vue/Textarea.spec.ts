@@ -6,12 +6,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { Textarea } from '@expcat/tigercat-vue/Textarea'
-import {
-  renderWithProps,
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils'
+import { renderWithProps, expectNoA11yViolationsIsolated } from '../utils'
 
 describe('Textarea', () => {
   const getTextarea = () => screen.getByRole('textbox') as HTMLTextAreaElement

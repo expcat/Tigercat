@@ -13,7 +13,7 @@ description: Compact generated Tigercat Feedback props reference
 
 `packages/core/src/types/tour.ts` · `TourProps` · 4/19 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: `current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。只在打开和换步时把目标滚进视口一次。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。
+Note: `current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。打开与换步时都把视区外目标滚入视区，嵌套滚动容器内的目标滚入容器；目标已在视区内时不动。正常关闭后回到打开前的窗口位置；打开时文档已被别的层锁住，则由最外层的锁归还位置，Tour 自己不记也不还原。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。`keyboard={false}` 时 Esc 被当前层消费，下面的层也不关。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。
 
 | Prop        | Type         | Default | Notes                                                                                      |
 | ----------- | ------------ | ------- | ------------------------------------------------------------------------------------------ |
@@ -29,7 +29,7 @@ Note: `current` 是 `steps` 的原始下标。关掉后非受控下标回到第�
 - `prevText?`: `string`; default `locale `tour.prevText``. Text for the "Previous" button
 - `finishText?`: `string`; default `locale `tour.finishText``. Text for the "Finish" button (last step)
 - `maskClosable?`: `boolean`; default `true`. Whether clicking the mask closes the tour.
-- `keyboard?`: `boolean`; default `true`. Whether Escape closes the tour.
+- `keyboard?`: `boolean`; default `true`. Whether Escape closes the tour. `false` consumes Escape so layers below stay open.
 - `showIndicators?`: `boolean`; default `true`. Whether to show step indicators (e.g. 1/3)
 - `locale?`: `Partial<TigerLocale>`; default `-`. Locale override; falls back to ConfigProvider locale
 - `className?`: `string`; default `-`. Additional CSS class name

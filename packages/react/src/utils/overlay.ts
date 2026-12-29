@@ -12,7 +12,6 @@ import {
   createFocusScope,
   isEventOutside,
   lockBodyScroll,
-  setBackgroundInert,
   isBrowser,
   computeFloatingPosition,
   autoUpdateFloating,
@@ -53,81 +52,200 @@ export function useClickOutside({
   onOutsideClick,
   defer = false
 }: UseClickOutsideOptions): void {
+  const refsRef = useRef(refs)
+  const onOutsideClickRef = useRef(onOutsideClick)
+  const syncRef = useRef<(() => void) | null>(null)
+
   useEffect(() => {
     if (!enabled) return
 
+    // One listener for the whole open. It reads the refs and callback of the latest commit.
     const handler = (event: MouseEvent) => {
-      const elements = refs.map((ref) => ref?.current)
+      const elements = refsRef.current.map((ref) => ref?.current)
       if (isEventOutside(event, elements)) {
-        onOutsideClick()
+        onOutsideClickRef.current()
       }
     }
 
-    let listening: Document[] = []
-    const attach = () => {
-      listening = collectOverlayListenerDocuments(refs.map((ref) => ref?.current))
-      for (const doc of listening) doc.addEventListener('click', handler)
+    const listening = new Set<Document>()
+    let ready = !defer
+    // The layer can mount or move to another document after this effect ran, so each
+    // sync only releases the documents that are no longer needed and registers new ones.
+    const sync = () => {
+      if (!ready) return
+      // Pointer events do not cross documents, so same-origin frames are heard too.
+      const documents = collectOverlayListenerDocuments(
+        refsRef.current.map((ref) => ref?.current),
+        { includeFrames: true }
+      )
+      for (const doc of listening) {
+        if (!documents.includes(doc)) {
+          doc.removeEventListener('click', handler)
+          listening.delete(doc)
+        }
+      }
+      for (const doc of documents) {
+        if (!listening.has(doc)) {
+          doc.addEventListener('click', handler)
+          listening.add(doc)
+        }
+      }
     }
     const detach = () => {
       for (const doc of listening) doc.removeEventListener('click', handler)
-      listening = []
+      listening.clear()
     }
 
-    if (!defer) {
-      attach()
-      return () => detach()
+    let timer: number | undefined
+    if (defer) {
+      // The opening click must not dismiss, so listening starts one task later.
+      timer = window.setTimeout(() => {
+        ready = true
+        sync()
+      }, 0)
+    } else {
+      sync()
     }
+    syncRef.current = sync
 
-    const timer = window.setTimeout(() => attach(), 0)
     return () => {
       window.clearTimeout(timer)
+      syncRef.current = null
       detach()
     }
-  }, [enabled, refs, onOutsideClick, defer])
+  }, [enabled, defer])
+
+  // Refs are attached before layout effects run, so this sees the committed layer.
+  // A commit that keeps the document set adds and removes nothing.
+  useLayoutEffect(() => {
+    refsRef.current = refs
+    onOutsideClickRef.current = onOutsideClick
+    syncRef.current?.()
+  })
 }
 
 export interface UseEscapeKeyOptions {
   enabled: boolean
-  onEscape: () => void
+  /** Omit to keep owning Escape without closing, so the key does not reach an outer layer. */
+  onEscape?: () => void
   layerRef?: React.RefObject<HTMLElement | null>
 }
 
 export function useEscapeKey({ enabled, onEscape, layerRef }: UseEscapeKeyOptions): void {
+  const syncRef = useRef<(() => void) | null>(null)
+  const onEscapeRef = useRef(onEscape)
   useEffect(() => {
     if (!enabled) return
-    const releases = collectOverlayListenerDocuments([layerRef?.current]).map((doc) =>
-      registerEscapeDismiss(doc, onEscape, () => layerRef?.current ?? null)
-    )
-    return () => {
-      for (const release of releases) release()
+    const releases = new Map<Document, () => void>()
+    // The layer can mount or move to another document after this effect ran, so each
+    // sync only releases the documents that are no longer needed and registers new ones.
+    const sync = () => {
+      const documents = collectOverlayListenerDocuments([layerRef?.current])
+      for (const [doc, release] of releases) {
+        if (!documents.includes(doc)) {
+          release()
+          releases.delete(doc)
+        }
+      }
+      for (const doc of documents) {
+        if (!releases.has(doc)) {
+          releases.set(
+            doc,
+            registerEscapeDismiss(
+              doc,
+              () => onEscapeRef.current?.(),
+              () => layerRef?.current ?? null
+            )
+          )
+        }
+      }
     }
-  }, [enabled, layerRef, onEscape])
+    sync()
+    syncRef.current = sync
+    return () => {
+      syncRef.current = null
+      for (const release of releases.values()) release()
+    }
+  }, [enabled, layerRef])
+  // Refs are attached before layout effects run, so this sees the committed layer.
+  useLayoutEffect(() => {
+    onEscapeRef.current = onEscape
+    syncRef.current?.()
+  })
+}
+
+export function useSheetOffset(): {
+  sheetOffset: number
+  sheetOffsetRef: React.RefObject<number>
+  setSheetOffset: (distance: number) => void
+} {
+  const [sheetOffset, setOffset] = useState(0)
+  const sheetOffsetRef = useRef(0)
+  const setSheetOffset = useCallback((distance: number) => {
+    // touchend can run before React commits the last touchmove.
+    sheetOffsetRef.current = distance
+    setOffset(distance)
+  }, [])
+  return { sheetOffset, sheetOffsetRef, setSheetOffset }
 }
 
 export interface UseBodyScrollLockOptions {
   enabled: boolean
 }
 
-export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): void {
-  useEffect(() => {
-    if (!enabled) return
-
-    return lockBodyScroll()
-  }, [enabled])
+export interface UseBodyScrollLockReturn {
+  /**
+   * Runs `scroll` while the document can scroll. A held lock is released before
+   * and retaken after, so the lock ends up recording wherever `scroll` left the
+   * page. Without a held lock it just runs `scroll`.
+   */
+  scrollUnlocked: (scroll: () => void) => void
 }
 
-export function useBackgroundInert({
-  enabled,
-  containerRef
-}: {
-  enabled: boolean
-  containerRef: React.RefObject<HTMLElement | null>
-}): void {
+export function useBodyScrollLock({ enabled }: UseBodyScrollLockOptions): UseBodyScrollLockReturn {
+  // The unlock of a closing or unmounting layer, released once the layout
+  // cleanups of the commit have run.
+  const pendingUnlockRef = useRef<(() => void) | null>(null)
+  // The lock held while enabled. Replaced when scrollUnlocked retakes it.
+  const heldUnlockRef = useRef<(() => void) | null>(null)
+  // Layout phase: the lock precedes the layer's first painted frame, the focus
+  // trap's focus move and any effect that scrolls the document to reveal the layer.
+  useLayoutEffect(() => {
+    if (!enabled) return
+    heldUnlockRef.current = lockBodyScroll()
+    // Not released here: the create below runs after every layout cleanup of this
+    // commit, the focus trap's refocus included.
+    return () => {
+      pendingUnlockRef.current = heldUnlockRef.current
+      heldUnlockRef.current = null
+    }
+  }, [enabled])
+  // The focus trap has put focus back while the document was still locked, so that
+  // refocus could not scroll away the position this release restores.
+  useLayoutEffect(() => {
+    const pending = pendingUnlockRef.current
+    pendingUnlockRef.current = null
+    pending?.()
+  })
+  // Unmount has no later layout effect: release after its layout cleanups instead.
   useEffect(() => {
-    const container = containerRef.current
-    if (!enabled || !container) return
-    return setBackgroundInert(container)
-  }, [enabled, containerRef])
+    return () => {
+      const pending = pendingUnlockRef.current
+      pendingUnlockRef.current = null
+      pending?.()
+    }
+  }, [])
+  const scrollUnlocked = useCallback((scroll: () => void) => {
+    const held = heldUnlockRef.current
+    if (!held) {
+      scroll()
+      return
+    }
+    held()
+    scroll()
+    heldUnlockRef.current = lockBodyScroll()
+  }, [])
+  return useMemo(() => ({ scrollUnlocked }), [scrollUnlocked])
 }
 
 function PortaledOverlayLayer({
@@ -225,6 +343,13 @@ export interface UseFocusTrapOptions {
   exemptRef?: React.RefObject<HTMLElement | null>
   /** Modal scopes lock scroll unless this is false. */
   lockScroll?: boolean
+  /**
+   * The caller holds `useBodyScrollLock` for the same `enabled`. The scope then
+   * takes no second lock while it sits in that lock's document, so declare that
+   * lock first: its effect must run before the scope moves focus. A layer moved
+   * into another document still locks that document.
+   */
+  sharedScrollLock?: boolean
 }
 
 export function useFocusTrap({
@@ -236,12 +361,14 @@ export function useFocusTrap({
   initialFocusRef,
   initialFocus,
   exemptRef,
-  lockScroll = true
+  lockScroll = true,
+  sharedScrollLock = false
 }: UseFocusTrapOptions): void {
   const restoreTargetRef = useRef<HTMLElement | null>(null)
   const wasEnabledRef = useRef(false)
   const boundScopeRef = useRef<{
     node: HTMLElement
+    doc: Document
     scope: ReturnType<typeof createFocusScope>
   } | null>(null)
   const configRef = useRef({
@@ -251,7 +378,8 @@ export function useFocusTrap({
     initialFocusRef,
     initialFocus,
     exemptRef,
-    lockScroll
+    lockScroll,
+    sharedScrollLock
   })
   configRef.current = {
     inert,
@@ -260,7 +388,8 @@ export function useFocusTrap({
     initialFocusRef,
     initialFocus,
     exemptRef,
-    lockScroll
+    lockScroll,
+    sharedScrollLock
   }
 
   if (autoFocus && enabled && !wasEnabledRef.current) {
@@ -273,12 +402,22 @@ export function useFocusTrap({
     boundScopeRef.current = null
   }, [])
 
-  const bindScope = useCallback((container: HTMLElement, captureRestoreTarget: boolean) => {
-    if (boundScopeRef.current?.node === container) return
-    boundScopeRef.current?.scope.deactivate()
+  const bindScope = useCallback((container: HTMLElement | null, captureRestoreTarget: boolean) => {
+    if (!container) return
+    const bound = boundScopeRef.current
+    const doc = container.ownerDocument
+    // The same node can be moved into another document without a new ref:
+    // `activate` on the active scope moves its registration.
+    if (bound?.node === container) {
+      if (bound.doc !== doc) {
+        bound.doc = doc
+        bound.scope.activate()
+      }
+      return
+    }
+    bound?.scope.deactivate()
     const config = configRef.current
     if (captureRestoreTarget) {
-      const doc = container.ownerDocument
       const active = captureActiveElement(doc)
       // A portal may live in another document. Keep the captured trigger when
       // that document only focuses the containing iframe or its body.
@@ -305,11 +444,18 @@ export function useFocusTrap({
       initialFocus,
       returnFocus: restore,
       previouslyFocused: restore ? (restoreTargetRef.current ?? undefined) : null,
-      lockScroll: config.lockScroll,
+      // A caller that already locked the application document needs no second
+      // lock there. A layer portaled into another document still locks that
+      // document: the scope reads this on every entry, after a move too.
+      get lockScroll() {
+        return (
+          config.lockScroll && !(config.sharedScrollLock && container.ownerDocument === document)
+        )
+      },
       exempt: config.exemptRef ? () => config.exemptRef?.current ?? null : undefined
     })
     scope.activate()
-    boundScopeRef.current = { node: container, scope }
+    boundScopeRef.current = { node: container, doc, scope }
   }, [])
 
   useLayoutEffect(() => {
@@ -350,7 +496,14 @@ export function useFocusTrap({
   useLayoutEffect(() => {
     if (!enabled) return
     const container = containerRef.current
-    if (!container) return
+    // The node unmounted in this commit while its replacement renders in a
+    // later commit (the outlet slot renders the children, after the microtasks
+    // of this one). Check again once that commit has mounted the node.
+    if (!container) {
+      if (!boundScopeRef.current) return
+      const timer = setTimeout(() => bindScope(containerRef.current, false))
+      return () => clearTimeout(timer)
+    }
     bindScope(container, false)
   })
 }
@@ -440,6 +593,14 @@ export interface UseFloatingReturn {
   isPositioned: boolean
   referenceHidden: boolean
   referenceWidth: number
+}
+
+interface FloatingSubscription {
+  reference: FloatingReference
+  floating: HTMLElement
+  update: () => Promise<void>
+  context: unknown
+  cleanup: () => void
 }
 
 /**
@@ -541,25 +702,65 @@ export function useFloating(options: UseFloatingOptions): UseFloatingReturn {
     setIsPositioned(true)
   }, [referenceRef, floatingRef, initialPlacement, offsetDistance, arrowRef])
 
-  useEffect(() => {
+  // The subscription follows the committed nodes. A ref can point at another node
+  // without any effect dependency changing (a replaced anchor, or the panel moving
+  // from inline into its portal), so the live subscription is compared after every
+  // commit. A matching one keeps ordinary re-renders subscribed.
+  const subscriptionRef = useRef<FloatingSubscription | null>(null)
+
+  const release = useCallback(() => {
+    const subscription = subscriptionRef.current
+    if (!subscription) return
+    subscriptionRef.current = null
+    // A result the released subscription is still waiting for must not land.
     updateRequestRef.current += 1
+    subscription.cleanup()
+  }, [])
+
+  // Returns true when a subscription matches the committed nodes and settings.
+  const syncSubscription = useCallback((): boolean => {
+    const reference = referenceRef.current
+    const floating = floatingRef.current
+    const current = subscriptionRef.current
+    const sameSettings = enabled && current?.update === update && current?.context === context
+    if (
+      current &&
+      sameSettings &&
+      current.reference === reference &&
+      current.floating === floating
+    ) {
+      return true
+    }
+    if (current) {
+      release()
+      // Settings changed or a node went missing: hide the panel until the next position
+      // lands. A swap of two valid nodes re-positions on subscribe and stays visible.
+      if (!sameSettings || !reference || !floating) setIsPositioned(false)
+    }
+    if (!enabled || !reference || !floating) return false
+    // autoUpdate runs the first positioning synchronously after binding its listeners.
+    const cleanup = autoUpdateFloating(reference, floating, update)
+    subscriptionRef.current = { reference, floating, update, context, cleanup }
+    return true
+  }, [enabled, referenceRef, floatingRef, update, context, release])
+
+  // A pending rAF wait can run before its effect re-runs after a settings change,
+  // so it calls the latest sync instead of the one it was created with.
+  const syncRef = useRef(syncSubscription)
+  syncRef.current = syncSubscription
+
+  useLayoutEffect(() => {
+    syncSubscription()
+  })
+
+  useEffect(() => {
     let stopped = false
     let frame: number | undefined
-    let cleanupAuto: (() => void) | undefined
-    setIsPositioned(false)
 
     const attach = () => {
-      if (stopped) return
-      const reference = referenceRef.current
-      const floating = floatingRef.current
-      if (!enabled || !reference || !floating) {
-        // Wait for the outlet's commit, which may happen in a later render frame.
-        if (enabled) frame = requestAnimationFrame(attach)
-        return
-      }
-
-      void update()
-      cleanupAuto = autoUpdateFloating(reference, floating, update)
+      // Wait for the outlet's commit, which may happen in a later render frame.
+      if (stopped || syncRef.current() || !enabledRef.current) return
+      frame = requestAnimationFrame(attach)
     }
 
     attach()
@@ -567,10 +768,10 @@ export function useFloating(options: UseFloatingOptions): UseFloatingReturn {
     return () => {
       stopped = true
       if (frame !== undefined) cancelAnimationFrame(frame)
-      updateRequestRef.current += 1
-      cleanupAuto?.()
     }
-  }, [enabled, referenceRef, floatingRef, update, context])
+  }, [syncSubscription])
+
+  useEffect(() => () => release(), [release])
 
   return {
     x,

@@ -1,4 +1,6 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -27,6 +29,7 @@ import { runPlayground } from '@expcat/tigercat-cli/commands/playground'
 import { runGenerateTest, runGenerateDocTemplate } from '@expcat/tigercat-cli/commands/generate'
 import { rewriteSource } from '@expcat/tigercat-cli/commands/migrate'
 import { collectDoctorChecks } from '@expcat/tigercat-cli/commands/doctor'
+import { diagnoseTigercatMcp } from '@expcat/tigercat-mcp'
 
 function readWorkspaceCatalogValue(packageName: string): string | undefined {
   const workspaceYaml = readFileSync(resolve(process.cwd(), 'pnpm-workspace.yaml'), 'utf-8')
@@ -825,6 +828,22 @@ describe('CLI Generate - existing files', () => {
     expect(readFileSync(specPath, 'utf-8')).toBe('// existing spec, must not be overwritten')
   })
 
+  it('generates framework-specific test stubs for both targets', async () => {
+    await runGenerateTest('Table', 'both', 'generated-tests')
+
+    const vueSpec = readFileSync(join(testDir, 'generated-tests', 'vue', 'Table.spec.ts'), 'utf-8')
+    const reactSpec = readFileSync(
+      join(testDir, 'generated-tests', 'react', 'Table.spec.tsx'),
+      'utf-8'
+    )
+    expect(vueSpec).toContain("import { Table } from '@expcat/tigercat-vue/Table'")
+    expect(vueSpec).toContain('@testing-library/vue')
+    expect(vueSpec).toContain('required props such as `columns`')
+    expect(reactSpec).toContain("import { Table } from '@expcat/tigercat-react/Table'")
+    expect(reactSpec).toContain('@testing-library/react')
+    expect(reactSpec).toContain('required props such as `columns`')
+  })
+
   it('skips generate doc-template when target markdown already exists without crashing', async () => {
     const docPath = join(testDir, 'docs', 'button.md')
     writeFileSafe(docPath, '# existing doc, must not be overwritten')
@@ -1171,18 +1190,34 @@ export const otherText = "import '@expcat/tigercat-react/Kanban'"
 
   it('rewrites side-effect and dynamic import specifiers', () => {
     const source = `import '@expcat/tigercat-core/tailwind/modern'
-const locales = import('@expcat/tigercat-core/datepicker-locales')
+const locales = import('@expcat/tigercat-core/tailwind/modern')
 `
     const next = rewriteSource(source)
 
     expect(next).toContain(`import '@expcat/tigercat-core/tailwind'`)
-    expect(next).toContain(`import('@expcat/tigercat-core/locales')`)
+    expect(next).toContain(`import('@expcat/tigercat-core/tailwind')`)
 
-    const jsxExpr = `<div>{import('@expcat/tigercat-core/datepicker-locales')}</div>\n`
-    expect(rewriteSource(jsxExpr, false, true)).toContain(`import('@expcat/tigercat-core/locales')`)
+    const jsxExpr = `<div>{import('@expcat/tigercat-core/tailwind/modern')}</div>\n`
+    expect(rewriteSource(jsxExpr, false, true)).toContain(
+      `import('@expcat/tigercat-core/tailwind')`
+    )
 
     const similarlyNamed = `import { locale } from '@expcat/tigercat-core/datepicker-locales-legacy/zh-CN'\n`
     expect(rewriteSource(similarlyNamed)).toBe(similarlyNamed)
+  })
+
+  it('keeps declarations on removed DatePicker locale paths except side-effect imports', () => {
+    const kept = [
+      `import '@expcat/tigercat-core/datepicker-locales'`,
+      `import { ZH_CN_DATEPICKER_LOCALE as labels } from '@expcat/tigercat-core/datepicker-locales/zh-CN'`,
+      `const locales = await import('@expcat/tigercat-core/datepicker-locales/registry')`,
+      `import '@expcat/tigercat-core/datepicker-locales/xx-XX'`,
+      `export { default as de } from '@expcat/tigercat-core/datepicker-locales/de-DE'`
+    ].join('\n')
+    const sideEffect = `import '@expcat/tigercat-core/datepicker-locales/zh-CN'`
+
+    expect(rewriteSource(kept)).toBe(kept)
+    expect(rewriteSource(sideEffect)).toBe(`import '@expcat/tigercat-core/locales/zh-CN'`)
   })
 
   it('only rewrites script blocks in Vue SFCs', () => {
@@ -1200,6 +1235,8 @@ import { Kanban } from '@expcat/tigercat-vue/Kanban'
   it('is idempotent', () => {
     const source = `import { Kanban, type KanbanProps } from '@expcat/tigercat-react'
 import '@expcat/tigercat-core/tailwind/modern'
+import '@expcat/tigercat-core/datepicker-locales/zh-CN'
+import { ZH_CN_DATEPICKER_LOCALE } from '@expcat/tigercat-core/datepicker-locales/zh-CN'
 `
     const once = rewriteSource(source)
 
@@ -1239,6 +1276,116 @@ describe('CLI Add - portable examples', () => {
     expect(logSpy).toHaveBeenCalledWith(
       expect.stringContaining('no standalone ConfigProvider example')
     )
+  })
+
+  it('copies the five mapped family examples byte-for-byte for both frameworks', async () => {
+    const families = [
+      { component: 'BackTop', key: 'backtop' },
+      { component: 'DatePicker', key: 'datepicker' },
+      { component: 'QRCode', key: 'qrcode' },
+      { component: 'TimePicker', key: 'timepicker' },
+      { component: 'TreeMapChart', key: 'treemap-chart' }
+    ]
+
+    for (const framework of ['vue3', 'react'] as const) {
+      const pkgName = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+      writeFileSafe(
+        join(testDir, 'package.json'),
+        JSON.stringify({ dependencies: { [pkgName]: '^3.0.0' } })
+      )
+      ensureDir(join(testDir, 'src/components'))
+
+      await runAdd(
+        families.map((item) => item.component),
+        { framework }
+      )
+
+      const ext = framework === 'vue3' ? 'vue' : 'tsx'
+      for (const { component, key } of families) {
+        const demoPath = join(testDir, 'src/components', `${component}Demo.${ext}`)
+        const sourcePath = join(
+          originalCwd,
+          'examples/example',
+          framework,
+          'src/examples',
+          key,
+          '01',
+          `App.${ext}`
+        )
+        expect(existsSync(demoPath)).toBe(true)
+        expect(readFileSync(demoPath, 'utf-8')).toBe(readFileSync(sourcePath, 'utf-8'))
+        rmSync(demoPath)
+      }
+    }
+  })
+
+  it('copies grid/01 for add Grid, Row, and Col on both frameworks', async () => {
+    const { componentExampleKey } = await import('@expcat/tigercat-cli/utils/example-key')
+    const { isPortableExample } = await import('@expcat/tigercat-cli/utils/portable-example')
+
+    expect(
+      ['BackTop', 'DatePicker', 'QRCode', 'TimePicker', 'TreeMapChart'].map(componentExampleKey)
+    ).toEqual(['backtop', 'datepicker', 'qrcode', 'timepicker', 'treemap-chart'])
+    expect(componentExampleKey('Row')).toBe('grid')
+    expect(componentExampleKey('Col')).toBe('grid')
+
+    const extByFw = { vue3: 'vue', react: 'tsx' } as const
+    for (const framework of ['vue3', 'react'] as const) {
+      const pkgName = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+      writeFileSafe(
+        join(testDir, 'package.json'),
+        JSON.stringify({ dependencies: { [pkgName]: '^3.0.0' } })
+      )
+      ensureDir(join(testDir, 'src/components'))
+      const ext = extByFw[framework]
+      const sourcePath = join(
+        originalCwd,
+        'examples/example',
+        framework,
+        'src/examples/grid/01',
+        `App.${ext}`
+      )
+      const source = readFileSync(sourcePath, 'utf-8')
+
+      for (const [input, expected] of [
+        ['Grid', ['Row', 'Col']],
+        ['Row', ['Row']],
+        ['Col', ['Col']]
+      ] as const) {
+        await runAdd([input], { framework })
+        for (const comp of expected) {
+          const demoPath = join(testDir, 'src/components', `${comp}Demo.${ext}`)
+          expect(existsSync(demoPath)).toBe(true)
+          const content = readFileSync(demoPath, 'utf-8')
+          expect(content).toBe(source)
+          expect(isPortableExample(content)).toBe(true)
+          expect(content).toContain('<' + comp)
+          expect(content).toContain(`${pkgName}/${comp}`)
+          rmSync(demoPath)
+        }
+      }
+      expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('no standalone'))
+    }
+  })
+
+  it('previews Grid demos without writing files when dryRun is true', async () => {
+    for (const framework of ['vue3', 'react'] as const) {
+      const pkgName = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+      writeFileSafe(
+        join(testDir, 'package.json'),
+        JSON.stringify({ dependencies: { [pkgName]: '^3.0.0' } })
+      )
+      ensureDir(join(testDir, 'src/components'))
+      const ext = framework === 'vue3' ? 'vue' : 'tsx'
+
+      await runAdd(['Grid'], { framework, dryRun: true })
+
+      for (const comp of ['Row', 'Col']) {
+        const demoPath = join(process.cwd(), 'src/components', `${comp}Demo.${ext}`)
+        expect(existsSync(demoPath)).toBe(false)
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(`Would create ${demoPath}`))
+      }
+    }
   })
 })
 
@@ -1322,25 +1469,80 @@ describe('CLI Doctor - catalogs and skill catalog', () => {
     expect(matrixOf(projectDir)?.status).toBe('pass')
   })
 
-  it('fails the skill catalog check when a hoisted install ships an older snapshot', () => {
+  function installCatalog(version: string) {
     const appDir = writeCatalogProject('hoisted-consumer/app', {
-      dependencies: { '@expcat/tigercat-mcp': '^2.0.0' }
+      dependencies: { '@expcat/tigercat-mcp': `^${version}` }
     })
     const mcpDir = join(testDir, 'hoisted-consumer', 'node_modules', '@expcat', 'tigercat-mcp')
     ensureDir(join(mcpDir, 'dist'))
     ensureDir(join(mcpDir, 'snapshot'))
     writeFileSafe(
       join(mcpDir, 'package.json'),
-      JSON.stringify({ name: '@expcat/tigercat-mcp', version: '2.0.0', main: './dist/index.js' })
+      JSON.stringify({ name: '@expcat/tigercat-mcp', version, main: './dist/index.js' })
     )
     writeFileSafe(join(mcpDir, 'dist', 'index.js'), 'export {}\n')
-    writeFileSafe(join(mcpDir, 'snapshot', 'version.json'), JSON.stringify({ version: '2.0.0' }))
+    const snapshot = join(mcpDir, 'snapshot')
+    writeFileSafe(join(snapshot, 'version.json'), JSON.stringify({ version }))
+    return { appDir, snapshot }
+  }
 
-    const catalog = collectDoctorChecks({ cwd: appDir, nodeVersion: '22.23.1', env: {} }).find(
+  function catalogOf(appDir: string) {
+    return collectDoctorChecks({ cwd: appDir, nodeVersion: '22.23.1', env: {} }).find(
       (check) => check.name === 'Skill catalog'
     )
+  }
 
+  it('fails the skill catalog check when a hoisted install ships an older snapshot', () => {
+    const { appDir } = installCatalog('2.0.0')
+    const catalog = catalogOf(appDir)
     expect(catalog?.status).toBe('fail')
     expect(catalog?.message).toContain('2.0.0')
+  })
+
+  it('requires a valid matching manifest in both doctors and checks legacy digests', async () => {
+    const { appDir, snapshot } = installCatalog(CLI_VERSION)
+    ensureDir(join(snapshot, 'skills/tigercat'))
+    writeFileSafe(join(snapshot, 'context7.json'), '{}')
+    writeFileSafe(join(snapshot, 'skills/tigercat/SKILL.md'), '# Skill')
+    const version = { version: CLI_VERSION, algorithm: 'sha256', commit: '' }
+    const files = {
+      'context7.json': createHash('sha256').update('{}').digest('hex'),
+      'skills/tigercat/SKILL.md': createHash('sha256').update('# Skill').digest('hex')
+    }
+    const manifest = { version: CLI_VERSION, algorithm: 'sha256', files }
+    const versionPath = join(snapshot, 'version.json')
+    const manifestPath = join(snapshot, 'manifest.json')
+    const check = async (valid: boolean) => {
+      const catalog = catalogOf(appDir)
+      const result = await diagnoseTigercatMcp(snapshot)
+      expect(catalog?.status, catalog?.message).toBe(valid ? 'pass' : 'fail')
+      expect(result.ok, result.issues.join('\n')).toBe(valid)
+    }
+
+    writeFileSafe(versionPath, JSON.stringify(version))
+    await check(false)
+    for (const invalid of [
+      '{',
+      JSON.stringify({ ...manifest, version: '2.0.0' }),
+      JSON.stringify({ ...manifest, algorithm: 'sha1' }),
+      JSON.stringify({ ...manifest, files: null }),
+      JSON.stringify({ ...manifest, files: [] }),
+      JSON.stringify({ ...manifest, files: {} }),
+      JSON.stringify({ ...manifest, files: { ...files, 'context7.json': 'invalid' } })
+    ]) {
+      writeFileSafe(manifestPath, invalid)
+      await check(false)
+    }
+    writeFileSafe(manifestPath, JSON.stringify(manifest))
+    await check(true)
+    writeFileSafe(versionPath, '{')
+    await check(false)
+    writeFileSafe(versionPath, JSON.stringify({ ...version, files }))
+    await check(true)
+    writeFileSafe(
+      versionPath,
+      JSON.stringify({ ...version, files: { ...files, 'context7.json': 'c'.repeat(64) } })
+    )
+    await check(false)
   })
 })

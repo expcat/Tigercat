@@ -2,10 +2,10 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/vue'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/vue'
 import { renderToString } from '@vue/server-renderer'
-import { createSSRApp, Fragment, h } from 'vue'
+import { createSSRApp, Fragment, h, nextTick, ref } from 'vue'
 import { expectNoA11yViolationsIsolated } from '../utils/a11y-helpers'
 import { Content } from '@expcat/tigercat-vue/Content'
 import { Footer } from '@expcat/tigercat-vue/Footer'
@@ -16,7 +16,7 @@ import { Menu } from '@expcat/tigercat-vue/Menu'
 import { Button } from '@expcat/tigercat-vue/Button'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import { menuCollapsedClasses } from '@expcat/tigercat-core'
+import { menuCollapsedClasses } from '../../packages/core/src/utils/menu-utils'
 
 describe('Layout Sections', () => {
   it('Layout merges props.className with attrs.class and forwards attrs', () => {
@@ -166,6 +166,88 @@ describe('Layout Sections', () => {
     )
   })
 
+  it('lets a collapsible Sidebar toggle itself without collapsed and only emit with it', async () => {
+    const onUpdateCollapsed = vi.fn()
+    const uncontrolled = render(Sidebar, {
+      props: { width: '240px', collapsible: true, 'onUpdate:collapsed': onUpdateCollapsed },
+      slots: { default: () => h(Menu, { items: [{ key: 'a', label: 'A' }] }) }
+    })
+    const aside = uncontrolled.container.querySelector('aside') as HTMLElement
+    const trigger = uncontrolled.container.querySelector(
+      '[data-tiger-sidebar-trigger]'
+    ) as HTMLElement
+    const menu = uncontrolled.container.querySelector('[data-tiger-menu]')
+    expect(aside.style.width).toBe('240px')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    await fireEvent.click(trigger)
+    expect(onUpdateCollapsed).toHaveBeenLastCalledWith(true)
+    expect(aside.style.width).toBe('64px')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(menu?.className).toContain(menuCollapsedClasses)
+
+    await fireEvent.click(trigger)
+    expect(onUpdateCollapsed).toHaveBeenLastCalledWith(false)
+    expect(aside.style.width).toBe('240px')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(menu?.className).not.toContain(menuCollapsedClasses)
+    uncontrolled.unmount()
+
+    const controlled = render(Sidebar, {
+      props: {
+        width: '240px',
+        collapsed: false,
+        collapsible: true,
+        'onUpdate:collapsed': onUpdateCollapsed
+      },
+      slots: { default: () => 'Nav' }
+    })
+    const controlledTrigger = controlled.container.querySelector(
+      '[data-tiger-sidebar-trigger]'
+    ) as HTMLElement
+    await fireEvent.click(controlledTrigger)
+    expect(onUpdateCollapsed).toHaveBeenLastCalledWith(true)
+    expect(controlled.container.querySelector('aside')).toHaveStyle({ width: '240px' })
+    expect(controlledTrigger).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('keeps the last controlled collapsed value once collapsed is dropped', async () => {
+    const onUpdateCollapsed = vi.fn()
+    const collapsed = ref<boolean | undefined>(true)
+    const { container } = render({
+      setup() {
+        return () =>
+          h(
+            Sidebar,
+            {
+              width: '240px',
+              collapsible: true,
+              collapsedWidth: '0px',
+              ...(collapsed.value === undefined ? {} : { collapsed: collapsed.value }),
+              'onUpdate:collapsed': onUpdateCollapsed
+            },
+            () => 'Nav'
+          )
+      }
+    })
+    const aside = container.querySelector('aside') as HTMLElement
+    const trigger = container.querySelector('[data-tiger-sidebar-trigger]') as HTMLElement
+    expect(aside.style.width).toBe('0px')
+    expect(aside.hasAttribute('inert')).toBe(true)
+
+    collapsed.value = undefined
+    await nextTick()
+    expect(aside.style.width).toBe('0px')
+    expect(aside.getAttribute('aria-hidden')).toBe('true')
+    expect(aside.hasAttribute('inert')).toBe(true)
+
+    await fireEvent.click(trigger)
+    expect(onUpdateCollapsed).toHaveBeenLastCalledWith(false)
+    expect(aside.style.width).toBe('240px')
+    expect(aside.hasAttribute('inert')).toBe(false)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('uses the official locale object for the Sidebar landmark name', () => {
     const { container } = render({
       setup() {
@@ -176,6 +258,26 @@ describe('Layout Sections', () => {
       'aria-label',
       zhCN.common?.sidebarAriaLabel
     )
+  })
+
+  it('keeps the default layout names when the custom common text is blank', () => {
+    const { container } = render({
+      setup() {
+        return () =>
+          h(
+            ConfigProvider,
+            { locale: { common: { sidebarAriaLabel: '   ', skipToContent: '   ' } } },
+            () =>
+              h(Layout, null, () => [
+                h(Sidebar, null, () => 'Side'),
+                h(Content, null, () => 'Body')
+              ])
+          )
+      }
+    })
+    const skip = container.querySelector('a.tiger-skip-link') as HTMLAnchorElement
+    expect(skip.textContent).toBe('Skip to main content')
+    expect(container.querySelector('aside')).toHaveAttribute('aria-label', 'Sidebar')
   })
 
   it('Content defaults to main and as=div is not a main', () => {

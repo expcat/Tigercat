@@ -331,24 +331,24 @@ export function variableSizeStrategy(
     syncHeights(nextGetHeight, nextCount) {
       heightFor = nextGetHeight
       const safeCount = countOf(nextCount)
-      if (safeCount !== builtCount) {
-        const next = new Float64Array(safeCount + 1)
-        next.set(offsets.subarray(0, Math.min(offsets.length, next.length)))
-        offsets = next
-        const rebuildFrom = Math.min(builtCount, safeCount)
-        builtCount = safeCount
-        writeFrom(rebuildFrom)
-        return
-      }
-      let dirty = builtCount
-      for (let i = 0; i < builtCount; i++) {
+      // A row kept by both the old and the new list holds its offset
+      // only while its height is unchanged.
+      const keptCount = Math.min(builtCount, safeCount)
+      let dirty = keptCount
+      for (let i = 0; i < keptCount; i++) {
         const nextHeight = requirePositiveHeight(heightFor(i), `Row height at ${i}`)
         if (nextHeight !== offsets[i + 1] - offsets[i]) {
           dirty = i
           break
         }
       }
-      if (dirty < builtCount) writeFrom(dirty)
+      if (safeCount !== builtCount) {
+        const next = new Float64Array(safeCount + 1)
+        next.set(offsets.subarray(0, dirty + 1))
+        offsets = next
+        builtCount = safeCount
+      }
+      if (dirty < safeCount) writeFrom(dirty)
     },
     getRange(scrollTop, containerHeight, rangeItemCount, overscan) {
       const count = rangeItemCount === undefined ? builtCount : Math.min(builtCount, rangeItemCount)

@@ -147,9 +147,19 @@ export function mountPrintInstanceStyle(
   }
 }
 
+// A link the browser won't fetch emits neither load nor error in the print frame.
+function canLoadPrintStylesheet(link: HTMLLinkElement, frameDoc: Document): boolean {
+  if (link.hasAttribute('disabled')) return false
+  const href = link.getAttribute('href')?.trim()
+  if (!href || !URL.canParse(href, frameDoc.baseURI)) return false
+  const type = link.type.split(';', 1)[0].trim().toLowerCase()
+  return !type || type === 'text/css'
+}
+
 export function printPrintLayoutRoot(root: HTMLElement | null): void {
   if (!root || !isBrowser()) return
   const doc = root.ownerDocument
+  const view = doc.defaultView
   const iframe = doc.createElement('iframe')
   iframe.setAttribute('data-tiger-print-frame', '')
   iframe.setAttribute('aria-hidden', 'true')
@@ -182,7 +192,7 @@ export function printPrintLayoutRoot(root: HTMLElement | null): void {
   const pendingResources: Promise<void>[] = []
   for (const node of Array.from(doc.head.querySelectorAll('style, link[rel~="stylesheet"]'))) {
     const copy = node.cloneNode(true)
-    if (copy instanceof HTMLLinkElement) {
+    if (view && copy instanceof view.HTMLLinkElement && canLoadPrintStylesheet(copy, frameDoc)) {
       pendingResources.push(
         new Promise<void>((resolve) => {
           if (copy.sheet) {
@@ -237,7 +247,6 @@ export function printPrintLayoutRoot(root: HTMLElement | null): void {
   }
   // CSS custom properties resolved on ancestors do not survive the move into
   // the frame; pin the computed values onto the clone so descendants inherit.
-  const view = doc.defaultView
   if (view) {
     const computed = view.getComputedStyle(root)
     for (let i = 0; i < computed.length; i += 1) {

@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   classNames,
   canUseTableVirtualWindow,
@@ -19,7 +27,6 @@ import {
   virtualizeMiddleColumns,
   getTableColumnRenderEntries,
   parseWidthToPx,
-  cardVirtualWindow,
   nextGridCell,
   resolveTableKeyboardMode,
   getTableCardSortValue,
@@ -52,6 +59,13 @@ import {
   type TigerLocale,
   type TigerLocaleInput
 } from '@expcat/tigercat-core'
+import { tableWidthKey } from '../../../core/src/internal/table-widths'
+import {
+  cardWindowSpacers,
+  measureCardListGeometry,
+  resolveCardWindowRange,
+  resolveCardWindowStride
+} from '../../../core/src/internal/table-card-window'
 import { useTigerConfig } from './tiger-config'
 import { Button } from './Button'
 import { Checkbox } from './Checkbox'
@@ -112,6 +126,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
   width = 'auto',
   overscan = 5,
   scrollToIndex,
+  _scrollCommand: scrollCommand,
   sorts,
   columnWidths,
   grid = false,
@@ -152,7 +167,13 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
   const config = useTigerConfig()
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const tableRef = useRef<HTMLTableElement | null>(null)
-  const [measuredColumnWidths, setMeasuredColumnWidths] = useState<Record<string, number>>({})
+  // A column can resize without changing the table's outer box. Refresh only
+  // when the supplied widths change, and never freeze a released override.
+  const widthKey = useMemo(() => tableWidthKey(columns, columnWidths), [columns, columnWidths])
+  const [measurement, setMeasurement] = useState<{
+    source: string
+    widths: Record<string, number>
+  }>()
   const [measuredRowHeights, setMeasuredRowHeights] = useState<Record<number, number>>({})
   const [measuredContainerSize, setMeasuredContainerSize] = useState({ width: 0, height: 0 })
   const [uncontrolledCardViewport, setUncontrolledCardViewport] = useState(false)
@@ -255,6 +276,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
   const ctx = useTableState({
     columns: columns as TableProps['columns'],
+    columnLockable,
     dataSource: dataSource as Record<string, unknown>[],
     hiddenColumnKeys,
     defaultHiddenColumnKeys,
@@ -280,7 +302,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     columnFixed,
     sortLocale: tableLocale?.locale,
     rowDraggable,
-    measuredColumnWidths,
+    measuredColumnWidths: measurement?.source === widthKey ? measurement.widths : undefined,
     containerWidth: measuredContainerSize.width,
     onChange,
     onRowClick: onRowClick as
@@ -406,12 +428,21 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
   const [virtualScrollTop, setVirtualScrollTop] = useState(0)
   const [columnScrollLeft, setColumnScrollLeft] = useState(0)
   const virtualScrollerRef = useRef<HTMLDivElement>(null)
+  const scrollVirtualToIndex = useCallback(
+    (index: number | undefined) => {
+      if (typeof index !== 'number' || !virtualScrollerRef.current) return
+      const top = Math.max(0, index) * virtualItemHeight
+      virtualScrollerRef.current.scrollTop = top
+      setVirtualScrollTop(top)
+    },
+    [virtualItemHeight]
+  )
   useEffect(() => {
-    if (typeof scrollToIndex !== 'number' || !virtualScrollerRef.current) return
-    const top = Math.max(0, scrollToIndex) * virtualItemHeight
-    virtualScrollerRef.current.scrollTop = top
-    setVirtualScrollTop(top)
-  }, [scrollToIndex, virtualItemHeight])
+    scrollVirtualToIndex(scrollToIndex)
+  }, [scrollToIndex, scrollVirtualToIndex])
+  useEffect(() => {
+    if (scrollCommand) scrollVirtualToIndex(scrollCommand.index)
+  }, [scrollCommand, scrollVirtualToIndex])
   const [virtualClientHeight, setVirtualClientHeight] = useState(0)
   const declaredRowHeight = virtualItemHeight
   const unevenRows = Object.values(measuredRowHeights).some(
@@ -486,9 +517,78 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
     columnLockable ||
     ctx.displayColumns.some((column) => column.fixed === 'start' || column.fixed === 'end')
 
+  const cardListRef = useRef<HTMLDivElement>(null)
+  const cardScrollerRef = useRef<HTMLDivElement>(null)
+  const [cardGeometry, setCardGeometry] = useState({
+    stride: null as number | null,
+    uneven: false,
+    clientHeight: 0
+  })
+  const cardGeometryRef = useRef(cardGeometry)
+  const cardObserverRef = useRef<{ el: HTMLElement; stop: () => void } | null>(null)
+  const cardCandidate =
+    showCardTree &&
+    typeof cardItemHeight === 'number' &&
+    Number.isFinite(cardItemHeight) &&
+    cardItemHeight > 0 &&
+    typeof virtualHeight === 'number' &&
+    Number.isFinite(virtualHeight) &&
+    virtualHeight > 0
+  useLayoutEffect(() => {
+    const listEl =
+      cardCandidate && typeof window !== 'undefined' && !loading && ctx.paginatedData.length > 0
+        ? cardListRef.current
+        : null
+    const applyMeasure = () => {
+      const measured = measureCardListGeometry(
+        listEl,
+        cardGeometryRef.current.uneven || Boolean(cardScrollerRef.current)
+      )
+      const scroller = cardScrollerRef.current
+      const next = {
+        stride: measured.stride,
+        uneven: measured.uneven,
+        clientHeight: scroller ? scroller.clientHeight : 0
+      }
+      const prev = cardGeometryRef.current
+      if (
+        prev.stride !== next.stride ||
+        prev.uneven !== next.uneven ||
+        prev.clientHeight !== next.clientHeight
+      ) {
+        cardGeometryRef.current = next
+        setCardGeometry(next)
+      }
+    }
+    applyMeasure()
+    if (cardObserverRef.current && cardObserverRef.current.el !== listEl) {
+      cardObserverRef.current.stop()
+      cardObserverRef.current = null
+    }
+    if (listEl && !cardObserverRef.current && typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(applyMeasure)
+      observer.observe(listEl)
+      cardObserverRef.current = { el: listEl, stop: () => observer.disconnect() }
+    }
+  })
+  useLayoutEffect(() => {
+    const scroller = cardScrollerRef.current
+    if (scroller && Math.abs(scroller.scrollTop - virtualScrollTop) > 1) {
+      scroller.scrollTop = virtualScrollTop
+    }
+  })
+  useEffect(
+    () => () => {
+      cardObserverRef.current?.stop()
+      cardObserverRef.current = null
+    },
+    []
+  )
+
   useEffect(() => {
     setVirtualScrollTop(0)
     if (virtualScrollerRef.current) virtualScrollerRef.current.scrollTop = 0
+    if (cardScrollerRef.current) cardScrollerRef.current.scrollTop = 0
   }, [ctx.currentPage])
 
   const wrapperStyle = useMemo(() => {
@@ -511,8 +611,12 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
     const controller = createTableResizeObserverController({
       onResize: (snapshot) => {
-        setMeasuredColumnWidths((prev) =>
-          areNumberRecordsEqual(prev, snapshot.columnWidths) ? prev : snapshot.columnWidths
+        setMeasurement((prev) =>
+          prev &&
+          prev.source === widthKey &&
+          areNumberRecordsEqual(prev.widths, snapshot.columnWidths)
+            ? prev
+            : { source: widthKey, widths: snapshot.columnWidths }
         )
         setMeasuredRowHeights((prev) =>
           areNumberRecordsEqual(prev, snapshot.rowHeights) ? prev : snapshot.rowHeights
@@ -532,187 +636,183 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
 
     controller.observe(wrapper, tableRef.current)
     return () => controller.disconnect()
-  }, [shouldObserveGeometry, ctx.displayColumns.length, ctx.paginatedData.length])
+  }, [shouldObserveGeometry, ctx.displayColumns.length, ctx.paginatedData.length, widthKey])
 
-  const columnSlice = virtualizeMiddleColumns({
-    columns: ctx.displayColumns,
-    widths: ctx.displayColumns.map((column) => parseWidthToPx(column.width)),
-    scrollLeft: columnScrollLeft,
-    viewportWidth: typeof width === 'number' ? width : 0,
-    overscan,
-    dir: config.direction === 'rtl' ? 'rtl' : 'ltr',
-    enabled: virtualizeColumns
-  })
-  const columnEntries = columnSlice.active
-    ? getTableColumnRenderEntries(ctx.displayColumns, columnSlice)
-    : undefined
+  const buildTableContent = (): React.ReactNode => {
+    if (!showTableTree) return null
+    // Never feed stretched cell geometry back into the table minimum.
+    const widths = ctx.displayColumns.map((column) => parseWidthToPx(ctx.columnWidth(column)))
+    const minTableWidth = widths.reduce((sum, width) => sum + width, 0)
+    const columnSlice = virtualizeMiddleColumns({
+      columns: ctx.displayColumns,
+      widths,
+      scrollLeft: columnScrollLeft,
+      viewportWidth: typeof width === 'number' ? width : 0,
+      overscan,
+      dir: config.direction === 'rtl' ? 'rtl' : 'ltr',
+      enabled: virtualizeColumns
+    })
+    const columnEntries = columnSlice.active
+      ? getTableColumnRenderEntries(ctx.displayColumns, columnSlice)
+      : undefined
 
-  const tableInner = (
-    <table
-      ref={tableRef}
-      className={classNames(
-        tableBaseClasses,
-        responsiveMode === 'scroll'
-          ? getTableResponsiveTableClasses(responsiveMode, cardBreakpoint)
-          : undefined,
-        tableLayout === 'fixed' ? 'table-fixed' : 'table-auto',
-        className
-      )}
-      {...props}
-      data-keyboard-mode={grid ? resolveTableKeyboardMode(true) : undefined}
-      data-grid-cell={grid ? `${gridCell.row}-${gridCell.column}` : undefined}
-      tabIndex={grid ? 0 : undefined}
-      onKeyDown={(event) => {
-        if (grid) {
-          const next = nextGridCell({
-            row: gridCell.row,
-            column: gridCell.column,
-            rowCount: ctx.paginatedData.length,
-            columnCount: ctx.displayColumns.length,
-            key: event.key
-          })
-          if (
-            next &&
-            event.key.startsWith('Arrow') &&
-            (next.row !== gridCell.row || next.column !== gridCell.column)
-          ) {
-            event.preventDefault()
-            const cell = tableRef.current?.querySelector<HTMLElement>(
-              `[data-tiger-grid-cell="${next.row}-${next.column}"]`
-            )
-            if (cell) {
-              cell.focus()
-              setGridCell(next)
-            } else {
-              if (
-                virtualWindow &&
-                (next.row < virtualWindow.startIndex || next.row > virtualWindow.endIndex)
-              ) {
-                focusVirtualRow(next.row, next.row > gridCell.row ? 'down' : 'up', next.column)
-              }
-              if (
-                columnSlice.active &&
-                !columnEntries?.some(
-                  (entry) =>
-                    entry.kind === 'column' && entry.column === ctx.displayColumns[next.column]
-                )
-              ) {
-                const offset = ctx.displayColumns
-                  .slice(0, next.column)
-                  .reduce(
-                    (total, column) => total + (column.fixed ? 0 : parseWidthToPx(column.width)),
-                    0
+    const tableInner = (
+      <table
+        ref={tableRef}
+        className={classNames(
+          tableBaseClasses,
+          responsiveMode === 'scroll'
+            ? getTableResponsiveTableClasses(responsiveMode, cardBreakpoint)
+            : undefined,
+          tableLayout === 'fixed' ? 'table-fixed' : 'table-auto',
+          className
+        )}
+        {...props}
+        data-keyboard-mode={grid ? resolveTableKeyboardMode(true) : undefined}
+        data-grid-cell={grid ? `${gridCell.row}-${gridCell.column}` : undefined}
+        tabIndex={grid ? 0 : undefined}
+        onKeyDown={(event) => {
+          if (grid) {
+            const next = nextGridCell({
+              row: gridCell.row,
+              column: gridCell.column,
+              rowCount: ctx.paginatedData.length,
+              columnCount: ctx.displayColumns.length,
+              key: event.key
+            })
+            if (
+              next &&
+              event.key.startsWith('Arrow') &&
+              (next.row !== gridCell.row || next.column !== gridCell.column)
+            ) {
+              event.preventDefault()
+              const cell = tableRef.current?.querySelector<HTMLElement>(
+                `[data-tiger-grid-cell="${next.row}-${next.column}"]`
+              )
+              if (cell) {
+                cell.focus()
+                setGridCell(next)
+              } else {
+                if (
+                  virtualWindow &&
+                  (next.row < virtualWindow.startIndex || next.row > virtualWindow.endIndex)
+                ) {
+                  focusVirtualRow(next.row, next.row > gridCell.row ? 'down' : 'up', next.column)
+                }
+                if (
+                  columnSlice.active &&
+                  !columnEntries?.some(
+                    (entry) =>
+                      entry.kind === 'column' && entry.column === ctx.displayColumns[next.column]
                   )
-                const target = config.direction === 'rtl' ? -offset : offset
-                const scroller = effectiveVirtual ? virtualScrollerRef.current : wrapperRef.current
-                if (scroller) scroller.scrollLeft = target
-                setColumnScrollLeft(target)
-                setPendingVirtualFocus(next)
+                ) {
+                  const offset = ctx.displayColumns
+                    .slice(0, next.column)
+                    .reduce((total, column, index) => total + (column.fixed ? 0 : widths[index]), 0)
+                  const target = config.direction === 'rtl' ? -offset : offset
+                  const scroller = effectiveVirtual
+                    ? virtualScrollerRef.current
+                    : wrapperRef.current
+                  if (scroller) scroller.scrollLeft = target
+                  setColumnScrollLeft(target)
+                  setPendingVirtualFocus(next)
+                }
               }
             }
           }
-        }
-        ;(props as React.TableHTMLAttributes<HTMLTableElement>).onKeyDown?.(event)
-      }}
-      aria-label={ariaLabel || tableLabels.tableAriaLabel}
-      aria-rowcount={virtual ? ctx.paginatedData.length + 1 : undefined}
-      aria-colcount={virtualizeColumns ? ctx.displayColumns.length : undefined}
-      style={
-        (ctx.fixedColumnsInfo.hasFixedColumns || columnSlice.active) &&
-        ctx.fixedColumnsInfo.minTableWidth
-          ? {
-              ...(props as React.HTMLAttributes<HTMLTableElement>).style,
-              minWidth: `${ctx.fixedColumnsInfo.minTableWidth}px`
-            }
-          : (props as React.HTMLAttributes<HTMLTableElement>).style
-      }>
-      {(columnLockable || ctx.fixedColumnsInfo.hasFixedColumns || columnEntries) && (
-        <colgroup>
-          {getTableColgroup({
-            columns: columnEntries
-              ? columnEntries.map((entry) =>
-                  entry.kind === 'spacer'
-                    ? ({ key: entry.key, title: '', width: entry.width } as TableColumn)
-                    : entry.column
-                )
-              : ctx.displayColumns,
-            frozenWidths: ctx.frozenColumnWidths,
-            size,
-            hasSelectionColumn: hasTableSelectionColumn(internalRowSelection),
-            expand: resolveTableExpandSlot(internalExpandable)
-          }).map((entry, index) => (
-            <col
-              key={`${entry.key}-${index}`}
-              style={entry.width ? { width: entry.width } : undefined}
-            />
-          ))}
-        </colgroup>
-      )}
-      {renderTableHeader(ctx, {
-        size,
-        stickyHeader,
-        rowSelection: internalRowSelection,
-        expandable: internalExpandable,
-        columnLockable,
-        columnDraggable,
-        lockColumnAriaLabel: tableLabels.lockColumnAriaLabel,
-        unlockColumnAriaLabel: tableLabels.unlockColumnAriaLabel,
-        labels: tableLabels,
-        selectionName: selectionGroupName,
-        filterMode,
-        columnEntries
-      })}
-      {renderTableBody(ctx, {
-        size,
-        hoverable,
-        striped,
-        loading,
-        emptyText: tableLabels.emptyText,
-        rowSelection: internalRowSelection,
-        expandable: internalExpandable,
-        labels: tableLabels,
-        rowClassName: internalRowClassName,
-        rowDraggable,
-        interactiveRows: !!onRowClick || !!internalRowSelection,
-        virtualWindow,
-        virtualItemHeight,
-        columnEntries,
-        selectionName: selectionGroupName,
-        activeRowIndex,
-        onActiveRowIndex: setActiveRowIndex,
-        onVirtualRowFocus: focusVirtualRow,
-        grid,
-        gridCell
-      })}
-      {renderSummaryRow(ctx, {
-        size,
-        rowSelection: internalRowSelection,
-        expandable: internalExpandable,
-        summaryRow,
-        columnEntries
-      })}
-    </table>
-  )
+          ;(props as React.TableHTMLAttributes<HTMLTableElement>).onKeyDown?.(event)
+        }}
+        aria-label={ariaLabel || tableLabels.tableAriaLabel}
+        aria-rowcount={virtual ? ctx.paginatedData.length + 1 : undefined}
+        aria-colcount={virtualizeColumns ? ctx.displayColumns.length : undefined}
+        style={
+          (ctx.fixedColumnsInfo.hasFixedColumns || columnSlice.active) && minTableWidth
+            ? {
+                ...(props as React.HTMLAttributes<HTMLTableElement>).style,
+                minWidth: `${minTableWidth}px`
+              }
+            : (props as React.HTMLAttributes<HTMLTableElement>).style
+        }>
+        {(columnLockable || ctx.fixedColumnsInfo.hasFixedColumns || columnEntries) && (
+          <colgroup>
+            {getTableColgroup({
+              columns: columnEntries
+                ? columnEntries.map((entry) =>
+                    entry.kind === 'spacer'
+                      ? ({ key: entry.key, title: '', width: entry.width } as TableColumn)
+                      : entry.column
+                  )
+                : ctx.displayColumns,
+              frozenWidths: ctx.frozenColumnWidths,
+              columnWidths: ctx.widthMap,
+              size,
+              hasSelectionColumn: hasTableSelectionColumn(internalRowSelection),
+              expand: resolveTableExpandSlot(internalExpandable)
+            }).map((entry, index) => (
+              <col
+                key={`${entry.key}-${index}`}
+                style={entry.width ? { width: entry.width } : undefined}
+              />
+            ))}
+          </colgroup>
+        )}
+        {renderTableHeader(ctx, {
+          size,
+          stickyHeader,
+          rowSelection: internalRowSelection,
+          expandable: internalExpandable,
+          columnLockable,
+          columnDraggable,
+          lockColumnAriaLabel: tableLabels.lockColumnAriaLabel,
+          unlockColumnAriaLabel: tableLabels.unlockColumnAriaLabel,
+          labels: tableLabels,
+          selectionName: selectionGroupName,
+          filterMode,
+          columnEntries
+        })}
+        {renderTableBody(ctx, {
+          size,
+          hoverable,
+          striped,
+          loading,
+          emptyText: tableLabels.emptyText,
+          rowSelection: internalRowSelection,
+          expandable: internalExpandable,
+          labels: tableLabels,
+          rowClassName: internalRowClassName,
+          rowDraggable,
+          interactiveRows: !!onRowClick || !!internalRowSelection,
+          virtualWindow,
+          virtualItemHeight,
+          columnEntries,
+          selectionName: selectionGroupName,
+          activeRowIndex,
+          onActiveRowIndex: setActiveRowIndex,
+          onVirtualRowFocus: focusVirtualRow,
+          grid,
+          gridCell
+        })}
+        {renderSummaryRow(ctx, {
+          size,
+          rowSelection: internalRowSelection,
+          expandable: internalExpandable,
+          summaryRow,
+          columnEntries
+        })}
+      </table>
+    )
 
-  const virtualScrollerStyle = {
-    height: typeof virtualHeight === 'number' ? `${virtualHeight}px` : virtualHeight,
-    overflow: 'auto' as const
-  }
-
-  const cardHeightWindow = cardVirtualWindow({
-    scrollTop: virtualScrollTop,
-    viewportHeight: typeof virtualHeight === 'number' ? virtualHeight : 240,
-    cardHeight: cardItemHeight,
-    variable: false,
-    count: ctx.paginatedData.length
-  })
-
-  const tableContent =
-    showTableTree &&
-    (effectiveVirtual ? (
+    if (!effectiveVirtual) return tableInner
+    return (
       <div
         ref={virtualScrollerRef}
-        style={virtualScrollerStyle}
+        tabIndex={0}
+        role="region"
+        aria-label={ariaLabel || tableLabels.tableAriaLabel}
+        style={{
+          height: typeof virtualHeight === 'number' ? `${virtualHeight}px` : virtualHeight,
+          overflow: 'auto'
+        }}
         onScroll={(e) => {
           const target = e.target as HTMLDivElement
           setVirtualScrollTop(target.scrollTop)
@@ -720,9 +820,22 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
         }}>
         {tableInner}
       </div>
-    ) : (
-      tableInner
-    ))
+    )
+  }
+
+  const cardWindowInput = {
+    cardItemHeight,
+    virtualHeight,
+    count: ctx.paginatedData.length,
+    scrollTop: virtualScrollTop,
+    clientHeight: cardGeometry.clientHeight,
+    stride: cardGeometry.stride,
+    uneven: cardGeometry.uneven
+  }
+  const cardHeightWindow = resolveCardWindowRange(cardWindowInput)
+  const cardStride = resolveCardWindowStride(cardWindowInput)
+  const cardSpacers = cardWindowSpacers(cardHeightWindow, cardStride, ctx.paginatedData.length)
+  const cardStart = cardHeightWindow?.start ?? 0
 
   return (
     <div
@@ -764,10 +877,11 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
         </div>
       )}
 
-      {tableContent}
+      {buildTableContent()}
 
       {showCardTree && (
         <div
+          ref={cardListRef}
           className={tableCardListVisibleClasses}
           data-tiger-table-mobile="card"
           data-tiger-card-window={
@@ -816,34 +930,28 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
               />
             </div>
           ) : null}
-          {loading ? null : ctx.paginatedData.length === 0 ? (
-            <div
-              className={getTableResponsiveCardClasses(cardPadding)}
-              role="status"
-              aria-live="polite">
-              <Empty showImage={false} description={tableLabels.emptyText} />
-            </div>
-          ) : (
-            <>
-              {effectiveVirtual && virtualWindow && virtualWindow.topPad > 0 ? (
-                <div aria-hidden="true" style={{ height: `${virtualWindow.topPad}px` }} />
-              ) : null}
-              {ctx.paginatedData
-                .slice(
-                  cardHeightWindow
-                    ? cardHeightWindow.start
-                    : effectiveVirtual && virtualWindow
-                      ? virtualWindow.startIndex
-                      : 0,
-                  cardHeightWindow
-                    ? cardHeightWindow.end
-                    : effectiveVirtual && virtualWindow
-                      ? virtualWindow.endIndex + 1
-                      : ctx.paginatedData.length
-                )
-                .map((record, offset) => {
-                  const index =
-                    (effectiveVirtual && virtualWindow ? virtualWindow.startIndex : 0) + offset
+          {(() => {
+            const cardItems = loading ? null : ctx.paginatedData.length === 0 ? (
+              <div
+                className={getTableResponsiveCardClasses(cardPadding)}
+                role="status"
+                aria-live="polite">
+                <Empty showImage={false} description={tableLabels.emptyText} />
+              </div>
+            ) : (
+              <>
+                {cardHeightWindow && cardSpacers.top > 0 ? (
+                  <div
+                    key="__tiger-card-spacer-top"
+                    aria-hidden="true"
+                    style={{ height: `${cardSpacers.top}px` }}
+                  />
+                ) : null}
+                {(cardHeightWindow
+                  ? ctx.paginatedData.slice(cardStart, cardHeightWindow.end)
+                  : ctx.paginatedData
+                ).map((record, offset) => {
+                  const index = cardStart + offset
                   const sourceIndex = ctx.pageSourceIndices[index] ?? index
                   const key = ctx.pageRowKeys[index]
                   const isExpanded = ctx.expandedRowKeySet.has(tableRowKeyId(key))
@@ -886,7 +994,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                                 disabled={internalRowSelection.getCheckboxProps?.(record)?.disabled}
                                 aria-label={formatTableSelectRowAriaLabel(
                                   tableLabels.selectRowAriaLabel,
-                                  sourceIndex + 1,
+                                  index + 1,
                                   tableLocale?.locale
                                 )}
                                 onChange={() => ctx.handleSelectRow(key, true)}
@@ -898,7 +1006,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                                 disabled={internalRowSelection.getCheckboxProps?.(record)?.disabled}
                                 aria-label={formatTableSelectRowAriaLabel(
                                   tableLabels.selectRowAriaLabel,
-                                  sourceIndex + 1,
+                                  index + 1,
                                   tableLocale?.locale
                                 )}
                                 onChange={(checked) => ctx.handleSelectRow(key, checked)}
@@ -927,6 +1035,7 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                   return (
                     <div
                       key={key}
+                      data-tiger-card-item=""
                       className={classNames(
                         getTableResponsiveCardClasses(cardPadding),
                         resolvedCardClassName
@@ -1104,11 +1213,34 @@ export function Table<T extends Record<string, unknown> = Record<string, unknown
                     </div>
                   )
                 })}
-              {effectiveVirtual && virtualWindow && virtualWindow.bottomPad > 0 ? (
-                <div aria-hidden="true" style={{ height: `${virtualWindow.bottomPad}px` }} />
-              ) : null}
-            </>
-          )}
+                {cardHeightWindow && cardSpacers.bottom > 0 ? (
+                  <div
+                    key="__tiger-card-spacer-bottom"
+                    aria-hidden="true"
+                    style={{ height: `${cardSpacers.bottom}px` }}
+                  />
+                ) : null}
+              </>
+            )
+            if (!cardHeightWindow || loading || ctx.paginatedData.length === 0) return cardItems
+            return (
+              <div
+                ref={cardScrollerRef}
+                className="grid gap-3"
+                data-tiger-card-scrollport=""
+                tabIndex={0}
+                role="region"
+                aria-label={ariaLabel || tableLabels.tableAriaLabel}
+                style={{
+                  height: `${Number(virtualHeight)}px`,
+                  overflowY: 'auto',
+                  alignContent: 'start'
+                }}
+                onScroll={(e) => setVirtualScrollTop(e.currentTarget.scrollTop)}>
+                {cardItems}
+              </div>
+            )
+          })()}
         </div>
       )}
 

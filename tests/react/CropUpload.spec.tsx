@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 import { CropUpload } from '@expcat/tigercat-react/CropUpload'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
@@ -20,6 +20,65 @@ async function changeInputFile(input: HTMLInputElement, file: File): Promise<voi
     fireEvent.change(input)
     await Promise.resolve()
   })
+}
+
+function stubCropCanvas(): { drawn: string[]; restore: () => void } {
+  const originalGetContext = HTMLCanvasElement.prototype.getContext
+  const originalToBlob = HTMLCanvasElement.prototype.toBlob
+  const originalWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  const originalHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+  const drawn: string[] = []
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    value: 400
+  })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    value: 400
+  })
+  vi.stubGlobal(
+    'Image',
+    class MockImage {
+      naturalWidth = 40
+      naturalHeight = 40
+      crossOrigin = ''
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      private value = ''
+      get src(): string {
+        return this.value
+      }
+      set src(value: string) {
+        this.value = value
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+  )
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
+    value: () => ({ drawImage: (img: { src: string }) => drawn.push(img.src) })
+  })
+  Object.defineProperty(HTMLCanvasElement.prototype, 'toBlob', {
+    configurable: true,
+    value: (cb: BlobCallback) => cb(new Blob(['ok'], { type: 'image/png' }))
+  })
+  return {
+    drawn,
+    restore: () => {
+      vi.unstubAllGlobals()
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+        configurable: true,
+        value: originalGetContext
+      })
+      Object.defineProperty(HTMLCanvasElement.prototype, 'toBlob', {
+        configurable: true,
+        value: originalToBlob
+      })
+      if (originalWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalWidth)
+      if (originalHeight)
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalHeight)
+    }
+  }
 }
 
 describe('CropUpload', () => {
@@ -105,6 +164,31 @@ describe('CropUpload', () => {
       await changeInputFile(input, createFile('avatar.png', 32))
       const confirm = screen.getByRole('button', { name: 'Confirm crop' })
       expect(confirm).toBeDisabled()
+    })
+
+    it('crops the selected file instead of cropperProps.src and keeps its name', async () => {
+      const stub = stubCropCanvas()
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:selected-crop')
+      try {
+        const onCropComplete = vi.fn()
+        const cropperProps = {
+          src: 'data:image/png;base64,other'
+        } as unknown as NonNullable<React.ComponentProps<typeof CropUpload>['cropperProps']>
+        const { container } = render(
+          <CropUpload cropperProps={cropperProps} onCropComplete={onCropComplete} />
+        )
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement
+        await changeInputFile(input, createFile('chosen.png', 32))
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Confirm crop' })).toBeEnabled()
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm crop' }))
+        await waitFor(() => expect(onCropComplete).toHaveBeenCalledTimes(1))
+        expect(stub.drawn).toEqual(['blob:selected-crop'])
+        expect(onCropComplete.mock.calls[0][0].file.name).toBe('chosen.png')
+      } finally {
+        stub.restore()
+      }
     })
   })
 

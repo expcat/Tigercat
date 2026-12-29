@@ -2,7 +2,6 @@ import {
   createFocusScope,
   isEventOutside,
   lockBodyScroll,
-  setBackgroundInert,
   computeFloatingPosition,
   autoUpdateFloating,
   resolveAnchoredOverlayTarget,
@@ -34,22 +33,16 @@ import {
   watch,
   onMounted,
   onBeforeUnmount,
+  onUpdated,
   toValue,
+  getCurrentInstance,
+  cloneVNode,
   type MaybeRefOrGetter,
   type Ref,
   type VNodeChild
 } from 'vue'
 
 const OVERLAY_LAYER_SELECTOR = '[data-tiger-overlay-layer]'
-
-function bindOverlayEscape(onEscape: () => void, getLayer: () => HTMLElement | null): () => void {
-  const releases = collectOverlayListenerDocuments().map((doc) =>
-    registerEscapeDismiss(doc, onEscape, getLayer)
-  )
-  return () => {
-    for (const release of releases) release()
-  }
-}
 
 function resolveOverlayLayer(element: HTMLElement | null): HTMLElement | null {
   return element?.closest<HTMLElement>(OVERLAY_LAYER_SELECTOR) ?? null
@@ -85,10 +78,12 @@ export function useVueClickOutside({
 
   let listening: Document[] = []
   const attach = () => {
+    // Pointer events do not cross documents, so same-origin frames are heard too.
     listening = collectOverlayListenerDocuments(
       (refs?.length ? refs.map((item) => item?.value) : [containerRef?.value]).filter(
         (node): node is HTMLElement => Boolean(node)
-      )
+      ),
+      { includeFrames: true }
     )
     for (const doc of listening) doc.addEventListener('click', handler)
   }
@@ -113,58 +108,91 @@ export interface UseVueEscapeKeyOptions {
   enabled: Ref<boolean>
   onEscape: () => void
   layerRef?: Ref<HTMLElement | null>
+  /** Portal target of the layer. Teleport moves the same node, so the layer ref alone does not report a document change. */
+  targetRef?: Ref<HTMLElement | null>
 }
 
 export function useVueEscapeKey({
   enabled,
   onEscape,
-  layerRef
+  layerRef,
+  targetRef
 }: UseVueEscapeKeyOptions): () => void {
   if (!isBrowser()) return () => undefined
-  let removeEntry: (() => void) | undefined
-  const stop = watch(
-    enabled,
-    (isEnabled) => {
-      removeEntry?.()
-      removeEntry = isEnabled
-        ? bindOverlayEscape(onEscape, () => layerRef?.value ?? null)
-        : undefined
-    },
-    { immediate: true, flush: 'sync' }
+  const releases = new Map<Document, () => void>()
+  // The layer can mount or move to another document while enabled, so each sync only
+  // releases the documents that are no longer needed and registers new ones.
+  const sync = () => {
+    const documents = enabled.value
+      ? collectOverlayListenerDocuments([layerRef?.value, targetRef?.value])
+      : []
+    for (const [doc, release] of releases) {
+      if (!documents.includes(doc)) {
+        release()
+        releases.delete(doc)
+      }
+    }
+    for (const doc of documents) {
+      if (!releases.has(doc)) {
+        releases.set(
+          doc,
+          registerEscapeDismiss(doc, onEscape, () => layerRef?.value ?? null)
+        )
+      }
+    }
+  }
+  const stopEnabled = watch(enabled, sync, { immediate: true, flush: 'sync' })
+  // Post flush: Teleport has moved the layer node by then.
+  const stopDocuments = watch(
+    [() => layerRef?.value?.ownerDocument, () => targetRef?.value?.ownerDocument],
+    sync,
+    { flush: 'post' }
   )
 
   return () => {
-    stop()
-    removeEntry?.()
+    stopEnabled()
+    stopDocuments()
+    for (const release of releases.values()) release()
   }
 }
 
-export function useVueBodyScrollLock(enabled: Ref<boolean>): void {
+export interface UseVueBodyScrollLockReturn {
+  /**
+   * Runs `scroll` while the document can scroll. A held lock is released before
+   * and retaken after, so the lock ends up recording wherever `scroll` left the
+   * page. Without a held lock it just runs `scroll`.
+   */
+  scrollUnlocked: (scroll: () => void) => void
+}
+
+export function useVueBodyScrollLock(enabled: Ref<boolean>): UseVueBodyScrollLockReturn {
+  // The lock held while enabled. Replaced when scrollUnlocked retakes it.
+  let heldUnlock: (() => void) | null = null
   watch(
     enabled,
     (isEnabled, _prevEnabled, onCleanup) => {
       if (!isEnabled || !isBrowser()) return
 
-      const unlock = lockBodyScroll()
-      onCleanup(() => unlock())
+      heldUnlock = lockBodyScroll()
+      onCleanup(() => {
+        const current = heldUnlock
+        heldUnlock = null
+        current?.()
+      })
     },
     { immediate: true }
   )
-}
-
-export function useVueBackgroundInert(
-  enabled: Ref<boolean>,
-  containerRef: Ref<HTMLElement | null>
-): void {
-  watch(
-    [enabled, containerRef],
-    ([isEnabled, container], _prev, onCleanup) => {
-      if (!isEnabled || !container || !isBrowser()) return
-      const release = setBackgroundInert(container)
-      onCleanup(() => release())
-    },
-    { immediate: true, flush: 'post' }
-  )
+  const scrollUnlocked = (scroll: () => void) => {
+    const held = heldUnlock
+    if (!held) {
+      scroll()
+      return
+    }
+    held()
+    scroll()
+    heldUnlock = lockBodyScroll()
+  }
+  return { scrollUnlocked }
 }
 
 const portaledLayerReleases = new WeakMap<HTMLElement, () => void>()
@@ -196,12 +224,41 @@ export function trackVuePortaledNode(layer: VNodeChild): VNodeChild {
   return withDirectives(layer, [[portaledOverlayLifecycle]])
 }
 
+/**
+ * True while the rendering component mounts against server markup. Lifecycle
+ * hooks registered during render miss Vue's cached `instance.m`, so the
+ * re-render is scheduled from `onVnodeMounted` on the in-place layer vnode.
+ */
+function isHydrationMount(): boolean {
+  const instance = getCurrentInstance()
+  return instance != null && !instance.isMounted && instance.vnode.el != null
+}
+
+const hydrationRerenderQueued = new WeakSet<object>()
+
+function wrapInPlaceHydration(layer: VNodeChild): VNodeChild {
+  if (!isVNode(layer)) return layer
+  const instance = getCurrentInstance()
+  if (!instance) return layer
+  return cloneVNode(layer, {
+    onVnodeMounted: () => {
+      if (hydrationRerenderQueued.has(instance) || instance.isUnmounted) return
+      hydrationRerenderQueued.add(instance)
+      Promise.resolve().then(() => {
+        hydrationRerenderQueued.delete(instance)
+        if (!instance.isUnmounted) instance.update()
+      })
+    }
+  })
+}
+
 export function renderVueBodyTeleport(children: VNodeChild, disabled = false): VNodeChild {
   if (children == null || typeof children === 'boolean') return children
-  const target = isBrowser() ? resolveAnchoredOverlayTarget(null) : null
+  const inPlaceHydration = isBrowser() && !disabled && isHydrationMount()
+  const target = isBrowser() && !inPlaceHydration ? resolveAnchoredOverlayTarget(null) : null
   const layeredChildren = wrapVueOverlayLayer(children, target)
-  if (disabled || !isBrowser()) {
-    return layeredChildren
+  if (disabled || inPlaceHydration || !isBrowser()) {
+    return inPlaceHydration ? wrapInPlaceHydration(layeredChildren) : layeredChildren
   }
   return h(Teleport as never, { to: target ?? 'body', disabled: !target }, [layeredChildren])
 }
@@ -212,9 +269,43 @@ export function renderVueOverlayTeleport(
   disabled = false
 ): VNodeChild {
   if (children == null || typeof children === 'boolean') return children
-  const layeredChildren = wrapVueOverlayLayer(children, target)
+  const inPlaceHydration = isBrowser() && !disabled && !!target && isHydrationMount()
+  const layeredChildren = wrapVueOverlayLayer(children, inPlaceHydration ? null : target)
   if (disabled || !target || !isBrowser()) return layeredChildren
+  if (inPlaceHydration) return wrapInPlaceHydration(layeredChildren)
   return h(Teleport as never, { to: target }, [layeredChildren])
+}
+
+interface AnchorDocumentWatch {
+  observer: MutationObserver
+  checks: Set<() => void>
+}
+
+/** One mutation observer per document, shared by the layers whose anchor sits in it. */
+const anchorDocumentWatches = new WeakMap<Document, AnchorDocumentWatch>()
+
+function watchAnchorDocument(doc: Document, check: () => void): void {
+  let watch = anchorDocumentWatches.get(doc)
+  if (!watch) {
+    const View = doc.defaultView
+    if (!View) return
+    const checks = new Set<() => void>()
+    const observer = new View.MutationObserver(() => checks.forEach((run) => run()))
+    observer.observe(doc, { childList: true, subtree: true })
+    watch = { observer, checks }
+    anchorDocumentWatches.set(doc, watch)
+  }
+  watch.checks.add(check)
+}
+
+function unwatchAnchorDocument(doc: Document, check: () => void): void {
+  const watch = anchorDocumentWatches.get(doc)
+  if (!watch) return
+  watch.checks.delete(check)
+  if (!watch.checks.size) {
+    watch.observer.disconnect()
+    anchorDocumentWatches.delete(doc)
+  }
 }
 
 /** Viewport layers stay in their document; anchored popups may leave it. Nested layers use their parent host. */
@@ -224,6 +315,14 @@ export function useVueOverlayPortalTarget(layout: 'anchored' | 'viewport' = 'anc
 } {
   const anchorRef = ref<HTMLElement | null>(null)
   const target = ref<HTMLElement | null>(isBrowser() ? resolveAnchoredOverlayTarget(null) : null)
+  let watchedDocument: Document | null = null
+
+  // A Teleport or a native move changes the anchor's document without changing the
+  // ref, and the consumer does not necessarily render again. A move completes within
+  // one task, so the observer callback sees the document the anchor lives in now.
+  const resolveTargetAfterMove = () => {
+    if (anchorRef.value?.ownerDocument !== watchedDocument) resolveTarget()
+  }
 
   const resolveTarget = () => {
     const anchor = anchorRef.value
@@ -233,10 +332,19 @@ export function useVueOverlayPortalTarget(layout: 'anchored' | 'viewport' = 'anc
       layout === 'viewport' && resolved?.ownerDocument !== owner
         ? resolveViewportPortalTarget(owner)
         : resolved
+    const doc = anchor?.ownerDocument ?? null
+    if (doc !== watchedDocument) {
+      if (watchedDocument) unwatchAnchorDocument(watchedDocument, resolveTargetAfterMove)
+      watchedDocument = doc
+      if (doc) watchAnchorDocument(doc, resolveTargetAfterMove)
+    }
   }
 
   onMounted(resolveTarget)
   watch(anchorRef, resolveTarget, { flush: 'post' })
+  onBeforeUnmount(() => {
+    if (watchedDocument) unwatchAnchorDocument(watchedDocument, resolveTargetAfterMove)
+  })
 
   return { anchorRef, target }
 }
@@ -259,6 +367,12 @@ export interface UseVueFocusTrapOptions {
   exemptRef?: Ref<HTMLElement | null>
   /** Modal scopes lock scroll unless this is false. */
   lockScroll?: Ref<boolean> | boolean
+  /**
+   * The caller holds `useVueBodyScrollLock` for the same `enabled`. The scope
+   * then takes no second lock while it sits in that lock's document. A layer
+   * moved into another document still locks that document.
+   */
+  sharedScrollLock?: boolean
 }
 
 export function useVueFocusTrap({
@@ -269,17 +383,20 @@ export function useVueFocusTrap({
   returnFocus,
   initialFocusRef,
   exemptRef,
-  lockScroll = true
+  lockScroll = true,
+  sharedScrollLock = false
 }: UseVueFocusTrapOptions): void {
   let scope: { activate: () => void; deactivate: () => void } | undefined
   let restoreTarget: HTMLElement | null = null
   let activeContainer: HTMLElement | null = null
   let activeModal = false
+  let activeDocument: Document | null = null
 
   const deactivate = () => {
     scope?.deactivate()
     scope = undefined
     activeContainer = null
+    activeDocument = null
   }
 
   watch(
@@ -316,6 +433,7 @@ export function useVueFocusTrap({
       }
       activeContainer = container
       activeModal = inertEnabled
+      activeDocument = container.ownerDocument
       const restore = returnFocus ?? autoFocus
       scope = createFocusScope(container, {
         modal: inertEnabled,
@@ -323,13 +441,31 @@ export function useVueFocusTrap({
         initialFocus: initialFocusRef?.value ?? null,
         returnFocus: restore,
         previouslyFocused: restore ? (restoreTarget ?? undefined) : null,
-        lockScroll: toValue(lockScroll) !== false,
+        // A caller that already locked the application document needs no second
+        // lock there. A layer portaled into another document still locks that
+        // document: the scope reads this on every entry, after a move too.
+        get lockScroll() {
+          return (
+            toValue(lockScroll) !== false &&
+            !(sharedScrollLock && container.ownerDocument === document)
+          )
+        },
         exempt: exemptRef ? () => exemptRef.value : undefined
       })
       scope.activate()
     },
     { immediate: true, flush: 'post' }
   )
+
+  // Teleport moves the layer node into another document without changing the
+  // ref. The post-flush watch above does not run, so re-check after the update;
+  // `activate` on the active scope moves its registration to the new document.
+  onUpdated(() => {
+    const doc = activeContainer?.ownerDocument
+    if (!scope || !doc || doc === activeDocument) return
+    activeDocument = doc
+    scope.activate()
+  })
 
   onBeforeUnmount(() => {
     deactivate()
@@ -536,10 +672,7 @@ export function useVueFloating(options: UseVueFloatingOptions): UseVueFloatingRe
         return
       }
 
-      // Initial position calculation
-      update()
-
-      // Set up auto-update
+      // autoUpdate computes the first position synchronously after binding its listeners.
       cleanup = autoUpdateFloating(reference, floating, update)
     },
     { immediate: true }
@@ -683,7 +816,8 @@ export function useVueAnchoredOverlay(options: UseVueAnchoredOverlayOptions) {
         escapeCleanup = useVueEscapeKey({
           enabled: options.enabled,
           onEscape: () => dismiss('escape'),
-          layerRef: floatingLayerRef
+          layerRef: floatingLayerRef,
+          targetRef: target
         })
       }
     },

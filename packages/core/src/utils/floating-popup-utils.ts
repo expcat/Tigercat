@@ -3,7 +3,6 @@
  *
  * Provides:
  * - Auto-incrementing ID factory for aria-* attributes
- * - Trigger-handler builder (maps trigger type → event handler map)
  * - Hover delay controller so trigger + floating layer act as one hover group
  */
 
@@ -145,7 +144,7 @@ export function createFloatingIdFactory(prefix: string): () => string {
 }
 
 /**
- * Describes a set of event-handler names produced by `buildTriggerHandlerMap`.
+ * Event-handler names for Vue and React floating triggers.
  * The actual values are determined by the caller (Vue or React).
  */
 export interface TriggerHandlerMap<H> {
@@ -158,44 +157,6 @@ export interface TriggerHandlerMap<H> {
   onBlur?: H
   onFocusin?: H
   onFocusout?: H
-}
-
-/**
- * Build a trigger-handler map for a given trigger type.
- * Returns *only* the keys relevant to `trigger`; the caller supplies the
- * handler functions so this stays framework-agnostic.
- *
- * @param trigger   - Current trigger type
- * @param handlers  - Named handler functions keyed by action
- * @param framework - 'vue' | 'react' (differences: casing & focusin/focusout)
- */
-export function buildTriggerHandlerMap<H>(
-  trigger: FloatingTrigger,
-  handlers: {
-    toggle: H
-    show: H
-    hide: H
-  },
-  framework: 'vue' | 'react' = 'vue'
-): Record<string, H> {
-  switch (trigger) {
-    case 'click':
-      return { onClick: handlers.toggle }
-
-    case 'hover':
-      return framework === 'vue'
-        ? { onMouseenter: handlers.show, onMouseleave: handlers.hide }
-        : { onMouseEnter: handlers.show, onMouseLeave: handlers.hide }
-
-    case 'focus':
-      return framework === 'vue'
-        ? { onFocusin: handlers.show, onFocusout: handlers.hide }
-        : { onFocus: handlers.show, onBlur: handlers.hide }
-
-    case 'manual':
-    default:
-      return {}
-  }
 }
 
 export type OverlayPopupTrigger = FloatingTrigger

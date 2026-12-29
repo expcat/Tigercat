@@ -7,15 +7,8 @@ import {
   watch,
   type MaybeRefOrGetter
 } from 'vue'
-import {
-  exitElementFullscreen,
-  isElementFullscreen,
-  isFullscreenSupported,
-  requestElementFullscreen,
-  resolveFullscreenTarget,
-  subscribeFullscreenChange,
-  type UseFullscreenOptions
-} from '@expcat/tigercat-core'
+import { isFullscreenSupported, type UseFullscreenOptions } from '@expcat/tigercat-core'
+import { createFullscreenObserver } from '../../../core/src/internal/fullscreen-observer'
 
 export type { UseFullscreenOptions }
 
@@ -33,66 +26,26 @@ export function useFullscreen(
   const getOptions = (): UseFullscreenOptions => toValue(options)
   const supported = ref(true)
   const isFullscreen = ref(false)
-  let stop: (() => void) | undefined
-
-  const sync = () => {
-    const current = getOptions()
-    const target = resolveFullscreenTarget(current.target)
-    const next = isElementFullscreen(target)
-    isFullscreen.value = next
-    current.onChange?.(next)
-  }
-
-  const enter = async () => {
-    const current = getOptions()
-    const target = resolveFullscreenTarget(current.target)
-    if (!target) return
-    if (isElementFullscreen(target)) return
-    try {
-      await requestElementFullscreen(target)
-    } catch (error) {
-      const err = error instanceof Error ? error : new Error('Fullscreen request failed')
-      current.onError?.(err)
-    }
-  }
-
-  const exit = async () => {
-    const current = getOptions()
-    const target = resolveFullscreenTarget(current.target)
-    if (!target || !isElementFullscreen(target)) return
-    try {
-      await exitElementFullscreen(target)
-    } catch (error) {
-      const err = error instanceof Error ? error : new Error('Fullscreen exit failed')
-      current.onError?.(err)
-    }
-  }
-
-  const toggle = async () => {
-    if (isFullscreen.value) await exit()
-    else await enter()
-  }
+  const observer = createFullscreenObserver(
+    getOptions,
+    (value) => (supported.value = value),
+    (value) => (isFullscreen.value = value)
+  )
 
   if (getCurrentInstance()) {
-    watch(() => getOptions().target, sync)
     onMounted(() => {
-      supported.value = isFullscreenSupported()
-      sync()
-      stop = subscribeFullscreenChange(sync)
+      watch(observer.read, observer.update, { immediate: true })
     })
-    onBeforeUnmount(() => {
-      stop?.()
-      stop = undefined
-    })
+    onBeforeUnmount(observer.stop)
   } else if (typeof window !== 'undefined') {
-    supported.value = isFullscreenSupported()
+    supported.value = isFullscreenSupported(observer.read().element)
   }
 
   return {
     isFullscreen,
     supported,
-    enter,
-    exit,
-    toggle
+    enter: async () => observer.change('enter', getOptions()),
+    exit: async () => observer.change('exit', getOptions()),
+    toggle: async () => observer.change('toggle', getOptions())
   }
 }

@@ -3,8 +3,9 @@
  */
 
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { CronEditor } from '@expcat/tigercat-react/CronEditor'
 import { zhCN } from '../../packages/core/src/utils/i18n/locales/zh-CN'
@@ -25,6 +26,29 @@ describe('CronEditor', () => {
 
     expect(screen.getByLabelText('Cron expression')).toHaveValue('0 12 * * 1')
     expect(screen.getByLabelText('Hour mode')).toHaveValue('specific')
+  })
+
+  it('adds the next run after hydration without overwriting an edit made before hydration', () => {
+    const editor = <CronEditor defaultValue="0 9 * * *" name="job" />
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(editor)
+    const summary = container.querySelector('[data-tiger-cron-summary]')
+    expect(summary?.textContent).toBe('Runs at minute 0, hour 9, every day, every month.')
+
+    const input = within(container).getByLabelText<HTMLInputElement>('Cron expression')
+    input.value = '15 9 * * *'
+    document.body.append(container)
+    input.focus()
+
+    const onRecoverableError = vi.fn()
+    render(editor, { container, hydrate: true, onRecoverableError })
+
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-tiger-cron-summary]')).toBe(summary)
+    expect(summary).toHaveTextContent(/^Runs at minute 0, hour 9, every day, every month\. Next /)
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('15 9 * * *')
+    expect(container.querySelector('input[name="job"]')).toHaveValue('0 9 * * *')
   })
 
   it('reseeds numeric sticky modes from compatible external token shapes', () => {

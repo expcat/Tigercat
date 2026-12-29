@@ -290,14 +290,9 @@ export const imagePreviewChromeStyles = {
 export const imagePreviewCounterClasses =
   'text-sm text-white/80 mx-1 sm:mx-2 tabular-nums shrink-0 whitespace-nowrap'
 
-/** ImageViewer public class aliases of the ImagePreview chrome set. */
+/** ImageViewer aliases of the ImagePreview chrome set. */
 export const imageViewerBackdropClasses = imagePreviewWrapperClasses
 export const imageViewerImgClasses = imagePreviewImgClasses
-export const imageViewerToolbarClasses = imagePreviewToolbarClasses
-export const imageViewerToolbarBtnClasses = imagePreviewToolbarBtnClasses
-export const imageViewerNavBtnClasses = imagePreviewNavBtnClasses
-export const imageViewerCloseBtnClasses = imagePreviewCloseBtnClasses
-export const imageViewerCounterClasses = imagePreviewCounterClasses
 
 /**
  * SVG icon paths for ImagePreview / ImageViewer.
@@ -919,14 +914,20 @@ export interface CropperImageLoader {
  */
 export function createCropperImageLoader(): CropperImageLoader {
   let generation = 0
-  let current: HTMLImageElement | null = null
+  let pending: HTMLImageElement | null = null
 
   const dispose = (): void => {
     generation += 1
-    if (current) {
-      current.onload = null
-      current.onerror = null
-      current = null
+    if (pending) {
+      const img = pending
+      pending = null
+      img.onload = null
+      img.onerror = null
+      if (typeof img.removeAttribute === 'function') {
+        img.removeAttribute('src')
+      } else {
+        img.src = ''
+      }
     }
   }
 
@@ -940,8 +941,9 @@ export function createCropperImageLoader(): CropperImageLoader {
       }
       const img = new window.Image()
       img.crossOrigin = 'anonymous'
-      current = img
+      pending = img
       img.onload = () => {
+        if (pending === img) pending = null
         if (gen !== generation) return
         const naturalWidth = img.naturalWidth
         const naturalHeight = img.naturalHeight
@@ -952,6 +954,7 @@ export function createCropperImageLoader(): CropperImageLoader {
         callbacks.onLoad(img, naturalWidth, naturalHeight)
       }
       img.onerror = () => {
+        if (pending === img) pending = null
         if (gen !== generation) return
         callbacks.onError()
       }

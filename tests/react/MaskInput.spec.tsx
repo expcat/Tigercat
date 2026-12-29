@@ -99,6 +99,52 @@ describe('MaskInput', () => {
     })
   })
 
+  it('restores the formatted caret after a controlled parent accepts synchronously', () => {
+    const Controlled = () => {
+      const [value, setValue] = React.useState('1234')
+      return <MaskInput mask="##/##" value={value} onChange={(next) => setValue(next)} />
+    }
+    const { getByRole } = render(<Controlled />)
+    const input = getByRole('textbox') as HTMLInputElement
+    const selectionSpy = vi.spyOn(input, 'setSelectionRange')
+    input.focus()
+    input.setSelectionRange(1, 3)
+    fireEvent.paste(input, { clipboardData: { getData: () => '9' } })
+
+    expect(input.value).toBe('19/34')
+    expect(input.selectionStart).toBe(3)
+    expect(input.selectionEnd).toBe(3)
+    expect(selectionSpy).toHaveBeenLastCalledWith(3, 3)
+  })
+
+  it('does not restore a pending caret when controlled acceptance is rejected, delayed or external', () => {
+    const onChange = vi.fn()
+    const { getByRole, rerender } = render(
+      <MaskInput mask="##/##" value="1234" onChange={onChange} />
+    )
+    const input = getByRole('textbox') as HTMLInputElement
+    const selectionSpy = vi.spyOn(input, 'setSelectionRange')
+    input.focus()
+    input.setSelectionRange(1, 3)
+    selectionSpy.mockClear()
+
+    fireEvent.paste(input, { clipboardData: { getData: () => '9' } })
+    rerender(<MaskInput mask="##/##" value="1234" onChange={onChange} />)
+    expect(input.value).toBe('12/34')
+    expect(selectionSpy).not.toHaveBeenCalled()
+
+    // Delayed acceptance on a later tick must not replay the rejected edit's caret.
+    rerender(<MaskInput mask="##/##" value="1934" onChange={onChange} />)
+    expect(input.value).toBe('19/34')
+    expect(selectionSpy).not.toHaveBeenCalled()
+
+    input.setSelectionRange(2, 2)
+    selectionSpy.mockClear()
+    rerender(<MaskInput mask="##/##" value="5678" onChange={onChange} />)
+    expect(input.value).toBe('56/78')
+    expect(selectionSpy).not.toHaveBeenCalled()
+  })
+
   describe('Clearable', () => {
     it('clears the value and fires onClear', async () => {
       const user = userEvent.setup()

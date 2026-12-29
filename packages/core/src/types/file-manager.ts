@@ -26,6 +26,7 @@ export type FileSortOrder = 'asc' | 'desc'
 export type FileColumn = 'size' | 'type' | 'modified'
 
 export interface FileItem {
+  /** Unique key among siblings in the same folder (`1` and `'1'` are distinct). */
   key: string | number
   name: string
   type: FileType
@@ -130,7 +131,15 @@ export interface FileManagerProps {
   onSearchTextChange?: (text: string) => void
   /**
    * Called when items are reordered via drag-and-drop (requires `draggable`).
-   * Receives the reordered **current-folder** source array (not a filtered view).
+   * `items` is the reordered **current-folder** source array (not a filtered
+   * view). `fromIndex` (`sourceFrom`) and `toIndex` (`sourceTo`) are the dragged
+   * item's and drop target's indices in the **pre-move** source array, not
+   * indices in a filtered or sorted visible list. `items[toIndex]` is the moved
+   * item, whereas the drop target's position in `items` depends on direction:
+   * it moves to `toIndex + 1` when `fromIndex > toIndex` and to `toIndex - 1` when
+   * `fromIndex < toIndex`. To reference the drop target, use the pre-move source
+   * at `toIndex` or find it by `key` in `items`. When filtering and sorting leave
+   * source order unchanged, `fromIndex`/`toIndex` equal the visible indices.
    */
   onReorder?: (items: FileItem[], fromIndex: number, toIndex: number) => void
   /**

@@ -1,4 +1,4 @@
-import { defineComponent, computed, h, PropType } from 'vue'
+import { defineComponent, computed, h, normalizeStyle, PropType } from 'vue'
 import {
   classNames,
   coerceClassValue,
@@ -11,6 +11,7 @@ import {
   type ResponsiveAlign,
   type ResponsiveJustify
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueRowProps {
   gutter?: GutterSize
@@ -68,7 +69,7 @@ export const Row = defineComponent({
         {
           ...rest,
           class: rowClasses.value,
-          style: [rowStyle.value, attrsStyle]
+          ...styleProp(normalizeStyle([rowStyle.value, attrsStyle]))
         },
         slots.default?.()
       )

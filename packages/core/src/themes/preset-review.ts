@@ -4,23 +4,35 @@
  */
 
 import type { ThemePreset } from '../types/theme'
-import { ACCENT_STEP_COUNT, SHADOW_STEP_COUNT, type AccentScale } from '../utils/accent-scale'
-import { defaultTheme, defaultThemeScale } from './default/theme'
-import { vibrantThemeScale } from './vibrant/theme'
-import { professionalThemeScale } from './professional/theme'
-import { minimalThemeScale } from './minimal/theme'
-import { naturalThemeScale } from './natural/theme'
-import { modernThemeScale } from './modern/theme'
-import { highContrastThemeScale } from './high-contrast/theme'
+import {
+  ACCENT_STEP_COUNT,
+  SHADOW_STEP_COUNT,
+  deriveAccentScale,
+  type AccentScale,
+  type AccentScaleOptions
+} from '../utils/accent-scale'
+import { ownRecordValue } from '../utils/own-record'
+import { defaultTheme, defaultThemeKnobs } from './default/theme'
+import { vibrantThemeKnobs } from './vibrant/theme'
+import { professionalThemeKnobs } from './professional/theme'
+import { minimalThemeKnobs } from './minimal/theme'
+import { naturalThemeKnobs } from './natural/theme'
+import { modernThemeKnobs } from './modern/theme'
+import { highContrastThemeKnobs } from './high-contrast/theme'
 
-const presetScales: Record<string, AccentScale> = {
-  default: defaultThemeScale,
-  vibrant: vibrantThemeScale,
-  professional: professionalThemeScale,
-  minimal: minimalThemeScale,
-  natural: naturalThemeScale,
-  modern: modernThemeScale,
-  'high-contrast': highContrastThemeScale
+interface PresetKnobs extends AccentScaleOptions {
+  accent: string
+}
+
+/** Knobs of the built-in presets, keyed by preset name. */
+const presetKnobs: Record<string, PresetKnobs> = {
+  default: defaultThemeKnobs,
+  vibrant: vibrantThemeKnobs,
+  professional: professionalThemeKnobs,
+  minimal: minimalThemeKnobs,
+  natural: naturalThemeKnobs,
+  modern: modernThemeKnobs,
+  'high-contrast': highContrastThemeKnobs
 }
 
 function isThemePreset(value: PresetReviewTarget | ThemePreset): value is ThemePreset {
@@ -36,8 +48,23 @@ export interface PresetReviewTarget {
   lightRadius?: string
 }
 
+/**
+ * Derives the review scale of a built-in preset, once per review call.
+ * A review is a development-time check, so nothing is cached.
+ * Unregistered names, including inherited ones such as `constructor`, get no scale.
+ */
+function presetScale(name: string): AccentScale | undefined {
+  const knobs = ownRecordValue<PresetKnobs>(presetKnobs, name)
+  if (!knobs) return undefined
+  return deriveAccentScale(knobs.accent, {
+    neutral: knobs.neutral,
+    radius: knobs.radius,
+    density: knobs.density
+  })
+}
+
 export function reviewPreset(preset: PresetReviewTarget | ThemePreset): string[] {
-  if (isThemePreset(preset)) return reviewNamedPreset(preset, presetScales[preset.name])
+  if (isThemePreset(preset)) return reviewNamedPreset(preset, presetScale(preset.name))
   const warnings: string[] = []
   if (!preset.accent || preset.accent.length < ACCENT_STEP_COUNT) {
     warnings.push('missing accent steps')

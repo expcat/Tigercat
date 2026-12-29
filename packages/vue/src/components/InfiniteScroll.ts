@@ -8,8 +8,7 @@ import {
   onMounted,
   onBeforeUnmount,
   onUpdated,
-  PropType,
-  type CSSProperties
+  PropType
 } from 'vue'
 import {
   classNames,
@@ -29,8 +28,10 @@ import {
   infiniteScrollEndClasses,
   infiniteScrollSentinelClasses,
   infiniteScrollContainerFocusClasses,
+  isHTMLElement,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { emitWithReturn } from '../utils/emit-with-return'
 
@@ -109,12 +110,10 @@ export const InfiniteScroll = defineComponent({
       return props.root
     }
 
-    function checkScroll() {
-      const el = containerRef.value
-      if (!el) return
-      if (shouldLoadMore(el, props.threshold, props.orientation, props.inverse, dir.value)) {
-        requestLoad()
-      }
+    function checkScroll(el: Element) {
+      const near = shouldLoadMore(el, props.threshold, props.orientation, props.inverse, dir.value)
+      flight.noteSentinel(near)
+      if (near) requestLoad()
     }
 
     function setupObserver() {
@@ -142,16 +141,23 @@ export const InfiniteScroll = defineComponent({
       if (teardown) {
         cleanupObserver = teardown
         const el = containerRef.value
-        if (observerRoot && observerRoot === el) checkScroll()
+        if (observerRoot && observerRoot === el) checkScroll(el)
         return
       }
 
-      const scrollTarget: EventTarget | null = observerRoot === null ? window : containerRef.value
-      if (!scrollTarget) return
-      const onScroll = () => checkScroll()
-      scrollTarget.addEventListener('scroll', onScroll, { passive: true })
-      checkScroll()
-      cleanupObserver = () => scrollTarget.removeEventListener('scroll', onScroll)
+      const el = observerRoot === null ? containerRef.value : observerRoot
+      if (!el) return
+      const targets: EventTarget[] = [el]
+      if (observerRoot === null) {
+        const win = el.ownerDocument?.defaultView ?? window
+        if (!targets.includes(win)) targets.push(win)
+      }
+      const onScroll = () => checkScroll(el)
+      for (const target of targets) target.addEventListener('scroll', onScroll, { passive: true })
+      checkScroll(el)
+      cleanupObserver = () => {
+        for (const target of targets) target.removeEventListener('scroll', onScroll)
+      }
     }
 
     function restoreInverseScroll() {
@@ -162,7 +168,7 @@ export const InfiniteScroll = defineComponent({
       const el = containerRef.value
       if (!el) return
       const content = Array.from(el.children).find((child) => {
-        if (!(child instanceof HTMLElement)) return false
+        if (!isHTMLElement(child)) return false
         if (child.classList.contains(infiniteScrollSentinelClasses)) return false
         const role = child.getAttribute('role')
         if (role === 'status' || role === 'alert') return false
@@ -296,7 +302,7 @@ export const InfiniteScroll = defineComponent({
                   type: 'button',
                   disabled: props.disabled || undefined,
                   onClick: () => {
-                    if (props.disabled) return
+                    if (props.disabled || props.loading || flight.inFlight) return
                     flight.reset()
                     beginLoad()
                   }
@@ -317,10 +323,12 @@ export const InfiniteScroll = defineComponent({
           ...(props.root === 'container' ? { tabindex: 0 } : {}),
           ref: containerRef,
           class: containerClasses.value,
-          style: mergeStyleValues(
-            attrStyle,
-            props.height !== undefined ? { height: `${props.height}px` } : undefined
-          ) as CSSProperties,
+          ...styleProp(
+            mergeStyleValues(
+              attrStyle,
+              props.height !== undefined ? { height: `${props.height}px` } : undefined
+            )
+          ),
           'aria-busy': props.loading || undefined
         },
         children

@@ -208,7 +208,7 @@ describe('Popconfirm', () => {
 
   it('uses theme vars for ok button and danger hover vars', async () => {
     const user = userEvent.setup()
-    const { getByText, getByRole } = renderWithChildren(Popconfirm, <button>Action</button>, {
+    const { getByText } = renderWithChildren(Popconfirm, <button>Action</button>, {
       title: 'Confirm?',
       okType: 'danger'
     })
@@ -252,7 +252,7 @@ describe('Popconfirm', () => {
 
   it('hides icon when showIcon is false', async () => {
     const user = userEvent.setup()
-    const { container, getByText } = renderWithChildren(Popconfirm, <button>Action</button>, {
+    const { getByText } = renderWithChildren(Popconfirm, <button>Action</button>, {
       title: 'Confirm?',
       showIcon: false
     })

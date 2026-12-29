@@ -19,7 +19,7 @@ function trigger(container: HTMLElement) {
   return container.querySelector('[data-tiger-colorpicker-trigger]') as HTMLButtonElement
 }
 
-async function clickSv(s = 80, v = 80) {
+async function startSv(s = 80, v = 80) {
   const plane = document.body.querySelector('[data-tiger-colorpicker-sv]') as HTMLElement
   plane.getBoundingClientRect = () =>
     ({
@@ -34,6 +34,11 @@ async function clickSv(s = 80, v = 80) {
       toJSON: () => undefined
     }) as DOMRect
   await fireEvent.pointerDown(plane, { clientX: s, clientY: 100 - v, pointerId: 1 })
+  return plane
+}
+
+async function clickSv(s = 80, v = 80) {
+  const plane = await startSv(s, v)
   return fireEvent.pointerUp(plane, { clientX: s, clientY: 100 - v, pointerId: 1 })
 }
 
@@ -145,6 +150,30 @@ describe('ColorPicker', () => {
     expect(emitted.startsWith('rgb')).toBe(true)
   })
 
+  it('restores the committed color when an SV drag is cancelled', async () => {
+    const onChange = vi.fn()
+    const { container } = render(ColorPicker, {
+      props: { defaultValue: '#ff0000', name: 'color', 'onUpdate:modelValue': onChange }
+    })
+    await fireEvent.click(trigger(container))
+    const plane = await startSv()
+    expect(screen.getByText('#cc2929')).toBeInTheDocument()
+
+    await fireEvent.pointerCancel(plane, { pointerId: 1 })
+    await fireEvent.pointerUp(plane, { pointerId: 1 })
+
+    expect(screen.getByText('#ff0000')).toBeInTheDocument()
+    expect(plane).toHaveAttribute('aria-valuenow', '100')
+    expect(container.querySelector('input[name="color"]')).toHaveValue('#ff0000')
+    expect(onChange).not.toHaveBeenCalled()
+
+    await startSv()
+    await fireEvent.keyDown(plane, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(container.querySelector('input[name="color"]')).toHaveValue('#ff0000')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('selects a preset through ColorSwatch', async () => {
     const onChange = vi.fn()
     const { container } = render(ColorPicker, {
@@ -199,6 +228,15 @@ describe('ColorPicker', () => {
     })
     await fireEvent.click(trigger(container))
     const slider = document.body.querySelector('input[aria-label="Alpha"]') as HTMLInputElement
+    await fireEvent.pointerDown(slider, { pointerId: 1 })
+    await fireEvent.update(slider, '50')
+    await fireEvent.pointerCancel(slider, { pointerId: 1 })
+    await fireEvent.update(slider, '60')
+    await fireEvent.change(slider)
+    expect(slider).toHaveValue('80')
+    expect(onUpdate).not.toHaveBeenCalled()
+
+    await fireEvent.pointerDown(slider, { pointerId: 1 })
     await fireEvent.update(slider, '50')
     expect(onUpdate).not.toHaveBeenCalled()
     await fireEvent.change(slider)

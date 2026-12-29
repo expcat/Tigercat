@@ -6,10 +6,10 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import {
   getTextClasses,
   resetDevWarnCache,
-  resolveTextAlign,
   resolveTextTag,
   textAlignClasses
 } from '@expcat/tigercat-core'
+import { resolveTextAlign } from '../../packages/core/src/utils/text-utils'
 
 describe('resolveTextTag', () => {
   let warnSpy: ReturnType<typeof vi.spyOn>

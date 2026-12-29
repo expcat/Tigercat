@@ -9,13 +9,10 @@ import {
   createAnchorObserver,
   createFocusScope,
   cropCanvas,
-  downloadChartPng,
   downloadChartSvg,
   createTableResizeObserverController,
   downloadBrowserFile,
   downloadChartBlob,
-  exportChartPng,
-  findActiveAnchor,
   getAnchorTargetElement,
   getContainerScrollTop,
   getElementOffsetTop,
@@ -25,6 +22,8 @@ import {
   scrollToAnchor
 } from '@expcat/tigercat-core'
 import { downloadCsv, downloadTableExport } from '@expcat/tigercat-core/utils/table-export'
+import { downloadChartPng, exportChartPng } from '../../packages/core/src/utils/chart-export-utils'
+import { findActiveAnchor } from '../../packages/core/src/utils/anchor-utils'
 
 function createRichTextHost() {
   const listeners = new Map<string, EventListener>()

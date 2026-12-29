@@ -2,7 +2,6 @@ import type { ComponentSize } from '../types/base'
 import type { TransferDirection, TransferItem, TransferSelectedKeys } from '../types/transfer'
 import type { VirtualRange } from '../types/virtual-list'
 import { classNames } from './class-names'
-import { resolveButtonClasses } from './button-utils'
 import { variableSizeStrategy } from './virtual-list-utils'
 
 export const transferBaseClasses = 'flex flex-col sm:flex-row items-stretch gap-4 max-sm:flex-col'
@@ -47,11 +46,22 @@ export function getTransferVirtualWindow(
   viewport = TRANSFER_PANEL_BODY_HEIGHT,
   overscan = 5
 ): VirtualRange {
+  return createTransferWindowResolver(items, size, viewport, overscan)(scrollTop)
+}
+
+export function createTransferWindowResolver(
+  items: readonly { description?: string }[],
+  size: ComponentSize = 'md',
+  viewport = TRANSFER_PANEL_BODY_HEIGHT,
+  overscan = 5
+): (scrollTop: number) => VirtualRange {
+  const itemCount = items.length
   const strategy = variableSizeStrategy(
     (index) => getTransferRowHeight(size, Boolean(items[index]?.description)),
-    items.length
+    itemCount
   )
-  return strategy.getRange(scrollTop, viewport, items.length, overscan)
+  return (scrollTop: number): VirtualRange =>
+    strategy.getRange(scrollTop, viewport, itemCount, overscan)
 }
 
 export const transferEmptyClasses = 'px-3 py-8 text-center text-[var(--tiger-text-secondary)]'
@@ -91,10 +101,6 @@ export function getTransferItemClasses(
       : 'text-[var(--tiger-text)] hover:bg-[var(--tiger-outline-bg-hover)] cursor-pointer'
 
   return classNames(base, sizeClasses[size], itemPaddingClasses[size], stateClass)
-}
-
-export function getTransferButtonClasses(disabled: boolean): string {
-  return resolveButtonClasses({ variant: 'outline', size: 'sm', disabled })
 }
 
 export function transferKeyId(key: string | number): string {
@@ -287,17 +293,24 @@ export interface TransferSelectAllState {
   enabledKeys: (string | number)[]
 }
 
+function createTransferKeyIdSet(keys: Iterable<string | number>): Set<string> {
+  const ids = new Set<string>()
+  for (const key of keys) ids.add(transferKeyId(key))
+  return ids
+}
+
 export function getTransferSelectAllState(
   visibleItems: TransferItem[],
   selectedKeys: Iterable<string | number>
 ): TransferSelectAllState {
+  const selectedIds = createTransferKeyIdSet(selectedKeys)
   const enabledKeys = visibleItems.filter((item) => !item.disabled).map((item) => item.key)
   if (enabledKeys.length === 0) {
     return { checked: false, indeterminate: false, enabledKeys }
   }
   let selectedCount = 0
   for (const key of enabledKeys) {
-    if (hasTransferKey(selectedKeys, key)) selectedCount += 1
+    if (selectedIds.has(transferKeyId(key))) selectedCount += 1
   }
   return {
     checked: selectedCount === enabledKeys.length,

@@ -34,6 +34,7 @@ import {
   type SplitterRatioState
 } from '@expcat/tigercat-core'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueSplitterProps {
@@ -450,10 +451,12 @@ export const Splitter = defineComponent({
           ...attrs,
           ref: bindContainer,
           class: containerClasses.value,
-          style: mergeStyleValues(attrs.style, {
-            ...props.style,
-            ...getSplitterGutterCssVars(props.gutterSize)
-          }),
+          ...styleProp(
+            mergeStyleValues(attrs.style, {
+              ...props.style,
+              ...getSplitterGutterCssVars(props.gutterSize)
+            })
+          ),
           'data-orientation': props.orientation
         },
         nodes

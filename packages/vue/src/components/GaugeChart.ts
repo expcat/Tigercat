@@ -105,25 +105,22 @@ export const GaugeChart = defineComponent({
     const prevAngle = ref(geometry.value.valueAngle)
     let controller: GaugeAnimationController | null = null
 
-    watch(
-      () => geometry.value.valueAngle,
-      (to) => {
-        const from = prevAngle.value
-        prevAngle.value = to
-        controller?.stop()
-        if (!props.animated || from === to) {
-          animatedAngle.value = to
-          return
-        }
-        controller = createGaugeAnimation({
-          from,
-          to,
-          onUpdate: (next) => {
-            animatedAngle.value = next
-          }
-        })
+    watch([() => geometry.value.valueAngle, () => props.animated], ([to]) => {
+      const from = prevAngle.value
+      prevAngle.value = to
+      controller?.stop()
+      if (!props.animated || from === to) {
+        animatedAngle.value = to
+        return
       }
-    )
+      controller = createGaugeAnimation({
+        from,
+        to,
+        onUpdate: (next) => {
+          animatedAngle.value = next
+        }
+      })
+    })
     onBeforeUnmount(() => controller?.stop())
 
     const needlePath = computed(() =>

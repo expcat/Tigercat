@@ -70,6 +70,7 @@ describe('extractMarkdownSection', () => {
   it('finds an examples section with registered modules for every indexed component', async () => {
     const missing: string[] = []
     const cache = new Map<string, string>()
+    const moduleDirs = new Set<string>()
 
     for (const component of index.components.values()) {
       const path = component.references.examples
@@ -78,17 +79,22 @@ describe('extractMarkdownSection', () => {
         text = await readFile(join(REPO_ROOT, path), 'utf8')
         cache.set(path, text)
       }
-      if (extractMarkdownSection(text, component.name) === undefined) {
+      const section = extractMarkdownSection(text, component.name)
+      if (section === undefined) {
         missing.push(`${component.name} (${path})`)
+        continue
       }
-      const modules = [...text.matchAll(/`(examples\/example\/[^`]+)`/g)]
+      const modules = [...section.matchAll(/`(examples\/example\/[^`]+)`/g)]
       expect(modules.length, component.name).toBeGreaterThan(0)
       for (const module of modules) {
-        await expect(access(join(REPO_ROOT, module[1], 'demo.json'))).resolves.toBeUndefined()
+        moduleDirs.add(module[1])
       }
     }
 
     expect(missing).toEqual([])
+    for (const dir of moduleDirs) {
+      await expect(access(join(REPO_ROOT, dir, 'demo.json'))).resolves.toBeUndefined()
+    }
   })
 })
 
@@ -194,6 +200,46 @@ describe('getTigercatComponent', () => {
       false
     )
   })
+
+  it('reads each shared reference once per multi-match request and refreshes on the next', async () => {
+    const paths: string[] = []
+    const originalReadText = index.source.readText
+    index.source.readText = (path: string) => {
+      paths.push(path)
+      return originalReadText.call(index.source, path)
+    }
+    try {
+      const first = await getTigercatComponent(index, { component: 'Grid' })
+      const firstPaths = [...paths]
+      expect(firstPaths.length).toBe(new Set(firstPaths).size)
+      expect(
+        firstPaths.filter((path) => path === 'skills/tigercat/references/react/index.md')
+      ).toHaveLength(1)
+      expect(
+        firstPaths.filter((path) => path === 'skills/tigercat/references/vue/index.md')
+      ).toHaveLength(1)
+
+      paths.length = 0
+      index.source.readText = async (path: string) => {
+        paths.push(path)
+        const text = await originalReadText.call(index.source, path)
+        return path.endsWith('react/index.md') ? `${text}\n<!-- next request -->` : text
+      }
+      const second = await getTigercatComponent(index, { component: 'Grid' })
+      expect(second.matches).toHaveLength(2)
+      const reactSources = second.matches.map((match) =>
+        match.sources.find((source) => source.path === 'skills/tigercat/references/react/index.md')
+      )
+      for (const source of reactSources) {
+        expect(source?.text).toContain('<!-- next request -->')
+      }
+      expect(second.matches.map((match) => match.component.name)).toEqual(
+        first.matches.map((match) => match.component.name)
+      )
+    } finally {
+      index.source.readText = originalReadText
+    }
+  })
 })
 
 describe('routeTigercatTask', () => {
@@ -242,6 +288,20 @@ describe('routeTigercatTask', () => {
     expect(result.intent).toBe('unknown')
     const fallback = result.sources.find((source) => source.path.endsWith('SKILL.md'))
     expect(fallback?.text).toContain('Tigercat')
+
+    const topicSlugs = async (task: string): Promise<string[]> =>
+      (await routeTigercatTask(index, { task })).topics.map((topic) => topic.slug)
+
+    expect(await topicSlugs('FIGMA')).toEqual(['tokens'])
+    expect(await topicSlugs('figma-file')).toEqual(['tokens'])
+    expect(await topicSlugs('figma.file')).toEqual(['tokens'])
+    expect(await topicSlugs('figma_file')).toEqual(['tokens'])
+    expect(await topicSlugs('figma2-file')).toEqual([])
+    expect(await topicSlugs('2figma')).toEqual([])
+    expect(await topicSlugs('a11y-file')).toEqual(['accessibility'])
+    expect(await topicSlugs('a11y2-file')).toEqual([])
+    expect(await topicSlugs('暗')).toEqual([])
+    expect(await topicSlugs('暗色')).toEqual(['theme'])
   })
 
   it('routes command APIs to the compact command-apis reference', async () => {

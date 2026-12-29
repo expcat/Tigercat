@@ -7,13 +7,9 @@
 
 import type { DataExportFormat } from '../types/data-export'
 import type { TableColumn } from '../types/table'
+import { getTableColumnDataKey } from './table-column-field'
 import { isBrowser } from './env'
 
-function columnField<T>(column: TableColumn<T>): string {
-  return column.dataKey || column.key
-}
-
-export const DATA_EXPORT_FORMATS: readonly DataExportFormat[] = ['xlsx', 'markdown', 'csv']
 export const DEFAULT_DATA_EXPORT_FORMATS: readonly DataExportFormat[] = ['xlsx', 'csv', 'markdown']
 /** Hard cap on header + body cells. Exports above this are rejected. */
 export const DATA_EXPORT_MAX_CELLS = 100_000
@@ -133,7 +129,7 @@ export function escapeCsvValue(value: unknown): string {
  */
 export function isRenderOnlyExportColumn<T>(column: TableColumn<T>, data: T[]): boolean {
   if (!column.render) return false
-  const field = columnField(column)
+  const field = getTableColumnDataKey(column)
   if (!field) return true
   return data.every((record) => (record as Record<string, unknown>)[field] === undefined)
 }
@@ -153,12 +149,29 @@ export function resolveDataExportColumns<T>(
 /**
  * Cells a custom serializer receives: one field per export column.
  * `cellFormatter` runs first; text is neutralized.
+ *
+ * Throws when two export columns resolve to the same `dataKey || key` field,
+ * before any formatter runs. The built-in serializers keep both columns; only
+ * this custom payload rejects the collision. Hidden and render-only columns are
+ * removed by `resolveDataExportColumns` before this call, so they never collide.
  */
 export function sanitizeDataExportRows<T>(
   columns: TableColumn<T>[],
   data: T[],
   cellFormatter?: (value: unknown, column: TableColumn<T>, record: T) => unknown
 ): T[] {
+  const fieldOwners = new Map<string, TableColumn<T>>()
+  for (const column of columns) {
+    const field = column.dataKey || column.key
+    if (!field) continue
+    const owner = fieldOwners.get(field)
+    if (owner) {
+      throw new Error(
+        `Duplicate export field "${field}" (columns "${owner.key}" and "${column.key}")`
+      )
+    }
+    fieldOwners.set(field, column)
+  }
   return data.map((record) => {
     const source = record as Record<string, unknown>
     const next: Record<string, unknown> = {}
@@ -178,7 +191,7 @@ export function getDataExportCellValue<T>(
   column: TableColumn<T>,
   cellFormatter?: (value: unknown, column: TableColumn<T>, record: T) => unknown
 ): unknown {
-  const field = columnField(column)
+  const field = getTableColumnDataKey(column)
   const raw = field ? (record as Record<string, unknown>)[field] : undefined
   const next = cellFormatter ? cellFormatter(raw, column, record) : raw
   return formatDataExportCellValue(next)

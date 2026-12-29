@@ -8,6 +8,12 @@
 import type { ScrollRootInput } from '../types/scroll-root'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
+import {
+  getAccessibleWindowDocument,
+  isDocumentOfAnyRealm,
+  isElementOfAnyRealm,
+  isWindowOfAnyRealm
+} from './node-realm'
 
 export interface ScrollRootRect {
   top: number
@@ -36,15 +42,16 @@ const EMPTY_RECT: ScrollRootRect = {
 
 const MAX_GETTER_DEPTH = 4
 
-function windowRect(): ScrollRootRect {
+function windowRect(win?: Window | null): ScrollRootRect {
   if (!isBrowser()) return { ...EMPTY_RECT }
+  const target = win ?? window
   return {
     top: 0,
     left: 0,
-    right: window.innerWidth,
-    bottom: window.innerHeight,
-    width: window.innerWidth,
-    height: window.innerHeight
+    right: target.innerWidth,
+    bottom: target.innerHeight,
+    width: target.innerWidth,
+    height: target.innerHeight
   }
 }
 
@@ -60,20 +67,29 @@ function elementRect(el: Element): ScrollRootRect {
   }
 }
 
-export function createWindowScrollRoot(): ResolvedScrollRoot {
+export function createWindowScrollRoot(target?: Window): ResolvedScrollRoot {
+  const fallback = isBrowser() ? window : null
+  let win = target ?? fallback
+  if (win && !getAccessibleWindowDocument(win)) {
+    devWarn(
+      'scrollRoot.crossOrigin',
+      '[Tigercat] Scroll target Window is cross-origin and inaccessible. Falling back to window.'
+    )
+    win = fallback
+  }
   return {
-    target: isBrowser() ? window : null,
+    target: win,
     isWindow: true,
-    getRect: windowRect
+    getRect: () => windowRect(win)
   }
 }
 
 function isWindowValue(value: unknown): value is Window {
-  return isBrowser() && value === window
+  return isBrowser() && isWindowOfAnyRealm(value)
 }
 
 function isElementValue(value: unknown): value is Element {
-  return typeof Element !== 'undefined' && value instanceof Element
+  return isBrowser() && isElementOfAnyRealm(value)
 }
 
 /**
@@ -95,18 +111,20 @@ export function querySelectorSafe(selector: string, root?: ParentNode | null): E
   return querySelectorAllSafe(selector, root)[0] ?? null
 }
 
-function resolveSelector(selector: string): ResolvedScrollRoot {
+function resolveSelector(selector: string, doc?: Document | null): ResolvedScrollRoot {
   if (!isBrowser()) return createWindowScrollRoot()
+  const queryDoc = doc ?? document
+  const fallbackWin = queryDoc.defaultView ?? undefined
 
   let matches: Element[]
   try {
-    matches = Array.from(document.querySelectorAll(selector))
+    matches = Array.from(queryDoc.querySelectorAll(selector))
   } catch {
     devWarn(
       `scrollRoot.invalidSelector:${selector}`,
       `[Tigercat] Invalid scroll target selector "${selector}". Falling back to window.`
     )
-    return createWindowScrollRoot()
+    return createWindowScrollRoot(fallbackWin)
   }
 
   if (matches.length === 0) {
@@ -114,7 +132,7 @@ function resolveSelector(selector: string): ResolvedScrollRoot {
       `scrollRoot.missing:${selector}`,
       `[Tigercat] Scroll target "${selector}" matched no elements. Falling back to window.`
     )
-    return createWindowScrollRoot()
+    return createWindowScrollRoot(fallbackWin)
   }
 
   if (matches.length > 1) {
@@ -135,7 +153,8 @@ function resolveSelector(selector: string): ResolvedScrollRoot {
 export interface ResolveScrollRootOptions {
   /**
    * Element used to walk for the nearest overflow ancestor when `input` is
-   * omitted. Ignored when `input` is an explicit selector / Element / Window.
+   * omitted, and the query document for string selectors. Ignored for explicit
+   * Element / Window / Document inputs.
    */
   from?: Element | null
   depth?: number
@@ -150,11 +169,13 @@ const OVERFLOW_RE = /(auto|scroll|overlay)/
  */
 export function findNearestOverflowAncestor(from?: Element | null): Element | null {
   if (!from || !isBrowser()) return null
+  const doc = from.ownerDocument ?? document
+  const view = doc.defaultView ?? window
   let node: Element | null = from.parentElement
-  while (node && node !== document.documentElement && node !== document.body) {
+  while (node && node !== doc.documentElement && node !== doc.body) {
     let style: CSSStyleDeclaration
     try {
-      style = getComputedStyle(node)
+      style = view.getComputedStyle(node)
     } catch {
       node = node.parentElement
       continue
@@ -174,7 +195,7 @@ export function findNearestOverflowAncestor(from?: Element | null): Element | nu
 
 function fromElementRoot(from?: Element | null): ResolvedScrollRoot {
   const ancestor = findNearestOverflowAncestor(from)
-  if (!ancestor) return createWindowScrollRoot()
+  if (!ancestor) return createWindowScrollRoot(from?.ownerDocument?.defaultView ?? undefined)
   return {
     target: ancestor,
     isWindow: false,
@@ -223,15 +244,27 @@ export function resolveScrollRoot(
   if (typeof input === 'string') {
     const trimmed = input.trim()
     if (!trimmed) return createWindowScrollRoot()
-    return resolveSelector(trimmed)
+    let doc: Document | undefined
+    try {
+      doc = options.from?.ownerDocument ?? undefined
+    } catch {
+      doc = undefined
+    }
+    return resolveSelector(trimmed, doc)
   }
 
   if (isWindowValue(input)) {
-    return createWindowScrollRoot()
+    return createWindowScrollRoot(input)
   }
 
-  if (typeof Document !== 'undefined' && input instanceof Document) {
-    return createWindowScrollRoot()
+  if (isBrowser() && isDocumentOfAnyRealm(input)) {
+    let win: Window | undefined
+    try {
+      win = input.defaultView ?? undefined
+    } catch {
+      win = undefined
+    }
+    return createWindowScrollRoot(win)
   }
 
   if (isElementValue(input)) {
@@ -251,10 +284,9 @@ export function resolveScrollRoot(
 
 export function getScrollRootEventTarget(root: ResolvedScrollRoot): EventTarget | null {
   if (!root.target) return null
-  return root.isWindow && isBrowser() ? window : root.target
+  return root.target
 }
 
 export function isSameScrollRoot(a: ResolvedScrollRoot, b: ResolvedScrollRoot): boolean {
-  if (a.isWindow && b.isWindow) return true
   return a.target === b.target
 }

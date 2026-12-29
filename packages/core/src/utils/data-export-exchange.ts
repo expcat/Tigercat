@@ -1,5 +1,5 @@
 /**
- * Streaming row chunks and print tokens.
+ * Streaming row chunks and print token types.
  * The binary workbook writer stays in `data-export-utils.ts`.
  */
 
@@ -10,11 +10,6 @@ export interface ExportStreamOptions {
 export interface PrintExchangeTokens {
   marginMm: number
   pageBreak: 'auto' | 'always'
-}
-
-export const printExchangeTokens: PrintExchangeTokens = {
-  marginMm: 16,
-  pageBreak: 'auto'
 }
 
 /**

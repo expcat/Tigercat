@@ -11,6 +11,7 @@ import {
   loadComponentRecords,
   loadPublicComponentExports,
   REMOVED_IMPORT_SPECIFIERS,
+  REMOVED_DATEPICKER_LOCALES,
   REMOVED_PUBLIC_NAMES,
   REMOVED_PUBLIC_NAMES_BY_PACKAGE
 } from './lib/public-components.mjs'
@@ -156,7 +157,8 @@ function syncRemovedNames() {
     {
       names: REMOVED_PUBLIC_NAMES,
       namesByPackage: REMOVED_PUBLIC_NAMES_BY_PACKAGE,
-      specifiers: REMOVED_IMPORT_SPECIFIERS
+      specifiers: REMOVED_IMPORT_SPECIFIERS,
+      datepickerLocales: REMOVED_DATEPICKER_LOCALES
     },
     null,
     2

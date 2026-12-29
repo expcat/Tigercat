@@ -59,8 +59,10 @@ import {
   type CropRect,
   type CropResult,
   type DocumentDragSession,
+  type DocumentDragSessionEvent,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueImageCropperProps {
@@ -148,27 +150,36 @@ export const ImageCropper = defineComponent({
     const rotation = ref(0)
     const flipX = ref(false)
     const aspectChoice = ref(props.aspectPreset)
+    let appliedPreset = props.aspectPreset
     watch(
       () => props.aspectPreset,
       (value) => {
+        appliedPreset = value
         aspectChoice.value = value
       }
     )
     const activeAspect = () => resolveCropAspectRatio(aspectChoice.value, props.aspectRatio)
     let loadedAspect = activeAspect()
 
-    const currentCropRect = (): CropRect =>
-      props.cropRect !== undefined ? props.cropRect : internalCropRect.value
-
-    const commitCropRect = (next: CropRect): void => {
-      const resolved = constrainCropRect(
-        next,
+    const constrain = (rect: CropRect): CropRect =>
+      constrainCropRect(
+        rect,
         displayWidth.value,
         displayHeight.value,
         activeAspect(),
         props.minWidth,
         props.minHeight
       )
+
+    const controlledCropRect = computed(() =>
+      status.value === 'ready' && props.cropRect !== undefined
+        ? constrain(props.cropRect)
+        : undefined
+    )
+    const currentCropRect = (): CropRect => controlledCropRect.value ?? internalCropRect.value
+
+    const commitCropRect = (next: CropRect): void => {
+      const resolved = constrain(next)
       if (props.cropRect === undefined) {
         internalCropRect.value = resolved
       }
@@ -176,12 +187,10 @@ export const ImageCropper = defineComponent({
       emit('crop-change', resolved)
     }
 
-    watch(
-      () => props.cropRect,
-      (value) => {
-        if (value !== undefined) internalCropRect.value = value
-      }
-    )
+    // Dropping control keeps the displayed crop, including any size or ratio constraints.
+    watch(controlledCropRect, (value, previous) => {
+      if (!value && previous) internalCropRect.value = previous
+    })
 
     const hostStyle = (): unknown =>
       mergeStyleValues((attrs as Record<string, unknown>).style, props.style)
@@ -189,10 +198,10 @@ export const ImageCropper = defineComponent({
     const availableSize = (el: HTMLElement | null): { width: number; height: number } =>
       resolveCropperAvailableSize(el?.clientWidth ?? 0, el?.clientHeight ?? 0, hostStyle())
 
-    const applyDisplaySize = (width: number, height: number, resetCrop: boolean): void => {
+    const applyDisplaySize = (width: number, height: number): void => {
       displayWidth.value = width
       displayHeight.value = height
-      if (resetCrop) {
+      if (props.cropRect === undefined) {
         commitCropRect(
           props.defaultCropRect ??
             getInitialCropRect(width, height, activeAspect(), props.minWidth, props.minHeight)
@@ -216,7 +225,7 @@ export const ImageCropper = defineComponent({
           naturalWidth = nw
           naturalHeight = nh
           loadedAspect = activeAspect()
-          applyDisplaySize(size.width, size.height, true)
+          applyDisplaySize(size.width, size.height)
           status.value = 'ready'
           emit('ready')
         },
@@ -268,26 +277,27 @@ export const ImageCropper = defineComponent({
       }
     )
 
-    watch(
-      () => activeAspect(),
-      (value) => {
-        if (status.value !== 'ready') {
-          loadedAspect = value
-          return
-        }
-        if (Object.is(loadedAspect, value)) return
+    watch([activeAspect, aspectChoice], ([value, preset]) => {
+      // Only toolbar choices change the preset without first syncing it from props.
+      const fromToolbar = preset !== appliedPreset
+      appliedPreset = preset
+      if (status.value !== 'ready') {
         loadedAspect = value
-        commitCropRect(
-          getInitialCropRect(
-            displayWidth.value,
-            displayHeight.value,
-            value,
-            props.minWidth,
-            props.minHeight
-          )
-        )
+        return
       }
-    )
+      if (Object.is(loadedAspect, value)) return
+      loadedAspect = value
+      if (props.cropRect !== undefined && !fromToolbar) return
+      commitCropRect(
+        getInitialCropRect(
+          displayWidth.value,
+          displayHeight.value,
+          value,
+          props.minWidth,
+          props.minHeight
+        )
+      )
+    })
 
     onMounted(() => {
       loadImage()
@@ -307,6 +317,38 @@ export const ImageCropper = defineComponent({
       event.preventDefault()
       const startRect = { ...currentCropRect() }
       dragSession?.dispose()
+      let last = startRect
+      const updateRect = ({ event, deltaX, deltaY }: DocumentDragSessionEvent, ending = false) => {
+        if (!ending && event.cancelable) event.preventDefault()
+        const w = displayWidth.value
+        const h = displayHeight.value
+        const next =
+          mode === 'resize' && handle
+            ? resizeCropRect(
+                startRect,
+                handle,
+                deltaX,
+                deltaY,
+                w,
+                h,
+                activeAspect(),
+                props.minWidth,
+                props.minHeight
+              )
+            : moveCropRect(startRect, deltaX, deltaY, w, h)
+        // A controlled parent may still be displaying the initial rect.
+        if (
+          ending &&
+          next.x === last.x &&
+          next.y === last.y &&
+          next.width === last.width &&
+          next.height === last.height
+        ) {
+          return
+        }
+        last = next
+        commitCropRect(next)
+      }
       dragSession = createDocumentDragSession({
         startX: event.clientX,
         startY: event.clientY,
@@ -316,29 +358,9 @@ export const ImageCropper = defineComponent({
             : undefined,
         pointerId: event.pointerId,
         pointerTarget: event.currentTarget instanceof Element ? event.currentTarget : null,
-        onMove: ({ event: moveEvent, deltaX, deltaY }) => {
-          if (moveEvent.cancelable) moveEvent.preventDefault()
-          if (mode === 'move') {
-            commitCropRect(
-              moveCropRect(startRect, deltaX, deltaY, displayWidth.value, displayHeight.value)
-            )
-          } else if (handle) {
-            commitCropRect(
-              resizeCropRect(
-                startRect,
-                handle,
-                deltaX,
-                deltaY,
-                displayWidth.value,
-                displayHeight.value,
-                activeAspect(),
-                props.minWidth,
-                props.minHeight
-              )
-            )
-          }
-        },
-        onEnd: () => {
+        onMove: updateRect,
+        onEnd: (payload) => {
+          if (!payload.cancelled) updateRect(payload, true)
           dragSession = null
         }
       })
@@ -370,6 +392,7 @@ export const ImageCropper = defineComponent({
     }
 
     const getCropResult = (): Promise<CropResult> => {
+      const outputType = props.outputType
       return new Promise((resolve, reject) => {
         if (status.value !== 'ready' || !imageRef.value) {
           reject(new Error('Image not loaded'))
@@ -382,12 +405,12 @@ export const ImageCropper = defineComponent({
             rect,
             displayWidth.value,
             displayHeight.value,
-            props.outputType,
+            outputType,
             props.quality,
             { rotation: rotation.value, flipX: flipX.value, circular: props.circular }
           )
             .then((blob) => {
-              const extension = ((props.outputType ?? 'image/png').split('/')[1] || 'png').replace(
+              const extension = ((outputType ?? 'image/png').split('/')[1] || 'png').replace(
                 'jpeg',
                 'jpg'
               )
@@ -744,7 +767,7 @@ export const ImageCropper = defineComponent({
           ...forwardedAttrs,
           ref: containerRef,
           class: containerClasses.value,
-          style: mergedStyle,
+          ...styleProp(mergeStyleValues((attrs as Record<string, unknown>).style, props.style)),
           'data-image-cropper': '',
           'data-image-cropper-status': 'ready',
           'data-crop-rotation': String(rotation.value),

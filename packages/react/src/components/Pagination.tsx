@@ -49,7 +49,7 @@ export interface PaginationProps
   extends Omit<CorePaginationProps, 'style'>, Omit<React.HTMLAttributes<HTMLElement>, 'onChange'> {
   style?: React.CSSProperties
 
-  /** Fired on page navigation (page button, prev/next, quick jumper). */
+  /** Fired on page navigation or correction of an out-of-range controlled page. */
   onChange?: (current: number, pageSize: number) => void
   /**
    * Fired when the page size changes. `current` is the resulting page after the
@@ -141,6 +141,12 @@ export const Pagination: React.FC<PaginationProps> = ({
   // Internal state for uncontrolled mode
   const [internalCurrent, setInternalCurrent] = useState<number>(defaultCurrent)
   const [internalPageSize, setInternalPageSize] = useState<number>(defaultPageSize)
+  const reportedSize = useRef<{
+    current: number
+    page: number
+    size: number
+    pages: number
+  } | null>(null)
   const [quickJumperValue, setQuickJumperValue] = useState<string>('')
   const quickJumperSchedulerRef = useRef<ReturnType<
     typeof createPaginationIdleValidationScheduler
@@ -176,10 +182,22 @@ export const Pagination: React.FC<PaginationProps> = ({
   )
 
   useEffect(() => {
+    // A parent may recreate onChange while leaving the size correction unacknowledged.
+    const reported = reportedSize.current
+    if (
+      reported &&
+      reported.current === controlledCurrent &&
+      reported.size === currentPageSize &&
+      reported.pages === totalPages &&
+      reported.page === validatedCurrentPage
+    ) {
+      return
+    }
+    reportedSize.current = null
     if (controlledCurrent === undefined || !Number.isFinite(controlledCurrent)) return
-    const next = validateCurrentPage(controlledCurrent, totalPages)
-    if (next !== controlledCurrent) onChange?.(next, currentPageSize)
-  }, [controlledCurrent, currentPageSize, onChange, totalPages])
+    if (validatedCurrentPage !== controlledCurrent)
+      onChange?.(validatedCurrentPage, currentPageSize)
+  }, [controlledCurrent, currentPageSize, onChange, totalPages, validatedCurrentPage])
 
   useEffect(() => {
     if (!quickJumperValidation) {
@@ -210,26 +228,21 @@ export const Pagination: React.FC<PaginationProps> = ({
     (newPageSize: number) => {
       if (disabled) return
 
-      const newTotalPages = getTotalPages(itemTotal, normalizePaginationPageSize(newPageSize))
-      let newPage = validatedCurrentPage
-
-      // Adjust current page if it exceeds new total pages
-      if (newPage > newTotalPages) {
-        newPage = Math.max(1, newTotalPages)
-      }
+      const newTotalPages = getTotalPages(itemTotal, newPageSize)
+      const newPage = validateCurrentPage(validatedCurrentPage, newTotalPages)
 
       // Update internal state if uncontrolled
       if (controlledPageSize === undefined) {
+        reportedSize.current =
+          controlledCurrent !== undefined && controlledCurrent !== newPage
+            ? { current: controlledCurrent, page: newPage, size: newPageSize, pages: newTotalPages }
+            : null
         setInternalPageSize(newPageSize)
       }
       if (controlledCurrent === undefined && newPage !== validatedCurrentPage) {
         setInternalCurrent(newPage)
       }
 
-      // Size changes are reported only through onPageSizeChange, which carries
-      // the resulting page (clamped when the previous page fell out of range).
-      // We deliberately do NOT also fire onChange here: onChange means page
-      // navigation, so a single size change never triggers two callbacks.
       onPageSizeChange?.(newPage, newPageSize)
     },
     [
@@ -334,61 +347,70 @@ export const Pagination: React.FC<PaginationProps> = ({
       </span>
     )
   } else {
-    getPageNumbers(validatedCurrentPage, totalPages, showLessItems).forEach((pageNum, index) => {
-      if (pageNum === '...') {
-        const hidden = paginationEllipsisPages(
-          getPageNumbers(validatedCurrentPage, totalPages, showLessItems),
-          index,
-          totalPages
-        )
-        elements.push(
-          ellipsisJump ? (
-            <span key={`ellipsis-${index}`} className="inline-flex items-center">
-              <button
-                type="button"
+    getPageNumbers(validatedCurrentPage, totalPages, showLessItems).forEach(
+      (pageNum, index, tokens) => {
+        if (pageNum === '...') {
+          const hidden = ellipsisJump
+            ? paginationEllipsisPages(tokens, index, totalPages).join(',')
+            : ''
+          elements.push(
+            ellipsisJump ? (
+              <span key={`ellipsis-${index}`} className="inline-flex items-center">
+                <button
+                  type="button"
+                  className={getPaginationEllipsisClasses(size)}
+                  aria-label={labels.jumpToPageAriaLabel}
+                  onClick={(event) => {
+                    const input = event.currentTarget.parentElement?.querySelector('input')
+                    input?.focus()
+                  }}
+                  disabled={disabled}>
+                  ...
+                </button>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={labels.jumpToPageAriaLabel}
+                  className="w-12"
+                  disabled={disabled}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return
+                    const inputEl = event.currentTarget
+                    const next = clampPaginationJump(inputEl.value, totalPages)
+                    if (next == null || disabled) return
+                    handlePageChange(next)
+                    inputEl.value = ''
+                  }}
+                />
+                <span className="sr-only">{hidden}</span>
+              </span>
+            ) : (
+              <span
+                key={`ellipsis-${index}`}
                 className={getPaginationEllipsisClasses(size)}
-                aria-label={labels.jumpToPageAriaLabel}
-                disabled={disabled}>
+                aria-hidden="true">
                 ...
-              </button>
-              <input
-                aria-label={labels.jumpToPageAriaLabel}
-                className="w-12"
-                disabled={disabled}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  const next = clampPaginationJump(event.currentTarget.value, totalPages)
-                  if (next != null) handlePageChange(next)
-                }}
-              />
-              <span className="sr-only">{hidden.join(',')}</span>
-            </span>
-          ) : (
-            <span
-              key={`ellipsis-${index}`}
-              className={getPaginationEllipsisClasses(size)}
-              aria-hidden="true">
-              ...
-            </span>
+              </span>
+            )
           )
-        )
-      } else {
-        const isActive = pageNum === validatedCurrentPage
-        elements.push(
-          <button
-            key={`page-${pageNum}`}
-            type="button"
-            className={getPaginationButtonBaseClasses(size, isActive)}
-            disabled={disabled}
-            ref={isActive ? currentRef : undefined}
-            onClick={() => handlePageChange(pageNum, 'page')}
-            aria-current={isActive ? 'page' : undefined}
-            aria-label={labels.pageAriaLabel.replace('{page}', String(pageNum))}>
-            {itemRender ? itemRender(pageNum, 'page') : String(pageNum)}
-          </button>
-        )
+        } else {
+          const isActive = pageNum === validatedCurrentPage
+          elements.push(
+            <button
+              key={`page-${pageNum}`}
+              type="button"
+              className={getPaginationButtonBaseClasses(size, isActive)}
+              disabled={disabled}
+              ref={isActive ? currentRef : undefined}
+              onClick={() => handlePageChange(pageNum, 'page')}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={labels.pageAriaLabel.replace('{page}', String(pageNum))}>
+              {itemRender ? itemRender(pageNum, 'page') : String(pageNum)}
+            </button>
+          )
+        }
       }
-    })
+    )
   }
 
   // Next button

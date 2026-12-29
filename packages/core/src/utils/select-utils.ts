@@ -18,11 +18,7 @@ import {
   findLastEnabledIndex,
   getPickerNavigationIndex
 } from './picker-utils'
-import {
-  fixedSizeStrategy,
-  scrollTopForVirtualAlign,
-  variableSizeStrategy
-} from './virtual-list-utils'
+import { scrollTopForVirtualAlign, variableSizeStrategy } from './virtual-list-utils'
 
 export interface ResolveSelectOptionsOptions {
   searchable?: boolean
@@ -88,9 +84,10 @@ const SELECT_VIRTUAL_ITEM_HEIGHT: Record<ComponentSize, number> = {
   lg: 48
 }
 
+// Must match the rendered height of selectGroupLabelClasses (py-2 text-xs = 32px).
 const SELECT_VIRTUAL_GROUP_HEIGHT: Record<ComponentSize, number> = {
-  sm: 24,
-  md: 28,
+  sm: 32,
+  md: 32,
   lg: 32
 }
 
@@ -260,20 +257,12 @@ export function getSelectOptionClasses(options: {
   )
 }
 
-export function getSelectSizeClasses(size: ComponentSize): string {
-  return SELECT_TRIGGER_PAD_Y[size]
-}
-
 export function getSelectRootClasses(inGroup: boolean, className?: string): string {
   return classNames(
     selectBaseClasses,
     inGroup ? selectInGroupClasses : selectStandaloneClasses,
     className
   )
-}
-
-export function getSelectPanelStyle(listHeight: number): { maxHeight: string } {
-  return { maxHeight: `${listHeight}px` }
 }
 
 export function isOptionGroup(
@@ -495,12 +484,13 @@ export function normalizeSelectValue(
   return value
 }
 
+/** An empty single selection (`null` or `undefined`) yields no selected values. */
 export function getSelectSelectedValues(value: SelectModelValue, multiple: boolean): SelectValue[] {
   const normalized = normalizeSelectValue(value, multiple, false)
   if (multiple) {
     return Array.isArray(normalized) ? normalized : []
   }
-  return normalized === undefined ? [] : [normalized as SelectValue]
+  return normalized === undefined || normalized === null ? [] : [normalized as SelectValue]
 }
 
 export function isSelectOptionSelected(
@@ -659,12 +649,14 @@ function mapSelectRecord(
     value,
     label: label == null ? String(value) : String(label)
   }
+  const id = record.id
+  if (typeof id === 'string') option.id = id
   if (typeof description === 'string' && description) option.description = description
   if (disabled === true) option.disabled = true
   return option
 }
 
-/** Read options from caller data. Without `optionFields`, records pass through. */
+/** Read options from caller data, retaining string IDs. Without `optionFields`, records pass through. */
 export function normalizeSelectOptions(
   options: readonly unknown[] | undefined,
   fields?: SelectOptionFields
@@ -920,16 +912,6 @@ export function getSelectRowIndexForOption(
   return rows.findIndex((row) => row.kind === 'option' && row.optionIndex === optionIndex)
 }
 
-export function getSelectVirtualRange(
-  scrollTop: number,
-  listHeight: number,
-  rowCount: number,
-  itemHeight: number,
-  overscan = 5
-) {
-  return fixedSizeStrategy(itemHeight).getRange(scrollTop, listHeight, rowCount, overscan)
-}
-
 export function getSelectActiveAlignScrollTop(options: {
   scrollTop: number
   listHeight: number
@@ -946,6 +928,7 @@ export function getSelectActiveAlignScrollTop(options: {
   })
 }
 
+/** Convert selected values to strings. An empty single selection yields `[]`. */
 export function serializeSelectFormValues(value: SelectModelValue, multiple: boolean): string[] {
   return getSelectSelectedValues(value, multiple).map((item) => String(item))
 }

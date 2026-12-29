@@ -14,6 +14,10 @@ describe('RadioGroup required semantics (React)', () => {
     )
 
     const group = screen.getByRole('radiogroup', { name: 'Choice' })
+    const label = screen.getByText('Choice', { selector: 'label' })
+    expect(label).not.toHaveAttribute('for')
+    expect(label.id).toBeTruthy()
+    expect(group).toHaveAttribute('aria-labelledby', label.id)
     expect(group).toHaveAttribute('aria-required', 'true')
     const results = await axe(group, { runOnly: ['aria-allowed-attr'] })
     expect(results.violations).toEqual([])

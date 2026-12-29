@@ -13,7 +13,7 @@ description: Compact generated Tigercat Basic props reference
 
 `packages/core/src/types/image.ts` · `ImageCropperProps` · 4/14 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: `src` 必填。产出 `getCropResult()`。坏图错误态。比例、旋转和翻转在裁剪区上方的工具条里，比例是一组可切换按钮。未选手动比例时 `aspectRatio` 重算选区。
+Note: `src` 必填。坏图错误态。比例、旋转和翻转在裁剪区上方的工具条里，比例是一组可切换按钮。未选手动比例时 `aspectRatio` 重算选区。受控 `cropRect` 使用显示像素，选区、拖动起点和 `getCropResult().cropRect` 都按显示边界、最小尺寸和当前比例约束。加载图片和读取外部受控值不会回写裁剪框。
 
 | Prop           | Type                                          | Default       | Notes                                                                                      |
 | -------------- | --------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------ |

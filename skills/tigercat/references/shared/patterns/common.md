@@ -24,6 +24,12 @@ Anchor click handlers can call `event.preventDefault()` to own navigation withou
 
 Point/band chart axes honor `xTicks` / `ticks` by sampling categories (multiple ticks retain both ends). Explicit `xTickValues` / `tickValues` take priority; pass the full domain to show every category.
 
+## Pointer Release
+
+Signature appends a distinct release point before emitting the value and end events. ImageCompare and ImageCropper can emit one final position or crop rectangle on release. Keep the latest controlled value for export and CropUpload confirmation. Modal header dragging, Drawer resizing, and ScrollArea thumb dragging also use the release position.
+
+For pointer reordering in Drag and List, use the target and order reported on drop. In FileManager `onReorder` / `reorder`, `items` is the reordered source layer while `fromIndex` / `toIndex` are pre-move source indices (even when filtered or sorted; `items[toIndex]` is the moved item, not the drop target). Releasing outside a valid row cancels the reorder. In synthetic tests, include `clientX` and `clientY` on `pointerup`.
+
 ## Content And Styling
 
 | Need            | Vue                      | React                   |
@@ -66,6 +72,7 @@ Stable behavior:
 - Click-outside and Escape dismissal.
 - Trigger modes: `click`, `hover`, `focus`, `manual`. Dropdown defaults to `click`. Hover is co-joined with click (touch) and focus (keyboard). Popconfirm is click-only.
 - Menu popup submenus hover only with a mouse pointer. Touch taps toggle open state without synthetic mouse hover reopening or closing the submenu.
+- In Dropdown and ContextMenu configured with `items`, typing a prefix searches the same enabled items as the arrow keys in the focused menu. Each open submenu keeps its own prefix.
 - Overlay triggers are the focus node: `asChild` (or a unique native `button`/`a`) merges `ref`, click/keyboard, and `aria-haspopup` / `aria-expanded` / `aria-controls` / `data-state` onto that child. Otherwise the component renders `<button type="button">`. Do not put haspopup on a wrapping div.
 - Root trigger exposes `data-state="open" | "closed"` for CSS state styling.
 - Interactive triggers also expose `aria-expanded`. Tooltip writes `aria-describedby` on the focus node only while open.

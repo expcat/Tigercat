@@ -1,4 +1,4 @@
-import { defineComponent, h, ref, computed, watch, type PropType } from 'vue'
+import { defineComponent, h, ref, computed, inject, watch, type PropType } from 'vue'
 import type { RateSize } from '@expcat/tigercat-core'
 import {
   rateBaseClasses,
@@ -20,9 +20,12 @@ import {
   getRateLabels,
   formatRateValueText,
   sliderNormalizeValue,
+  mergeAriaDescribedBy,
+  readFiniteFormNumber,
   type TigerLocale,
   type TigerLocaleRate
 } from '@expcat/tigercat-core'
+import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { useTigerConfig } from './tiger-config'
 
 export type VueRateProps = InstanceType<typeof Rate>['$props']
@@ -47,17 +50,27 @@ export const Rate = defineComponent({
   emits: ['update:modelValue', 'change', 'hover-change'],
   setup(props, { emit, attrs, slots }) {
     const config = useTigerConfig()
-    const hoverValue = ref(0)
-    const isControlled = computed(() => props.modelValue !== undefined)
-    const innerValue = ref(props.defaultValue)
-    const currentValue = computed(() =>
-      isControlled.value ? (props.modelValue as number) : innerValue.value
+    const formItemControl = inject<VueFormItemControlContext | null>(
+      FORM_ITEM_CONTROL_INJECTION_KEY,
+      null
     )
+    const hoverValue = ref(0)
+    const innerValue = ref(props.defaultValue)
+    const formItemName = computed(() => formItemControl?.name.value)
+    const formBound = computed(() => props.modelValue === undefined && Boolean(formItemName.value))
+    const currentValue = computed(() => {
+      if (props.modelValue !== undefined) return props.modelValue
+      if (formBound.value) return readFiniteFormNumber(formItemControl?.value.value) ?? 0
+      return innerValue.value
+    })
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getRateLabels(mergedLocale.value, props.labels))
     const starCount = computed(() => resolveRateCount(props.count))
+    const effectiveDisabled = computed(
+      () => props.disabled || Boolean(formItemControl?.disabled.value)
+    )
     const isReadOnly = computed(() => props.readOnly)
-    const locked = computed(() => props.disabled || isReadOnly.value)
+    const locked = computed(() => effectiveDisabled.value || isReadOnly.value)
     const step = computed(() => (props.allowHalf ? 0.5 : 1))
     const normalized = computed(() =>
       sliderNormalizeValue(currentValue.value, 0, starCount.value, step.value)
@@ -71,10 +84,11 @@ export const Rate = defineComponent({
     )
 
     function commitValue(next: number) {
-      if (locked.value) return
-      if (!isControlled.value) innerValue.value = next
+      if (locked.value || Object.is(next, currentValue.value)) return
+      if (!formBound.value && props.modelValue === undefined) innerValue.value = next
       emit('update:modelValue', next)
       emit('change', next)
+      if (formItemName.value) formItemControl?.onChange(next)
     }
 
     const displayValue = computed(() =>
@@ -120,7 +134,7 @@ export const Rate = defineComponent({
 
     function handleKeydown(e: KeyboardEvent) {
       callUnknownEventHandler(attrs.onKeydown, e)
-      if (e.defaultPrevented || props.disabled) return
+      if (e.defaultPrevented || effectiveDisabled.value) return
       const target = e.currentTarget
       const rtl = target instanceof HTMLElement && getComputedStyle(target).direction === 'rtl'
       const next = rateKeyboardValue(e.key, normalized.value, starCount.value, step.value, rtl)
@@ -132,7 +146,9 @@ export const Rate = defineComponent({
     return () => {
       const attrsRecord = attrs as Record<string, unknown>
       const isChar = Boolean(slots.character || props.character)
-      const emptyColor = props.disabled ? 'text-[var(--tiger-text-disabled)]' : rateInactiveColor
+      const emptyColor = effectiveDisabled.value
+        ? 'text-[var(--tiger-text-disabled)]'
+        : rateInactiveColor
       const glyph = () => {
         const slotChar = slots.character?.()
         return slotChar
@@ -197,22 +213,42 @@ export const Rate = defineComponent({
       const ariaLabel =
         (typeof attrsRecord['aria-label'] === 'string' && attrsRecord['aria-label']) ||
         labels.value.ariaLabel
+      const attrLabelledby =
+        typeof attrsRecord['aria-labelledby'] === 'string'
+          ? (attrsRecord['aria-labelledby'] as string)
+          : undefined
+      const labelledby = attrLabelledby?.trim() ? attrLabelledby : formItemControl?.labelId.value
+      const describedBy = mergeAriaDescribedBy(
+        typeof attrsRecord['aria-describedby'] === 'string'
+          ? (attrsRecord['aria-describedby'] as string)
+          : undefined,
+        formItemControl?.describedBy.value
+      )
 
       return h(
         'div',
         {
-          ...attrs,
+          ...attrsRecord,
           class: classNames(rateBaseClasses, props.className, coerceClassValue(attrsRecord.class)),
           role: 'slider',
-          'aria-label': ariaLabel,
+          'aria-label': labelledby ? undefined : ariaLabel,
           'aria-valuemin': 0,
           'aria-valuemax': starCount.value,
           'aria-valuenow': normalized.value,
           'aria-valuetext': valueText,
-          'aria-disabled': props.disabled || undefined,
+          'aria-disabled': effectiveDisabled.value || undefined,
           'aria-readonly': isReadOnly.value || undefined,
           'aria-orientation': 'horizontal',
-          tabindex: props.disabled ? -1 : 0,
+          tabindex: effectiveDisabled.value ? -1 : 0,
+          id: attrsRecord.id ?? formItemControl?.id.value,
+          'aria-labelledby': labelledby,
+          'aria-describedby': describedBy,
+          'aria-required':
+            attrsRecord['aria-required'] ?? (formItemControl?.required.value ? true : undefined),
+          onBlur: (event: FocusEvent) => {
+            callUnknownEventHandler(attrs.onBlur, event)
+            formItemControl?.onBlur()
+          },
           onKeydown: handleKeydown,
           onMouseleave: handleMouseLeave
         },

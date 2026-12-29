@@ -4,6 +4,7 @@
 
 import { classNames } from './class-names'
 import { overlayZIndexClass } from './floating'
+import { isHTMLElement } from './focus-utils'
 import type { LoadingSize, LoadingColor, LoadingVariant } from '../types/loading'
 
 /**
@@ -443,7 +444,7 @@ export function createLoadingDelayGate(hooks?: {
 export function captureRegionFocus(region: HTMLElement | null): HTMLElement | null {
   if (!region) return null
   const active = region.ownerDocument.activeElement
-  if (active instanceof HTMLElement && region.contains(active)) return active
+  if (isHTMLElement(active) && region.contains(active)) return active
   return null
 }
 
@@ -454,11 +455,7 @@ export function restoreRegionFocus(
   if (!region || !remembered || !remembered.isConnected) return false
   const active = region.ownerDocument.activeElement
   if (active === remembered) return false
-  if (
-    active instanceof HTMLElement &&
-    active !== region.ownerDocument.body &&
-    !region.contains(active)
-  ) {
+  if (isHTMLElement(active) && active !== region.ownerDocument.body && !region.contains(active)) {
     return false
   }
   remembered.focus()

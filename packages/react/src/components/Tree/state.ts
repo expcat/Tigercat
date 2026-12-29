@@ -11,7 +11,6 @@ import {
   EMPTY_TREE_DATA,
   EMPTY_TREE_KEYS,
   applyTreeDrop,
-  applyTreeFilter,
   applyTreeKeyboard,
   createTreeKeyIdSet,
   decideAfterBranchLoad,
@@ -19,7 +18,9 @@ import {
   filterTreeNodes,
   formatTreeSelectNodeLabel,
   gateBranchLoad,
+  getAutoExpandKeys,
   getTreeLabels,
+  isTypeaheadCharacter,
   lookupTreeNode,
   mergeLoadedChildren,
   mergeTigerLocale,
@@ -53,8 +54,14 @@ import {
   type TreeNodeKey,
   type VirtualListHandle
 } from '@expcat/tigercat-core'
+import { resolveTreeFilterExpansion } from '../../../../core/src/internal/tree-filter'
+import {
+  hasTreeInlineDescendantFocus,
+  isTreeRowEventTarget
+} from '../../../../core/src/internal/tree-inline-controls'
 import { useTigerConfig } from '../tiger-config'
 import { useDrag } from '../../hooks/useDrag'
+import { isNodeOfAnyRealm } from '../../utils/node-realm'
 import type { TreeContext, TreeProps } from './types'
 
 function checkedKeysInput(
@@ -144,6 +151,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
   const dropPosRef = useRef<TreeDropPosition>('inside')
   const savedExpandRef = useRef<TreeNodeKey[] | null>(null)
   const loadGuardRef = useRef(createLoadGuard())
+  const inFlightLoadIdsRef = useRef(new Set<string>())
   const appliedChildrenRef = useRef(new Map<string, TreeNode[]>())
   const selectionAnchorRef = useRef<TreeNodeKey | null>(null)
   const typeaheadRef = useRef(createTypeaheadHighlight())
@@ -205,9 +213,16 @@ export function useTreeState(props: TreeProps): TreeContext & {
       appliedChildrenRef.current = new Map()
       setLoadingIds(new Set())
       loadGuardRef.current.invalidate()
+      inFlightLoadIdsRef.current.clear()
     }
   }
-  useEffect(() => () => loadGuardRef.current.invalidate(), [])
+  useEffect(
+    () => () => {
+      loadGuardRef.current.invalidate()
+      inFlightLoadIdsRef.current.clear()
+    },
+    []
+  )
 
   useEffect(() => {
     if (controlledExpandedKeys !== undefined) return
@@ -243,22 +258,29 @@ export function useTreeState(props: TreeProps): TreeContext & {
     [derivedTree, searchQuery, filterFn, filterMode]
   )
 
+  // Only the client commits expansion. Keep an empty search distinct from a search with no parents.
+  const autoExpandKeys = useMemo(
+    () =>
+      matchedKeys &&
+      (autoExpandParent && typeof document !== 'undefined'
+        ? getAutoExpandKeys(derivedTree, matchedKeys)
+        : EMPTY_TREE_KEYS),
+    [derivedTree, matchedKeys, autoExpandParent]
+  )
+
   useEffect(() => {
-    const result = applyTreeFilter({
-      treeData: derivedTree,
-      query: searchQuery,
-      filterFn,
-      filterMode,
-      autoExpandParent,
-      currentExpanded: computedExpanded,
-      savedExpanded: savedExpandRef.current
-    })
-    savedExpandRef.current = result.savedExpanded
-    if (sameKeyList(computedExpanded, result.nextExpandedKeys)) return
+    const [nextExpandedKeys, savedExpanded] = resolveTreeFilterExpansion(
+      uniqueTreeKeys,
+      computedExpanded,
+      savedExpandRef.current,
+      autoExpandKeys
+    )
+    savedExpandRef.current = savedExpanded
+    if (sameKeyList(computedExpanded, nextExpandedKeys)) return
     if (controlledExpandedKeys === undefined) {
-      setInternalExpanded(result.nextExpandedKeys)
+      setInternalExpanded(nextExpandedKeys)
     }
-    onExpandedKeysChange?.(result.nextExpandedKeys)
+    onExpandedKeysChange?.(nextExpandedKeys)
     if (controlledExpandedKeys !== undefined) warnControlledExpandedFilter(true)
   }, [
     derivedTree,
@@ -266,6 +288,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
     filterFn,
     filterMode,
     autoExpandParent,
+    autoExpandKeys,
     computedExpanded,
     controlledExpandedKeys,
     onExpandedKeysChange
@@ -279,7 +302,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
         selectedKeys: computedSelected,
         checkedState: computedChecked,
         matchedKeys,
-        loadingKeys: loadingIds,
+        loadingKeys: Array.from(loadingIds, parseTreeKeyId),
         checkable,
         selectable: selection.selectable,
         hasLoadData
@@ -289,7 +312,6 @@ export function useTreeState(props: TreeProps): TreeContext & {
       computedExpanded,
       computedSelected,
       computedChecked,
-      searchQuery,
       matchedKeys,
       loadingIds,
       checkable,
@@ -387,7 +409,9 @@ export function useTreeState(props: TreeProps): TreeContext & {
     (node: TreeNode, intent: 'select' | 'expand') => {
       if (!loadData || node.disabled) return
       const id = treeKeyId(node.key)
+      if (inFlightLoadIdsRef.current.has(id)) return
       const load = loadGuardRef.current.begin(id)
+      inFlightLoadIdsRef.current.add(id)
       const expanded = computedExpanded.some((key) => sameTreeKey(key, node.key))
       if (!expanded) {
         commitExpanded(nextTreeExpandedKeys(computedExpanded, node.key, true), node, true)
@@ -395,10 +419,12 @@ export function useTreeState(props: TreeProps): TreeContext & {
       setLoadingIds((prev) => new Set(prev).add(id))
       loadData(node)
         .then((children) => {
+          if (loadGuardRef.current.isCurrent(load)) inFlightLoadIdsRef.current.delete(id)
           completeLoadRef.current(node, children, load, intent)
         })
         .catch(() => {
           if (!loadGuardRef.current.isCurrent(load)) return
+          inFlightLoadIdsRef.current.delete(id)
           setLoadingIds((prev) => {
             const nextSet = new Set(prev)
             nextSet.delete(id)
@@ -422,7 +448,9 @@ export function useTreeState(props: TreeProps): TreeContext & {
           hasChildren: nodeHasChildren(node),
           hasLoadData,
           loaded: loadedIds.has(treeKeyId(node.key)),
-          loading: loadingIds.has(treeKeyId(node.key))
+          loading:
+            inFlightLoadIdsRef.current.has(treeKeyId(node.key)) ||
+            loadingIds.has(treeKeyId(node.key))
         })
         if (gate === 'reject') return
         if (gate === 'load') {
@@ -525,24 +553,26 @@ export function useTreeState(props: TreeProps): TreeContext & {
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent, nodeKey: TreeNodeKey) => {
-      const labels = view.visibleItems.map((item) => {
-        const entry = lookupTreeNode(view.index, item.key)
-        return typeof entry?.label === 'string' || typeof entry?.label === 'number'
-          ? String(entry.label)
-          : ''
-      })
-      const from = view.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
-      const hit = typeaheadRef.current.push(
-        event.key,
-        labels,
-        Math.max(0, from),
-        view.visibleItems.map((item) => Boolean(lookupTreeNode(view.index, item.key)?.disabled))
-      )
-      if (hit && hit.index >= 0) {
-        event.preventDefault()
-        event.stopPropagation()
-        setActiveKey(view.visibleItems[hit.index].key)
-        return
+      if (isTypeaheadCharacter(event.key, event)) {
+        const labels = view.visibleItems.map((item) => {
+          const entry = lookupTreeNode(view.index, item.key)
+          return typeof entry?.label === 'string' || typeof entry?.label === 'number'
+            ? String(entry.label)
+            : ''
+        })
+        const from = view.visibleItems.findIndex((item) => sameTreeKey(item.key, nodeKey))
+        const hit = typeaheadRef.current.push(
+          event.key,
+          labels,
+          Math.max(0, from),
+          view.visibleItems.map((item) => Boolean(lookupTreeNode(view.index, item.key)?.disabled))
+        )
+        if (hit && hit.index >= 0) {
+          event.preventDefault()
+          event.stopPropagation()
+          setActiveKey(view.visibleItems[hit.index].key)
+          return
+        }
       }
       const action = resolveTreeKeyboardAction({
         key: event.key,
@@ -567,7 +597,10 @@ export function useTreeState(props: TreeProps): TreeContext & {
         }
         const id = treeKeyId(patch.activeKey)
         requestAnimationFrame(() => {
-          requestAnimationFrame(() => itemRefs.current.get(id)?.focus())
+          requestAnimationFrame(() => {
+            const target = itemRefs.current.get(id)
+            if (!hasTreeInlineDescendantFocus(target)) target?.focus()
+          })
         })
       }
       if (patch.expandKey !== undefined) handleExpand(patch.expandKey)
@@ -580,7 +613,9 @@ export function useTreeState(props: TreeProps): TreeContext & {
               hasChildren: nodeHasChildren(node),
               hasLoadData,
               loaded: loadedIds.has(treeKeyId(node.key)),
-              loading: loadingIds.has(treeKeyId(node.key))
+              loading:
+                inFlightLoadIdsRef.current.has(treeKeyId(node.key)) ||
+                loadingIds.has(treeKeyId(node.key))
             })
           : 'ready'
         if (gate === 'reject') return
@@ -651,7 +686,10 @@ export function useTreeState(props: TreeProps): TreeContext & {
     const activeKeyChanged = !sameTreeKey(lastAlignedKeyRef.current, activeKey)
     lastAlignedKeyRef.current = activeKey
     if (!activeKeyChanged && !focusInsideTreeRef.current) return
-    const focus = () => itemRefs.current.get(treeKeyId(activeKey))?.focus()
+    const focus = () => {
+      const target = itemRefs.current.get(treeKeyId(activeKey))
+      if (!hasTreeInlineDescendantFocus(target)) target?.focus()
+    }
     focus()
     const frame = requestAnimationFrame(focus)
     return () => cancelAnimationFrame(frame)
@@ -667,8 +705,8 @@ export function useTreeState(props: TreeProps): TreeContext & {
     // swap) is transient; the tree still logically owns focus, keep the latch.
     // An explicit blur() on a connected row means the user left the tree.
     const target = event.target
-    if (target instanceof Node && !target.isConnected) return
-    if (next instanceof Node && event.currentTarget.contains(next)) return
+    if (isNodeOfAnyRealm(target) && !target.isConnected) return
+    if (isNodeOfAnyRealm(next) && event.currentTarget.contains(next)) return
     focusInsideTreeRef.current = false
   }, [])
 
@@ -735,7 +773,7 @@ export function useTreeState(props: TreeProps): TreeContext & {
     handleTreeFocusIn,
     handleTreeFocusOut,
     handleNodeClick: (node, event) => {
-      if (node.disabled) return
+      if (node.disabled || !isTreeRowEventTarget(event)) return
       setActiveKey(node.key)
       onNodeClick?.(node, event)
       const gate = gateBranchLoad({
@@ -744,7 +782,8 @@ export function useTreeState(props: TreeProps): TreeContext & {
         hasChildren: nodeHasChildren(node),
         hasLoadData,
         loaded: loadedIds.has(treeKeyId(node.key)),
-        loading: loadingIds.has(treeKeyId(node.key))
+        loading:
+          inFlightLoadIdsRef.current.has(treeKeyId(node.key)) || loadingIds.has(treeKeyId(node.key))
       })
       if (gate === 'reject') return
       if (gate === 'load') {

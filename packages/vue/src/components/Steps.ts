@@ -42,6 +42,7 @@ import {
   type TigerLocaleSteps
 } from '@expcat/tigercat-core'
 import { flattenElementVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 // Steps context key
@@ -325,7 +326,7 @@ export const StepsItem = defineComponent({
         'li',
         {
           class: itemClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           'aria-current': props.stepIndex === stepsContext.current ? 'step' : undefined,
           'aria-disabled': props.disabled || undefined,
           ...restAttrs
@@ -520,7 +521,7 @@ export const Steps = defineComponent({
         'ol',
         {
           class: containerClasses.value,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           role: 'list',
           'data-orientation': props.orientation,
           'data-tiger-step-size': getStepSizeDataValue(props.size, props.simple),

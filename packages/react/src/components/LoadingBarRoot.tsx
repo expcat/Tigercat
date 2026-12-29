@@ -1,4 +1,5 @@
 import { isBrowser, type LoadingBarApi, type LoadingBarOptions } from '@expcat/tigercat-core'
+import { loadingBarBridge } from '../internal/imperative-bridge'
 
 export type { LoadingBarOptions, LoadingBarProps } from '@expcat/tigercat-core'
 
@@ -41,6 +42,7 @@ function enqueue(command: LoadingBarCommand): void {
     applyCommand(resolvedApi, command)
     return
   }
+  if (command.type === 'clear' && !loadingBarModulePromise && pendingCommands.length === 0) return
 
   pendingCommands.push(command)
   void loadLoadingBarModule().then(({ LoadingBar }) => {
@@ -73,3 +75,5 @@ export const LoadingBar: LoadingBarApi = {
     enqueue({ type: 'clear' })
   }
 }
+
+loadingBarBridge.register(LoadingBar)

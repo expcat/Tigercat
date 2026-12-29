@@ -14,6 +14,15 @@ export interface DividerProps
   children?: React.ReactNode
 }
 
+function hasReactDividerLabel(node: React.ReactNode): boolean {
+  if (node == null || typeof node === 'boolean') return false
+  if (Array.isArray(node)) return node.some(hasReactDividerLabel)
+  if (React.isValidElement<{ children?: React.ReactNode }>(node) && node.type === React.Fragment) {
+    return hasReactDividerLabel(node.props.children)
+  }
+  return hasDividerLabel(node)
+}
+
 export const Divider = forwardRef<HTMLDivElement, DividerProps>(function Divider(
   {
     orientation = 'horizontal',
@@ -28,7 +37,7 @@ export const Divider = forwardRef<HTMLDivElement, DividerProps>(function Divider
   },
   ref
 ) {
-  const labeled = hasDividerLabel(children)
+  const labeled = hasReactDividerLabel(children)
   const classes = useMemo(() => {
     const base = getDividerClasses(orientation, lineStyle, spacing, labeled)
     return classNames(base, className)

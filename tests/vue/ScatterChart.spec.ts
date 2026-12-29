@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/vue'
+import { fireEvent, render, waitFor } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { ScatterChart } from '@expcat/tigercat-vue/ScatterChart'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { renderWithProps, expectNoA11yViolations } from '../utils'
@@ -78,16 +79,6 @@ describe('ScatterChart', () => {
       })
 
       expect(container.querySelector('circle')?.className).toContain('cursor-pointer')
-    })
-
-    it('renders legend when showLegend is true', () => {
-      const { container } = renderWithProps(ScatterChart, {
-        data: interactiveData,
-        showLegend: true,
-        ...defaultSize
-      })
-
-      expect(container.querySelector('[data-chart-legend="true"]')).toBeTruthy()
     })
   })
 
@@ -196,10 +187,73 @@ describe('ScatterChart', () => {
     )
     await fireEvent.click(view.container.querySelector('circle[data-point-index]')!)
     expect(view.emitted()['point-click']).toBeTruthy()
-    expect(view.container.querySelector('[aria-label="图表图例"]')).toBeTruthy()
+    expect(view.getByRole('list', { name: '图表图例' })).toHaveAttribute('aria-label', '图表图例')
     await fireEvent.mouseEnter(view.container.querySelector('circle[data-point-index]')!)
     expect(document.body.querySelector('[data-chart-tooltip]')?.textContent).toContain('第 1 个点')
   })
+  it('shares radial gradients by point color and restores solid fill without gradient', async () => {
+    const data = [
+      { x: 1, y: 2, color: '#6366f1' },
+      { x: 3, y: 4, color: 'var(--tiger-chart-2)' },
+      { x: 5, y: 6, color: '#6366f1' }
+    ]
+    const { container, rerender } = render(ScatterChart, {
+      props: { data, gradient: true, pointStyle: 'square', ...defaultSize }
+    })
+    const svg = container.querySelector('svg')!
+    expect(svg.querySelectorAll('defs > radialGradient')).toHaveLength(2)
+    const fills = Array.from(container.querySelectorAll('[data-point-index]')).map((n) =>
+      n.getAttribute('fill')
+    )
+    expect(fills[0]).toBe(fills[2])
+    expect(fills[0]).not.toBe(fills[1])
+    for (const fill of fills) {
+      const grad = svg.querySelector('#' + fill!.slice(5, -1))
+      expect(grad).not.toBeNull()
+      expect(grad!.querySelectorAll('stop')[1].getAttribute('stop-color')).toBe(
+        grad!.querySelectorAll('stop')[2].getAttribute('stop-color')
+      )
+    }
+    await rerender({ data, gradient: false, pointStyle: 'square', ...defaultSize })
+    expect(container.querySelectorAll('radialGradient')).toHaveLength(0)
+    expect(
+      Array.from(container.querySelectorAll('[data-point-index]')).map((n) =>
+        n.getAttribute('fill')
+      )
+    ).toEqual(['#6366f1', 'var(--tiger-chart-2)', '#6366f1'])
+  })
+
+  it('removes legend-hidden points from accessible buttons and restores them on toggle', async () => {
+    const user = userEvent.setup()
+    const { container } = renderWithProps(ScatterChart, {
+      data: [
+        { x: 10, y: 20, label: 'P1' },
+        { x: 30, y: 40, label: 'P2' }
+      ],
+      pointStyle: 'diamond',
+      showLegend: true,
+      hoverable: true,
+      selectable: true,
+      ...defaultSize
+    })
+    const legend = container.querySelectorAll('button[data-legend-item]')[0]
+    legend.focus()
+    await user.keyboard('{Enter}')
+
+    const firstMark = container.querySelector('[data-point-index="0"]')!
+    expect(firstMark).toHaveAttribute('aria-hidden', 'true')
+    expect(firstMark).not.toHaveAttribute('role')
+    expect(firstMark).not.toHaveAttribute('aria-label')
+    expect(firstMark).not.toHaveAttribute('tabindex')
+
+    await user.keyboard('{Enter}')
+    expect(firstMark).not.toHaveAttribute('aria-hidden')
+    expect(firstMark).toHaveAttribute('role', 'button')
+    expect(firstMark).toHaveAttribute('aria-label', 'P1')
+    await fireEvent.focus(firstMark)
+    expect(firstMark).toHaveAttribute('tabindex', '0')
+  })
+
   it('ignores hover and click on legend-hidden marks', async () => {
     const onHover = vi.fn()
     const onClick = vi.fn()

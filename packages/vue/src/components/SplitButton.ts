@@ -21,6 +21,7 @@ import {
   type FloatingPlacement
 } from '@expcat/tigercat-core'
 import { flattenSlotVNodes } from '../utils/flatten-vnodes'
+import { styleProp } from '../utils/style-prop'
 import { Button } from './Button'
 import { BUTTON_GROUP_INJECTION_KEY } from './ButtonGroup'
 import { useTigerConfig } from './tiger-config'
@@ -280,7 +281,7 @@ export const SplitButton = defineComponent({
             }),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           role: 'group',
           'data-split-button': ''
         },

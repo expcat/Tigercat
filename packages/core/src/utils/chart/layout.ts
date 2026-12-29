@@ -13,14 +13,10 @@ import type {
 } from '../../types/chart-cartesian'
 import { devWarn } from '../dev-warn'
 import { getChartElementOpacity } from '../chart-interaction'
-import {
-  clampBarWidth,
-  createAreaPath,
-  createLinePath,
-  ensureBarMinHeight,
-  getScatterPointPath
-} from './path'
-import { createLinearScale, createPointScale, getNumberExtent, scaleContainsValue } from './scale'
+import { isSVGElementOfAnyRealm } from '../node-realm'
+import { closeAreaPath } from './area-close'
+import { clampBarWidth, createLinePath, ensureBarMinHeight, getScatterPointPath } from './path'
+import { createLinearScale, createPointScale, getNumberExtent } from './scale'
 
 export const CHART_SURFACE_FILL = 'var(--tiger-surface)'
 export const SCATTER_MAX_PIXEL_RADIUS = 40
@@ -160,7 +156,7 @@ export function queryChartPointElement(
   const node = root.querySelector(
     `[data-series-key="${seriesKey}"][data-point-index="${pointIndex}"]`
   )
-  return node instanceof SVGElement ? node : null
+  return isSVGElementOfAnyRealm(node) ? node : null
 }
 
 export interface ChartPointRef {
@@ -280,10 +276,16 @@ function sortIndexedLineData(
   })
 }
 
+function createDomainLookup(xScale: ChartScale): Set<string> | null {
+  if (xScale.type === 'linear') return null
+  return new Set(xScale.domain.map(String))
+}
+
 function filterLineData(
   data: LineChartDatum[],
   xScale: ChartScale,
-  warnKey: string
+  warnKey: string,
+  domainLookup: Set<string> | null
 ): Array<{ datum: LineChartDatum; sourceIndex: number }> {
   const seen = new Set<string>()
   const result: Array<{ datum: LineChartDatum; sourceIndex: number }> = []
@@ -303,7 +305,7 @@ function filterLineData(
         devWarn(`${warnKey}.duplicateX`, `${warnKey} skipped a datum with a duplicate x`)
         continue
       }
-      if (!scaleContainsValue(xScale, datum.x)) {
+      if (domainLookup && !domainLookup.has(key)) {
         devWarn(
           `${warnKey}.unknownX`,
           `${warnKey} skipped a datum whose x is not in the scale domain`
@@ -361,6 +363,7 @@ export function layoutBarRects(
   }
   const groupSlot = new Map<string, number>()
   const bars: LaidOutBar[] = []
+  const domainLookup = createDomainLookup(xScale)
 
   data.forEach((item, index) => {
     if (!isFiniteNumber(item.y)) {
@@ -371,7 +374,7 @@ export function layoutBarRects(
       devWarn('BarChart.nonFiniteX', 'BarChart skipped a datum with a non-finite x')
       return
     }
-    if (xScale.type !== 'linear' && !scaleContainsValue(xScale, item.x)) {
+    if (domainLookup && !domainLookup.has(String(item.x))) {
       devWarn('BarChart.unknownX', 'BarChart skipped a datum whose x is not in the scale domain')
       return
     }
@@ -474,9 +477,10 @@ export function layoutLineSeries(
   options: LayoutLineSeriesOptions
 ): LaidOutLineSeries[] {
   if (chartScaleAreaEmpty(xScale, yScale)) return []
+  const domainLookup = createDomainLookup(xScale)
   return series.map((s, seriesIndex) => {
     const color = s.color ?? options.palette[seriesIndex % options.palette.length]
-    const data = filterLineData(s.data, xScale, 'LineChart')
+    const data = filterLineData(s.data, xScale, 'LineChart', domainLookup)
     const points = data.map(({ datum, sourceIndex }) => ({
       x: scaleX(xScale, datum.x),
       y: yScale.map(datum.y),
@@ -484,12 +488,14 @@ export function layoutLineSeries(
       pointIndex: sourceIndex
     }))
     const showArea = s.showArea ?? options.showArea
+    // The fill closes the same top edge as the stroke, so the curve is built once.
+    const linePath = createLinePath(points, options.curve)
     return {
       series: s,
       seriesIndex,
       color,
-      linePath: createLinePath(points, options.curve),
-      areaPath: showArea ? createAreaPath(points, yScale.map(0), options.curve) : '',
+      linePath,
+      areaPath: showArea ? closeAreaPath(points, yScale.map(0), linePath) : '',
       showArea,
       areaOpacity: showArea ? (s.areaOpacity ?? options.areaOpacity) : 0,
       points,
@@ -574,16 +580,21 @@ export function reverseSvgPath(path: string): string {
   return out.join(' ')
 }
 
+/**
+ * Join an existing top edge with the reversed bottom edge
+ */
+function closeStackedAreaPath(topPath: string, bottomPath: string): string {
+  if (!topPath || !bottomPath) return ''
+  const reversed = reverseSvgPath(bottomPath).replace(/^M/, 'L')
+  return `${topPath} ${reversed} Z`
+}
+
 export function createStackedAreaPath(
   topPoints: Array<{ x: number; y: number }>,
   bottomPoints: Array<{ x: number; y: number }>,
   curve: ChartCurveType
 ): string {
-  const topPath = createLinePath(topPoints, curve)
-  const bottomPath = createLinePath(bottomPoints, curve)
-  if (!topPath || !bottomPath) return ''
-  const reversed = reverseSvgPath(bottomPath).replace(/^M/, 'L')
-  return `${topPath} ${reversed} Z`
+  return closeStackedAreaPath(createLinePath(topPoints, curve), createLinePath(bottomPoints, curve))
 }
 
 export interface LaidOutAreaSeries extends LaidOutLineSeries {
@@ -605,6 +616,7 @@ export function layoutAreaSeries(
 ): LaidOutAreaSeries[] {
   if (chartScaleAreaEmpty(xScale, yScale)) return []
   const baseline = yScale.map(0)
+  const domainLookup = createDomainLookup(xScale)
   return series.map((s, seriesIndex) => {
     const color = s.color ?? options.palette[seriesIndex % options.palette.length]
     const fillColor = s.fillColor ?? color
@@ -636,18 +648,18 @@ export function layoutAreaSeries(
         }
       }
       points = interactivePoints
-      areaPath = createStackedAreaPath(topPoints, bottomPoints, options.curve)
       linePath = createLinePath(topPoints, options.curve)
+      areaPath = closeStackedAreaPath(linePath, createLinePath(bottomPoints, options.curve))
     } else {
-      const data = filterLineData(s.data, xScale, 'AreaChart')
+      const data = filterLineData(s.data, xScale, 'AreaChart', domainLookup)
       points = data.map(({ datum, sourceIndex }) => ({
         x: scaleX(xScale, datum.x),
         y: yScale.map(datum.y),
         datum,
         pointIndex: sourceIndex
       }))
-      areaPath = createAreaPath(points, baseline, options.curve)
       linePath = createLinePath(points, options.curve)
+      areaPath = closeAreaPath(points, baseline, linePath)
     }
 
     return {
@@ -740,11 +752,19 @@ export function layoutScatterPoints(
   options: LayoutScatterPointsOptions
 ): LaidOutScatterPoint[] {
   if (chartScaleAreaEmpty(xScale, yScale)) return []
-  const sizes = data
-    .map((item) => item.size)
-    .filter((size): size is number => isFiniteNumber(size) && size > 0)
+  let sizeMin = Infinity
+  let sizeMax = -Infinity
+  if (options.sizeScale) {
+    for (const item of data) {
+      const size = item.size
+      if (isFiniteNumber(size) && size > 0) {
+        if (size < sizeMin) sizeMin = size
+        if (size > sizeMax) sizeMax = size
+      }
+    }
+  }
   const domain: [number, number] | null =
-    options.sizeScale && sizes.length > 0 ? [Math.min(...sizes), Math.max(...sizes)] : null
+    options.sizeScale && sizeMin <= sizeMax ? [sizeMin, sizeMax] : null
 
   const points: LaidOutScatterPoint[] = []
   data.forEach((item, index) => {

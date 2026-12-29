@@ -401,6 +401,12 @@ export interface PaginationConfig {
   showQuickJumper?: boolean
 
   /**
+   * Ellipsis opens a page jump. The value is clamped with the quick jumper.
+   * @default false
+   */
+  ellipsisJump?: boolean
+
+  /**
    * Whether to show total count
    * @default true
    */
@@ -885,12 +891,12 @@ export interface TableProps<T = Record<string, unknown>> {
    */
   sorts?: { key: string; direction: 'asc' | 'desc' }[]
 
-  /** Controlled column widths in px, shared with measurement. */
+  /** Controlled px override column.width. Unspecified widths use the first measurement. */
   columnWidths?: Record<string, number>
 
   /**
-   * Card-mode row height in px. A positive number virtualizes the card list.
-   * Unmeasured or variable heights leave the window.
+   * Card-mode row height in px. Windows cards in their own scrollport. Uses measured
+   * stride and positive `virtualHeight`; invalid values or uneven heights render all cards.
    */
   cardItemHeight?: number
 

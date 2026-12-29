@@ -1,7 +1,6 @@
-import { forwardRef, useEffect, useImperativeHandle } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { icon20ViewBox } from '@expcat/tigercat-core/icons/picker'
 import {
-  TIME_PICKER_DESKTOP_QUERY,
   classNames,
   datePickerSheetScrimClasses,
   getInputClearButtonClasses,
@@ -14,6 +13,7 @@ import {
   timePickerRangeHeaderClasses
 } from '@expcat/tigercat-core'
 import { clockSolidIcon20PathD, closeSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { createTimePickerPanelFocus } from '../../../core/src/internal/timepicker-focus'
 import { renderOverlayPortal, useAnchoredOverlay, useFocusTrap } from '../utils/overlay'
 import { TimePickerDesktopColumns, TimePickerMobileSelects } from './TimePicker/render-panel'
 import { useTimePickerController } from './TimePicker/state'
@@ -44,6 +44,7 @@ function ChromeIcon({ path, className }: { path: string; className: string }) {
 export const TimePicker = forwardRef<TimePickerRef, TimePickerProps>(
   function TimePicker(props, ref) {
     const ctx = useTimePickerController(props)
+    const [panelFocus] = useState(createTimePickerPanelFocus)
     const overlay = useAnchoredOverlay({
       enabled: ctx.isOpen,
       referenceRef: ctx.inputWrapperRef,
@@ -72,27 +73,13 @@ export const TimePicker = forwardRef<TimePickerRef, TimePickerProps>(
     )
 
     useEffect(() => {
-      if (!ctx.isOpen) return
-      const panel = ctx.panelRef.current
-      if (!panel) return
-      const desktop =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia(TIME_PICKER_DESKTOP_QUERY).matches
-      if (desktop) {
-        const selected = panel.querySelector<HTMLElement>(
-          '[data-tiger-timepicker-unit="hour"][aria-selected="true"]'
-        )
-        const first = panel.querySelector<HTMLElement>(
-          '[data-tiger-timepicker-unit="hour"]:not([aria-disabled="true"])'
-        )
-        ;(selected ?? first)?.focus()
-        panel.querySelectorAll('[aria-selected="true"]').forEach((node) => {
-          ;(node as HTMLElement).scrollIntoView({ block: 'nearest' })
-        })
-        return
-      }
-      panel.querySelector('select')?.focus()
-    }, [ctx.isOpen, ctx.activePart, ctx.panelRef])
+      panelFocus.update(
+        ctx.isOpen ? ctx.activePart : null,
+        ctx.rootRef.current,
+        ctx.panelRef.current,
+        overlay.positioned
+      )
+    })
 
     const panel = ctx.isOpen ? (
       <>
@@ -170,7 +157,10 @@ export const TimePicker = forwardRef<TimePickerRef, TimePickerProps>(
         className={classNames(timePickerBaseClasses, props.className)}
         {...{ [ctx.chromeAttr]: '' }}
         onAnimationEnd={() => ctx.rootRef.current?.classList.remove(ctx.shakeClass)}
-        onBlur={ctx.handleFocusOut}>
+        onBlur={(event) => {
+          if (event.relatedTarget || !panelFocus.isMovingFrom(event.target))
+            ctx.handleFocusOut(event)
+        }}>
         <div ref={ctx.inputWrapperRef} className={ctx.wrapperClasses}>
           <input
             ref={ctx.inputRef}

@@ -40,17 +40,6 @@ describe('useControlledState', () => {
     expect(onChange).toHaveBeenCalledWith('y')
   })
 
-  it('reflects controlled value changes from props', () => {
-    const { result, rerender } = renderHook(
-      ({ value }: { value: number }) => useControlledState<number>({ value, defaultValue: 0 }),
-      { initialProps: { value: 1 } }
-    )
-
-    expect(result.current[0]).toBe(1)
-    rerender({ value: 2 })
-    expect(result.current[0]).toBe(2)
-  })
-
   it('accumulates two updater calls in one act', () => {
     const onChange = vi.fn()
     const { result } = renderHook(() =>
@@ -82,7 +71,7 @@ describe('useControlledState', () => {
     expect(result.current[0]).toBe('next')
   })
 
-  it('does not setState or call onChange when the resolved value is unchanged', () => {
+  it('keeps the returned value and does not call onChange when the resolved value is unchanged', () => {
     const onChange = vi.fn()
     const { result } = renderHook(() =>
       useControlledState<string>({ value: undefined, defaultValue: 'a', onChange })

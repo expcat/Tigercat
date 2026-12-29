@@ -4,13 +4,34 @@
 
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ScrollSpy } from '@expcat/tigercat-react/ScrollSpy'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import type { ScrollSpyItem } from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { expectNoA11yViolations } from '../utils/react'
 import { MockIntersectionObserver } from '../utils/mock-observers'
+
+const scrollLockCounts = vi.hoisted(() => ({ create: 0, dispose: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    createProgrammaticScrollLock: (
+      ...args: Parameters<typeof actual.createProgrammaticScrollLock>
+    ) => {
+      scrollLockCounts.create += 1
+      const inner = actual.createProgrammaticScrollLock(...args)
+      return {
+        ...inner,
+        dispose: () => {
+          scrollLockCounts.dispose += 1
+          inner.dispose()
+        }
+      }
+    }
+  }
+})
 
 const items: ScrollSpyItem[] = [
   { key: 'intro', href: '#intro', label: 'Intro' },
@@ -23,6 +44,25 @@ const items: ScrollSpyItem[] = [
   { key: 'disabled', href: '#disabled', label: 'Disabled', disabled: true }
 ]
 
+const makeEl = (tag: string, css: string) => {
+  const el = document.createElement(tag)
+  el.style.cssText = css
+  document.body.appendChild(el)
+  return el
+}
+const trackListeners = (target: EventTarget) => {
+  const add = vi.spyOn(target, 'addEventListener')
+  const remove = vi.spyOn(target, 'removeEventListener')
+  const count = (spy: typeof add, type: string) =>
+    spy.mock.calls.filter(([name]) => name === type).length
+  return {
+    net: (type: string) => count(add, type) - count(remove, type),
+    restore: () => {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  }
+}
 describe('ScrollSpy', () => {
   let scrollContainer: HTMLDivElement
 
@@ -89,6 +129,54 @@ describe('ScrollSpy', () => {
       expect(screen.getByText('API').closest('li')).toHaveAttribute('data-depth', '1')
     })
 
+    it('uses the first matched depth for duplicate keys while distinguishing key types', () => {
+      const duplicateItems: ScrollSpyItem[] = [
+        {
+          key: 'root',
+          href: '#intro',
+          label: 'Root',
+          children: [
+            {
+              key: 'dup',
+              href: '#usage',
+              label: 'First dup',
+              children: [
+                {
+                  key: 1,
+                  href: '#api',
+                  label: 'Num 1',
+                  children: [{ key: 1, href: '#dup-num', label: 'Dup num deep' }]
+                }
+              ]
+            },
+            { key: '1', href: '#str1-early', label: 'String 1 early' }
+          ]
+        },
+        {
+          key: 'second',
+          href: '#second',
+          label: 'Second',
+          children: [
+            { key: 'dup', href: '#dup-late', label: 'Second dup' },
+            { key: '1', href: '#str1-late', label: 'String 1 late' }
+          ]
+        }
+      ]
+      render(
+        <ScrollSpy items={duplicateItems} activeKey="dup" getContainer={() => scrollContainer} />
+      )
+
+      expect(screen.getByText('Root').closest('li')).toHaveAttribute('data-depth', '0')
+      expect(screen.getByText('First dup').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('Num 1').closest('li')).toHaveAttribute('data-depth', '2')
+      expect(screen.getByText('Dup num deep').closest('li')).toHaveAttribute('data-depth', '2')
+      expect(screen.getByText('String 1 early').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('Second').closest('li')).toHaveAttribute('data-depth', '0')
+      expect(screen.getByText('Second dup').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('String 1 late').closest('li')).toHaveAttribute('data-depth', '1')
+      expect(screen.getByText('First dup')).toHaveAttribute('aria-current', 'location')
+    })
+
     it('marks disabled items with aria-disabled', () => {
       renderScrollSpy()
       expect(screen.getByText('Disabled')).toHaveAttribute('aria-disabled', 'true')
@@ -116,6 +204,21 @@ describe('ScrollSpy', () => {
       const nav = screen.getByRole('navigation')
       expect(nav).toHaveAttribute('data-tiger-section-active', '#api')
       expect(nav).toHaveAttribute('data-tiger-section-behavior', 'smooth')
+    })
+
+    it('does not read getContainer for section attributes when activeKey re-renders', () => {
+      const getContainer = vi.fn(() => scrollContainer)
+      const { rerender } = render(
+        <ScrollSpy items={items} activeKey="intro" getContainer={getContainer} />
+      )
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-tiger-section-active', '#intro')
+
+      getContainer.mockClear()
+      rerender(<ScrollSpy items={items} activeKey="usage" getContainer={getContainer} />)
+
+      // Only the subscription containerKey resolves the container once; section attributes add none.
+      expect(getContainer).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-tiger-section-active', '#usage')
     })
 
     it('keeps a controlled disabled activeKey without notifying the parent', () => {
@@ -357,5 +460,96 @@ describe('ScrollSpy', () => {
       })
       expect(screen.getByText('Usage')).toHaveAttribute('aria-current', 'location')
     })
+  })
+
+  it('migrates on updates when a stable getContainer getter or ancestor overflow changes with stable items', async () => {
+    const outerA = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const outerB = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const bpOuter = makeEl('div', 'width:300px;height:200px;overflow-y:auto')
+    const stableItems: ScrollSpyItem[] = [{ key: 'intro', href: '#intro', label: 'Intro' }]
+    const bpHeading = document.createElement('h2')
+    bpHeading.id = 'rs317-bp-heading'
+    bpOuter.prepend(bpHeading)
+    const bpItems: ScrollSpyItem[] = [
+      { key: 'rs317-bp-heading', href: '#rs317-bp-heading', label: 'Bp' }
+    ]
+    let current = outerA
+    const stableGetter = () => current
+    const ta = trackListeners(outerA)
+    const tb = trackListeners(outerB)
+    const tbp = trackListeners(bpOuter)
+    const tw = trackListeners(window)
+    try {
+      const { rerender, unmount } = render(
+        <ScrollSpy items={stableItems} getContainer={stableGetter} />
+      )
+      await waitFor(() => expect(ta.net('scroll')).toBe(1))
+      await new Promise((r) => setTimeout(r, 20))
+      current = outerB
+      await new Promise((r) => setTimeout(r, 30))
+      expect(ta.net('scroll')).toBe(1)
+      expect(tb.net('scroll')).toBe(0)
+      rerender(<ScrollSpy items={stableItems} getContainer={stableGetter} className="tick-1" />)
+      expect(tb.net('scroll')).toBe(1)
+      expect(ta.net('scroll')).toBe(0)
+      unmount()
+      expect(tb.net('scroll')).toBe(0)
+
+      const mountHost = document.createElement('div')
+      bpOuter.appendChild(mountHost)
+      const bpRender = render(<ScrollSpy items={bpItems} />, { container: mountHost })
+      await waitFor(() => expect(tbp.net('scroll')).toBe(1))
+      await new Promise((r) => setTimeout(r, 20))
+      bpOuter.style.overflowY = 'visible'
+      await new Promise((r) => setTimeout(r, 30))
+      expect(tbp.net('scroll')).toBe(1)
+      bpRender.rerender(<ScrollSpy items={bpItems} className="bp-tick" />)
+      expect(tbp.net('scroll')).toBe(0)
+      expect(tw.net('scroll')).toBe(1)
+      bpRender.unmount()
+      expect(tw.net('scroll')).toBe(0)
+    } finally {
+      ta.restore()
+      tb.restore()
+      tbp.restore()
+      tw.restore()
+      bpHeading.remove()
+      outerA.remove()
+      outerB.remove()
+      bpOuter.remove()
+    }
+  })
+
+  it('creates the programmatic scroll lock once on demand across rerenders and disposes it on unmount', () => {
+    scrollLockCounts.create = 0
+    scrollLockCounts.dispose = 0
+    const getContainer = () => scrollContainer
+    const view = render(<ScrollSpy items={items} getContainer={getContainer} />)
+    expect(scrollLockCounts.create).toBe(0)
+    for (let i = 1; i <= 5; i++) {
+      view.rerender(
+        <ScrollSpy
+          items={items}
+          getContainer={getContainer}
+          activeKey={i % 2 ? 'intro' : 'usage'}
+        />
+      )
+    }
+    expect(scrollLockCounts.create).toBe(0)
+    fireEvent.click(screen.getByText('Usage'))
+    expect(scrollLockCounts.create).toBe(1)
+    for (let i = 6; i <= 10; i++) {
+      view.rerender(
+        <ScrollSpy
+          items={items}
+          getContainer={getContainer}
+          activeKey={i % 2 ? 'intro' : 'usage'}
+        />
+      )
+    }
+    expect(scrollLockCounts.create).toBe(1)
+    expect(scrollLockCounts.dispose).toBe(0)
+    view.unmount()
+    expect(scrollLockCounts.dispose).toBe(1)
   })
 })

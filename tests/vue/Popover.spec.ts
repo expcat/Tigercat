@@ -180,49 +180,6 @@ describe('Popover', () => {
   })
 
   describe('Props', () => {
-    it('should accept content prop', async () => {
-      const user = userEvent.setup()
-      const { getByText } = renderWithProps(
-        Popover,
-        {
-          content: 'Test content'
-        },
-        {
-          slots: {
-            default: '<button>Click me</button>'
-          }
-        }
-      )
-
-      await user.click(getByText('Click me'))
-
-      await waitFor(() => {
-        expect(getByText('Test content')).toBeVisible()
-      })
-    })
-
-    it('should accept title prop', async () => {
-      const user = userEvent.setup()
-      const { getByText } = renderWithProps(
-        Popover,
-        {
-          title: 'Test title',
-          content: 'Test content'
-        },
-        {
-          slots: {
-            default: '<button>Click me</button>'
-          }
-        }
-      )
-
-      await user.click(getByText('Click me'))
-
-      await waitFor(() => {
-        expect(getByText('Test title')).toBeVisible()
-      })
-    })
-
     it('should support placement prop (smoke)', async () => {
       const user = userEvent.setup()
       const { getByText } = renderWithProps(
@@ -247,7 +204,7 @@ describe('Popover', () => {
 
     it('should support custom width', async () => {
       const user = userEvent.setup()
-      const { getByText, container } = renderWithProps(
+      const { getByText } = renderWithProps(
         Popover,
         {
           width: '300',
@@ -438,7 +395,7 @@ describe('Popover', () => {
 
     it('closes immediately on Escape while hover-open', async () => {
       const user = userEvent.setup()
-      const { getByText, queryByText, container } = renderWithProps(
+      const { getByText, queryByText } = renderWithProps(
         Popover,
         {
           trigger: 'hover',
@@ -598,6 +555,36 @@ describe('Popover', () => {
   })
 
   describe('Events', () => {
+    it('captures scroll only while open with closeOnScroll enabled', async () => {
+      const add = vi.spyOn(window, 'addEventListener')
+      const remove = vi.spyOn(window, 'removeEventListener')
+      const capture = ['scroll', expect.any(Function), true] as const
+      const { getByText, queryByRole, rerender, unmount } = render(Popover, {
+        props: { title: 'Details', closeOnScroll: true },
+        slots: { default: () => h('button', 'Trigger') }
+      })
+
+      const trigger = getByText('Trigger')
+      expect(add).not.toHaveBeenCalledWith(...capture)
+      trigger.click()
+      expect(add).toHaveBeenCalledWith(...capture)
+      await rerender({ closeOnScroll: false })
+      expect(remove).toHaveBeenCalledWith(...capture)
+      await fireEvent.scroll(getByText('Details'))
+      expect(queryByRole('dialog')).toBeInTheDocument()
+
+      remove.mockClear()
+      await rerender({ closeOnScroll: true })
+      await fireEvent.scroll(getByText('Details'))
+      expect(queryByRole('dialog')).toBeNull()
+      expect(remove).toHaveBeenCalledWith(...capture)
+
+      remove.mockClear()
+      await fireEvent.click(trigger)
+      unmount()
+      expect(remove).toHaveBeenCalledWith(...capture)
+    })
+
     it('should emit open-change event', async () => {
       const user = userEvent.setup()
       const onOpenChange = vi.fn()

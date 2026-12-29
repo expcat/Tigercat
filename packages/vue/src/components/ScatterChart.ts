@@ -9,6 +9,8 @@ import {
   scatterPointTransitionClasses,
   SCATTER_ENTRANCE_CLASS,
   layoutScatterPoints,
+  getChartElementOpacity,
+  getScatterPointPath,
   scatterPointDisplayLabel,
   getCartesianChartShellClasses,
   chartMarkTabIndex,
@@ -37,6 +39,7 @@ import {
   type TigerLocale,
   type TigerLocaleChart
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { ChartAxis } from './ChartAxis'
 import { ChartCanvas } from './ChartCanvas'
 import { ChartGrid } from './ChartGrid'
@@ -58,6 +61,11 @@ export interface VueScatterChartProps extends CoreScatterChartProps {
 }
 
 export type ScatterChartProps = VueScatterChartProps
+
+interface ScatterGradientDef {
+  id: string
+  color: string
+}
 
 export const ScatterChart = defineComponent({
   name: 'TigerScatterChart',
@@ -239,8 +247,8 @@ export const ScatterChart = defineComponent({
         pointSize: props.pointSize,
         pointStyle: props.pointStyle,
         palette: palette.value,
-        activeIndex: activeIndex.value,
-        hoveredIndex: resolvedHoveredIndex.value,
+        activeIndex: null,
+        hoveredIndex: null,
         gradient: props.gradient,
         gradientPrefix,
         sizeScale: props.sizeScale,
@@ -249,6 +257,34 @@ export const ScatterChart = defineComponent({
         inactiveOpacity: props.inactiveOpacity
       })
     )
+
+    const pointGradients = computed(() => {
+      if (!props.gradient) return { defs: [], fills: new Map<number, string>() }
+      const byKey = new Map<string, ScatterGradientDef>()
+      const fills = new Map<number, string>()
+      for (const point of points.value) {
+        const key = JSON.stringify([
+          'radial',
+          '35%',
+          '35%',
+          '65%',
+          'objectBoundingBox',
+          'pad',
+          [
+            ['0%', CHART_SURFACE_FILL, 0.5],
+            ['50%', point.color, 0.95],
+            ['100%', point.color, 1]
+          ]
+        ])
+        let def = byKey.get(key)
+        if (!def) {
+          def = { id: `${gradientPrefix}-g${byKey.size}`, color: point.color }
+          byKey.set(key, def)
+        }
+        fills.set(point.index, `url(#${def.id})`)
+      }
+      return { defs: Array.from(byKey.values()), fills }
+    })
 
     const legendItems = computed<ChartLegendItem[]>(() =>
       buildChartLegendItems({
@@ -293,11 +329,12 @@ export const ScatterChart = defineComponent({
         ? h(
             'defs',
             null,
-            points.value.map((point) =>
+            pointGradients.value.defs.map((def) =>
               h(
                 'radialGradient',
                 {
-                  id: `${gradientPrefix}-${point.index}`,
+                  id: def.id,
+                  key: def.id,
                   cx: '35%',
                   cy: '35%',
                   r: '65%'
@@ -310,12 +347,12 @@ export const ScatterChart = defineComponent({
                   }),
                   h('stop', {
                     offset: '50%',
-                    'stop-color': point.color,
+                    'stop-color': def.color,
                     'stop-opacity': '0.95'
                   }),
                   h('stop', {
                     offset: '100%',
-                    'stop-color': point.color,
+                    'stop-color': def.color,
                     'stop-opacity': '1'
                   })
                 ]
@@ -324,6 +361,7 @@ export const ScatterChart = defineComponent({
           )
         : null
 
+      const ariaLabel = attrs['aria-label']
       const chart = h(
         ChartCanvas,
         {
@@ -333,7 +371,9 @@ export const ScatterChart = defineComponent({
           responsive: props.responsive,
           title: props.title,
           desc: props.desc,
-          'aria-label': props.title ? undefined : labels.value.scatterChartAriaLabel,
+          'aria-label':
+            (typeof ariaLabel === 'string' && ariaLabel) ||
+            (props.title ? undefined : labels.value.scatterChartAriaLabel),
           onResolvedSizeChange
         },
         {
@@ -385,7 +425,20 @@ export const ScatterChart = defineComponent({
                         props.hoverable ||
                         props.selectable ||
                         typeof props.onPointClick === 'function'
-                      const filterStyle = point.isHovered ? getScatterHoverShadow() : undefined
+                      const pointInteractive = !hidden && interactive
+                      const isHovered = point.index === resolvedHoveredIndex.value
+                      const r = isHovered ? point.r + 2 : point.r
+                      const d =
+                        isHovered && props.pointStyle !== 'circle'
+                          ? getScatterPointPath(props.pointStyle, r)
+                          : point.d
+                      const opacity =
+                        props.pointOpacity ??
+                        getChartElementOpacity(point.index, activeIndex.value, {
+                          activeOpacity: props.activeOpacity,
+                          inactiveOpacity: props.inactiveOpacity
+                        })
+                      const filterStyle = isHovered ? getScatterHoverShadow() : undefined
                       const animDelay =
                         props.animated && mounted.value && !hidden
                           ? `${Math.min(visualIndex * SCATTER_ENTRANCE_STAGGER_MS, SCATTER_ENTRANCE_STAGGER_MAX_MS)}ms`
@@ -397,8 +450,10 @@ export const ScatterChart = defineComponent({
                       }
 
                       const shared = {
-                        fill: point.fill,
-                        opacity: hidden ? 0 : point.opacity,
+                        fill: props.gradient
+                          ? pointGradients.value.fills.get(point.index)
+                          : point.fill,
+                        opacity: hidden ? 0 : opacity,
                         'pointer-events': hidden ? 'none' : undefined,
                         stroke: props.pointBorderColor,
                         'stroke-width': props.pointBorderWidth,
@@ -407,14 +462,14 @@ export const ScatterChart = defineComponent({
                           animDelay && SCATTER_ENTRANCE_CLASS,
                           interactive && 'cursor-pointer'
                         ),
-                        style: styleStr || undefined,
+                        ...styleProp(styleStr || undefined),
                         tabindex:
                           interactive && !hidden
                             ? chartMarkTabIndex(point.index, rovingIndex, visibleIndexes)
                             : undefined,
-                        role: interactive ? 'button' : undefined,
-                        'aria-hidden': interactive ? undefined : true,
-                        'aria-label': interactive
+                        role: pointInteractive ? 'button' : undefined,
+                        'aria-hidden': pointInteractive ? undefined : true,
+                        'aria-label': pointInteractive
                           ? (point.datum.label ??
                             formatChartTemplate(labels.value.pointAriaLabel, {
                               index: point.index + 1,
@@ -450,7 +505,7 @@ export const ScatterChart = defineComponent({
                           key: `point-${point.index}`,
                           cx: point.cx,
                           cy: point.cy,
-                          r: point.r,
+                          r,
                           ...shared
                         })
                       }
@@ -462,7 +517,7 @@ export const ScatterChart = defineComponent({
                           transform: `translate(${point.cx},${point.cy})`
                         },
                         h('path', {
-                          d: point.d,
+                          d,
                           ...shared
                         })
                       )

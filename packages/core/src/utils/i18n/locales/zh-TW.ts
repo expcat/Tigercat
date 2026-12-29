@@ -922,5 +922,3 @@ export const zhTW: TigerLocale = {
     collapse: '收合'
   }
 }
-
-export default zhTW

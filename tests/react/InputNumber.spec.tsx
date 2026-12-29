@@ -74,26 +74,62 @@ describe('InputNumber (React)', () => {
       await userEvent.click(stepButton(label))
       expect(onChange).toHaveBeenCalledWith(expected)
     })
-    it('keeps the controlled display when the parent rejects a step', async () => {
+    it('can step an edit away from a committed bound even if the parent rejects it', async () => {
       const onChange = vi.fn()
-      const { container } = render(<InputNumber value={5} onChange={onChange} />)
-      await userEvent.click(stepButton('Increase'))
-      expect(onChange).toHaveBeenCalledWith(6)
-      expect(getInput(container)).toHaveValue('5')
+      const { container } = render(<InputNumber value={50} max={50} onChange={onChange} />)
+      const input = getInput(container)
+      const increase = stepButton('Increase')
+      expect(increase).toBeDisabled()
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: '42' } })
+      expect(increase).toBeEnabled()
+      await userEvent.click(increase)
+      expect(onChange.mock.calls).toEqual([[43]])
+      expect(input).toHaveValue('50')
+      expect(increase).toBeDisabled()
     })
-    it('repeats increment while the Increase button is held', () => {
+    it.each([
+      [5, '$ 50', [], '$ 50'],
+      [50, '$ 42', [[43]], '43']
+    ])(
+      'checks a custom draft at pointerdown with a committed value of %i',
+      (start, draft, changes, display) => {
+        const parser = vi.fn((text: string) => Number(text.slice(2)))
+        const onChange = vi.fn()
+        const { container } = render(
+          <InputNumber defaultValue={start} max={50} parser={parser} onChange={onChange} />
+        )
+        const input = getInput(container)
+        const increase = stepButton('Increase')
+        fireEvent.focus(input)
+        fireEvent.change(input, { target: { value: draft } })
+        expect(increase).toBeEnabled()
+        expect(parser).not.toHaveBeenCalled()
+        fireEvent.pointerDown(increase)
+        fireEvent.pointerUp(increase)
+        fireEvent.click(increase)
+        expect(parser.mock.calls).toEqual([[draft]])
+        expect(onChange.mock.calls).toEqual(changes)
+        expect(input).toHaveValue(display)
+      }
+    )
+    it('repeats from the edited value and skips the click after release', () => {
       vi.useFakeTimers()
       try {
         const onChange = vi.fn()
-        render(<InputNumber defaultValue={0} onChange={onChange} />)
+        const { container } = render(<InputNumber defaultValue={0} onChange={onChange} />)
+        const input = getInput(container)
+        fireEvent.focus(input)
+        fireEvent.change(input, { target: { value: '42' } })
         const increase = stepButton('Increase')
         fireEvent.pointerDown(increase)
-        expect(onChange).toHaveBeenCalledWith(1)
+        expect(onChange.mock.calls).toEqual([[43]])
         act(() => vi.advanceTimersByTime(450))
-        expect(onChange.mock.calls.map(([value]) => value)).toEqual([1, 2, 3])
+        expect(onChange.mock.calls).toEqual([[43], [44], [45]])
         fireEvent.pointerUp(increase)
+        fireEvent.click(increase)
         act(() => vi.advanceTimersByTime(200))
-        expect(onChange.mock.calls.map(([value]) => value)).toEqual([1, 2, 3])
+        expect(onChange.mock.calls).toEqual([[43], [44], [45]])
       } finally {
         vi.useRealTimers()
       }
@@ -102,13 +138,30 @@ describe('InputNumber (React)', () => {
 
   describe('Keyboard', () => {
     it.each([
-      ['ArrowUp', 6],
-      ['ArrowDown', 4]
-    ])('%s adjusts the value', (key, expected) => {
+      ['ArrowUp', 43],
+      ['ArrowDown', 41]
+    ])('%s steps an uncommitted edit once', (key, expected) => {
       const onChange = vi.fn()
       const { container } = render(<InputNumber defaultValue={5} onChange={onChange} />)
-      fireEvent.keyDown(getInput(container), { key })
-      expect(onChange).toHaveBeenCalledWith(expected)
+      const input = getInput(container)
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: '42' } })
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.keyDown(input, { key })
+      expect(onChange.mock.calls).toEqual([[expected]])
+      expect(input).toHaveValue(String(expected))
+    })
+
+    it('steps the committed value when the edit is empty or incomplete', () => {
+      const onChange = vi.fn()
+      const { container } = render(<InputNumber value={5} onChange={onChange} />)
+      const input = getInput(container)
+      fireEvent.focus(input)
+      for (const value of ['', '-', '.']) {
+        fireEvent.change(input, { target: { value } })
+        fireEvent.keyDown(input, { key: 'ArrowUp' })
+      }
+      expect(onChange.mock.calls).toEqual([[6], [6], [6]])
     })
 
     it('ignores the keyboard when keyboard=false', () => {
@@ -223,30 +276,29 @@ describe('InputNumber (React)', () => {
       expect(onChange).toHaveBeenCalledWith(0.2)
     })
 
-    it('keeps the editing buffer unformatted while focused after a step', async () => {
+    it('parses and formats a numeric edit when stepping and blurring', () => {
       const onChange = vi.fn()
       const formatter = (val: number | undefined) => (val !== undefined ? `$ ${val}` : '')
-      const { container } = render(
-        <InputNumber
-          defaultValue={1000}
-          step={1}
-          formatter={formatter}
-          parser={(s) => {
-            const n = Number(s.replace(/[^0-9.-]/g, ''))
-            return Number.isNaN(n) ? null : n
-          }}
-          onChange={onChange}
-        />
-      )
+      const parser = vi.fn((text: string) => Number(text.replace(/^\$ /, '')))
+      const props = { defaultValue: 1000, step: 1, formatter, parser, onChange }
+      const { container, rerender } = render(<InputNumber {...props} />)
       const input = getInput(container)
       expect(input.value).toBe('$ 1000')
       fireEvent.focus(input)
       expect(input.value).toBe('1000')
+      fireEvent.change(input, { target: { value: '$ 4' } })
+      fireEvent.change(input, { target: { value: '$ 42' } })
+      rerender(<InputNumber {...props} placeholder="Quantity" />)
+      fireEvent.keyDown(input, { key: 'ArrowLeft' })
+      expect(parser).not.toHaveBeenCalled()
       fireEvent.keyDown(input, { key: 'ArrowUp' })
-      expect(onChange).toHaveBeenCalledWith(1001)
-      expect(input.value).toBe('1001')
+      expect(parser.mock.calls).toEqual([['$ 42']])
+      expect(onChange.mock.calls).toEqual([[43]])
+      expect(input.value).toBe('43')
       fireEvent.blur(input)
-      expect(input.value).toBe('$ 1001')
+      expect(parser.mock.calls).toEqual([['$ 42'], ['43']])
+      expect(input.value).toBe('$ 43')
+      expect(onChange.mock.calls).toEqual([[43]])
     })
 
     it('moves Home/End to min/max', () => {

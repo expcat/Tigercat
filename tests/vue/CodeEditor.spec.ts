@@ -3,9 +3,10 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { render, fireEvent } from '@testing-library/vue'
 import { CodeEditor } from '@expcat/tigercat-vue/CodeEditor'
+import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { expectNoA11yViolationsIsolated } from '../utils'
 
@@ -127,6 +128,65 @@ describe('CodeEditor', () => {
       const textarea = container.querySelector('textarea')!
       await fireEvent.keyDown(textarea, { key: 'Tab' })
       expect(emitted()['update:modelValue']).toBeUndefined()
+    })
+
+    it('runs bind find, bracket match and Replace All on the FormItem field value', async () => {
+      const formModel = ref({ snippet: 'foo(bar) + foo(baz)' })
+      const onFormUpdate = vi.fn((next: { snippet: string }) => {
+        formModel.value = next
+      })
+      const onUpdateModelValue = vi.fn()
+      const onChange = vi.fn()
+      const Host = defineComponent({
+        setup() {
+          return () =>
+            h(Form, { modelValue: formModel.value, 'onUpdate:modelValue': onFormUpdate }, () =>
+              h(
+                FormItem,
+                { name: 'snippet', label: 'Snippet', required: true, extra: 'Code hint' },
+                () =>
+                  h(CodeEditor, {
+                    bind: { query: 'foo', replacement: 'bar', caret: 3 },
+                    'onUpdate:modelValue': onUpdateModelValue,
+                    onChange
+                  })
+              )
+            )
+        }
+      })
+      const { container, getByRole, getByText } = render(Host)
+      const textarea = container.querySelector('textarea') as HTMLTextAreaElement
+      const matchPositions = () =>
+        Array.from(container.querySelectorAll('[data-code-match]')).map((node) =>
+          node.getAttribute('data-code-match')
+        )
+      const bracket = () => container.querySelector('[data-bracket]')?.getAttribute('data-bracket')
+
+      expect(textarea.value).toBe('foo(bar) + foo(baz)')
+      const initialMatches = matchPositions()
+      const initialBracket = bracket()
+      const label = container.querySelector('label') as HTMLLabelElement
+      expect(textarea.getAttribute('name')).toBe('snippet')
+      expect(textarea.id).toBe(label.getAttribute('for'))
+      expect(textarea.getAttribute('aria-labelledby')).toBe(label.id)
+      const describedByIds = (textarea.getAttribute('aria-describedby') ?? '').split(' ')
+      const extraId = getByText('Code hint').id
+      expect(extraId).toBeTruthy()
+      expect(describedByIds).toContain(extraId)
+
+      await fireEvent.click(getByRole('button', { name: 'Replace all' }))
+
+      expect(textarea).toHaveValue('bar(bar) + bar(baz)')
+      expect(formModel.value.snippet).toBe('bar(bar) + bar(baz)')
+      expect(initialMatches).toEqual(['0', '11'])
+      expect(initialBracket).toBe('3-7')
+      expect(matchPositions()).toEqual([])
+      expect(bracket()).toBe('3-7')
+      expect(onUpdateModelValue).toHaveBeenCalledTimes(1)
+      expect(onUpdateModelValue).toHaveBeenLastCalledWith('bar(bar) + bar(baz)')
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenLastCalledWith('bar(bar) + bar(baz)')
+      expect(onFormUpdate).toHaveBeenLastCalledWith({ snippet: 'bar(bar) + bar(baz)' })
     })
   })
 

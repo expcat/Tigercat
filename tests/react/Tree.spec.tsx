@@ -5,10 +5,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import * as TigerCore from '@expcat/tigercat-core'
 import type { TreeNode, TreeNodeKey } from '@expcat/tigercat-core'
 import { Tree } from '@expcat/tigercat-react/Tree'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
-import { expectNoA11yViolations } from '../utils/react'
+import { axe, expectNoA11yViolations } from '../utils/react'
+import { installFrameScheduler } from '../utils/frame-scheduler'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import React from 'react'
@@ -54,6 +56,27 @@ describe('Tree', () => {
 
     await act(async () => resolveLoad([{ key: 'leaf', label: 'Loaded leaf', isLeaf: true }]))
     expect(getByRole('treeitem', { name: 'Loaded leaf' })).toBeInTheDocument()
+  })
+
+  it('reuses matches across controlled expansion and restores the pre-search keys', () => {
+    const filterFn = vi.fn((query: string, node: TreeNode) => node.label.includes(query))
+    const onExpandedKeysChange = vi.fn()
+    const props = {
+      treeData: sampleTreeData,
+      searchValue: 'Child 1-1',
+      filterFn,
+      onExpandedKeysChange
+    }
+    const { rerender } = render(<Tree {...props} expandedKeys={['2']} />)
+    expect(filterFn).toHaveBeenCalledTimes(5)
+    expect(onExpandedKeysChange).toHaveBeenCalledWith(['2', '1'])
+    expect(screen.queryByText('Child 1-1')).not.toBeInTheDocument()
+
+    rerender(<Tree {...props} expandedKeys={['2', '1']} />)
+    expect(screen.getByText('Child 1-1')).toBeInTheDocument()
+    expect(filterFn).toHaveBeenCalledTimes(5)
+    rerender(<Tree {...props} expandedKeys={['2', '1']} searchValue="" />)
+    expect(onExpandedKeysChange.mock.calls).toEqual([[['2', '1']], [['2']]])
   })
 
   describe('Rendering', () => {
@@ -351,6 +374,345 @@ describe('Tree', () => {
         expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Melon' }))
       )
     })
+
+    it('matches a two-character prefix and prefixes revealed after an initial miss', async () => {
+      const user = userEvent.setup()
+      const staticView = render(
+        <Tree
+          treeData={[
+            { key: 'al', label: 'Almond' },
+            { key: 'ap', label: 'Apricot' },
+            { key: 'av', label: 'Avocado' }
+          ]}
+        />
+      )
+      act(() => {
+        screen.getByRole('treeitem', { name: 'Almond' }).focus()
+      })
+      await user.keyboard('ap')
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Apricot' }))
+      )
+      staticView.unmount()
+
+      const treeData = [
+        { key: 'base', label: 'Base' },
+        { key: 'branch', label: 'Branch', children: [{ key: 'apple', label: 'Apple' }] }
+      ]
+      const { rerender } = render(<Tree treeData={treeData} expandedKeys={[]} />)
+      act(() => {
+        screen.getByRole('treeitem', { name: 'Base' }).focus()
+      })
+      await user.keyboard('a')
+      expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Base' }))
+
+      rerender(<Tree treeData={treeData} expandedKeys={['branch']} />)
+      await user.keyboard('p')
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Apple' }))
+      )
+    })
+
+    it('enters typeahead once for an unmatched key and leaves default uncancelled', () => {
+      const pushed: string[] = []
+      const originalCreate = TigerCore.createTypeaheadHighlight
+      const spy = vi.spyOn(TigerCore, 'createTypeaheadHighlight').mockImplementation((timeout) => {
+        const instance = originalCreate(timeout)
+        return {
+          ...instance,
+          push(character, labels, fromIndex, disabled, now) {
+            pushed.push(character)
+            return instance.push(character, labels, fromIndex, disabled, now)
+          }
+        }
+      })
+      try {
+        const outerKeyDown = vi.fn()
+        render(
+          <div onKeyDown={outerKeyDown}>
+            <Tree
+              treeData={[
+                { key: 'b', label: 'Banana' },
+                { key: 'c', label: 'Cherry' }
+              ]}
+            />
+          </div>
+        )
+        const banana = screen.getByRole('treeitem', { name: 'Banana' })
+        act(() => {
+          banana.focus()
+        })
+        pushed.length = 0
+        const notPrevented = fireEvent.keyDown(banana, { key: 'z' })
+        expect(notPrevented).toBe(true)
+        expect(outerKeyDown).toHaveBeenCalledTimes(1)
+        expect(pushed).toEqual(['z'])
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('ignores Ctrl/Alt/Meta typeahead characters while keeping Shift and plain letters', async () => {
+      const pushed: string[] = []
+      const originalCreate = TigerCore.createTypeaheadHighlight
+      const spy = vi.spyOn(TigerCore, 'createTypeaheadHighlight').mockImplementation((timeout) => {
+        const instance = originalCreate(timeout)
+        return {
+          ...instance,
+          push(character, labels, fromIndex, disabled, now) {
+            pushed.push(character)
+            return instance.push(character, labels, fromIndex, disabled, now)
+          }
+        }
+      })
+      try {
+        const windowKeyDown = vi.fn()
+        window.addEventListener('keydown', windowKeyDown)
+        render(
+          <Tree
+            treeData={[
+              { key: 'alpha', label: 'Alpha' },
+              { key: 'beta', label: 'Beta' }
+            ]}
+          />
+        )
+        const alpha = screen.getByRole('treeitem', { name: 'Alpha' })
+        const beta = screen.getByRole('treeitem', { name: 'Beta' })
+        try {
+          act(() => alpha.focus())
+          for (const modifier of ['ctrlKey', 'altKey', 'metaKey'] as const) {
+            pushed.length = 0
+            const notPrevented = fireEvent.keyDown(alpha, {
+              key: 'b',
+              [modifier]: true
+            })
+            expect(notPrevented).toBe(true)
+            expect(pushed).toEqual([])
+            expect(document.activeElement).toBe(alpha)
+          }
+          expect(windowKeyDown).toHaveBeenCalledTimes(3)
+
+          fireEvent.keyDown(alpha, { key: 'b', shiftKey: true })
+          await waitFor(() => expect(document.activeElement).toBe(beta))
+
+          windowKeyDown.mockClear()
+          fireEvent.keyDown(beta, { key: 'a', ctrlKey: true })
+          expect(windowKeyDown).toHaveBeenCalledTimes(1)
+          fireEvent.keyDown(alpha, { key: 'b' })
+          await waitFor(() => expect(document.activeElement).toBe(beta))
+        } finally {
+          window.removeEventListener('keydown', windowKeyDown)
+        }
+      } finally {
+        spy.mockRestore()
+      }
+    })
+
+    it('leaves ARIA custom controls and contenteditable alone while keeping row keys working', async () => {
+      const customControls: Array<[string, Record<string, unknown>]> = [
+        ['div', { role: 'button', tabIndex: 0 }],
+        ['div', { role: 'checkbox', tabIndex: 0, 'aria-checked': 'false' }],
+        ['span', { role: 'switch', tabIndex: 0, 'aria-checked': 'false' }],
+        ['span', { role: 'link', tabIndex: 0 }],
+        ['div', { role: 'option', tabIndex: 0 }],
+        ['div', { role: 'tab', tabIndex: 0 }],
+        ['div', { role: 'menuitem', tabIndex: 0 }],
+        ['div', { role: 'slider', tabIndex: 0 }],
+        ['div', { role: 'combobox', tabIndex: 0 }],
+        ['div', { contentEditable: true, 'data-ce': 'true' }],
+        ['summary', {}]
+      ]
+      const icon = React.createElement(
+        'div',
+        {},
+        customControls.map(([tag, props], index) =>
+          React.createElement(
+            tag,
+            { key: index, ...props, 'data-custom': String(index) },
+            props.contentEditable ? undefined : `C${index}`
+          )
+        )
+      )
+      const onSelect = vi.fn()
+      const onCheck = vi.fn()
+      render(
+        <Tree
+          treeData={[
+            { key: 'r1', label: 'Alpha', icon, children: [{ key: 'c1', label: 'ChildOne' }] },
+            { key: 'r2', label: 'Beta' },
+            { key: 'z1', label: 'Zebra' }
+          ]}
+          selectable
+          checkable
+          onSelect={onSelect}
+          onCheck={onCheck}
+        />
+      )
+      const row1 = screen.getByRole('treeitem', { name: /Alpha/ })
+      const press = (el: HTMLElement, key: string): boolean => {
+        el.focus()
+        return fireEvent.keyDown(el, { key })
+      }
+
+      for (let index = 0; index < customControls.length; index++) {
+        const control = row1.querySelector(`[data-custom="${index}"]`) as HTMLElement
+        for (const key of ['ArrowDown', 'z', 'Enter', ' ']) {
+          expect(press(control, key)).toBe(true)
+          await waitFor(() => expect(document.activeElement).toBe(control))
+        }
+      }
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(onCheck).not.toHaveBeenCalled()
+      expect(row1).toHaveAttribute('aria-checked', 'false')
+
+      const expandBtn = row1.querySelector('button[aria-hidden="true"]') as HTMLElement
+      expect(press(expandBtn.querySelector('svg') as HTMLElement, 'ArrowRight')).toBe(false)
+      await waitFor(() => expect(row1).toHaveAttribute('aria-expanded', 'true'))
+
+      expect(press(row1, 'ArrowDown')).toBe(false)
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'ChildOne' }))
+      )
+      expect(press(row1, 'Enter')).toBe(false)
+      await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1))
+      expect(press(row1, ' ')).toBe(false)
+      await waitFor(() => expect(onCheck).toHaveBeenCalledTimes(1))
+      expect(press(row1, 'z')).toBe(false)
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Zebra' }))
+      )
+    })
+
+    it('keeps focus on inline input and button across frames and updates while row keys still work', async () => {
+      const renderTree = (className: string, itemHeight = 32) => (
+        <Tree
+          className={className}
+          itemHeight={itemHeight}
+          treeData={[
+            { key: 'r1', label: 'Alpha' },
+            {
+              key: 'r2',
+              label: 'Beta',
+              icon: (
+                <>
+                  <input aria-label="inline-name" />
+                  <button type="button" aria-label="inline-action">
+                    Act
+                  </button>
+                </>
+              )
+            },
+            { key: 'r3', label: 'Gamma' }
+          ]}
+        />
+      )
+      const { container, getByLabelText, rerender } = render(renderTree('initial'))
+      const rows = () =>
+        Array.from(container.querySelectorAll('[role="treeitem"]')) as HTMLElement[]
+      const input = getByLabelText('inline-name') as HTMLInputElement
+      const button = getByLabelText('inline-action') as HTMLButtonElement
+      const twoFrames = () =>
+        act(
+          () =>
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+            )
+        )
+
+      await act(async () => {
+        rows()[0].focus()
+      })
+      expect(document.activeElement).toBe(rows()[0])
+
+      await act(async () => {
+        input.focus()
+      })
+      expect(document.activeElement).toBe(input)
+      await twoFrames()
+      expect(document.activeElement).toBe(input)
+
+      await act(async () => {
+        rerender(renderTree('updated', 40))
+      })
+      await twoFrames()
+      expect(document.activeElement).toBe(input)
+
+      expect(fireEvent.keyDown(input, { key: 'ArrowDown' })).toBe(true)
+      await twoFrames()
+      expect(document.activeElement).toBe(input)
+
+      await act(async () => {
+        button.focus()
+      })
+      await twoFrames()
+      expect(document.activeElement).toBe(button)
+
+      await act(async () => {
+        rows()[0].focus()
+      })
+      fireEvent.keyDown(rows()[0], { key: 'ArrowDown' })
+      await twoFrames()
+      expect(document.activeElement).toBe(rows()[1])
+      expect(rows()[1]).toHaveAttribute('tabindex', '0')
+      expect(rows()[0]).toHaveAttribute('tabindex', '-1')
+
+      fireEvent.keyDown(rows()[1], { key: 'End' })
+      await twoFrames()
+      expect(document.activeElement).toBe(rows()[2])
+
+      fireEvent.keyDown(rows()[2], { key: 'Home' })
+      await twoFrames()
+      expect(document.activeElement).toBe(rows()[0])
+    })
+
+    it('protects inline focus landing between queued frames and falls back after unmount', async () => {
+      const frames = installFrameScheduler()
+      try {
+        const withSpan = [
+          { key: 'r1', label: 'Alpha' },
+          { key: 'r2', label: 'Beta', icon: <span tabIndex={0} data-inline-span="" /> }
+        ]
+        const { container, rerender } = render(<Tree treeData={withSpan} />)
+        const rows = container.querySelectorAll('[role="treeitem"]') as NodeListOf<HTMLElement>
+        await act(async () => {
+          rows[0].focus()
+        })
+        act(() => frames.flush())
+
+        fireEvent.keyDown(rows[0], { key: 'ArrowDown' })
+        const span = container.querySelector('[data-inline-span]') as HTMLElement
+        await act(async () => {
+          span.focus()
+        })
+        expect(document.activeElement).toBe(span)
+        act(() => {
+          frames.flush()
+          frames.flush()
+          frames.flush()
+        })
+        expect(document.activeElement).toBe(span)
+
+        await act(async () => {
+          rerender(
+            <Tree
+              itemHeight={40}
+              treeData={[
+                { key: 'r1', label: 'Alpha' },
+                { key: 'r2', label: 'Beta' }
+              ]}
+            />
+          )
+          frames.flush()
+        })
+        const updatedRows = container.querySelectorAll(
+          '[role="treeitem"]'
+        ) as NodeListOf<HTMLElement>
+        expect(container.contains(span)).toBe(false)
+        expect(document.activeElement).toBe(updatedRows[1])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
   })
 
   describe('Selection', () => {
@@ -523,6 +885,122 @@ describe('Tree', () => {
   })
 
   describe('Events', () => {
+    it('ignores row clicks from inline controls and nested trees', async () => {
+      const onNodeClick = vi.fn()
+      const onSelect = vi.fn()
+      const loadData = vi.fn(() => Promise.resolve([]))
+      const icon = (
+        <div>
+          <button type="button" data-c="btn">
+            Act
+          </button>
+          <a href="#x" data-c="link">
+            Go
+          </a>
+          <input id="o337-cb" type="checkbox" data-c="input" />
+          <label htmlFor="o337-cb" data-c="label">
+            Lab
+          </label>
+          <label data-c="orphan-label">Plain</label>
+          <Tree treeData={[{ key: 'inner-1', label: 'InnerNode' }]} data-testid="inner-tree" />
+        </div>
+      )
+      const { container } = render(
+        <Tree
+          treeData={[
+            { key: 'p1', label: 'OuterOne', icon, children: [{ key: 'c1', label: 'ChildOne' }] },
+            { key: 'r2', label: 'SecondRow', isLeaf: true },
+            {
+              key: 'lazy',
+              label: 'LazyRow',
+              isLeaf: false,
+              icon: (
+                <button type="button" data-c="lazy-btn">
+                  Load
+                </button>
+              )
+            }
+          ]}
+          expandOnClick
+          selectable
+          checkable
+          loadData={loadData}
+          onNodeClick={onNodeClick}
+          onSelect={onSelect}
+        />
+      )
+      const row1 = container.querySelector('[data-tiger-treeitem-key="s:p1"]') as HTMLElement
+      const row2 = container.querySelector('[data-tiger-treeitem-key="s:r2"]') as HTMLElement
+      fireEvent.click(screen.getByText('SecondRow'))
+      expect(onSelect).toHaveBeenCalledTimes(1)
+      onNodeClick.mockClear()
+      onSelect.mockClear()
+      for (const name of ['btn', 'link', 'input', 'label', 'orphan-label']) {
+        const el = container.querySelector(`[data-c="${name}"]`) as HTMLElement
+        const notPrevented = fireEvent.mouseDown(el)
+        if (name === 'input') {
+          expect(notPrevented).toBe(true)
+        } else if (name === 'label' || name === 'orphan-label') {
+          expect(notPrevented).toBe(false)
+          if (name === 'label') {
+            fireEvent.focus(container.querySelector('#o337-cb') as HTMLElement)
+          }
+        }
+        fireEvent.click(el)
+      }
+      const innerRow = container.querySelector(
+        '[data-testid="inner-tree"] [data-tiger-treeitem-key="s:inner-1"]'
+      ) as HTMLElement
+      fireEvent.click(innerRow)
+      fireEvent.click(container.querySelector('[data-c="lazy-btn"]') as HTMLElement)
+
+      expect(onNodeClick).not.toHaveBeenCalled()
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(loadData).not.toHaveBeenCalled()
+      expect(row1.getAttribute('aria-expanded')).toBe('false')
+      expect(row1.getAttribute('aria-selected')).toBe('false')
+      expect(row1.getAttribute('tabindex')).toBe('-1')
+      expect(row2.getAttribute('aria-selected')).toBe('true')
+      expect(row2.getAttribute('tabindex')).toBe('0')
+    })
+
+    it('keeps row text, managed toggle, checkbox and row-root clicks working', async () => {
+      const onNodeClick = vi.fn()
+      const onSelect = vi.fn()
+      const onCheck = vi.fn()
+      const { container, getByText } = render(
+        <Tree
+          treeData={[
+            { key: 'p1', label: 'OuterOne', children: [{ key: 'c1', label: 'ChildOne' }] }
+          ]}
+          expandOnClick
+          selectable
+          checkable
+          onNodeClick={onNodeClick}
+          onSelect={onSelect}
+          onCheck={onCheck}
+        />
+      )
+      const row1 = container.querySelector('[data-tiger-treeitem-key="s:p1"]') as HTMLElement
+      fireEvent.click(getByText('OuterOne'))
+      expect(onNodeClick).toHaveBeenCalledTimes(1)
+      expect(onSelect).toHaveBeenCalledTimes(1)
+      expect(row1.getAttribute('aria-expanded')).toBe('true')
+      expect(row1.getAttribute('aria-selected')).toBe('true')
+      expect(row1.getAttribute('tabindex')).toBe('0')
+
+      const expandBtn = row1.querySelector('button[aria-hidden="true"]') as HTMLElement
+      fireEvent.click(expandBtn.querySelector('svg') as SVGElement)
+      expect(row1.getAttribute('aria-expanded')).toBe('false')
+
+      fireEvent.click(row1.querySelector('[data-tiger-tree-check]') as HTMLElement)
+      expect(onCheck).toHaveBeenCalledTimes(1)
+      expect(row1.getAttribute('aria-checked')).toBe('true')
+      expect(onNodeClick).toHaveBeenCalledTimes(1)
+
+      fireEvent.click(row1, { detail: 0 })
+      expect(onNodeClick).toHaveBeenCalledTimes(2)
+    })
     it('should emit onNodeClick event when node is clicked', async () => {
       const user = userEvent.setup()
       const onNodeClick = vi.fn()
@@ -654,18 +1132,31 @@ describe('Tree', () => {
   })
 
   describe('Drag and drop', () => {
-    it('emits onDrop for different draggable tree nodes', () => {
+    it('proposes a drop once and waits for the parent to apply the new tree', () => {
+      const onTreeDataChange = vi.fn<(tree: TreeNode[]) => void>()
       const onDrop = vi.fn()
-      const { container } = render(
-        <Tree treeData={sampleTreeData} defaultExpandAll draggable onDrop={onDrop} />
-      )
-      const items = container.querySelectorAll('[role="treeitem"]')
+      const props = { defaultExpandAll: true, draggable: true, onTreeDataChange, onDrop }
+      const { getAllByRole, rerender } = render(<Tree {...props} treeData={sampleTreeData} />)
+      const items = getAllByRole('treeitem')
 
       fireEvent.dragStart(items[1])
       fireEvent.dragOver(items[2])
       fireEvent.drop(items[2])
 
-      expect(onDrop.mock.calls[0][0]).toMatchObject({ dragKey: '1-1', dropKey: '1-2' })
+      expect(onTreeDataChange).toHaveBeenCalledTimes(1)
+      expect(onTreeDataChange).toHaveBeenCalledBefore(onDrop)
+      const [treeData] = onTreeDataChange.mock.calls[0]
+      expect(onDrop).toHaveBeenCalledExactlyOnceWith({
+        dragKey: '1-1',
+        dropKey: '1-2',
+        dropPosition: 'inside',
+        treeData
+      })
+      expect(getAllByRole('treeitem')[1]).toHaveTextContent('Child 1-1')
+
+      rerender(<Tree {...props} treeData={treeData} />)
+      expect(getAllByRole('treeitem')[1]).toHaveTextContent('Child 1-2')
+      expect(getAllByRole('treeitem')[2]).toHaveAttribute('aria-level', '3')
     })
 
     it('ignores self drops and disabled draggable nodes', () => {
@@ -687,6 +1178,103 @@ describe('Tree', () => {
   })
 
   describe('Accessibility', () => {
+    it('places custom role on the tree container with working keyboard, labelling and nested ownership', async () => {
+      const ref = React.createRef<HTMLDivElement>()
+      const { container } = render(
+        <>
+          <span id="outer-label">Outer label</span>
+          <Tree
+            ref={ref}
+            treeData={[
+              {
+                key: 'o1',
+                label: 'OuterOne',
+                icon: (
+                  <Tree
+                    treeData={[
+                      { key: 'i1', label: 'InnerOne' },
+                      { key: 'shared', label: 'InnerTwo' }
+                    ]}
+                    selectable
+                  />
+                )
+              },
+              { key: 'shared', label: 'OuterTwo' },
+              { key: 'o3', label: 'OuterThree' }
+            ]}
+            searchable
+            multiple
+            selectable
+            role="treegrid"
+            id="outer-tree"
+            data-custom="yes"
+            aria-labelledby="outer-label"
+            aria-label="ignored-label"
+          />
+        </>
+      )
+
+      expect(container.querySelectorAll('[role="treegrid"]')).toHaveLength(1)
+      expect(container.querySelector('[role="treegrid"]')?.getAttribute('role')).toBe('treegrid')
+      const outerGrid = container.querySelector('[role="treegrid"]') as HTMLElement
+      expect(outerGrid.querySelector(':scope > [role="tree"]')).toBeNull()
+      expect(
+        Array.from(outerGrid.querySelectorAll('[role="treeitem"]')).filter(
+          (el) => el.closest('[data-tiger-tree-root]') === outerGrid
+        ).length
+      ).toBe(3)
+      const wrapper = outerGrid.parentElement as HTMLElement
+      expect(wrapper.hasAttribute('role')).toBe(false)
+      expect(wrapper.getAttribute('id')).toBe('outer-tree')
+      expect(wrapper.getAttribute('data-custom')).toBe('yes')
+      expect(ref.current).toBe(wrapper)
+      expect(outerGrid.getAttribute('aria-labelledby')).toBe('outer-label')
+      expect(outerGrid.hasAttribute('aria-label')).toBe(false)
+      expect(outerGrid.getAttribute('aria-multiselectable')).toBe('true')
+      expect(wrapper.querySelector('input[type="search"]')?.closest('[role]')).toBeNull()
+
+      const outerRows = Array.from(
+        outerGrid.querySelectorAll<HTMLElement>(':scope > [data-tiger-treeitem-key]')
+      )
+      outerRows[0].focus()
+      fireEvent.keyDown(outerRows[0], { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(outerRows[1])
+      fireEvent.keyDown(outerRows[1], { key: 'End' })
+      expect(document.activeElement).toBe(outerRows[2])
+      fireEvent.keyDown(outerRows[2], { key: 'Home' })
+      expect(document.activeElement).toBe(outerRows[0])
+
+      const innerTreeEl = outerRows[0].querySelector('[data-tiger-tree-root]') as HTMLElement
+      expect(innerTreeEl.getAttribute('role')).toBe('tree')
+      const innerRows = Array.from(
+        innerTreeEl.querySelectorAll<HTMLElement>('[data-tiger-treeitem-key]')
+      )
+      innerRows[0].focus()
+      fireEvent.keyDown(innerRows[0], { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(innerRows[1])
+      fireEvent.keyDown(innerRows[1], { key: 'Enter' })
+      expect(innerRows[1].getAttribute('aria-selected')).toBe('true')
+      expect(outerRows[1].getAttribute('aria-selected')).toBe('false')
+
+      const innerScope = container.querySelector('[role="tree"]') as HTMLElement
+      expect(innerScope.closest('[data-tiger-treeitem-key]')).not.toBeNull()
+
+      // treegrid per ARIA expects row children while Tree rows are treeitem; verify
+      // no other axe rules fail (such as nesting a second role=tree inside treegrid).
+      const results = await axe(container, {
+        rules: {
+          'aria-required-children': { enabled: false },
+          'aria-required-parent': { enabled: false }
+        }
+      })
+      expect(results.violations).toEqual([])
+
+      const plain = render(<Tree treeData={sampleTreeData} />)
+      const defaultTree = plain.container.querySelector('[role="tree"]') as HTMLElement
+      expect(defaultTree.parentElement).toBe(plain.container.firstElementChild)
+      expect(defaultTree.parentElement?.hasAttribute('role')).toBe(false)
+    })
+
     it('should have no accessibility violations', async () => {
       const { container } = render(
         <Tree treeData={sampleTreeData} checkable defaultExpandAll searchable />
@@ -1053,5 +1641,121 @@ describe('Tree', () => {
     })
     expect(stale).not.toHaveBeenCalled()
     expect(fresh).toHaveBeenCalledTimes(1)
+  })
+  it('marks only the pending row busy when typed key ids collide', async () => {
+    for (const [numKey, strKey] of [
+      [1, 'n:1'],
+      ['x', 's:x']
+    ] as const) {
+      let resolveLoad!: (children: TreeNode[]) => void
+      const loadData = vi.fn(
+        () =>
+          new Promise<TreeNode[]>((resolve) => {
+            resolveLoad = resolve
+          })
+      )
+      const treeData: TreeNode[] = [
+        { key: numKey, label: 'Branch A', isLeaf: false },
+        { key: strKey, label: 'Branch B', isLeaf: false }
+      ]
+      const { getByText, unmount } = render(<Tree treeData={treeData} loadData={loadData} />)
+      fireEvent.click(getByText('Branch A').closest('[role="treeitem"]')!)
+      await waitFor(() => expect(loadData).toHaveBeenCalledTimes(1))
+      const rowA = getByText('Branch A').closest('[role="treeitem"]')!
+      const rowB = getByText('Branch B').closest('[role="treeitem"]')!
+      expect(rowA).toHaveAttribute('aria-busy', 'true')
+      expect(rowA.querySelector('svg.animate-spin')).not.toBeNull()
+      expect(rowB).not.toHaveAttribute('aria-busy')
+      expect(rowB.querySelector('svg.animate-spin')).toBeNull()
+      await act(async () => {
+        resolveLoad([{ key: 'child', label: 'Loaded child', isLeaf: true }])
+      })
+      await waitFor(() => expect(rowA).not.toHaveAttribute('aria-busy'))
+      expect(rowB).not.toHaveAttribute('aria-busy')
+      unmount()
+    }
+  })
+
+  it('calls loadData once when expand triggers repeat within one JS task', async () => {
+    const resolvers = new Map<TreeNodeKey, (children: TreeNode[]) => void>()
+    const loadData = vi.fn(
+      (node: TreeNode) =>
+        new Promise<TreeNode[]>((resolve) => {
+          resolvers.set(node.key, resolve)
+        })
+    )
+    const { getByRole } = render(
+      <Tree
+        treeData={[
+          { key: 'click', label: 'Click branch', isLeaf: false },
+          { key: 'key', label: 'Key branch', isLeaf: false }
+        ]}
+        loadData={loadData}
+      />
+    )
+    const clickRow = getByRole('treeitem', { name: 'Click branch' })
+    act(() => {
+      fireEvent.click(clickRow.querySelector('button')!)
+      fireEvent.click(clickRow.querySelector('button')!)
+      clickRow.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+
+    const keyRow = getByRole('treeitem', { name: 'Key branch' })
+    act(() => {
+      fireEvent.keyDown(keyRow, { key: 'ArrowRight' })
+      fireEvent.keyDown(keyRow, { key: 'ArrowRight' })
+      fireEvent.keyDown(keyRow, { key: 'Enter' })
+    })
+    expect(loadData).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      resolvers.get('click')?.([{ key: 'click-child', label: 'Click child', isLeaf: true }])
+      resolvers.get('key')?.([{ key: 'key-child', label: 'Key child', isLeaf: true }])
+    })
+    expect(getByRole('treeitem', { name: 'Click child' })).toBeInTheDocument()
+    expect(getByRole('treeitem', { name: 'Key child' })).toBeInTheDocument()
+    expect(loadData).toHaveBeenCalledTimes(2)
+  })
+  it('retries after rejection and clears stale in-flight entries on treeData reset', async () => {
+    const pending: Array<{
+      resolve: (children: TreeNode[]) => void
+      reject: (reason?: unknown) => void
+    }> = []
+    const loadData = vi.fn(
+      () =>
+        new Promise<TreeNode[]>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        })
+    )
+    const initialTree = [{ key: '1', label: 'Original branch', isLeaf: false }]
+    const { getByRole, rerender } = render(<Tree treeData={initialTree} loadData={loadData} />)
+    const row = getByRole('treeitem', { name: 'Original branch' })
+    act(() => {
+      row.click()
+      row.click()
+    })
+    expect(loadData).toHaveBeenCalledTimes(1)
+
+    await act(async () => pending[0].reject(new Error('network')))
+    await waitFor(() => expect(row).not.toHaveAttribute('aria-busy'))
+    fireEvent.click(row)
+    expect(loadData).toHaveBeenCalledTimes(2)
+    await act(async () => pending[1].resolve([{ key: '1-1', label: 'Retry child', isLeaf: true }]))
+    expect(getByRole('treeitem', { name: 'Retry child' })).toBeInTheDocument()
+
+    rerender(
+      <Tree treeData={[{ key: '1', label: 'Fresh branch', isLeaf: false }]} loadData={loadData} />
+    )
+    const freshRow = getByRole('treeitem', { name: 'Fresh branch' })
+    fireEvent.click(freshRow)
+    expect(loadData).toHaveBeenCalledTimes(3)
+
+    rerender(<Tree treeData={initialTree} loadData={loadData} />)
+    await act(async () => pending[2].resolve([{ key: 'stale', label: 'Stale child' }]))
+    expect(screen.queryByText('Stale child')).toBeNull()
+
+    fireEvent.click(getByRole('treeitem', { name: 'Original branch' }))
+    expect(loadData).toHaveBeenCalledTimes(4)
   })
 })

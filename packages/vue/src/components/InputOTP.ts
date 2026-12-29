@@ -41,8 +41,10 @@ import {
   type InputOTPType,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export type VueInputOTPProps = InstanceType<typeof InputOTP>['$props']
 export type InputOTPProps = VueInputOTPProps
@@ -238,7 +240,7 @@ export const InputOTP = defineComponent({
     }
 
     function containsNode(node: EventTarget | null) {
-      return node instanceof Node && !!containerRef.value?.contains(node)
+      return isNodeOfAnyRealm(node) && !!containerRef.value?.contains(node)
     }
 
     expose({
@@ -369,7 +371,9 @@ export const InputOTP = defineComponent({
         'div',
         {
           class: classNames('inline-block', props.className, coerceClassValue(attrClass)),
-          style: mergeStyleValues(props.style, attrStyle as Record<string, unknown> | undefined)
+          ...styleProp(
+            mergeStyleValues(props.style, attrStyle as Record<string, unknown> | undefined)
+          )
         },
         nodes
       )

@@ -63,6 +63,7 @@ import {
   type WorkflowTimelineStep,
   type WorkflowTimelineStepStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Avatar } from './Avatar'
 import { Button } from './Button'
 import { useTigerConfig } from './tiger-config'
@@ -822,7 +823,7 @@ export const WorkflowActionBar = defineComponent({
         {
           ...attrs,
           class: toolbarClasses.value,
-          style: toolbarStyle.value,
+          ...styleProp(toolbarStyle.value),
           role: 'toolbar',
           'aria-label':
             props.ariaLabel ??
@@ -942,14 +943,13 @@ export const WorkflowTimeline = defineComponent({
         viewerRole: props.viewerRole
       })
     )
-    const sortedActions = computed(() => sortWorkflowActionBarItems(resolvedActions.value))
     const derivedReturnTargets = computed(() =>
       props.returnTargets !== undefined
         ? props.returnTargets
         : listWorkflowReturnTargets(props.steps)
     )
     const showActionBar = computed(() =>
-      shouldShowWorkflowActions(props.steps, sortedActions.value, props.showActions)
+      shouldShowWorkflowActions(props.steps, resolvedActions.value, props.showActions)
     )
     const rootClasses = computed(() =>
       classNames(workflowTimelineRootClasses, props.className, coerceClassValue(attrs.class))
@@ -969,13 +969,13 @@ export const WorkflowTimeline = defineComponent({
       }
 
       const actionBar =
-        showActionBar.value && sortedActions.value.length > 0
+        showActionBar.value && resolvedActions.value.length > 0
           ? slots.actions
-            ? slots.actions({ actions: sortedActions.value })
+            ? slots.actions({ actions: sortWorkflowActionBarItems(resolvedActions.value) })
             : h(
                 WorkflowActionBar,
                 {
-                  items: sortedActions.value,
+                  items: resolvedActions.value,
                   buttonPolicy: props.buttonPolicy,
                   confirm: props.confirm,
                   commentInput: props.commentInput,
@@ -1011,7 +1011,7 @@ export const WorkflowTimeline = defineComponent({
         {
           ...restAttrs,
           class: rootClasses.value,
-          style: rootStyle.value
+          ...styleProp(rootStyle.value)
         },
         [
           h(

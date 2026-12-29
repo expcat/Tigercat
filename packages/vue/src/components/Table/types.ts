@@ -19,6 +19,7 @@ export type TableEmitFn = (event: string, ...args: unknown[]) => void
 export interface TableContext {
   // --- Computed: derived from props + uncontrolled refs ---
   paginationConfig: ComputedRef<PaginationConfig | null>
+  columnWidth: (column: TableColumn) => string | undefined
   displayColumns: ComputedRef<TableColumn[]>
   fixedColumnsInfo: ComputedRef<ReturnType<typeof getFixedColumnOffsets>>
   frozenColumnWidths: Ref<Record<string, number>>
@@ -73,7 +74,6 @@ export interface TableContext {
   handleRowDragStart: (rowKey: string | number) => void
   handleRowDrop: (targetKey: string | number) => void
   applyMultiSort: (columnKey: string) => void
-  applyColumnWidth: (key: string, width: number) => void
   toggleGroup: (key: string) => void
   replaceSelectedKeys: (keys: (string | number)[]) => void
   multiSort: Ref<{ key: string; direction: 'asc' | 'desc' }[] | undefined>

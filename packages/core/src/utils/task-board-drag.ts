@@ -146,12 +146,14 @@ export function createDefaultDragSnapshot(): TaskBoardDragSnapshot {
   }
 }
 
-function visibleCardRects(container: HTMLElement): DOMRect[] {
-  const rects: DOMRect[] = []
-  container.querySelectorAll('[data-tiger-taskboard-card]').forEach((el) => {
-    rects.push(el.getBoundingClientRect())
-  })
-  return rects
+function cardDropIndexInContainer(pointerY: number, container: HTMLElement): number {
+  const cards = container.querySelectorAll('[data-tiger-taskboard-card]')
+  const probe: DOMRect[] = []
+  for (let i = 0; i < cards.length; i++) {
+    probe[0] = cards[i].getBoundingClientRect()
+    if (getDropIndex(pointerY, probe) === 0) return i
+  }
+  return cards.length
 }
 
 export function createTaskBoardDragController(
@@ -271,6 +273,7 @@ export function createTaskBoardDragController(
 
     cancel() {
       touchIntent = null
+      cancelAnimationFrame(touchRaf)
       touchTracker?.cancel()
       resetDrag()
       if (snap.kbDrag) resetKb()
@@ -290,15 +293,24 @@ export function createTaskBoardDragController(
           ctrl.cancel()
         }
         const onTouchMove = (event: TouchEvent) => {
-          if (!touchTracker?.getState().engaged) return
+          // onTouchEnd keeps engaged for the commit decision, so the scroll
+          // guard must also require an active gesture to end with the session.
+          const state = touchTracker?.getState()
+          if (!state?.active || !state.engaged) return
           if (event.cancelable) event.preventDefault()
+        }
+        const onTouchCancel = () => {
+          if (!touchTracker?.getState().active) return
+          ctrl.cancel()
         }
         document.addEventListener('keydown', onEscape, true)
         const board = callbacks.getBoardEl()
         board?.addEventListener('touchmove', onTouchMove, { passive: false })
+        board?.addEventListener('touchcancel', onTouchCancel)
         detachPointerGuards = () => {
           document.removeEventListener('keydown', onEscape, true)
           board?.removeEventListener('touchmove', onTouchMove)
+          board?.removeEventListener('touchcancel', onTouchCancel)
         }
       }
     },
@@ -335,7 +347,7 @@ export function createTaskBoardDragController(
 
     cardDragOver(clientY, bodyEl, column) {
       if (!snap.drag || snap.drag.type !== 'card') return
-      const dropIndex = getDropIndex(clientY, visibleCardRects(bodyEl))
+      const dropIndex = cardDropIndexInContainer(clientY, bodyEl)
       setDropTarget(column.id, dropIndex)
     },
 
@@ -431,9 +443,18 @@ export function createTaskBoardDragController(
         const boardEl = callbacks.getBoardEl()
         const colEl = findColumnFromPoint(st.currentX, st.currentY, boardEl)
         const colId = taskBoardColumnIdOf(colEl)
-        if (colEl && colId != null) {
-          const dropIndex = getDropIndex(st.currentY, visibleCardRects(colEl))
+        // Only this board's own columns accept the card; a sibling or nested
+        // board's column (even with the same id) or a blank point clears it.
+        if (
+          colEl &&
+          colId != null &&
+          boardEl?.contains(colEl) &&
+          (colEl.closest('[data-tiger-task-board]') ?? boardEl) === boardEl
+        ) {
+          const dropIndex = cardDropIndexInContainer(st.currentY, colEl)
           setDropTarget(colId, dropIndex)
+        } else {
+          setDropTarget(null, -1)
         }
       })
     },

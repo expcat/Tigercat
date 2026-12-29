@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, waitFor, screen } from '@testing-library/react'
-import React, { useState } from 'react'
+import React, { Profiler, useState } from 'react'
 import { ImagePreview } from '@expcat/tigercat-react/ImagePreview'
 import { Modal } from '@expcat/tigercat-react/Modal'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
@@ -60,6 +60,37 @@ describe('ImagePreview', () => {
     render(<ImagePreview open images={images} currentIndex={9} />)
     expect(document.querySelector('[role="dialog"] img')).toHaveAttribute('src', '/img3.jpg')
     expect(screen.getByText('3 / 3')).toBeInTheDocument()
+  })
+
+  it('returns from controlled Infinity to uncontrolled without committing the last image', () => {
+    const commits: string[] = []
+    function Harness() {
+      const [current, setCurrent] = useState<number | undefined>(Infinity)
+      return (
+        <>
+          <button type="button" onClick={() => setCurrent(undefined)}>
+            release
+          </button>
+          <Profiler
+            id="preview"
+            onRender={() => {
+              const img = document.querySelector('[role="dialog"] img')
+              commits.push(
+                `${img?.getAttribute('src')}|${screen.queryByText(/ \/ \d/)?.textContent}`
+              )
+            }}>
+            <ImagePreview open images={images} currentIndex={current} />
+          </Profiler>
+        </>
+      )
+    }
+    render(<Harness />)
+    commits.length = 0
+    fireEvent.click(screen.getByRole('button', { name: 'release' }))
+    expect(commits.length).toBeGreaterThan(0)
+    expect(commits.every((entry) => entry === '/img1.jpg|1 / 3')).toBe(true)
+    expect(document.querySelector('[role="dialog"] img')).toHaveAttribute('src', '/img1.jpg')
+    expect(screen.getByText('1 / 3')).toBeInTheDocument()
   })
 
   it('uses per-item alt and locale fallback', () => {

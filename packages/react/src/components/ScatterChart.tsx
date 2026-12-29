@@ -9,6 +9,8 @@ import {
   scatterPointTransitionClasses,
   SCATTER_ENTRANCE_CLASS,
   layoutScatterPoints,
+  getChartElementOpacity,
+  getScatterPointPath,
   getCartesianChartShellClasses,
   chartMarkTabIndex,
   nextChartRovingIndex,
@@ -43,6 +45,7 @@ import { ChartTooltip } from './ChartTooltip'
 import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface ScatterChartProps
   extends
@@ -78,6 +81,11 @@ export interface ScatterChartProps
   desc?: string
   locale?: Partial<TigerLocale>
   labels?: Partial<TigerLocaleChart>
+}
+
+interface ScatterGradientDef {
+  id: string
+  color: string
 }
 
 export const ScatterChart: React.FC<ScatterChartProps> = ({
@@ -225,8 +233,8 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
         pointSize,
         pointStyle,
         palette,
-        activeIndex,
-        hoveredIndex: resolvedHoveredIndex,
+        activeIndex: null,
+        hoveredIndex: null,
         gradient,
         gradientPrefix,
         sizeScale,
@@ -237,10 +245,8 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
     [
       data,
       palette,
-      activeIndex,
       activeOpacity,
       inactiveOpacity,
-      resolvedHoveredIndex,
       resolvedXScale,
       resolvedYScale,
       pointSize,
@@ -251,6 +257,34 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
       sizeScale
     ]
   )
+
+  const pointGradients = useMemo(() => {
+    if (!gradient) return { defs: [], fills: new Map<number, string>() }
+    const byKey = new Map<string, ScatterGradientDef>()
+    const fills = new Map<number, string>()
+    for (const point of points) {
+      const key = JSON.stringify([
+        'radial',
+        '35%',
+        '35%',
+        '65%',
+        'objectBoundingBox',
+        'pad',
+        [
+          ['0%', CHART_SURFACE_FILL, 0.5],
+          ['50%', point.color, 0.95],
+          ['100%', point.color, 1]
+        ]
+      ])
+      let def = byKey.get(key)
+      if (!def) {
+        def = { id: `${gradientPrefix}-g${byKey.size}`, color: point.color }
+        byKey.set(key, def)
+      }
+      fills.set(point.index, `url(#${def.id})`)
+    }
+    return { defs: Array.from(byKey.values()), fills }
+  }, [points, gradient, gradientPrefix])
 
   const legendItems = useMemo<ChartLegendItem[]>(
     () =>
@@ -306,20 +340,15 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
       responsive={responsive}
       title={title}
       desc={desc}
-      aria-label={title ? undefined : labels.scatterChartAriaLabel}
+      aria-label={rest['aria-label'] || (title ? undefined : labels.scatterChartAriaLabel)}
       onResolvedSizeChange={onResolvedSizeChange}>
       {gradient && (
         <defs>
-          {points.map((point) => (
-            <radialGradient
-              key={`grad-${point.index}`}
-              id={`${gradientPrefix}-${point.index}`}
-              cx="35%"
-              cy="35%"
-              r="65%">
+          {pointGradients.defs.map((def) => (
+            <radialGradient key={def.id} id={def.id} cx="35%" cy="35%" r="65%">
               <stop offset="0%" stopColor={CHART_SURFACE_FILL} stopOpacity={0.5} />
-              <stop offset="50%" stopColor={point.color} stopOpacity={0.95} />
-              <stop offset="100%" stopColor={point.color} stopOpacity={1} />
+              <stop offset="50%" stopColor={def.color} stopOpacity={0.95} />
+              <stop offset="100%" stopColor={def.color} stopOpacity={1} />
             </radialGradient>
           ))}
         </defs>
@@ -361,14 +390,25 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
       <ChartSeries data={data} type="scatter">
         {points.map((point, visualIndex) => {
           const hidden = !visibleIndexes.has(point.index)
-          const filterStyle = point.isHovered ? getScatterHoverShadow() : undefined
+          const pointInteractive = !hidden && interactive
+          const isHovered = point.index === resolvedHoveredIndex
+          const r = isHovered ? point.r + 2 : point.r
+          const d =
+            isHovered && pointStyle !== 'circle' ? getScatterPointPath(pointStyle, r) : point.d
+          const opacity =
+            pointOpacity ??
+            getChartElementOpacity(point.index, activeIndex, {
+              activeOpacity,
+              inactiveOpacity
+            })
+          const filterStyle = isHovered ? getScatterHoverShadow() : undefined
           const animDelay =
             animated && mounted && !hidden
               ? `${Math.min(visualIndex * SCATTER_ENTRANCE_STAGGER_MS, SCATTER_ENTRANCE_STAGGER_MAX_MS)}ms`
               : undefined
           const sharedProps = {
-            fill: point.fill,
-            opacity: hidden ? 0 : point.opacity,
+            fill: gradient ? pointGradients.fills.get(point.index) : point.fill,
+            opacity: hidden ? 0 : opacity,
             pointerEvents: hidden ? ('none' as const) : undefined,
             stroke: pointBorderColor,
             strokeWidth: pointBorderWidth,
@@ -386,9 +426,9 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
               interactive && !hidden
                 ? chartMarkTabIndex(point.index, rovingIndex, visibleIndexes)
                 : undefined,
-            role: interactive ? ('button' as const) : undefined,
-            'aria-hidden': interactive ? undefined : true,
-            'aria-label': interactive
+            role: pointInteractive ? ('button' as const) : undefined,
+            'aria-hidden': pointInteractive ? undefined : true,
+            'aria-label': pointInteractive
               ? (point.datum.label ??
                 formatChartTemplate(labels.pointAriaLabel, {
                   index: point.index + 1,
@@ -411,7 +451,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
                 const node = (e.currentTarget as SVGElement).ownerSVGElement?.querySelector(
                   `[data-point-index="${next}"]`
                 )
-                if (node instanceof SVGElement) node.focus()
+                if (isSVGElementOfAnyRealm(node)) node.focus()
                 handleMouseEnter(next, e)
                 return
               }
@@ -425,7 +465,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
                 key={`point-${point.index}`}
                 cx={point.cx}
                 cy={point.cy}
-                r={point.r}
+                r={r}
                 {...sharedProps}
               />
             )
@@ -433,7 +473,7 @@ export const ScatterChart: React.FC<ScatterChartProps> = ({
 
           return (
             <g key={`point-${point.index}`} transform={`translate(${point.cx},${point.cy})`}>
-              <path d={point.d} {...sharedProps} />
+              <path d={d} {...sharedProps} />
             </g>
           )
         })}

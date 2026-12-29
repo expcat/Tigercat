@@ -33,6 +33,8 @@ import {
   type TableVirtualWindow,
   type TigerLocaleTable
 } from '@expcat/tigercat-core'
+import { createTableColumnIndexLookup } from '../../../../core/src/internal/table-body-columns'
+import { styleProp } from '../../utils/style-prop'
 import { Checkbox } from '../Checkbox'
 import { Empty } from '../Empty'
 import { Radio } from '../Radio'
@@ -107,6 +109,11 @@ export function renderTableBody(
       ])
     ])
   }
+
+  const bodyEntries =
+    (props as TableInternalProps & { columnEntries?: TableColumnRenderEntry[] }).columnEntries ??
+    getTableColumnRenderEntries(ctx.displayColumns.value)
+  const getColumnIndex = createTableColumnIndexLookup(ctx.displayColumns.value, props.grid)
 
   function getDelegatedRow(event: Event): {
     key: string | number
@@ -244,9 +251,6 @@ export function renderTableBody(
 
     cells.push(...chrome.leading.map((slot) => chromeTd(slot)))
 
-    const bodyEntries =
-      (props as TableInternalProps & { columnEntries?: TableColumnRenderEntry[] }).columnEntries ??
-      getTableColumnRenderEntries(ctx.displayColumns.value)
     bodyEntries.forEach((entry) => {
       if (entry.kind === 'spacer') {
         cells.push(
@@ -259,7 +263,7 @@ export function renderTableBody(
         return
       }
       const column = entry.column
-      const columnIndex = ctx.displayColumns.value.indexOf(column)
+      const columnIndex = getColumnIndex(column)
       const dataKey = column.dataKey || column.key
       const cellValue = record[dataKey]
 
@@ -269,12 +273,8 @@ export function renderTableBody(
         TABLE_FIXED_CELL_Z_INDEX
       )
 
-      const widthStyle = column.width
-        ? {
-            width: typeof column.width === 'number' ? `${column.width}px` : column.width
-          }
-        : undefined
-
+      const width = ctx.columnWidth(column)
+      const widthStyle = width ? { width } : undefined
       const style = fixedStyle ? { ...widthStyle, ...fixedStyle } : widthStyle
 
       const stickyCellClass = getTableFixedCellClasses({
@@ -367,7 +367,7 @@ export function renderTableBody(
               stickyCellClass,
               isEditableCell && !isEditing && getEditableCellClasses(false)
             ),
-            style,
+            ...styleProp(style),
             tabindex: props.grid
               ? props.gridCell?.row === index && props.gridCell.column === columnIndex
                 ? 0
@@ -432,9 +432,11 @@ export function renderTableBody(
         ),
         'aria-selected': props.rowSelection ? isSelected : undefined,
         'data-tiger-table-page-index': index,
-        style: props.virtualWindow
-          ? { minHeight: `${props.virtualItemHeight}px`, height: `${props.virtualItemHeight}px` }
-          : undefined,
+        ...styleProp(
+          props.virtualWindow
+            ? { minHeight: `${props.virtualItemHeight}px`, height: `${props.virtualItemHeight}px` }
+            : undefined
+        ),
         tabindex: props.grid
           ? -1
           : hasRowControls

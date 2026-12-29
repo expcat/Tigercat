@@ -19,6 +19,7 @@ import {
   type MarqueeGap
 } from '../types/marquee'
 import { classNames } from './class-names'
+import { isNodeOfAnyRealm } from './node-realm'
 
 /** CSS custom properties written onto the looping track */
 export const MARQUEE_DURATION_VAR = '--tiger-marquee-duration'
@@ -27,8 +28,9 @@ export const MARQUEE_GAP_VAR = '--tiger-marquee-gap'
 export const MARQUEE_INLINE_SIGN_VAR = '--tiger-marquee-inline-sign'
 export const MARQUEE_COPY_INDEX_VAR = '--tiger-marquee-copy-index'
 
-/** Root overflow clip */
-export const marqueeRootClasses = 'tiger-marquee overflow-hidden max-w-full'
+/** Root overflow clip (manual scroll under reduced motion) */
+export const marqueeRootClasses =
+  'tiger-marquee overflow-hidden max-w-full motion-reduce:overflow-auto'
 
 /** Pause via :hover as a CSS complement to JS state */
 export const marqueePauseHoverClasses = 'tiger-marquee-pause-hover'
@@ -61,7 +63,7 @@ export const marqueeContentClasses = 'tiger-marquee-content flex shrink-0 items-
 export const marqueeContentVerticalClasses = 'flex-col items-stretch'
 
 /** Duplicate copies used only for the seamless loop */
-export const marqueeCloneClasses = 'tiger-marquee-clone'
+export const marqueeCloneClasses = 'tiger-marquee-clone motion-reduce:hidden'
 
 /** Edge fade overlays. They do not receive pointer events. */
 export const marqueeFadeClasses = 'tiger-marquee-fade'
@@ -293,16 +295,22 @@ export function resolveMarqueeRegion(input: { ariaLabel?: string; labelledBy?: s
  * Duplicate copies stay in the layout for a seamless loop but must not take
  * focus or pointer. Same contract as a collapsed CollapsePanel wrapper.
  */
-function copyMarqueeCloneContents(track: HTMLElement): void {
-  const source = track.querySelector<HTMLElement>(
-    '[data-marquee-content]:not([data-marquee-clone])'
+function findMarqueeSource(track: HTMLElement): Element | undefined {
+  return Array.from(track.children).find(
+    (child) =>
+      child.hasAttribute('data-marquee-content') && !child.hasAttribute('data-marquee-clone')
   )
+}
+
+function copyMarqueeCloneContents(track: HTMLElement): void {
+  const source = findMarqueeSource(track)
   if (!source) return
-  const clones = track.querySelectorAll<HTMLElement>('[data-marquee-clone]')
-  clones.forEach((clone) => {
-    const copy = source.cloneNode(true) as HTMLElement
-    copy.querySelectorAll<HTMLElement>('[id]').forEach((node) => node.removeAttribute('id'))
-    clone.replaceChildren(...Array.from(copy.childNodes))
+  Array.from(track.children).forEach((clone) => {
+    if (clone.hasAttribute('data-marquee-clone')) {
+      const copy = source.cloneNode(true) as Element
+      copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'))
+      clone.replaceChildren(...Array.from(copy.childNodes))
+    }
   })
 }
 
@@ -315,9 +323,7 @@ export function syncMarqueeClones(track: HTMLElement | null | undefined): () => 
   if (!track) return () => {}
   copyMarqueeCloneContents(track)
   if (typeof MutationObserver === 'undefined') return () => {}
-  const source = track.querySelector<HTMLElement>(
-    '[data-marquee-content]:not([data-marquee-clone])'
-  )
+  const source = findMarqueeSource(track)
   if (!source) return () => {}
   const observer = new MutationObserver(() => {
     copyMarqueeCloneContents(track)
@@ -367,7 +373,7 @@ export function isMarqueeFocusInside(
   root: EventTarget | null,
   related: EventTarget | null
 ): boolean {
-  return root instanceof Node && related instanceof Node && root.contains(related)
+  return isNodeOfAnyRealm(root) && isNodeOfAnyRealm(related) && root.contains(related)
 }
 
 /**

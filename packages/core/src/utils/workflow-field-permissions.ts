@@ -13,18 +13,11 @@ import type { SchemaFormField, SchemaFormGroup, SchemaFormSchema } from '../type
 import type {
   FieldPermission,
   WorkflowFieldPermissionMode,
-  WorkflowStepKind,
-  WorkflowTimelineStep
+  WorkflowStepKind
 } from '../types/workflow-timeline'
 import { cloneFormValues, getValueByPath, setValueByPath } from './form-validation'
 import { flattenSchemaFormFields } from './schema-form-utils'
 import { isFieldPermission } from './workflow-runtime'
-
-export const WORKFLOW_FIELD_PERMISSION_MODES: readonly WorkflowFieldPermissionMode[] = [
-  'initiate',
-  'approve',
-  'readonly'
-]
 
 export function isWorkflowFieldPermissionMode(
   value: unknown
@@ -162,20 +155,23 @@ export function applyWorkflowFieldPermissions(
 }
 
 /**
- * Convenience: use `step.fieldPermissions` as the map.
+ * Whether object spread would carry `key` from a source field into a derived
+ * field. Only own enumerable properties survive a spread, so inherited and
+ * non-enumerable ones read as absent.
  */
-export function applyWorkflowFieldPermissionsFromStep(
-  schema: SchemaFormSchema | undefined,
-  step: Pick<WorkflowTimelineStep, 'fieldPermissions' | 'kind'> | undefined,
-  mode: WorkflowFieldPermissionMode | string
-): SchemaFormSchema {
-  return applyWorkflowFieldPermissions(schema, step?.fieldPermissions, mode, step?.kind)
+function isOwnEnumerableFieldProp(field: SchemaFormField, key: 'name' | 'readOnly'): boolean {
+  return Object.prototype.propertyIsEnumerable.call(field, key)
 }
 
 /**
- * Visible field names a client may overwrite after permission derivation.
- * Source `disabled` / `readOnly`, and paths the node marks readonly or
- * hidden, are omitted.
+ * Visible field names a client may overwrite, in document order. Read from
+ * `schema` without deriving a new one, so a submit does not clone the
+ * schema. Source `disabled` / `readOnly`, hidden fields and paths the node
+ * marks readonly or hidden are omitted, exactly as they were by
+ * `flattenSchemaFormFields(applyWorkflowFieldPermissions(...))`: derivation
+ * reads `hidden` and `disabled` from the source field, while `name` and
+ * `readOnly` only count as own enumerable properties. Repeated paths stay
+ * repeated so the merge overlays them in the same order.
  */
 export function listWorkflowEditableFieldNames(
   schema: SchemaFormSchema | undefined,
@@ -183,9 +179,15 @@ export function listWorkflowEditableFieldNames(
   mode: WorkflowFieldPermissionMode | string,
   kind?: WorkflowStepKind
 ): string[] {
-  const derived = applyWorkflowFieldPermissions(schema, permissions, mode, kind)
-  return flattenSchemaFormFields(derived)
-    .filter((field) => !field.disabled && !field.readOnly)
+  const resolvedMode = resolveWorkflowFieldPermissionMode(mode)
+  return flattenSchemaFormFields(schema)
+    .filter(
+      (field) =>
+        resolveWorkflowFieldPermission(field, permissions, resolvedMode, kind) === 'editable' &&
+        isOwnEnumerableFieldProp(field, 'name') &&
+        !field.disabled &&
+        !(isOwnEnumerableFieldProp(field, 'readOnly') && field.readOnly)
+    )
     .map((field) => field.name)
 }
 

@@ -28,6 +28,7 @@ import {
 import { Checkbox } from '../Checkbox'
 import { Input } from '../Input'
 import { LockIcon, SortIcon } from './icons'
+import { isElementOfAnyRealm } from '../../utils/node-realm'
 import type { TableContext } from './types'
 
 export interface RenderHeaderViewProps {
@@ -46,7 +47,7 @@ export interface RenderHeaderViewProps {
 }
 
 function isHeaderSortClickTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest('[data-tiger-table-filter], button:not([data-tiger-table-sort])'))
 }
 
@@ -129,16 +130,8 @@ export function renderTableHeader(ctx: TableContext, view: RenderHeaderViewProps
             TABLE_FIXED_HEADER_Z_INDEX
           )
 
-          const measuredWidth = ctx.widthMap[column.key]
-          const widthStyle =
-            measuredWidth !== undefined
-              ? { width: `${measuredWidth}px` }
-              : column.width
-                ? {
-                    width: typeof column.width === 'number' ? `${column.width}px` : column.width
-                  }
-                : undefined
-
+          const width = ctx.columnWidth(column)
+          const widthStyle = width ? { width } : undefined
           const style = fixedStyle ? { ...widthStyle, ...fixedStyle } : widthStyle
 
           const titleNode = column.renderHeader
@@ -153,7 +146,7 @@ export function renderTableHeader(ctx: TableContext, view: RenderHeaderViewProps
               key={column.key}
               scope="col"
               data-tiger-table-column-key={column.key}
-              data-tiger-col-width={measuredWidth}
+              data-tiger-col-width={ctx.widthMap[column.key]}
               data-tiger-col-drag-handle={columnDraggable ? '' : undefined}
               aria-sort={ariaSort}
               className={classNames(

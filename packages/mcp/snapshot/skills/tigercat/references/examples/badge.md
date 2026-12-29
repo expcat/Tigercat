@@ -15,7 +15,7 @@ Vue/React API 基本同名；React 使用 `className`，Vue 使用 `class` 或�
 
 Runnable modules: `examples/example/vue3/src/examples/badge/01/`, `examples/example/vue3/src/examples/badge/02/`, `examples/example/vue3/src/examples/badge/03/`, `examples/example/react/src/examples/badge/01/`, `examples/example/react/src/examples/badge/02/`, `examples/example/react/src/examples/badge/03/`.
 
-Note: 无 content 的 number/text 不渲染。standalone 默认显示 0；叠放时 `content=0` 默认隐藏，用 `showZero` 显示。`type="text"` 不被 `max` 封顶。叠放必须 `standalone={false}`，计数写进宿主名字。默认不是 live region。位置只用 `top-start`/`top-end`/`bottom-start`/`bottom-end`，start/end 跟阅读方向。
+Note: 无 content 的 number/text 不渲染。standalone 默认显示 0；叠放时 `content=0` 默认隐藏，用 `showZero` 显示。`type="text"` 不被 `max` 封顶。叠放必须 `standalone={false}`。覆盖徽标与未命名的 dot 默认 `aria-hidden="true"`；`aria-label` / `aria-labelledby` 不落到隐藏的徽标上，要暴露徽标并使用调用方名称时显式传 `aria-hidden={false}`。standalone dot 显式暴露且没有 `aria-label` / `aria-labelledby` 时，名称回落到 locale 的 `status.badgeLabel`。计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次，不进入宿主名称；宿主名称要带计数时在宿主元素上自己写 `aria-label`。默认不是 live region。位置只用 `top-start`/`top-end`/`bottom-start`/`bottom-end`，start/end 跟阅读方向。
 
 Vue: `<Badge :content="5" />`
 

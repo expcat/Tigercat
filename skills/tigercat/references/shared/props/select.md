@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/select.ts` · `SelectProps` · 4/37 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 单选未选是 `null`（`undefined` 表示非受控），多选未选是 `[]`。`''` 是合法选项值。Clear 发出 `null` 或 `[]`。创建项留在列表里，直到 `options` 接过去；完全相同才不算新建。小屏列表仍锚在触发器上。搜索防抖读最新回调。打开的 combobox 才有 `aria-controls`。overlay 列表高是 `listHeight`（默认 256）。列、返回和展开文案不在 Select 语言包。
+Note: 单选未选是 `null`（`undefined` 表示非受控），多选未选是 `[]`。Core 的 `getSelectSelectedValues` 和 `serializeSelectFormValues` 对单选 `null` 均返回 `[]`。`''` 是合法选项值。Clear 发出 `null` 或 `[]`。创建项留在列表里，直到 `options` 接过去；完全相同才不算新建。小屏列表仍锚在触发器上。搜索防抖读最新回调。打开的 combobox 才有 `aria-controls`。overlay 列表高是 `listHeight`（默认 256）。列、返回和展开文案不在 Select 语言包。
 
 | Prop            | Type               | Default | Notes                                                                                 |
 | --------------- | ------------------ | ------- | ------------------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ Note: 单选未选是 `null`（`undefined` 表示非受控），多选未选是 
 - `maxTagCount?`: `number`; default `-`. Maximum number of tags to display in multi-select mode. Remaining selections are shown...
 - `maxCount?`: `number`; default `-`. Maximum number of selected values. Further picks are ignored.
 - `readOnly?`: `boolean`; default `false`. Read-only: the list can open, the value cannot change, and the field still submits.
-- `optionFields?`: `SelectOptionFields`; default `-`. Keys on raw option records. Omit when options are already `{ label, value }`.
+- `optionFields?`: `SelectOptionFields`; default `-`. Keys on raw option records. Keeps each option's string `id`. Omit for `{ label, value }...
 - `virtual?`: `boolean`; default `false`. Whether to use virtual scrolling for large option lists. Groups are flattened into the...
 - `remote?`: `boolean`; default `false`. Whether search is handled remotely. When true, local option filtering is skipped.
 - `searchDebounce?`: `number`; default `0`. Debounce delay for the search callback in milliseconds. The search input itself updates...

@@ -30,8 +30,11 @@ import {
   type ComponentSize,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { CheckboxGroupKey, type CheckboxGroupContext } from './CheckboxGroup'
+import { checkboxGroupControlModes } from './checkbox-group-control'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { isEventOfAnyRealm } from '../utils/event-realm'
 
 export interface VueCheckboxProps {
   modelValue?: boolean
@@ -83,7 +86,7 @@ export const Checkbox = defineComponent({
   },
   emits: {
     'update:modelValue': (value: boolean) => typeof value === 'boolean',
-    change: (value: boolean, event: Event) => typeof value === 'boolean' && event instanceof Event
+    change: (value: boolean, event: Event) => typeof value === 'boolean' && isEventOfAnyRealm(event)
   },
   setup(props, { slots, emit, attrs, expose }) {
     const groupContextRef = inject<ComputedRef<CheckboxGroupContext> | null>(CheckboxGroupKey, null)
@@ -167,6 +170,21 @@ export const Checkbox = defineComponent({
       },
       { immediate: true }
     )
+
+    const groupIsControlled = groupContextRef && checkboxGroupControlModes.get(groupContextRef)
+    if (groupIsControlled) {
+      watch(
+        groupIsControlled,
+        (controlled) => {
+          // A rejected native click can leave checked out of sync at handoff.
+          const el = checkboxRef.value
+          if (!controlled && el && props.value !== undefined && el.checked !== checked.value) {
+            el.checked = checked.value
+          }
+        },
+        { flush: 'post' }
+      )
+    }
 
     watch(
       () => [status.value, formItemControl?.shakeTrigger.value] as const,
@@ -282,7 +300,7 @@ export const Checkbox = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(attrs.style, props.style)
+          ...styleProp(mergeStyleValues(attrs.style, props.style))
         },
         [
           input,

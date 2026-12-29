@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/cron-editor.ts` · `CronEditorProps` · 4/14 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 提交给表单的值是空，或一份通过 5 段规则的表达式。非法文本留在草稿里，错误走 FormItem，输入过程用 `polite`。空值的字段显示空，不画成五个 `*`。只读用 `readOnly`：可以聚焦和提交，不能改值。
+Note: 提交给表单的值是空，或一份通过 5 段规则的表达式。非法文本留在草稿里，错误走 FormItem，输入过程用 `polite`。空值的字段显示空，不画成五个 `*`。只读用 `readOnly`：可以聚焦和提交，不能改值。有效表达式在 SSR 和首次 hydration 时显示规则摘要，挂载后按客户端本地时间添加下次运行提示。
 
 | Prop            | Type             | Default | Notes                                                          |
 | --------------- | ---------------- | ------- | -------------------------------------------------------------- |

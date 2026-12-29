@@ -24,6 +24,7 @@ import {
   type TigerLocale
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueBadgeProps extends BadgeProps {
   style?: Record<string, string | number>
@@ -114,7 +115,7 @@ export const Badge = defineComponent({
       const userNamed = Boolean(ariaLabel || ariaLabelledby)
       const hideFromAT =
         ariaHidden == null
-          ? !userNamed && (isDot.value || !props.standalone)
+          ? !props.standalone || (isDot.value && !userNamed)
           : ariaHidden === true || ariaHidden === 'true'
 
       const {
@@ -125,6 +126,9 @@ export const Badge = defineComponent({
         'aria-hidden': _ariaHidden,
         ...restAttrs
       } = attrsRecord
+
+      const mergedStyle = mergeStyleValues(attrsStyle, props.style)
+      const resolvedStyleProp = styleProp(mergedStyle)
 
       const badgeElement = isHidden.value
         ? null
@@ -137,9 +141,12 @@ export const Badge = defineComponent({
                 props.standalone && props.className,
                 props.standalone && coerceClassValue(attrsClass)
               ),
-              style: props.standalone ? mergeStyleValues(attrsStyle, props.style) : undefined,
+              ...(props.standalone ? resolvedStyleProp : undefined),
               'aria-hidden': hideFromAT ? true : ariaHidden,
-              'aria-label': hideFromAT ? undefined : ariaLabel,
+              'aria-label': hideFromAT
+                ? undefined
+                : ariaLabel ||
+                  (isDot.value && !ariaLabelledby ? statusLabels.value.badgeLabel : undefined),
               'aria-labelledby': hideFromAT ? undefined : ariaLabelledby
             },
             resolved.value.kind === 'text' ? resolved.value.value : undefined
@@ -154,7 +161,7 @@ export const Badge = defineComponent({
         {
           ...restAttrs,
           class: classNames(badgeWrapperClasses, props.className, coerceClassValue(attrsClass)),
-          style: mergeStyleValues(attrsStyle, props.style)
+          ...resolvedStyleProp
         },
         [
           ...defaultSlot,

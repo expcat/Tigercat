@@ -1,9 +1,12 @@
 import {
+  clearNotifications,
+  getActiveFeedbackScope,
   isBrowser,
   type NotificationOptions,
   type NotificationPosition,
   type NotificationType
 } from '@expcat/tigercat-core'
+import { notificationBridge } from '../internal/imperative-bridge'
 
 export type { NotificationOptions }
 
@@ -71,8 +74,14 @@ export const notification: Record<
       resolvedNotification.clear(position)
       return
     }
-    void loadNotificationModule().then(({ notification }) => {
-      notification.clear(position)
-    })
+    if (notificationModulePromise) {
+      void notificationModulePromise.then(({ notification }) => {
+        notification.clear(position)
+      })
+      return
+    }
+    clearNotifications(getActiveFeedbackScope(), position)
   }
 }
+
+notificationBridge.register(notification)

@@ -1,10 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import {
-  computeSunburstArcs,
-  getSunburstLabelPoint,
-  layoutSunburst,
-  nextSunburstArcIndex
-} from '@expcat/tigercat-core'
+import { getSunburstLabelPoint, layoutSunburst, nextSunburstArcIndex } from '@expcat/tigercat-core'
 import type { SunburstChartDatum } from '@expcat/tigercat-core'
 
 const baseOpts = { cx: 100, cy: 100, innerRadius: 30, outerRadius: 90 }
@@ -154,11 +149,14 @@ describe('layoutSunburst', () => {
     expect(nextSunburstArcIndex(a1.index, 'ArrowUp', arcs)).toBe(a.index)
   })
 
-  it('computeSunburstArcs is the same layout', () => {
+  it('keeps the original data and percentages for sibling arcs', () => {
     const data = [
       { label: 'A', value: 40 },
       { label: 'B', value: 60 }
     ]
-    expect(computeSunburstArcs(data, baseOpts)).toEqual(layoutSunburst(data, baseOpts))
+    const arcs = layoutSunburst(data, baseOpts)
+    expect(arcs.map((arc) => arc.percent)).toEqual([40, 60])
+    expect(arcs[0].datum).toBe(data[0])
+    expect(arcs[1].datum).toBe(data[1])
   })
 })

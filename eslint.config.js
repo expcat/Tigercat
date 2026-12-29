@@ -48,7 +48,12 @@ export default [
     }
   },
   {
-    files: ['packages/react/**/*.tsx', 'packages/react/**/*.ts'],
+    files: [
+      'packages/react/**/*.tsx',
+      'packages/react/**/*.ts',
+      'examples/**/*.tsx',
+      'examples/**/*.ts'
+    ],
     plugins: {
       'react-hooks': reactHooks
     },
@@ -116,12 +121,27 @@ export default [
     languageOptions: {
       globals: {
         console: 'readonly',
-        process: 'readonly'
+        process: 'readonly',
+        URL: 'readonly',
+        Buffer: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly'
       }
     }
   },
   prettier,
   {
-    ignores: ['**/dist/', '**/node_modules/', '**/*.config.js', '**/tokens/*.js']
+    ignores: [
+      '**/dist/',
+      '**/node_modules/',
+      '**/*.config.js',
+      '**/tokens/*.js',
+      '**/coverage/',
+      '**/.next/',
+      '**/.nuxt/',
+      '**/.output/',
+      '**/playwright-report/',
+      '**/test-results/'
+    ]
   }
 ]

@@ -12,6 +12,16 @@ const floatingMocks = vi.hoisted(() => ({
   computePosition: vi.fn()
 }))
 
+// Floating UI's autoUpdate runs the first update synchronously after binding its listeners.
+function subscribeWithInitialUpdate(
+  _reference: unknown,
+  _floating: HTMLElement,
+  update: () => void
+) {
+  update()
+  return vi.fn()
+}
+
 vi.mock('@expcat/tigercat-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@expcat/tigercat-core')>()),
   autoUpdateFloating: floatingMocks.autoUpdate,
@@ -25,7 +35,7 @@ describe('React floating positioning lifecycle', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   beforeEach(() => {
-    floatingMocks.autoUpdate.mockReset().mockReturnValue(vi.fn())
+    floatingMocks.autoUpdate.mockReset().mockImplementation(subscribeWithInitialUpdate)
     floatingMocks.computePosition.mockReset()
   })
 
@@ -53,6 +63,7 @@ describe('React floating positioning lifecycle', () => {
     expect(result.current.isPositioned).toBe(true)
     expect(result.current.x).toBe(12)
     expect(floatingMocks.autoUpdate).toHaveBeenCalledTimes(1)
+    expect(floatingMocks.computePosition).toHaveBeenCalledTimes(1)
 
     rerender({ enabled: false })
     floatingRef.current = null
@@ -134,5 +145,54 @@ describe('React floating positioning lifecycle', () => {
     expect(floatingMocks.computePosition.mock.calls[1]?.[2]).toEqual(
       expect.objectContaining({ placement: 'top', offset: 16 })
     )
+  })
+
+  it('re-subscribes when the anchor node is replaced while the overlay is open', async () => {
+    const cleanups: Array<ReturnType<typeof vi.fn>> = []
+    floatingMocks.autoUpdate.mockImplementation(
+      (_reference: unknown, _floating: HTMLElement, update: () => void) => {
+        update()
+        const cleanup = vi.fn()
+        cleanups.push(cleanup)
+        return cleanup
+      }
+    )
+    floatingMocks.computePosition.mockResolvedValue({
+      x: 5,
+      y: 15,
+      placement: 'bottom',
+      referenceHidden: false,
+      middlewareData: {}
+    })
+
+    const first = document.createElement('button')
+    const second = document.createElement('button')
+    const referenceRef = { current: first as HTMLElement | null }
+    const floatingRef: React.RefObject<HTMLElement | null> = {
+      current: document.createElement('div')
+    }
+
+    const { rerender } = renderHook(
+      ({ enabled }) => useFloating({ referenceRef, floatingRef, enabled }),
+      { initialProps: { enabled: true } }
+    )
+    await waitFor(() => expect(floatingMocks.computePosition).toHaveBeenCalledTimes(1))
+
+    // The ref object stays the same while its node is swapped; a commit follows.
+    referenceRef.current = second
+    rerender({ enabled: true })
+
+    await waitFor(() => expect(floatingMocks.autoUpdate).toHaveBeenCalledTimes(2))
+    expect(floatingMocks.autoUpdate.mock.calls[1]?.[0]).toBe(second)
+    expect(floatingMocks.computePosition.mock.calls[1]?.[0]).toBe(second)
+    expect(cleanups[0]).toHaveBeenCalledTimes(1)
+    expect(cleanups[1]).not.toHaveBeenCalled()
+
+    rerender({ enabled: true })
+    expect(floatingMocks.autoUpdate).toHaveBeenCalledTimes(2)
+
+    rerender({ enabled: false })
+    expect(cleanups[0]).toHaveBeenCalledTimes(1)
+    expect(cleanups[1]).toHaveBeenCalledTimes(1)
   })
 })

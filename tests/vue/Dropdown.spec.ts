@@ -29,6 +29,7 @@ describe('Dropdown', () => {
     expect(screen.getByText('Trigger')).toBeInTheDocument()
     expect(screen.queryByText('Item 1')).not.toBeInTheDocument()
     expect(screen.queryByText('Item 2')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
   it('keeps a disabled child button disabled', () => {
@@ -77,19 +78,6 @@ describe('Dropdown', () => {
     expect(screen.getByText('open:false')).toBeInTheDocument()
     await fireEvent.click(container.querySelector('[data-state]') as HTMLElement)
     expect(screen.getByText('open:true')).toBeInTheDocument()
-  })
-
-  it('is hidden by default (hover trigger)', () => {
-    render(Dropdown, {
-      slots: {
-        default: () => [
-          h('button', null, 'Trigger'),
-          h(DropdownMenu, null, () => [h(DropdownItem, null, () => 'Item 1')])
-        ]
-      }
-    })
-
-    expect(document.querySelector('[data-tiger-dropdown-menu]')).toBeNull()
   })
 
   it('supports offset prop', () => {
@@ -662,6 +650,14 @@ describe('Dropdown', () => {
       const link = screen.getByRole('menuitem', { name: 'Link' })
       await waitFor(() => expect(mail).toHaveFocus())
 
+      await fireEvent.keyDown(mail, { key: 'f' })
+      expect(mail).toHaveFocus()
+      const first = screen.getByRole('menuitem', { name: 'First' })
+      first.focus()
+      await fireEvent.keyDown(first, { key: 'l' })
+      expect(screen.getByRole('menuitem', { name: 'Last' })).toHaveFocus()
+      mail.focus()
+
       await fireEvent.keyDown(mail, { key: 'ArrowDown' })
       expect(link).toHaveFocus()
       await fireEvent.keyDown(link, { key: 'ArrowUp' })
@@ -705,6 +701,117 @@ describe('Dropdown', () => {
       expect(screen.queryByText('Nested')).not.toBeInTheDocument()
       expect(more).toHaveAttribute('aria-expanded', 'false')
     })
+
+    it.each([
+      ['below', 324],
+      ['above', 96]
+    ] as const)(
+      'keeps a third-level submenu visible and focused when its trigger is clipped %s the root menu',
+      async (_side, moreTop) => {
+        const rootRect = new DOMRect(120, 140, 180, 166)
+        const innerRect = new DOMRect(129, 157, 180, 198)
+        const subRect = new DOMRect(138, 195, 153, 110)
+        const moreRect = new DOMRect(130, moreTop, 59, 24)
+        let rootMenu: HTMLElement | null = null
+        let innerMenu: HTMLElement | null = null
+        let submenuWrapper: HTMLElement | null = null
+        const origGetComputedStyle = window.getComputedStyle.bind(window)
+        const rectSpy = vi
+          .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+          .mockImplementation(function (this: HTMLElement) {
+            if (this === rootMenu) return rootRect
+            if (this === innerMenu) return innerRect
+            if (this === submenuWrapper) return subRect
+            if (this.getAttribute('role') === 'menu') return subRect
+            if (this.hasAttribute('data-positioned')) return innerRect
+            if (this.tagName === 'BUTTON') {
+              if (this.textContent === 'More') return moreRect
+              if (this.textContent === 'Tools') return new DOMRect(121, 187, 60, 24)
+              return new DOMRect(121, 157, 60, 24)
+            }
+            return rootRect
+          })
+        const styleSpy = vi
+          .spyOn(window, 'getComputedStyle')
+          .mockImplementation((el: Element, pseudo?: string | null) => {
+            const style = origGetComputedStyle(el, pseudo)
+            const overflow =
+              el.getAttribute('role') === 'menu' ? 'hidden' : style.overflow || 'visible'
+            return new Proxy(style, {
+              get(target, prop) {
+                if (prop === 'overflow' || prop === 'overflowX' || prop === 'overflowY') {
+                  return overflow
+                }
+                const value = Reflect.get(target, prop, target)
+                return typeof value === 'function' ? value.bind(target) : value
+              }
+            })
+          })
+
+        try {
+          render(Dropdown, {
+            props: {
+              defaultOpen: true,
+              portal: false,
+              items: [
+                { key: 'alpha', label: 'Alpha' },
+                {
+                  key: 'tools',
+                  label: 'Tools',
+                  children: [
+                    { key: 'zebra', label: 'Zebra' },
+                    { key: 'amber', label: 'Amber' },
+                    { key: 'samos', label: 'Samos' },
+                    { key: 'spin', label: 'Spin' },
+                    { key: 'spark', label: 'Spark' },
+                    {
+                      key: 'more',
+                      label: 'More',
+                      children: [
+                        { key: 'cedar', label: 'Cedar' },
+                        { key: 'stone', label: 'Stone' }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            slots: { default: () => 'Trigger' }
+          })
+
+          const rootMenuElement = screen.getByRole('menu')
+          rootMenu = rootMenuElement
+          const tools = screen.getByRole('menuitem', { name: 'Tools' })
+          tools.focus()
+          await fireEvent.keyDown(tools, { key: 'ArrowRight' })
+          await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Zebra' })).toHaveFocus())
+          innerMenu = screen
+            .getByRole('menuitem', { name: 'Zebra' })
+            .closest<HTMLElement>('[role="menu"]')
+
+          const more = screen.getByRole('menuitem', { name: 'More' })
+          more.focus()
+          await fireEvent.keyDown(more, { key: 'ArrowRight' })
+          const cedar = screen.getByRole('menuitem', { name: 'Cedar' })
+          submenuWrapper = cedar.parentElement?.parentElement as HTMLElement
+          const positionedWrapper = submenuWrapper
+          await waitFor(() => expect(positionedWrapper.dataset.positioned).toBe('true'))
+          await waitFor(() => expect(cedar).toHaveFocus())
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+
+          expect(submenuWrapper.dataset.positioned).toBe('true')
+          expect(more.getBoundingClientRect()).toEqual(moreRect)
+          expect(submenuWrapper.style.visibility).not.toBe('hidden')
+          expect(getComputedStyle(submenuWrapper).visibility).not.toBe('hidden')
+          expect(cedar).toHaveFocus()
+        } finally {
+          rectSpy.mockRestore()
+          styleSpy.mockRestore()
+        }
+      }
+    )
 
     it.each([
       ['item', true],

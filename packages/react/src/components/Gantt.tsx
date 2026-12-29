@@ -25,7 +25,9 @@ import {
   isChartNavigationKey,
   isBrowser,
   moveGanttTaskByPx,
+  readPageWritingDirection,
   resolveCallerInstant,
+  resolveChartWritingDirection,
   type ChartPadding,
   type GanttLayoutTask,
   type GanttProps as CoreGanttProps,
@@ -34,6 +36,8 @@ import {
 import { ChartCanvas } from './ChartCanvas'
 import { useTigerConfig } from './tiger-config'
 import { GanttBind } from './w9-chart-bind'
+import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
+import { isElementOfAnyRealm, isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 const GANTT_BAR_CLICK_PX = 4
 
@@ -54,6 +58,7 @@ interface GanttBarDragSession {
   timelineWidth: number
   deltaX: number
   captureTarget: Element | null
+  moveEvents: WeakSet<PointerEvent>
 }
 
 export interface GanttProps
@@ -128,6 +133,14 @@ export function Gantt({
     () => getChartLabels(mergedLocale, labelsOverride),
     [mergedLocale, labelsOverride]
   )
+  const direction = useMemo(
+    () =>
+      resolveChartWritingDirection(
+        rest.dir || config.direction || mergedLocale?.direction,
+        readPageWritingDirection()
+      ),
+    [config.direction, mergedLocale?.direction, rest.dir]
+  )
   const [innerSelectedId, setInnerSelectedId] = useState<string | number | null>(null)
   const [hoveredId, setHoveredId] = useState<string | number | null>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
@@ -177,11 +190,19 @@ export function Gantt({
   )
   const canDrag = draggable
   const resolvedPadding = normalizeChartPadding(padding)
-  const minPlotWidth = width
+  const { innerRect, onResolvedSizeChange } = useResponsiveChartSize(
+    width,
+    height,
+    padding,
+    responsive
+  )
+  const layoutInputWidth = responsive
+    ? innerRect.width
+    : Math.max(0, width - resolvedPadding.left - resolvedPadding.right)
   const layout = useMemo(
     () =>
       computeGanttLayout(data, {
-        width: Math.max(0, minPlotWidth - resolvedPadding.left - resolvedPadding.right),
+        width: layoutInputWidth,
         rowHeight,
         barHeight,
         taskLabelWidth,
@@ -193,19 +214,19 @@ export function Gantt({
         colors,
         today: showToday ? (resolveCallerInstant(now) ?? undefined) : undefined,
         dateFormatter,
-        weekStartsOn
+        weekStartsOn,
+        direction
       }),
     [
       barHeight,
       colors,
       data,
       dateFormatter,
+      direction,
+      layoutInputWidth,
       maxDate,
       minBarWidth,
       minDate,
-      minPlotWidth,
-      resolvedPadding.left,
-      resolvedPadding.right,
       rowHeight,
       scale,
       now,
@@ -251,12 +272,11 @@ export function Gantt({
   }
 
   const pointerScale = (currentTarget: EventTarget | null): number => {
-    const svg =
-      currentTarget instanceof SVGElement
-        ? (currentTarget.ownerSVGElement ?? currentTarget.closest('svg'))
-        : currentTarget instanceof Element
-          ? currentTarget.closest('svg')
-          : null
+    const svg = isSVGElementOfAnyRealm(currentTarget)
+      ? (currentTarget.ownerSVGElement ?? currentTarget.closest('svg'))
+      : isElementOfAnyRealm(currentTarget)
+        ? currentTarget.closest('svg')
+        : null
     const clientWidth = svg?.clientWidth ?? 0
     if (!(clientWidth > 0)) return 1
     const viewBoxWidth = svg?.viewBox?.baseVal?.width
@@ -266,7 +286,7 @@ export function Gantt({
   }
 
   const captureBarPointer = (target: EventTarget | null, pointerId: number) => {
-    if (!(target instanceof Element) || typeof target.setPointerCapture !== 'function') return
+    if (!isElementOfAnyRealm(target) || typeof target.setPointerCapture !== 'function') return
     try {
       target.setPointerCapture(pointerId)
     } catch {
@@ -308,6 +328,10 @@ export function Gantt({
   const moveBarDrag = (event: PointerEvent) => {
     const session = dragSessionRef.current
     if (!session || event.pointerId !== session.pointerId) return
+    if (event.type === 'pointermove') {
+      if (session.moveEvents.has(event)) return
+      session.moveEvents.add(event)
+    }
     // Mutations without notification (e.g. an in-place Date rewrite that did
     // not re-render) surface here at the latest instead of committing later.
     if (isBarDragStale(session)) {
@@ -320,7 +344,8 @@ export function Gantt({
       session.barX,
       session.barWidth,
       session.taskLabelWidth,
-      session.layoutWidth
+      session.layoutWidth,
+      direction
     )
     session.deltaX = deltaX
     setDragPreview({ id: session.task.id, deltaX })
@@ -400,7 +425,7 @@ export function Gantt({
     if (!canDrag || task.task.disabled || dragSessionRef.current) return
     if (event.button !== undefined && event.button !== 0) return
     event.preventDefault()
-    const captureTarget = event.currentTarget instanceof Element ? event.currentTarget : null
+    const captureTarget = isElementOfAnyRealm(event.currentTarget) ? event.currentTarget : null
     dragSessionRef.current = {
       pointerId: event.pointerId,
       startClientX: event.clientX,
@@ -419,7 +444,8 @@ export function Gantt({
       maxMs: layout.maxMs,
       timelineWidth: layout.timelineWidth,
       deltaX: 0,
-      captureTarget
+      captureTarget,
+      moveEvents: new WeakSet()
     }
     setDragPreview({ id: task.id, deltaX: 0 })
     captureBarPointer(event.currentTarget, event.pointerId)
@@ -447,7 +473,8 @@ export function Gantt({
         responsive={responsive}
         title={title}
         desc={desc}
-        aria-label={ariaLabel ?? (title ? undefined : labels.ganttAriaLabel)}>
+        aria-label={ariaLabel ?? (title ? undefined : labels.ganttAriaLabel)}
+        onResolvedSizeChange={onResolvedSizeChange}>
         <g data-series-type="gantt">
           <defs>
             <clipPath id={labelClipId}>
@@ -456,8 +483,8 @@ export function Gantt({
           </defs>
           <g data-gantt-axis="true">
             <line
-              x1={taskLabelWidth}
-              x2={layout.width}
+              x1={layout.timelineX}
+              x2={layout.timelineX + layout.timelineWidth}
               y1={timelineHeight - 1}
               y2={timelineHeight - 1}
               stroke="var(--tiger-border)"
@@ -562,7 +589,7 @@ export function Gantt({
                         const node = event.currentTarget.ownerSVGElement?.querySelector(
                           `[data-gantt-task-index="${next}"]`
                         )
-                        if (node instanceof SVGElement) node.focus()
+                        if (isSVGElementOfAnyRealm(node)) node.focus()
                         return
                       }
                       if (event.key === 'Enter' || event.key === ' ') {

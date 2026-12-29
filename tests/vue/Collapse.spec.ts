@@ -2,43 +2,16 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import { h } from 'vue'
 import { Collapse } from '@expcat/tigercat-vue/Collapse'
 import { CollapsePanel } from '@expcat/tigercat-vue/CollapsePanel'
 import { expectNoA11yViolations } from '../utils'
 
-function createFrameScheduler() {
-  let nextFrame = 1
-  const callbacks = new Map<number, FrameRequestCallback>()
-  const requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
-    const frame = nextFrame++
-    callbacks.set(frame, callback)
-    return frame
-  })
-  const cancelAnimationFrame = vi.fn((frame: number) => {
-    callbacks.delete(frame)
-  })
-
-  return {
-    requestAnimationFrame,
-    cancelAnimationFrame,
-    flush(frame = [...callbacks.keys()][0]) {
-      const callback = callbacks.get(frame)
-      callbacks.delete(frame)
-      callback?.(16)
-    }
-  }
-}
-
 function getContentWrapper(text: string): HTMLElement {
   return screen.getByText(text).closest('[data-tiger-collapse-content]') as HTMLElement
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
 
 describe('Collapse', () => {
   describe('Rendering', () => {
@@ -661,10 +634,6 @@ describe('Collapse', () => {
     })
 
     it('keeps the first panel expanded when a sibling opens', async () => {
-      const scheduler = createFrameScheduler()
-      vi.stubGlobal('requestAnimationFrame', scheduler.requestAnimationFrame)
-      vi.stubGlobal('cancelAnimationFrame', scheduler.cancelAnimationFrame)
-
       render(Collapse, {
         slots: {
           default: () => [

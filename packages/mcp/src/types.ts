@@ -179,7 +179,7 @@ export interface DoctorResult {
   aliasCount: number
   topicCount: number
   readableReferenceCount: number
-  /** http 模式下 best-effort 读取的远程 version.json 版本。 */
+  /** http 模式下已与包版本核对的远程 version.json 版本。 */
   remoteVersion?: string
   issues: string[]
 }

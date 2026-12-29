@@ -89,7 +89,8 @@ export interface PaginationProps {
   showQuickJumper?: boolean
 
   /**
-   * Quick jumper delayed validation timing.
+   * Clamp on Enter or blur. Pass {} to also clamp after a pause without changing pages.
+   * @default undefined
    */
   quickJumperValidation?: PaginationQuickJumperValidationOptions
 

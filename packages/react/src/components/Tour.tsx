@@ -23,6 +23,7 @@ import {
   tourPrevButtonGapClass,
   resolveTourTarget,
   scrollTourTargetIntoView,
+  isTourTargetInViewport,
   getTourRectFromElement,
   getTourSizeFromElement,
   getFirstTourStepIndex,
@@ -44,6 +45,7 @@ import {
   shouldCloseOnMaskClick,
   getTourLabels,
   getLocaleDirection,
+  getBodyScrollLockCount,
   type TourProps as CoreTourProps,
   type TourPlacement,
   type TourRect,
@@ -142,15 +144,38 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   const ctx = getTourStepContext(nav)
   const step = ctx?.step
   const visible = shouldLockTourOverlay(open, Boolean(step))
+  const showError = open && loadPhase === 'error'
+  const overlayActive = visible || showError
   const [targetRect, setTargetRect] = useState<TourRect | undefined>()
   const [popoverSize, setPopoverSize] = useState<TourSize | undefined>()
+  const { anchorRef, target: portalTarget } = useOverlayPortalTarget('viewport')
   const rootRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const [popoverElement, setPopoverElement] = useState<HTMLDivElement | null>(null)
-  const setPopoverRef = useCallback((element: HTMLDivElement | null) => {
-    popoverRef.current = element
-    setPopoverElement(element)
-  }, [])
+  // On initial open the provider outlet can attach and detach after the iframe
+  // portal mounts. Only the anchor's document may set or clear the live refs.
+  const setRootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element || element.ownerDocument !== anchorRef.current?.ownerDocument) return
+      rootRef.current = element
+      return () => {
+        rootRef.current = null
+      }
+    },
+    [anchorRef]
+  )
+  const setPopoverRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element || element.ownerDocument !== anchorRef.current?.ownerDocument) return
+      popoverRef.current = element
+      setPopoverElement(element)
+      return () => {
+        popoverRef.current = null
+        setPopoverElement(null)
+      }
+    },
+    [anchorRef]
+  )
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const previousActiveElementRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
@@ -163,7 +188,6 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   const reactId = useId()
   const titleId = `tiger-tour-${reactId}-title`
   const descriptionId = `tiger-tour-${reactId}-description`
-  const { anchorRef } = useOverlayPortalTarget('viewport')
   const targetExemptRef = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
@@ -217,6 +241,8 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     }
   }, [])
 
+  // Filled in by the scroll lock declared after the measure effect below.
+  const scrollUnlockedRef = useRef<((scroll: () => void) => void) | null>(null)
   const measure = useCallback(
     (shouldScroll: boolean) => {
       if (!open || !step) {
@@ -227,7 +253,20 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
       const targetEl = resolveTourTarget(step.target)
       targetExemptRef.current = tourTargetExempt(step) ? (targetEl ?? null) : null
       if (targetEl) {
-        if (shouldScroll) scrollTourTargetIntoView(targetEl)
+        if (shouldScroll) {
+          // The lock holds the page while the tour is open. A step target outside
+          // the viewport needs the lock released for the scroll; the retaken lock
+          // then records the scrolled-to position, and closing still returns to
+          // the position from before the tour opened. A target already inside the
+          // viewport, or one that only scrolls a nested container, leaves the
+          // lock alone.
+          const scrollUnlocked = scrollUnlockedRef.current
+          if (isTourTargetInViewport(targetEl) || !scrollUnlocked) {
+            scrollTourTargetIntoView(targetEl)
+          } else {
+            scrollUnlocked(() => scrollTourTargetIntoView(targetEl))
+          }
+        }
         setTargetRect(getTourRectFromElement(targetEl))
       } else {
         setTargetRect(undefined)
@@ -238,6 +277,23 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     },
     [open, step]
   )
+
+  // The page position from before the overlay opened. The measure effect below
+  // scrolls the target into view while the document can still scroll, so the
+  // scroll lock declared after it records that scrolled-to position. Closing
+  // puts the page back here, after the lock's release. Another layer already
+  // holding the lock has fixed the page at the top, and its own release returns
+  // the page to where it was before that layer opened: the tour then records
+  // nothing and restores nothing.
+  const pagePositionRef = useRef<{ x: number; y: number } | null>(null)
+  const wasOverlayActiveRef = useRef(false)
+  useLayoutEffect(() => {
+    if (overlayActive && !wasOverlayActiveRef.current) {
+      pagePositionRef.current =
+        getBodyScrollLockCount() > 0 ? null : { x: window.scrollX, y: window.scrollY }
+    }
+    wasOverlayActiveRef.current = overlayActive
+  }, [overlayActive])
 
   const scrolledKeyRef = useRef('')
   useLayoutEffect(() => {
@@ -320,10 +376,22 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     [close, maskClosable]
   )
 
-  const showError = open && loadPhase === 'error'
-  const overlayActive = visible || showError
-  useEscapeKey({ enabled: overlayActive && keyboard, onEscape: close, layerRef: rootRef })
-  useBodyScrollLock({ enabled: overlayActive })
+  useEscapeKey({
+    enabled: overlayActive,
+    onEscape: keyboard ? close : undefined,
+    layerRef: rootRef
+  })
+  const { scrollUnlocked } = useBodyScrollLock({ enabled: overlayActive })
+  scrollUnlockedRef.current = scrollUnlocked
+  // Declared after the lock, so it runs after the release has scrolled back to
+  // the position the lock was taken at. Both scrolls happen in one layout pass,
+  // before the browser paints.
+  useLayoutEffect(() => {
+    if (overlayActive || !pagePositionRef.current) return
+    const position = pagePositionRef.current
+    pagePositionRef.current = null
+    window.scrollTo(position.x, position.y)
+  }, [overlayActive])
   useFocusTrap({
     enabled: overlayActive,
     containerRef: rootRef,
@@ -331,6 +399,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     autoFocus: true,
     initialFocusRef: popoverRef,
     initialFocus,
+    sharedScrollLock: true,
     exemptRef: targetExemptRef
   })
 
@@ -348,9 +417,9 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
     return (
       <>
         {anchor}
-        <OverlayPortal>
+        <OverlayPortal target={portalTarget}>
           <div
-            ref={rootRef}
+            ref={setRootRef}
             className="contents"
             data-tiger-overlay-layer=""
             data-tiger-tour-root="">
@@ -415,7 +484,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   )
 
   const overlay = (
-    <div ref={rootRef} className="contents" data-tiger-overlay-layer="" data-tiger-tour-root="">
+    <div ref={setRootRef} className="contents" data-tiger-overlay-layer="" data-tiger-tour-root="">
       {showMask && (
         <>
           <div
@@ -512,7 +581,7 @@ export const Tour = React.forwardRef<TourHandle, TourProps>(function Tour(
   return (
     <>
       {anchor}
-      <OverlayPortal>{overlay}</OverlayPortal>
+      <OverlayPortal target={portalTarget}>{overlay}</OverlayPortal>
     </>
   )
 })

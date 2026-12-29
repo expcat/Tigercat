@@ -75,6 +75,7 @@ export function renderPagination(
         total={total}
         simple={simple}
         showQuickJumper={showQuickJumper}
+        ellipsisJump={paginationConfig.ellipsisJump}
         showSizeChanger={paginationConfig.showSizeChanger !== false}
         showTotal={paginationConfig.showTotal !== false}
         totalText={totalText}

@@ -32,9 +32,6 @@ export type AutoCompleteKeyIntent =
   | { type: 'select-active' }
   | { type: 'commit-query'; allowDefault?: boolean }
 
-/** Shown when an external value cannot be displayed as text or a finite number. */
-export const AUTO_COMPLETE_INVALID_VALUE = 'This value can’t be shown.'
-
 export interface AutoCompleteCommitResult {
   value: AutoCompleteValue | undefined
   query: string
@@ -254,10 +251,6 @@ export function sanitizeAutoCompleteExternalValue(value: unknown): {
   return { value: undefined, invalid: true }
 }
 
-export function coerceAutoCompleteFormValue(value: unknown): AutoCompleteValue | undefined {
-  return sanitizeAutoCompleteExternalValue(value).value
-}
-
 export function getAutoCompleteOptionKey(option: AutoCompleteOption, index: number): string {
   return option.id ?? `${index}-${String(option.value)}`
 }
@@ -391,17 +384,6 @@ export function getAutoCompleteKeyIntent(
     default:
       return { type: 'none' }
   }
-}
-
-export function resolveAutoCompleteActiveIndex(
-  items: readonly AutoCompleteOption[],
-  current: number,
-  activeFirst: boolean
-): number {
-  if (items.length === 0) return -1
-  if (activeFirst) return getInitialPickerActiveIndex(items, true)
-  if (current >= items.length) return -1
-  return current
 }
 
 export function shouldShowAutoCompleteClear(options: {

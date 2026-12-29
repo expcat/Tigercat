@@ -49,6 +49,20 @@ export function useBreadcrumbContext(): BreadcrumbContextValue | null {
   return useContext(BreadcrumbContext)
 }
 
+function renderBreadcrumbItemContent(
+  icon: React.ReactNode,
+  children: React.ReactNode
+): React.ReactNode {
+  return icon != null ? (
+    <>
+      <span className="inline-flex">{icon}</span>
+      {children}
+    </>
+  ) : (
+    children
+  )
+}
+
 function SeparatorMark({ separator }: { separator: BreadcrumbSeparator }) {
   const kind = getSeparatorKind(separator)
   const classes = getBreadcrumbSeparatorClasses()
@@ -117,15 +131,7 @@ export const BreadcrumbItem = forwardRef<HTMLLIElement, BreadcrumbItemProps>(
     )
 
     const address = resolveLinkAddress({ href, target, rel })
-    const contentElements =
-      icon != null ? (
-        <>
-          <span className="inline-flex">{icon}</span>
-          {children}
-        </>
-      ) : (
-        children
-      )
+    const contentElements = renderBreadcrumbItemContent(icon, children)
 
     let control: React.ReactNode
     if (isCurrent) {
@@ -260,11 +266,31 @@ export const Breadcrumb = forwardRef<HTMLElement, BreadcrumbProps>(
     const containerClasses = classNames(breadcrumbContainerClasses, hasExtra && 'w-full', className)
     const contextValue = useMemo<BreadcrumbContextValue>(() => ({ separator }), [separator])
     const slots = getBreadcrumbSlots(items.length, maxItems, false)
-    const collapsed = getBreadcrumbCollapsedItems(items.length, maxItems ?? items.length).collapsed
 
     const rendered = slots.map((slot, index) => {
       const nodes: React.ReactNode[] = []
       if (slot.type === 'ellipsis') {
+        const collapsed = expanded
+          ? getBreadcrumbCollapsedItems(items.length, maxItems ?? items.length).collapsed
+          : []
+        const collapsedContent: React.ReactNode[] = []
+        const menuEntries = breadcrumbCollapsedMenuItems(
+          collapsed.map((itemIndex) => {
+            const child = items[itemIndex]
+            const childProps = React.isValidElement<BreadcrumbItemProps>(child)
+              ? child.props
+              : undefined
+            const href = typeof childProps?.href === 'string' ? childProps.href : undefined
+            const children = childProps?.children
+            const hasContent =
+              childProps?.icon != null ||
+              React.Children.toArray(children).some((part) => part !== '')
+            collapsedContent.push(
+              hasContent ? renderBreadcrumbItemContent(childProps?.icon, children) : undefined
+            )
+            return { key: itemIndex, label: href || String(itemIndex), href }
+          })
+        )
         nodes.push(
           <li
             key="__tiger-breadcrumb-ellipsis"
@@ -296,23 +322,7 @@ export const Breadcrumb = forwardRef<HTMLElement, BreadcrumbProps>(
                 data-tiger-breadcrumb-menu=""
                 onKeyDown={handleMenuKeyDown}
                 onClick={closeMenu}>
-                {breadcrumbCollapsedMenuItems(
-                  collapsed.map((itemIndex) => {
-                    const child = items[itemIndex]
-                    const href =
-                      React.isValidElement(child) &&
-                      typeof (child.props as { href?: string }).href === 'string'
-                        ? (child.props as { href?: string }).href
-                        : undefined
-                    const text =
-                      React.isValidElement(child) &&
-                      (typeof (child.props as { children?: unknown }).children === 'string' ||
-                        typeof (child.props as { children?: unknown }).children === 'number')
-                        ? String((child.props as { children?: unknown }).children)
-                        : ''
-                    return { key: itemIndex, label: text || href || String(itemIndex), href }
-                  })
-                ).map((entry) => {
+                {menuEntries.map((entry, index) => {
                   const child = items[Number(entry.key)]
                   const childProps = React.isValidElement<BreadcrumbItemProps>(child)
                     ? child.props
@@ -328,8 +338,9 @@ export const Breadcrumb = forwardRef<HTMLElement, BreadcrumbProps>(
                       role="menuitem"
                       tabIndex={-1}
                       {...address}
+                      aria-current={childProps?.current === true ? 'page' : undefined}
                       onClick={childProps?.current ? undefined : childProps?.onClick}>
-                      {entry.label}
+                      {collapsedContent[index] ?? entry.label}
                     </a>
                   )
                 })}

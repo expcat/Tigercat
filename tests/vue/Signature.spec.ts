@@ -114,18 +114,11 @@ describe('Signature', () => {
     expect(emitted()['update:modelValue']).toHaveLength(1)
     expect(emitted().end).toHaveLength(1)
     expect(emitted()['update:modelValue'][0][0]).toContain('data:image/svg+xml')
+    expect(emitted()['update:modelValue'][0][1].strokes[0].points).toHaveLength(2)
     expect(emitted()['update:modelValue'][0][1]).toMatchObject({
       empty: false,
       exportType: 'image/png'
     })
-  })
-
-  it('emits update:modelValue after drawing', async () => {
-    const { emitted } = render(Signature, { props: { width: 480, height: 180 } })
-
-    await drawSignature(pad())
-
-    expect(emitted()['update:modelValue'][0][0]).toContain('data:image/svg+xml')
   })
 
   it('round-trips svg values onto the pad', () => {
@@ -173,7 +166,7 @@ describe('Signature', () => {
   })
 
   it('does not draw while readonly and stays focusable', async () => {
-    const { container, emitted } = render(Signature, {
+    const { emitted } = render(Signature, {
       props: { readOnly: true, modelValue: sampleValue, width: 280, height: 140 }
     })
 
@@ -266,7 +259,14 @@ describe('Signature', () => {
 
     await fireEvent.pointerDown(pad(), { pointerId: 1, clientX: 10, clientY: 20 })
     await fireEvent.pointerMove(document, { pointerId: 1, clientX: 30, clientY: 40 })
-    await fireEvent.pointerUp(document, { pointerId: 1 })
+    await fireEvent.pointerUp(document, { pointerId: 2, clientX: 90, clientY: 60 })
+    await fireEvent.pointerUp(document, { pointerId: 1, clientX: 140, clientY: 80 })
+    expect(emitted()['update:modelValue'][0][1].strokes[0].points).toEqual([
+      { x: 10, y: 20 },
+      { x: 30, y: 40 },
+      { x: 140, y: 80 }
+    ])
+    expect(emitted().end[0][0]).toEqual(emitted()['update:modelValue'][0][1])
 
     expect(emitted().begin).toHaveLength(1)
     expect(emitted()['update:modelValue']).toHaveLength(1)
@@ -326,6 +326,83 @@ describe('Signature', () => {
     })
     render(Wrapper)
     expect(screen.getByRole('textbox', { name: jaJP.signature?.ariaLabel })).toBeInTheDocument()
+  })
+
+  it('uses labels.clearText unless a non-blank clearText prop overrides it', async () => {
+    const onClear = vi.fn()
+    const { rerender } = render(Signature, {
+      props: {
+        modelValue: sampleValue,
+        labels: { clearText: 'Erase' },
+        onClear
+      }
+    })
+    await fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
+    expect(onClear).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: enUS.common.clearText })).not.toBeInTheDocument()
+
+    await rerender({ labels: { clearText: 'Erase' }, clearText: 'Wipe' })
+    expect(screen.getByRole('button', { name: 'Wipe' })).toBeInTheDocument()
+
+    await rerender({ labels: { clearText: 'Erase' }, clearText: '  ' })
+    expect(screen.getByRole('button', { name: 'Erase' })).toBeInTheDocument()
+  })
+
+  it('falls back to localized defaults when labels.ariaLabel and labels.undoText are whitespace', async () => {
+    for (const blank of [' ', '\t\n ', '\u00a0']) {
+      const { container, unmount } = render(Signature, {
+        props: { labels: { ariaLabel: blank, undoText: blank } }
+      })
+      await expectNoA11yViolations(container)
+      const canvas = screen.getByRole('textbox')
+      expect(canvas).toHaveAttribute('aria-label', enUS.signature.ariaLabel)
+      expect(canvas.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0)
+      const buttons = container.querySelectorAll('button')
+      expect(buttons[0]?.textContent?.trim()).toBe(enUS.signature.undoText)
+      unmount()
+    }
+
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(ConfigProvider, { locale: zhTW }, () =>
+            h(Signature, { labels: { ariaLabel: '\t', undoText: '\u00a0' } })
+          )
+      }
+    })
+    render(Wrapper)
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', zhTW.signature?.ariaLabel)
+    expect(screen.getByRole('button', { name: zhTW.signature?.undoText })).toBeInTheDocument()
+  })
+
+  it('ranks non-blank top-level ariaLabel and undoText above labels while keeping label strings', async () => {
+    const { container, rerender } = render(Signature, {
+      props: {
+        ariaLabel: '  Top Aria  ',
+        undoText: '  Top Undo  ',
+        labels: { ariaLabel: ' ', undoText: '\t\n' }
+      }
+    })
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', 'Top Aria')
+    expect(container.querySelectorAll('button')[0]?.textContent).toBe('Top Undo')
+
+    await rerender({
+      ariaLabel: ' ',
+      undoText: '\t',
+      labels: { ariaLabel: '  Label Aria  ', undoText: '  Label Undo  ' }
+    })
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-label', '  Label Aria  ')
+    expect(container.querySelectorAll('button')[0]?.textContent).toBe('  Label Undo  ')
+
+    await rerender({
+      ariaLabel: '  ',
+      undoText: '\n',
+      labels: { ariaLabel: ' ', undoText: ' ' },
+      'aria-labelledby': 'external-label'
+    })
+    const labelledCanvas = screen.getByRole('textbox')
+    expect(labelledCanvas).not.toHaveAttribute('aria-label')
+    expect(labelledCanvas).toHaveAttribute('aria-labelledby', 'external-label')
   })
 
   describe('Accessibility', () => {

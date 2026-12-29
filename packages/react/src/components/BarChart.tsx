@@ -17,6 +17,7 @@ import {
   barInteractiveClasses,
   BAR_ANIMATED_CLASS,
   layoutBarRects,
+  getChartElementOpacity,
   layoutGroupedOrStackedBars,
   resolveBarCornerRadius,
   getCartesianChartShellClasses,
@@ -41,6 +42,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { BarBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface BarChartProps
   extends CoreBarChartProps, Omit<React.HTMLAttributes<HTMLDivElement>, keyof CoreBarChartProps> {
@@ -57,6 +59,11 @@ export interface BarChartProps
     mode?: 'grouped' | 'stacked'
     line?: { y: number }[]
   }
+}
+
+interface BarGradientDef {
+  id: string
+  color: string
 }
 
 export const BarChart: React.FC<BarChartProps> = ({
@@ -211,13 +218,20 @@ export const BarChart: React.FC<BarChartProps> = ({
 
   const palette = useMemo(() => resolveChartPalette(colors, barColor), [colors, barColor])
 
+  const bindSeries = bind?.series
+  const bindMode = bind?.mode
+  const bindBars = useMemo(
+    () => (bindSeries ? layoutGroupedOrStackedBars(bindSeries, bindMode ?? 'grouped') : undefined),
+    [bindSeries, bindMode]
+  )
+
   const bars = useMemo(
     () =>
       layoutBarRects(data, resolvedXScale, resolvedYScale, {
         barMaxWidth,
         barMinHeight,
         palette,
-        activeIndex,
+        activeIndex: null,
         activeOpacity,
         inactiveOpacity,
         innerWidth: innerRect.width
@@ -228,13 +242,40 @@ export const BarChart: React.FC<BarChartProps> = ({
       data,
       innerRect.width,
       palette,
-      activeIndex,
       activeOpacity,
       inactiveOpacity,
       barMinHeight,
       barMaxWidth
     ]
   )
+
+  const barGradients = useMemo(() => {
+    if (!gradient) return { defs: [], fills: new Map<number, string>() }
+    const byKey = new Map<string, BarGradientDef>()
+    const fills = new Map<number, string>()
+    for (const bar of bars) {
+      const key = JSON.stringify([
+        'linear',
+        '0',
+        '0',
+        '0',
+        '1',
+        'objectBoundingBox',
+        'pad',
+        [
+          ['0%', bar.color, 0.65],
+          ['100%', bar.color, 1]
+        ]
+      ])
+      let def = byKey.get(key)
+      if (!def) {
+        def = { id: `${gradientPrefix}-g${byKey.size}`, color: bar.color }
+        byKey.set(key, def)
+      }
+      fills.set(bar.index, `url(#${def.id})`)
+    }
+    return { defs: Array.from(byKey.values()), fills }
+  }, [bars, gradient, gradientPrefix])
 
   const legendItems = useMemo<ChartLegendItem[]>(
     () =>
@@ -277,7 +318,7 @@ export const BarChart: React.FC<BarChartProps> = ({
       if (next === undefined) return
       setFocusedIndex(next)
       const node = event.currentTarget.parentElement?.querySelector(`[data-bar-index="${next}"]`)
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       handleMouseEnter(next, event)
       return
     }
@@ -296,16 +337,10 @@ export const BarChart: React.FC<BarChartProps> = ({
       onResolvedSizeChange={onResolvedSizeChange}>
       {gradient && (
         <defs>
-          {bars.map((bar) => (
-            <linearGradient
-              key={`grad-${bar.index}`}
-              id={`${gradientPrefix}-${bar.index}`}
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1">
-              <stop offset="0%" stopColor={bar.color} stopOpacity={0.65} />
-              <stop offset="100%" stopColor={bar.color} stopOpacity={1} />
+          {barGradients.defs.map((def) => (
+            <linearGradient key={def.id} id={def.id} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={def.color} stopOpacity={0.65} />
+              <stop offset="100%" stopColor={def.color} stopOpacity={1} />
             </linearGradient>
           ))}
         </defs>
@@ -345,50 +380,60 @@ export const BarChart: React.FC<BarChartProps> = ({
         />
       )}
       <ChartSeries data={data} type="bar">
-        {bars.map((bar) => (
-          <rect
-            key={`bar-${bar.index}`}
-            x={bar.x}
-            y={bar.y}
-            width={bar.width}
-            height={bar.height}
-            rx={corner.rx}
-            ry={corner.ry}
-            fill={gradient ? `url(#${gradientPrefix}-${bar.index})` : bar.color}
-            opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
-            pointerEvents={isLegendIndexHidden(bar.index) ? 'none' : undefined}
-            className={classNames(
-              animated && BAR_ANIMATED_CLASS,
-              interactive && barInteractiveClasses
-            )}
-            style={
-              corner.style
-                ? ({
-                    rx: 'var(--tiger-chart-bar-radius)',
-                    ry: 'var(--tiger-chart-bar-radius)'
-                  } as React.CSSProperties)
-                : undefined
-            }
-            tabIndex={
-              interactive && visibleIndexes.has(bar.index)
-                ? chartMarkTabIndex(bar.index, rovingIndex, visibleIndexes)
-                : undefined
-            }
-            role={interactive ? 'button' : undefined}
-            aria-hidden={interactive ? undefined : true}
-            aria-label={
-              interactive
-                ? (bar.datum.label ?? defaultXYTooltipFormatter(bar.datum, bar.index))
-                : undefined
-            }
-            data-bar-index={bar.index}
-            onMouseEnter={(e) => handleMouseEnter(bar.index, e)}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
-            onClick={() => handleClick(bar.index)}
-            onKeyDown={(e) => handleBarKeyDown(e, bar.index)}
-          />
-        ))}
+        {bars.map((bar) => {
+          const barInteractive = interactive && visibleIndexes.has(bar.index)
+          return (
+            <rect
+              key={`bar-${bar.index}`}
+              x={bar.x}
+              y={bar.y}
+              width={bar.width}
+              height={bar.height}
+              rx={corner.rx}
+              ry={corner.ry}
+              fill={gradient ? barGradients.fills.get(bar.index) : bar.color}
+              opacity={
+                isLegendIndexHidden(bar.index)
+                  ? 0
+                  : getChartElementOpacity(bar.index, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
+              pointerEvents={isLegendIndexHidden(bar.index) ? 'none' : undefined}
+              className={classNames(
+                animated && BAR_ANIMATED_CLASS,
+                interactive && barInteractiveClasses
+              )}
+              style={
+                corner.style
+                  ? ({
+                      rx: 'var(--tiger-chart-bar-radius)',
+                      ry: 'var(--tiger-chart-bar-radius)'
+                    } as React.CSSProperties)
+                  : undefined
+              }
+              tabIndex={
+                interactive && visibleIndexes.has(bar.index)
+                  ? chartMarkTabIndex(bar.index, rovingIndex, visibleIndexes)
+                  : undefined
+              }
+              role={barInteractive ? 'button' : undefined}
+              aria-hidden={barInteractive ? undefined : true}
+              aria-label={
+                barInteractive
+                  ? (bar.datum.label ?? defaultXYTooltipFormatter(bar.datum, bar.index))
+                  : undefined
+              }
+              data-bar-index={bar.index}
+              onMouseEnter={(e) => handleMouseEnter(bar.index, e)}
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+              onClick={() => handleClick(bar.index)}
+              onKeyDown={(e) => handleBarKeyDown(e, bar.index)}
+            />
+          )
+        })}
       </ChartSeries>
       {showValueLabels &&
         bars.map((bar) => {
@@ -407,7 +452,15 @@ export const BarChart: React.FC<BarChartProps> = ({
               textAnchor="middle"
               dominantBaseline={isInside ? 'central' : bar.negative ? 'hanging' : 'auto'}
               className={isInside ? barValueLabelInsideClasses : barValueLabelClasses}
-              opacity={isLegendIndexHidden(bar.index) ? 0 : bar.opacity}
+              opacity={
+                isLegendIndexHidden(bar.index)
+                  ? 0
+                  : getChartElementOpacity(bar.index, activeIndex, {
+                      activeOpacity,
+                      inactiveOpacity
+                    })
+              }
+              aria-hidden={isLegendIndexHidden(bar.index) ? true : undefined}
               data-value-label="">
               {labelText}
             </text>
@@ -448,12 +501,7 @@ export const BarChart: React.FC<BarChartProps> = ({
           onItemLeave={handleLegendLeave}
         />
       ) : null}
-      {bind?.series ? (
-        <BarBind
-          bars={layoutGroupedOrStackedBars(bind.series, bind.mode ?? 'grouped')}
-          line={bind.line}
-        />
-      ) : null}
+      {bindBars ? <BarBind bars={bindBars} line={bind?.line} /> : null}
       {tooltip}
     </div>
   )

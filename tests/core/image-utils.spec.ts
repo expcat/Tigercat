@@ -10,6 +10,7 @@ import {
   applyImageLoadSuccess,
   clampImageGroupPreviewIndex,
   createImageLoadState,
+  createCropperImageLoader,
   formatImagePreviewAriaLabel,
   CROP_ASPECT_PRESETS,
   cropAspectPresetLabelKey,
@@ -28,8 +29,6 @@ import {
   resolveCropperAvailableSize,
   CROP_HANDLES,
   clampScale,
-  calculateTransform,
-  getPreviewNavState,
   constrainCropRect,
   resizeCropRect,
   moveCropRect,
@@ -47,6 +46,7 @@ import {
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import type { CropRect } from '@expcat/tigercat-core'
+import { calculateTransform, getPreviewNavState } from '../../packages/core/src/utils/image-utils'
 
 describe('image-utils — preview and load state', () => {
   it('formats preview names from a locale template and fallback alt', () => {
@@ -737,5 +737,94 @@ describe('image-utils — toCSSSize', () => {
     expect(toCSSSize('50%')).toBe('50%')
     expect(toCSSSize('auto')).toBe('auto')
     expect(toCSSSize('10rem')).toBe('10rem')
+  })
+})
+
+describe('createCropperImageLoader cancellation', () => {
+  class MockImage {
+    src = ''
+    crossOrigin = ''
+    naturalWidth = 0
+    naturalHeight = 0
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    removeAttribute = vi.fn((name: string) => {
+      if (name === 'src') this.src = ''
+    })
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('cancels the pending image when src changes without cancelling the loaded replacement', () => {
+    const created: MockImage[] = []
+    vi.stubGlobal(
+      'Image',
+      class extends MockImage {
+        constructor() {
+          super()
+          created.push(this)
+        }
+      }
+    )
+
+    const loader = createCropperImageLoader()
+    const first = { onLoad: vi.fn(), onError: vi.fn() }
+    const second = { onLoad: vi.fn(), onError: vi.fn() }
+
+    loader.load('https://example.com/a.png', first)
+    const staleOnload = created[0].onload
+    loader.load('https://example.com/b.png', second)
+
+    expect(created).toHaveLength(2)
+    expect(created[0].crossOrigin).toBe('anonymous')
+    expect(created[0].onload).toBeNull()
+    expect(created[0].onerror).toBeNull()
+    expect(created[0].removeAttribute).toHaveBeenCalledWith('src')
+    expect(created[0].src).toBe('')
+
+    staleOnload?.()
+    expect(first.onLoad).not.toHaveBeenCalled()
+    expect(first.onError).not.toHaveBeenCalled()
+
+    created[1].naturalWidth = 120
+    created[1].naturalHeight = 80
+    created[1].onload?.()
+    expect(second.onLoad).toHaveBeenCalledTimes(1)
+    expect(second.onLoad).toHaveBeenCalledWith(created[1], 120, 80)
+
+    loader.dispose()
+    expect(created[1].removeAttribute).not.toHaveBeenCalled()
+    expect(created[1].src).toBe('https://example.com/b.png')
+  })
+
+  it('cancels a pending image on dispose and never invokes its callbacks', () => {
+    const created: MockImage[] = []
+    vi.stubGlobal(
+      'Image',
+      class extends MockImage {
+        constructor() {
+          super()
+          created.push(this)
+        }
+      }
+    )
+
+    const loader = createCropperImageLoader()
+    const callbacks = { onLoad: vi.fn(), onError: vi.fn() }
+
+    loader.load('https://example.com/pending.png', callbacks)
+    loader.dispose()
+    loader.dispose()
+
+    expect(created).toHaveLength(1)
+    expect(created[0].onload).toBeNull()
+    expect(created[0].onerror).toBeNull()
+    expect(created[0].removeAttribute).toHaveBeenCalledTimes(1)
+    expect(created[0].removeAttribute).toHaveBeenCalledWith('src')
+    expect(created[0].src).toBe('')
+    expect(callbacks.onLoad).not.toHaveBeenCalled()
+    expect(callbacks.onError).not.toHaveBeenCalled()
   })
 })

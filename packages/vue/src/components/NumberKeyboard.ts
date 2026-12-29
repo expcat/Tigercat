@@ -4,6 +4,8 @@ import {
   h,
   inject,
   nextTick,
+  onMounted,
+  onScopeDispose,
   provide,
   ref,
   useId,
@@ -47,6 +49,8 @@ import {
   useVueEscapeKey,
   useVueFocusTrap
 } from '../utils/overlay'
+import { isHydrationMount } from '../utils/overlay-outlet'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -170,12 +174,17 @@ export const NumberKeyboard = defineComponent({
 
     const rootRef = ref<HTMLDivElement | null>(null)
     const sheetRef = ref<HTMLDivElement | null>(null)
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
 
     useVueFocusTrap({
       enabled: overlayEnabled,
       containerRef: sheetRef,
       inert: true,
       autoFocus: true,
+      sharedScrollLock: true,
       // The field opens this sheet on focus. Restoring that focus would reopen it.
       returnFocus: false
     })
@@ -189,11 +198,13 @@ export const NumberKeyboard = defineComponent({
       })
     })
     useVueBodyScrollLock(overlayEnabled)
-    useVueEscapeKey({
-      enabled: overlayEnabled,
-      onEscape: () => setOpenSafe(false),
-      layerRef: sheetRef
-    })
+    onScopeDispose(
+      useVueEscapeKey({
+        enabled: overlayEnabled,
+        onEscape: () => setOpenSafe(false),
+        layerRef: sheetRef
+      })
+    )
 
     function setOpenSafe(next: boolean) {
       if (!overlayMode.value || effectiveDisabled.value || next === isOpen.value) return
@@ -235,7 +246,7 @@ export const NumberKeyboard = defineComponent({
     }
 
     function handleGroupKeyDown(event: KeyboardEvent) {
-      if (effectiveDisabled.value) return
+      if (event.defaultPrevented || effectiveDisabled.value) return
       if (
         event.key === 'ArrowLeft' ||
         event.key === 'ArrowRight' ||
@@ -366,7 +377,7 @@ export const NumberKeyboard = defineComponent({
           ...forwardedAttrs,
           ref: sheet ? sheetRef : rootRef,
           class: sheet ? sheetClasses.value : rootClasses.value,
-          style: sheet ? undefined : rootStyle.value,
+          ...(sheet ? undefined : styleProp(rootStyle.value)),
           role: sheet ? 'dialog' : 'group',
           'aria-modal': sheet || undefined,
           id: sheet ? undefined : effectiveId.value,
@@ -378,8 +389,8 @@ export const NumberKeyboard = defineComponent({
           'aria-invalid': status.value === 'error' || invalidValue.value ? true : undefined,
           'data-tiger-number-keyboard': '',
           onKeydown: (event: KeyboardEvent) => {
-            handleGroupKeyDown(event)
             callUnknownEventHandler(forwardedAttrs.onKeydown, event)
+            handleGroupKeyDown(event)
           },
           onFocusout: (event: FocusEvent) => {
             handleFocusOut(event)
@@ -429,10 +440,18 @@ export const NumberKeyboard = defineComponent({
     return () => {
       if (!overlayMode.value) return renderGroup(false)
 
-      const target = resolveAnchoredOverlayTarget(rootRef.value)
+      // The server renders the layer in place. Keep that structure for the
+      // first hydration render, then teleport into the resolved host once
+      // mounted. Client-side mounts skip reading mounted on their first render.
+      const target =
+        isHydrationMount() && !mounted.value ? null : resolveAnchoredOverlayTarget(rootRef.value)
       return h(
         'div',
-        { ref: rootRef, class: classNames('contents', props.className), style: rootStyle.value },
+        {
+          ref: rootRef,
+          class: classNames('contents', props.className),
+          ...styleProp(rootStyle.value)
+        },
         [
           renderAnchorInput(),
           renderInvalidNote(),

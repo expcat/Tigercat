@@ -27,8 +27,17 @@ import {
   scrollTopForVirtualAlign,
   warnFixedRowOverflow
 } from '@expcat/tigercat-core'
+import { createVirtualListMeasure } from '../../../core/src/internal/virtual-list-measure'
+
+declare const process: { env: { NODE_ENV?: string } }
 
 export type { VirtualListHandle }
+
+type ItemKeysSyncCache = {
+  strategy: VirtualListSizeStrategy
+  itemCount: number
+  keys: Array<string | number> | null
+}
 
 export interface VirtualListProps
   extends
@@ -73,7 +82,9 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const [, bumpMeasuredLayout] = useReducer((count: number) => count + 1, 0)
   const containerRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef(new Map<number, HTMLDivElement>())
-  const cleanups = useRef(new Map<number, () => void>())
+  const fixedDiagSignatureRef = useRef<string | null>(null)
+  const observedRows = useRef(new Map<HTMLDivElement, { index: number; cleanup: () => void }>())
+  const rowRefCallbacks = useRef(new Map<number, (node: HTMLDivElement | null) => void>())
   const dynamicStrategyRef = useRef<VirtualListSizeStrategy | null>(null)
   const variableStrategyRef = useRef<VirtualListSizeStrategy | null>(null)
   const fixedStrategyRef = useRef<VirtualListSizeStrategy | null>(null)
@@ -81,13 +92,18 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const lastEstimatedRef = useRef<number | undefined>(undefined)
   const getItemHeightRef = useRef(getItemHeight)
   getItemHeightRef.current = getItemHeight
+  const getItemKeyRef = useRef(getItemKey)
+  getItemKeyRef.current = getItemKey
   const pendingAlignRef = useRef<{ index: number; align: VirtualScrollAlign } | null>(null)
   const activeIndexRef = useRef(0)
+  const itemKeysSyncRef = useRef<ItemKeysSyncCache | null>(null)
+  const [measureCache] = useState(createVirtualListMeasure)
 
   const fixedHeight =
     itemHeight != null && estimatedItemHeight == null && !getItemHeight && !customStrategy
   const dynamicEstimate =
     estimatedItemHeight ?? (fixedHeight || getItemHeight || customStrategy ? undefined : 40)
+  const isBuiltInDynamicStrategy = !customStrategy && !getItemHeight && dynamicEstimate != null
 
   let strategy: VirtualListSizeStrategy
   if (customStrategy) {
@@ -127,8 +143,105 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   }
 
   const canMeasure = typeof strategy.updateItemHeight === 'function'
+  const strategyRef = useRef(strategy)
+  strategyRef.current = strategy
   const viewport = resolveScrollportViewport(clientHeight, height)
+  if (canMeasure && strategy.setItemKeys) {
+    const prev = itemKeysSyncRef.current
+    if (!getItemKey) {
+      if (
+        !prev ||
+        prev.strategy !== strategy ||
+        prev.itemCount !== itemCount ||
+        prev.keys !== null
+      ) {
+        strategy.setItemKeys(Array.from({ length: itemCount }, (_, index) => index))
+        itemKeysSyncRef.current = { strategy, itemCount, keys: null }
+      }
+    } else {
+      const prevKeys =
+        prev && prev.strategy === strategy && prev.itemCount === itemCount ? prev.keys : null
+      let matches = prevKeys !== null
+      if (prevKeys) {
+        for (let i = 0; i < itemCount; i++) {
+          if (!Object.is(getItemKey(i), prevKeys[i])) {
+            matches = false
+            break
+          }
+        }
+      }
+      if (!matches) {
+        const nextKeys = Array.from({ length: itemCount }, (_, index) => getItemKey(index))
+        strategy.setItemKeys(nextKeys)
+        itemKeysSyncRef.current = { strategy, itemCount, keys: nextKeys }
+      }
+    }
+  }
   const range = strategy.getRange(scrollTop, viewport, itemCount, overscan)
+
+  useLayoutEffect(() => {
+    const observed = observedRows.current
+    const mountedItems = itemRefs.current
+    return () => {
+      observed.forEach((record) => record.cleanup())
+      observed.clear()
+      mountedItems.clear()
+    }
+  }, [])
+
+  const getRowRef = (index: number) => {
+    let callback = rowRefCallbacks.current.get(index)
+    if (!callback) {
+      let boundNode: HTMLDivElement | null = null
+      callback = (node) => {
+        if (boundNode === node && (!node || itemRefs.current.get(index) === node)) return
+        const prevNode = boundNode
+        boundNode = node
+        if (prevNode && itemRefs.current.get(index) === prevNode) {
+          itemRefs.current.delete(index)
+        }
+        if (!node) return
+        itemRefs.current.set(index, node)
+        if (observedRows.current.has(node)) return
+        const record: { index: number; cleanup: () => void } = { index, cleanup: () => undefined }
+        observedRows.current.set(node, record)
+        record.cleanup = observeSize(node, () => {
+          const currentIndex = record.index
+          if (
+            itemRefs.current.get(currentIndex) !== node ||
+            observedRows.current.get(node) !== record
+          ) {
+            return
+          }
+          const currentStrategy = strategyRef.current
+          const measured = readMarginBoxBlockSize(node)
+          const itemKey = getItemKeyRef.current ? getItemKeyRef.current(currentIndex) : currentIndex
+          if (measureCache.commit(currentStrategy, currentIndex, measured, itemKey)) {
+            bumpMeasuredLayout()
+          }
+        })
+      }
+      rowRefCallbacks.current.set(index, callback)
+    }
+    return callback
+  }
+
+  useLayoutEffect(() => {
+    const mountedNodes = new Set(itemRefs.current.values())
+    for (const [node, record] of observedRows.current) {
+      if (!mountedNodes.has(node)) {
+        record.cleanup()
+        observedRows.current.delete(node)
+      }
+    }
+    itemRefs.current.forEach((node, index) => {
+      const record = observedRows.current.get(node)
+      if (record) record.index = index
+    })
+    for (const index of rowRefCallbacks.current.keys()) {
+      if (!itemRefs.current.has(index)) rowRefCallbacks.current.delete(index)
+    }
+  })
 
   useLayoutEffect(() => {
     const el = containerRef.current
@@ -147,9 +260,22 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     for (let i = range.startIndex; i <= range.endIndex; i++) {
       keys.set(i, getItemKey ? getItemKey(i) : i)
     }
-    strategy.setItemKeys?.(
-      Array.from({ length: itemCount }, (_, index) => (getItemKey ? getItemKey(index) : index))
-    )
+    if (isBuiltInDynamicStrategy && !getItemKey) {
+      const prev = itemKeysSyncRef.current
+      if (
+        !prev ||
+        prev.strategy !== strategy ||
+        prev.itemCount !== itemCount ||
+        prev.keys !== null
+      ) {
+        strategy.setItemKeys?.(Array.from({ length: itemCount }, (_, index) => index))
+        itemKeysSyncRef.current = { strategy, itemCount, keys: null }
+      }
+    } else {
+      strategy.setItemKeys?.(
+        Array.from({ length: itemCount }, (_, index) => (getItemKey ? getItemKey(index) : index))
+      )
+    }
     const anchorIndex = range.startIndex >= 0 ? range.startIndex : 0
     const anchorKey = keys.get(anchorIndex) ?? anchorIndex
     strategy.noteAnchor?.(anchorKey, scrollTop)
@@ -157,16 +283,26 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     itemRefs.current.forEach((el, index) => {
       if (!el) return
       const measured = readMarginBoxBlockSize(el)
-      if (measured > 0 && measured !== strategy.getItemHeight(index)) {
-        strategy.updateItemHeight?.(index, measured, keys.get(index))
+      const key = keys.get(index) ?? index
+      if (measureCache.commit(strategy, index, measured, key)) {
         changed = true
       }
     })
+    measureCache.finishBatch(itemRefs.current)
     const corrected = strategy.consumeAnchorScrollTop?.()
     if (corrected != null && Math.abs(corrected - scrollTop) > 0.5) {
       const node = containerRef.current
       if (node) node.scrollTop = corrected
       setScrollTop(corrected)
+      changed = true
+    }
+    const nextRange = strategy.getRange(scrollTop, viewport, itemCount, overscan)
+    if (
+      nextRange.startIndex !== range.startIndex ||
+      nextRange.endIndex !== range.endIndex ||
+      nextRange.totalHeight !== range.totalHeight ||
+      nextRange.offsetTop !== range.offsetTop
+    ) {
       changed = true
     }
     const pending = pendingAlignRef.current
@@ -191,9 +327,14 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   }, [
     canMeasure,
     getItemKey,
+    isBuiltInDynamicStrategy,
     itemCount,
+    measureCache,
+    overscan,
     range.endIndex,
+    range.offsetTop,
     range.startIndex,
+    range.totalHeight,
     scrollTop,
     strategy,
     viewport
@@ -252,6 +393,35 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
   const resolvedRole = role ?? 'list'
   const asList = resolvedRole === 'list'
 
+  useLayoutEffect(() => {
+    if (!fixedHeight) {
+      fixedDiagSignatureRef.current = null
+      return
+    }
+    const keys: Array<string | number> = []
+    for (let index = startIndex; index <= endIndex; index++) {
+      keys.push(getItemKey ? getItemKey(index) : index)
+    }
+    const signature = JSON.stringify([itemHeight ?? 0, keys])
+    if (signature === fixedDiagSignatureRef.current) return
+    fixedDiagSignatureRef.current = signature
+    try {
+      if (process.env.NODE_ENV && process.env.NODE_ENV !== 'production') {
+        const wrapper = containerRef.current?.firstElementChild?.firstElementChild
+        if (!wrapper) return
+        for (const el of Array.from(wrapper.children)) {
+          warnFixedRowOverflow(
+            'VirtualList.itemHeight',
+            (el as HTMLElement).scrollHeight,
+            itemHeight ?? 0
+          )
+        }
+      }
+    } catch {
+      // Silent when process.env.NODE_ENV is neither replaced nor available.
+    }
+  }, [endIndex, fixedHeight, getItemKey, itemHeight, startIndex])
+
   const items: React.ReactNode[] = []
   for (const i of indexes) {
     const itemH = strategy.getItemHeight(i)
@@ -262,33 +432,7 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
     if (canMeasure) {
       const index = i
       items.push(
-        <div
-          key={key}
-          ref={(el) => {
-            cleanups.current.get(index)?.()
-            cleanups.current.delete(index)
-            if (!el) {
-              itemRefs.current.delete(index)
-              return
-            }
-            itemRefs.current.set(index, el)
-            cleanups.current.set(
-              index,
-              observeSize(el, () => {
-                const measured = readMarginBoxBlockSize(el)
-                if (measured > 0) {
-                  strategy.updateItemHeight?.(
-                    index,
-                    measured,
-                    getItemKey ? getItemKey(index) : index
-                  )
-                  bumpMeasuredLayout()
-                }
-              })
-            )
-          }}
-          {...itemA11y}
-          style={{ width: '100%' }}>
+        <div key={key} ref={getRowRef(index)} {...itemA11y} style={{ width: '100%' }}>
           {renderItem({ index })}
         </div>
       )
@@ -323,9 +467,10 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
       return
     }
     event.preventDefault()
+    const currentScrollTop = containerRef.current?.scrollTop ?? scrollTop
     const current = resolveVirtualListKeyboardIndex({
       activeIndex: activeIndexRef.current,
-      scrollTop,
+      scrollTop: currentScrollTop,
       viewport,
       itemCount,
       getItemOffset: strategy.getItemOffset,
@@ -341,20 +486,13 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
             : Math.max(0, current - 1)
     activeIndexRef.current = next
     const aligned = scrollTopForVirtualAlign({
-      scrollTop,
+      scrollTop: currentScrollTop,
       viewport,
       offset: strategy.getItemOffset(next),
       size: strategy.getItemHeight(next),
       align: 'auto'
     })
     applyScrollTop(aligned)
-  }
-
-  if (fixedHeight) {
-    itemRefs.current.forEach((el) => {
-      const content = el.scrollHeight
-      warnFixedRowOverflow('VirtualList.itemHeight', content, itemHeight ?? 0)
-    })
   }
 
   return (

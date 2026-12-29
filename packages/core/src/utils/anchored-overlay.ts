@@ -58,9 +58,21 @@ export function resolveViewportPortalTarget(doc?: Document | null): HTMLElement 
   return resolveDocumentOverlayTarget(owner)
 }
 
-/** Documents that should hear outside-click and Escape for a layer that may leave its frame. */
+/**
+ * Documents that should hear outside-click and Escape for a layer that may leave its frame.
+ * Pointer events do not cross documents, so outside-pointer callers pass `includeFrames`
+ * to also hear every same-origin frame under the top document, sibling frames included.
+ */
 export function collectOverlayListenerDocuments(
-  nodes: Array<{ ownerDocument?: Document | null } | null | undefined> = []
+  nodes: Array<
+    | {
+        ownerDocument?: Document | null
+        contains?: (node: Node) => boolean
+      }
+    | null
+    | undefined
+  > = [],
+  options: { includeFrames?: boolean } = {}
 ): Document[] {
   const docs: Document[] = []
   const seen = new Set<Document>()
@@ -76,6 +88,18 @@ export function collectOverlayListenerDocuments(
   }
   if (typeof document !== 'undefined') add(document)
   for (const node of nodes) add(node?.ownerDocument)
+  if (options.includeFrames) {
+    // Cross-origin frames report a null contentDocument. The loop also reaches the frame
+    // documents added here, so nested same-origin frames are covered. A frame inside one
+    // of `nodes` is skipped: a pointer inside it is a pointer inside the layer, even though
+    // `contains` cannot see across documents.
+    for (let i = 0; i < docs.length; i += 1) {
+      for (const frame of docs[i].querySelectorAll('iframe')) {
+        if (nodes.some((node) => node?.contains?.(frame))) continue
+        add(frame.contentDocument)
+      }
+    }
+  }
   return docs
 }
 

@@ -104,6 +104,130 @@ describe('Pagination', () => {
     jumpControls.forEach((control) => expect(control).toBeDisabled())
   })
 
+  it('focuses the adjacent input from each ellipsis jump button without changing page', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(
+      <>
+        <button type="button">Outside</button>
+        <Pagination total={1000} defaultCurrent={50} ellipsisJump onChange={onChange} />
+      </>
+    )
+    const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+    const inputs = screen.getAllByRole('textbox', { name: 'Go to page' })
+    expect(buttons).toHaveLength(2)
+    expect(inputs).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: 'Outside' }))
+    await user.click(buttons[0])
+    expect(inputs[0]).toHaveFocus()
+    await user.click(buttons[1])
+    expect(inputs[1]).toHaveFocus()
+    buttons[0].focus()
+    await user.keyboard('{Enter}')
+    expect(inputs[0]).toHaveFocus()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Page 50' })).toHaveAttribute('aria-current', 'page')
+
+    await user.type(inputs[0], '30')
+    expect(onChange).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith(30, 10)
+  })
+
+  it('keeps focus outside when clicking a disabled ellipsis jump button', () => {
+    render(
+      <>
+        <button type="button">Outside</button>
+        <Pagination total={1000} defaultCurrent={50} ellipsisJump disabled />
+      </>
+    )
+    const outside = screen.getByRole('button', { name: 'Outside' })
+    const ellipsis = screen.getAllByRole('button', { name: 'Go to page' })[0]
+
+    outside.focus()
+    fireEvent.click(ellipsis)
+    expect(outside).toHaveFocus()
+  })
+
+  it('uses text numeric ellipsis inputs with consistent prefix and non-numeric parsing', async () => {
+    const cases = [
+      { input: '1e', next: 1 },
+      { input: '0x10', next: 1 },
+      { input: '１２', next: null }
+    ]
+    for (const item of cases) {
+      const onChange = vi.fn()
+      const view = render(
+        <Pagination
+          current={10}
+          total={200}
+          pageSize={10}
+          ellipsisJump
+          showQuickJumper
+          onChange={onChange}
+        />
+      )
+      const textboxes = screen.getAllByRole('textbox', { name: 'Go to page' })
+      expect(textboxes).toHaveLength(2)
+      const input = textboxes[0] as HTMLInputElement
+      expect(input).toHaveAttribute('type', 'text')
+      expect(input).toHaveAttribute('inputmode', 'numeric')
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Go to page' })[0])
+      expect(input).toHaveFocus()
+      fireEvent.change(input, { target: { value: item.input } })
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      if (item.next === null) {
+        expect(onChange).not.toHaveBeenCalled()
+        expect(input.value).toBe(item.input)
+      } else {
+        expect(onChange).toHaveBeenCalledTimes(1)
+        expect(onChange).toHaveBeenCalledWith(item.next, 10)
+        expect(input.value).toBe('')
+      }
+
+      const quickJumper = screen.getByLabelText('Go to') as HTMLInputElement
+      expect(quickJumper).toHaveAttribute('type', 'text')
+      expect(quickJumper).toHaveAttribute('inputmode', 'numeric')
+      view.unmount()
+    }
+  })
+
+  it('clears ellipsis jump input after valid jumps and keeps invalid input', async () => {
+    const onChange = vi.fn()
+    render(
+      <Pagination defaultCurrent={8} total={200} pageSize={10} ellipsisJump onChange={onChange} />
+    )
+    const rightInput = screen.getAllByRole('textbox', { name: 'Go to page' })[1] as HTMLInputElement
+
+    // Page 8 and page 12 both keep the right ellipsis at token index 7.
+    fireEvent.change(rightInput, { target: { value: '12' } })
+    fireEvent.keyDown(rightInput, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenLastCalledWith(12, 10)
+    expect(screen.getAllByRole('textbox', { name: 'Go to page' })[1]).toBe(rightInput)
+    expect(rightInput.value).toBe('')
+
+    fireEvent.change(rightInput, { target: { value: '999' } })
+    fireEvent.keyDown(rightInput, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledTimes(2)
+    expect(onChange).toHaveBeenLastCalledWith(20, 10)
+    expect(rightInput.value).toBe('')
+    for (const el of screen.getAllByRole('textbox', { name: 'Go to page' })) {
+      expect(el).toHaveValue('')
+    }
+
+    const lastInput = screen.getAllByRole('textbox', { name: 'Go to page' })[0] as HTMLInputElement
+    fireEvent.change(lastInput, { target: { value: 'abc' } })
+    fireEvent.keyDown(lastInput, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledTimes(2)
+    expect(lastInput.value).toBe('abc')
+  })
+
   it('hides on single page when hideOnSinglePage is true', () => {
     const { container } = render(<Pagination total={5} pageSize={10} hideOnSinglePage />)
     expect(container.querySelector('nav')).not.toBeInTheDocument()
@@ -207,6 +331,43 @@ describe('Pagination', () => {
     expect(onPageSizeChange).toHaveBeenCalledWith(2, 50)
     // the clamp must not also surface as a page-navigation event
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('only skips the controlled page correction already reported by an internal size change', () => {
+    const onChange = vi.fn()
+    const onPageSizeChange = vi.fn()
+    function Parent({ current }: { current: number }) {
+      const [total, setTotal] = React.useState(100)
+      return (
+        <Pagination
+          current={current}
+          total={total}
+          showSizeChanger
+          onChange={(page, size) => onChange(page, size)}
+          onPageSizeChange={(page, size) => {
+            onPageSizeChange(page, size)
+            if (size === 50) setTotal(40)
+          }}
+        />
+      )
+    }
+
+    const { rerender } = render(<Parent current={10} />)
+    const select = screen.getByLabelText('Items per page')
+    fireEvent.change(select, { target: { value: '20' } })
+    rerender(<Parent current={10} />)
+    expect(onPageSizeChange.mock.calls).toEqual([[5, 20]])
+    expect(screen.getByText('5')).toHaveAttribute('aria-current', 'page')
+    expect(onChange).not.toHaveBeenCalled()
+
+    rerender(<Parent current={9} />)
+    expect(onChange.mock.calls).toEqual([[5, 20]])
+    fireEvent.change(select, { target: { value: '50' } })
+    expect(onPageSizeChange).toHaveBeenLastCalledWith(2, 50)
+    expect(onChange.mock.calls).toEqual([
+      [5, 20],
+      [1, 50]
+    ])
   })
 
   it('applies size classes', () => {

@@ -5,7 +5,6 @@ import {
   heatBandLabel,
   heatColorBand,
   layoutHeatmap,
-  getHeatmapCellIndexAtPoint,
   getHeatmapDevicePixelRatio,
   paintHeatmapCanvas,
   resolveHeatmapRenderMode,
@@ -31,6 +30,7 @@ import {
   DEFAULT_HEATMAP_CELL_GAP,
   type ChartPadding,
   type HeatmapChartDatum,
+  type LaidOutHeatmap,
   type HeatmapChartProps as CoreHeatmapChartProps
 } from '@expcat/tigercat-core'
 import { ChartCanvas } from './ChartCanvas'
@@ -39,6 +39,45 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { HeatBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
+
+interface HeatmapGridStride {
+  cols: number
+  rows: number
+  cellW: number
+  cellH: number
+  strideX: number
+  strideY: number
+}
+
+function prepareHeatmapGridStride(layout: LaidOutHeatmap): HeatmapGridStride | null {
+  const { cells, cols, rows, cellW, cellH } = layout
+  if (cells.length === 0) return null
+  const nextCol = cols > 1 ? cells[1] : undefined
+  const nextRow = rows > 1 ? cells[cols] : undefined
+  const gapX = cols > 1 ? (nextCol?.x ?? cellW) - cellW : 0
+  const gapY = rows > 1 ? (nextRow?.y ?? cellH) - cellH : 0
+  const strideX = cellW + gapX
+  const strideY = cellH + gapY
+  if (!(strideX > 0) || !(strideY > 0)) return null
+  return { cols, rows, cellW, cellH, strideX, strideY }
+}
+
+function getPreparedHeatmapCellIndex(
+  grid: HeatmapGridStride | null,
+  x: number,
+  y: number
+): number | null {
+  if (grid === null || !Number.isFinite(x) || !Number.isFinite(y)) return null
+  const { cols, rows, cellW, cellH, strideX, strideY } = grid
+  const col = Math.floor(x / strideX)
+  const row = Math.floor(y / strideY)
+  if (col < 0 || col >= cols || row < 0 || row >= rows) return null
+  const localX = x - col * strideX
+  const localY = y - row * strideY
+  if (localX > cellW || localY > cellH) return null
+  return row * cols + col
+}
 
 export interface HeatmapChartProps
   extends
@@ -151,6 +190,7 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
     ]
   )
   const cells = layout.cells
+  const gridStride = useMemo(() => prepareHeatmapGridStride(layout), [layout])
   const {
     tooltipPosition,
     resolvedHoveredIndex,
@@ -192,6 +232,36 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
     if (tooltipFormatter) return tooltipFormatter(cell.datum, cell.index)
     return formatHeatmapTooltip(labels.heatmapTooltip, cell, formatValue(cell.value))
   }, [resolvedHoveredIndex, cells, tooltipFormatter, labels.heatmapTooltip, formatValue])
+
+  const hiddenTable = useMemo(
+    () => (
+      <table className="sr-only" data-heatmap-table="">
+        <thead>
+          <tr>
+            <td />
+            {xLabels.map((label, col) => (
+              <th key={`hx-${col}`} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {yLabels.map((yLabel, row) => (
+            <tr key={`hy-${row}`}>
+              <th scope="row">{yLabel}</th>
+              {xLabels.map((_, col) => (
+                <td key={`hv-${row}-${col}`}>
+                  {formatValue(cells[row * layout.cols + col]?.value ?? null)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ),
+    [xLabels, yLabels, cells, layout.cols, formatValue]
+  )
 
   const pointerInteractive = interactive || showTooltip
   const resolvedRenderMode = resolveHeatmapRenderMode(cells.length, {
@@ -251,7 +321,7 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
   const handleCanvasMouseMove = useCallback(
     (event: React.MouseEvent<HTMLCanvasElement>) => {
       const point = getCanvasPoint(event)
-      const index = getHeatmapCellIndexAtPoint(cells, point.x, point.y)
+      const index = getPreparedHeatmapCellIndex(gridStride, point.x, point.y)
       if (index === null) {
         handleMouseLeave()
         return
@@ -259,16 +329,16 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
       handleMouseEnter(index, event)
       handleMouseMove(event)
     },
-    [cells, getCanvasPoint, handleMouseEnter, handleMouseLeave, handleMouseMove]
+    [gridStride, getCanvasPoint, handleMouseEnter, handleMouseLeave, handleMouseMove]
   )
 
   const handleCanvasClick = useCallback(
     (event: React.MouseEvent<HTMLCanvasElement>) => {
       const point = getCanvasPoint(event)
-      const index = getHeatmapCellIndexAtPoint(cells, point.x, point.y)
+      const index = getPreparedHeatmapCellIndex(gridStride, point.x, point.y)
       if (index !== null) handleClick(index)
     },
-    [cells, getCanvasPoint, handleClick]
+    [gridStride, getCanvasPoint, handleClick]
   )
 
   const handleCellKeyDown = (
@@ -283,7 +353,7 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
         const node = event.currentTarget.parentElement?.querySelector(
           `[data-heatmap-cell][data-index="${next}"]`
         )
-        if (node instanceof SVGElement) node.focus()
+        if (isSVGElementOfAnyRealm(node)) node.focus()
       }
       handleMouseEnter(next, event)
       return
@@ -451,30 +521,7 @@ export const HeatmapChart: React.FC<HeatmapChartProps> = ({
           {formatHeatmapSummary(labels.heatmapSummary, layout.rows, layout.cols)}
         </p>
       ) : null}
-      <table className="sr-only" data-heatmap-table="">
-        <thead>
-          <tr>
-            <td />
-            {xLabels.map((label) => (
-              <th key={`hx-${label}`} scope="col">
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {yLabels.map((yLabel, row) => (
-            <tr key={`hy-${yLabel}`}>
-              <th scope="row">{yLabel}</th>
-              {xLabels.map((xLabel, col) => (
-                <td key={`hv-${xLabel}-${yLabel}`}>
-                  {formatValue(cells[row * layout.cols + col]?.value ?? null)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {hiddenTable}
       {tooltip}
       {bind ? (
         <div data-tiger-calendar-axis={bind.calendar ? '' : undefined}>

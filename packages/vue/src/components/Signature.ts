@@ -56,6 +56,7 @@ import {
   syncSignatureCanvasBackingStore,
   undoSignatureStroke
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
@@ -111,9 +112,15 @@ export const Signature = defineComponent({
     const labels = computed(() =>
       getSignatureLabels(mergedLocale.value, {
         ...props.labels,
-        ariaLabel: props.ariaLabel?.trim() || props.labels?.ariaLabel,
-        undoText: props.undoText?.trim() || props.labels?.undoText,
-        clearText: props.clearText?.trim() || undefined
+        ariaLabel:
+          props.ariaLabel?.trim() ||
+          (props.labels?.ariaLabel?.trim() ? props.labels.ariaLabel : undefined),
+        undoText:
+          props.undoText?.trim() ||
+          (props.labels?.undoText?.trim() ? props.labels.undoText : undefined),
+        clearText:
+          props.clearText?.trim() ||
+          (props.labels?.clearText?.trim() ? props.labels.clearText : undefined)
       })
     )
 
@@ -381,6 +388,11 @@ export const Signature = defineComponent({
             dropActiveStroke(pointerId)
             return
           }
+          const point = getPoint(payload.currentX, payload.currentY)
+          const last = session.value.activeStroke?.points.at(-1)
+          if (last && (last.x !== point.x || last.y !== point.y)) {
+            session.value = appendSignaturePoint(session.value, point, pointerId)
+          }
           endDrawing(pointerId)
         }
       })
@@ -463,7 +475,7 @@ export const Signature = defineComponent({
           ...forwardedAttrs,
           ref: rootRef,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           onFocusout: handleFocusOut
         },
         [

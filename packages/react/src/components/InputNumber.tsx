@@ -115,6 +115,7 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
   const shakeTrigger = shakeTriggerProp ?? formItemControl?.shakeTrigger
   const effectiveDisabled = Boolean(disabled) || Boolean(formItemControl?.disabled)
   const isReadOnly = readOnly
+  const stepDisabled = effectiveDisabled || isReadOnly
   const effectiveId = id ?? formItemControl?.id
   const effectiveName = name ?? formItemControl?.name
   const formBoundValue = formItemControl?.value
@@ -143,7 +144,7 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
     defaultValue: readStored(defaultValue),
     onChange
   })
-  const displayDirtyRef = useRef(false)
+  const [displayDirty, setDisplayDirty] = useState(false)
 
   const setInputRefs = (node: HTMLInputElement | null) => {
     inputRef.current = node
@@ -164,14 +165,33 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
   )
   const [displayValue, setDisplayValue] = useState(() => toDisplayValue(currentValue, false))
 
+  const parseValue = (text: string): number | string | null =>
+    parser ? parseInputNumberValue(text, { parser }) : parseInputNumberModel(text)
+
+  // Empty text and a lone minus sign are skipped by the custom parser.
+  const hasCustomDraft = parser && displayDirty && displayValue !== '' && displayValue !== '-'
+  const defaultDraft = useMemo(
+    () => (displayDirty && !parser ? parseInputNumberModel(displayValue) : null),
+    [displayDirty, displayValue, parser]
+  )
+  const stepBaseValue = defaultDraft ?? currentValue
+
+  const readStepBase = (): number | string | null => {
+    if (hasCustomDraft) {
+      const parsed = parseValue(displayValue)
+      if (Number.isFinite(parsed)) return parsed
+    }
+    return stepBaseValue
+  }
+
   useEffect(() => {
     focusedRef.current = focused
   }, [focused])
 
   useEffect(() => {
-    if (displayDirtyRef.current) return
+    if (displayDirty) return
     setDisplayValue(toDisplayValue(currentValue, focused))
-  }, [currentValue, focused, toDisplayValue])
+  }, [currentValue, focused, toDisplayValue, displayDirty])
 
   useEffect(() => () => repeatControllerRef.current.stop(), [])
 
@@ -198,7 +218,7 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
       step,
       snapToStep
     })
-    displayDirtyRef.current = false
+    setDisplayDirty(false)
     if (changed) {
       setValue(next)
       formItemControl?.onChange?.(next)
@@ -209,10 +229,18 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
 
   const handleStep = (
     direction: 'up' | 'down',
-    baseValue: number | string | null | undefined = currentValue
+    baseValue: number | string | null
   ): number | string | null => {
-    if (effectiveDisabled || isReadOnly) return baseValue ?? null
+    if (stepDisabled) return baseValue
     return commit(stepInputNumberModel(baseValue, step, direction, min, max, precision))
+  }
+
+  const readButtonStepBase = (direction: 'up' | 'down'): number | string | null | undefined => {
+    if (stepDisabled) return undefined
+    const baseValue = readStepBase()
+    const baseNumber = numericInputNumber(baseValue)
+    if (direction === 'down' ? isAtMin(baseNumber, min) : isAtMax(baseNumber, max)) return undefined
+    return baseValue
   }
 
   const handleStepClick = (direction: 'up' | 'down') => {
@@ -220,7 +248,8 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
       suppressNextClickRef.current = false
       return
     }
-    handleStep(direction)
+    const baseValue = readButtonStepBase(direction)
+    if (baseValue !== undefined) handleStep(direction, baseValue)
   }
 
   const focusInput = () => {
@@ -230,13 +259,12 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
   const startStepRepeat = (direction: 'up' | 'down') => {
     return (event: React.PointerEvent<HTMLButtonElement>) => {
       event.preventDefault()
-      if (effectiveDisabled || isReadOnly) return
-      if (direction === 'down' && isAtMin(numericInputNumber(currentValue), min)) return
-      if (direction === 'up' && isAtMax(numericInputNumber(currentValue), max)) return
-
       suppressNextClickRef.current = true
+      const initialValue = readButtonStepBase(direction)
+      if (initialValue === undefined) return
+
       focusInput()
-      repeatValueRef.current = currentValue
+      repeatValueRef.current = initialValue
       repeatControllerRef.current.start(() => {
         const baseValue = repeatValueRef.current
         const nextValue = handleStep(direction, baseValue)
@@ -251,41 +279,36 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
   }
 
   const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    displayDirtyRef.current = true
+    setDisplayDirty(true)
     setDisplayValue(e.target.value)
   }
 
   const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    const parsed = parser
-      ? parseInputNumberValue(displayValue, { parser })
-      : parseInputNumberModel(displayValue)
-    commit(parsed, false)
+    commit(parseValue(displayValue), false)
     setFocused(false)
     formItemControl?.onBlur?.()
     onBlur?.(e)
   }
 
   const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-    displayDirtyRef.current = false
+    setDisplayDirty(false)
     setFocused(true)
     setDisplayValue(toDisplayValue(currentValue, true))
     onFocus?.(e)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      commit(
-        parser
-          ? parseInputNumberValue(displayValue, { parser })
-          : parseInputNumberModel(displayValue)
-      )
-    } else {
-      const next = getInputNumberKeyboardNextValue(e.key, currentValue, {
+    const { key } = e
+    if (key === 'Enter') {
+      commit(parseValue(displayValue))
+    } else if (keyboard && !stepDisabled) {
+      const isStep =
+        key === 'ArrowUp' || key === 'ArrowDown' || key === 'PageUp' || key === 'PageDown'
+      const next = getInputNumberKeyboardNextValue(key, isStep ? readStepBase() : currentValue, {
         min,
         max,
         step,
-        precision,
-        keyboard: keyboard && !effectiveDisabled && !isReadOnly
+        precision
       })
       if (next !== undefined) {
         e.preventDefault()
@@ -295,10 +318,10 @@ export const InputNumber = forwardRef<HTMLInputElement, InputNumberProps>(functi
     onKeyDown?.(e)
   }
 
-  const atMin = isAtMin(numericInputNumber(currentValue), min)
-  const atMax = isAtMax(numericInputNumber(currentValue), max)
+  const stepBaseNumber = hasCustomDraft ? null : numericInputNumber(stepBaseValue)
+  const atMin = isAtMin(stepBaseNumber, min)
+  const atMax = isAtMax(stepBaseNumber, max)
   const layout = resolveInputNumberControlsLayout(controls, controlsPosition)
-  const stepDisabled = effectiveDisabled || isReadOnly
 
   const wrapperClasses = useMemo(
     () =>

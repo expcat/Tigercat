@@ -37,6 +37,7 @@ import {
   type WorkflowRuntimeAction,
   type WorkflowStepKind
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueWorkflowDetailShellProps extends CoreWorkflowDetailShellProps {}
@@ -56,7 +57,7 @@ function hasSlotContent(nodes: unknown): boolean {
   if (typeof nodes === 'string' || typeof nodes === 'number') return String(nodes).trim().length > 0
   if (Array.isArray(nodes)) return nodes.some(hasSlotContent)
   if (!isVNode(nodes) || nodes.type === Comment) return false
-  if (nodes.type === Text || nodes.type === Fragment || typeof nodes.type === 'string') {
+  if (nodes.type === Text || nodes.type === Fragment) {
     return hasSlotContent(nodes.children)
   }
   return true
@@ -157,7 +158,7 @@ export const WorkflowDetailShell = defineComponent({
         {
           ...restAttrs,
           class: rootClasses.value,
-          style: rootStyle.value,
+          ...styleProp(rootStyle.value),
           role: 'region',
           'aria-label': props.ariaLabel || attrs['aria-label'] || labels.value.ariaLabel,
           'data-tiger-workflow-detail-shell': ''

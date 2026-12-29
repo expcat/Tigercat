@@ -16,7 +16,7 @@ import { Menu } from '@expcat/tigercat-react/Menu'
 import { Button } from '@expcat/tigercat-react/Button'
 import { ConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import { menuCollapsedClasses } from '@expcat/tigercat-core'
+import { menuCollapsedClasses } from '../../packages/core/src/utils/menu-utils'
 
 describe('Layout Sections', () => {
   it('renders Layout with className and forwarded attrs', () => {
@@ -34,7 +34,7 @@ describe('Layout Sections', () => {
   })
 
   it('places Sidebar beside Content instead of stacking them', () => {
-    const { container } = render(
+    render(
       <Layout data-testid="shell">
         <Sidebar>Side</Sidebar>
         <Content as="div">Main</Content>
@@ -207,6 +207,20 @@ describe('Layout Sections', () => {
       'aria-label',
       zhCN.common?.sidebarAriaLabel
     )
+  })
+
+  it('keeps the default layout names when the custom common text is blank', () => {
+    const { container } = render(
+      <ConfigProvider locale={{ common: { sidebarAriaLabel: '   ', skipToContent: '   ' } }}>
+        <Layout>
+          <Sidebar>Side</Sidebar>
+          <Content>Body</Content>
+        </Layout>
+      </ConfigProvider>
+    )
+    const skip = container.querySelector('a.tiger-skip-link') as HTMLAnchorElement
+    expect(skip.textContent).toBe('Skip to main content')
+    expect(container.querySelector('aside')).toHaveAttribute('aria-label', 'Sidebar')
   })
 
   it('Content defaults to main, as=div is not a main, and React ref is the scroller', () => {

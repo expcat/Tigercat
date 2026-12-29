@@ -21,6 +21,7 @@ import {
   type KbdSize,
   type KbdVariant
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueKbdProps {
   keys?: KbdKeys
@@ -141,7 +142,7 @@ export const Kbd = defineComponent({
             }),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           'data-kbd': '',
           'data-kbd-size': props.size,
           'data-kbd-variant': props.variant,

@@ -1,7 +1,6 @@
 import React, { forwardRef, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   getMarqueeCloneAttributes,
-  syncMarqueeClones,
   getMarqueeContentClasses,
   getMarqueeContentStyle,
   getMarqueeRootClasses,
@@ -17,6 +16,11 @@ import {
   resolveMarqueeRepeat,
   type MarqueeProps as CoreMarqueeProps
 } from '@expcat/tigercat-core'
+import { createMarqueeCloneSync } from '../../../core/src/internal/marquee-clone-sync'
+import {
+  createMarqueeScrollFocus,
+  type MarqueeScrollFocusController
+} from '../../../core/src/internal/marquee-scroll-focus'
 
 export interface MarqueeProps
   extends
@@ -52,6 +56,9 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     ref
   ) => {
     const trackRef = useRef<HTMLDivElement>(null)
+    const rootRef = useRef<HTMLDivElement | null>(null)
+    const cloneSyncRef = useRef<ReturnType<typeof createMarqueeCloneSync> | null>(null)
+    const scrollFocusRef = useRef<MarqueeScrollFocusController | null>(null)
     const [hovered, setHovered] = useState(false)
     const [focused, setFocused] = useState(false)
     const resolvedDirection = resolveMarqueeDirection(direction)
@@ -66,6 +73,12 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
       focused
     })
     const { 'aria-label': ariaLabelAttr, 'aria-labelledby': ariaLabelledByAttr, ...domProps } = rest
+    const userTabIndex =
+      domProps.tabIndex !== undefined
+        ? domProps.tabIndex
+        : (domProps as Record<string, unknown>).tabindex
+    const userTabIndexRef = useRef(userTabIndex)
+    userTabIndexRef.current = userTabIndex
     const labelledBy = typeof ariaLabelledByAttr === 'string' ? ariaLabelledByAttr : undefined
     const dedicatedAria =
       (typeof ariaLabelAttr === 'string' ? ariaLabelAttr : undefined) ??
@@ -76,31 +89,67 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
       labelledBy
     })
     useLayoutEffect(() => {
-      return syncMarqueeClones(trackRef.current)
+      const controller = createMarqueeCloneSync(trackRef.current)
+      cloneSyncRef.current = controller
+      return () => {
+        controller.stop()
+        if (cloneSyncRef.current === controller) cloneSyncRef.current = null
+      }
+    }, [])
+
+    useLayoutEffect(() => {
+      cloneSyncRef.current?.syncOnCommit(copies)
     })
+
+    useLayoutEffect(() => {
+      const controller = createMarqueeScrollFocus({
+        root: () => rootRef.current,
+        track: () => trackRef.current,
+        canAutoTab: () => userTabIndexRef.current === undefined
+      })
+      scrollFocusRef.current = controller
+      controller.sync()
+      return () => {
+        controller.stop()
+        if (scrollFocusRef.current === controller) scrollFocusRef.current = null
+      }
+    }, [])
+
+    useLayoutEffect(() => {
+      scrollFocusRef.current?.sync()
+    })
+
+    const setRootRef = useCallback(
+      (node: HTMLDivElement | null) => {
+        rootRef.current = node
+        if (typeof ref === 'function') ref(node)
+        else if (ref) ref.current = node
+      },
+      [ref]
+    )
 
     const handleMouseEnter = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
-        if (resolvedPauseOnHover) setHovered(true)
+        setHovered(true)
         onMouseEnter?.(event)
       },
-      [onMouseEnter, resolvedPauseOnHover]
+      [onMouseEnter]
     )
 
     const handleMouseLeave = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
-        if (resolvedPauseOnHover) setHovered(false)
+        setHovered(false)
         onMouseLeave?.(event)
       },
-      [onMouseLeave, resolvedPauseOnHover]
+      [onMouseLeave]
     )
 
     const handleFocus = useCallback(
       (event: React.FocusEvent<HTMLDivElement>) => {
-        if (resolvedPauseOnFocus) setFocused(true)
+        setFocused(true)
         onFocus?.(event)
       },
-      [onFocus, resolvedPauseOnFocus]
+      [onFocus]
     )
 
     const handleBlur = useCallback(
@@ -116,7 +165,7 @@ export const Marquee = forwardRef<HTMLDivElement, MarqueeProps>(
     return (
       <div
         {...domProps}
-        ref={ref}
+        ref={setRootRef}
         role={region.role}
         aria-label={region.ariaLabel}
         aria-labelledby={typeof ariaLabelledByAttr === 'string' ? ariaLabelledByAttr : undefined}

@@ -23,6 +23,7 @@ import {
   type TagSize,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 
 export interface VueTagProps {
@@ -185,7 +186,7 @@ export const Tag = defineComponent({
         {
           ...attrsRecord,
           class: classNames(tagClasses.value, coerceClassValue(attrsClass)),
-          style: mergeStyleValues(attrsStyle, props.style)
+          ...styleProp(mergeStyleValues(attrsStyle, props.style))
         },
         [
           slots.default ? h('span', {}, slots.default()) : null,

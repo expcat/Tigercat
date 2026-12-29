@@ -7,6 +7,7 @@ import {
   watch,
   nextTick,
   onBeforeUnmount,
+  onMounted,
   useId,
   type PropType,
   type CSSProperties,
@@ -47,11 +48,12 @@ import {
   resolveSelectFilteredOptions,
   getSelectVirtualRowHeight,
   getSelectVirtualWindow,
-  getSelectActiveAlignScrollTop,
+  variableSizeStrategy,
+  scrollTopForVirtualAlign,
   createSelectScrollScheduler,
   getAnchoredOverlayTabTarget,
   focusAfterPaint,
-  selectRowGroupLabel,
+  isOptionGroup,
   shouldVirtualizeSelectList,
   withCreatedSelectOptions,
   shouldCreateSelectQuery,
@@ -100,17 +102,20 @@ import {
   type SelectFilterOption,
   type SelectOptionSlotContext,
   type FloatingPlacement,
-  type SelectListRow
+  type SelectListRow,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import {
   chevronDownSolidIcon20PathD,
   closeSolidIcon20PathD,
   checkSolidIcon20PathD
 } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+import { FORM_ITEM_RAW_VALUE_INJECTION_KEY } from '../internal/form-item-raw-value'
 
 function iconVNode(path: string, className: string) {
   return h(
@@ -246,6 +251,11 @@ export const Select = defineComponent({
       FORM_ITEM_CONTROL_INJECTION_KEY,
       null
     )
+    const formItemRawValue = inject(FORM_ITEM_RAW_VALUE_INJECTION_KEY, null)
+    const readFormValue = (): unknown => {
+      const raw = formItemRawValue?.value
+      return raw !== undefined ? raw : formItemControl?.value.value
+    }
     const isReadOnly = computed(() => props.readOnly)
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const labels = computed(() => getSelectLabels(mergedLocale.value, props.labels))
@@ -256,11 +266,7 @@ export const Select = defineComponent({
     const localValue = ref<SelectModelValue>(
       normalizeSelectValue(
         props.modelValue ??
-          coerceSelectFormValue(
-            formItemControl?.value.value,
-            sourceOptions.value,
-            props.multiple
-          ) ??
+          coerceSelectFormValue(readFormValue(), sourceOptions.value, props.multiple) ??
           props.defaultValue ??
           (props.multiple ? [] : undefined),
         props.multiple,
@@ -282,6 +288,7 @@ export const Select = defineComponent({
       virtualScrollTop.value = top
     })
     const virtualScrollRef = ref<HTMLElement | null>(null)
+    const virtualMounted = ref(false)
     const activeValue = ref<string | number | undefined>(undefined)
 
     const selected = computed(() => {
@@ -289,11 +296,7 @@ export const Select = defineComponent({
         return normalizeSelectValue(props.modelValue, props.multiple, true)
       }
       if (formItemControl?.name.value) {
-        const coerced = coerceSelectFormValue(
-          formItemControl.value.value,
-          sourceOptions.value,
-          props.multiple
-        )
+        const coerced = coerceSelectFormValue(readFormValue(), sourceOptions.value, props.multiple)
         return normalizeSelectValue(
           coerced === undefined ? (props.multiple ? [] : null) : coerced,
           props.multiple,
@@ -312,7 +315,7 @@ export const Select = defineComponent({
     )
 
     watch(
-      () => [props.modelValue, formItemControl?.value.value] as const,
+      () => [props.modelValue, readFormValue()] as const,
       ([model, formValue]) => {
         const next =
           model !== undefined
@@ -405,6 +408,24 @@ export const Select = defineComponent({
     const flatSelectableOptions = computed(() => {
       const flat = flattenSelectOptions(filteredOptions.value)
       return creatableOption.value ? [...flat, creatableOption.value] : flat
+    })
+    const rowGroups = computed(() => {
+      const groups: ({ id: number; label: string } | undefined)[] = []
+      let rowIndex = 0
+      for (const item of filteredOptions.value) {
+        if (isOptionGroup(item)) {
+          const group = { id: rowIndex, label: item.label }
+          groups[rowIndex] = group
+          rowIndex += 1
+          for (let i = 0; i < item.options.length; i += 1) {
+            groups[rowIndex] = group
+            rowIndex += 1
+          }
+        } else {
+          rowIndex += 1
+        }
+      }
+      return groups
     })
     const selectedValues = computed(() => getSelectSelectedValues(selected.value, props.multiple))
     const placeholderText = computed(() =>
@@ -660,20 +681,54 @@ export const Select = defineComponent({
       }
     )
 
-    watch(activeIndex, (idx) => {
-      if (idx < 0) return
+    onMounted(() => {
+      virtualMounted.value = true
+    })
+
+    function alignVirtualActiveRow(anyList: boolean) {
       const el = virtualScrollRef.value
-      if (!el) return
+      const idx = activeIndex.value
+      if (!el || idx < 0) return
       const rows = buildSelectListRows(filteredOptions.value, creatableOption.value)
+      const hasGroup = rows.some((row) => row.kind === 'group')
+      if (!anyList && !hasGroup) return
       const rowIndex = getSelectRowIndexForOption(rows, idx)
-      const itemH = getSelectVirtualRowHeight(props.size, rows[rowIndex]?.kind ?? 'option')
-      const next = getSelectActiveAlignScrollTop({
+      if (rowIndex < 0) return
+      const strategy = variableSizeStrategy(
+        (i) => getSelectVirtualRowHeight(props.size, rows[i]?.kind),
+        rows.length
+      )
+      let groupHeight = 0
+      for (let i = rowIndex - 1; hasGroup && i >= 0; i -= 1) {
+        if (rows[i]?.kind === 'group') {
+          groupHeight = getSelectVirtualRowHeight(props.size, 'group')
+          break
+        }
+      }
+      let next = scrollTopForVirtualAlign({
         scrollTop: el.scrollTop,
-        listHeight: props.listHeight,
-        rowIndex,
-        itemHeight: itemH
+        viewport: props.listHeight,
+        offset: strategy.getItemOffset(rowIndex),
+        size: strategy.getItemHeight(rowIndex),
+        align: 'auto'
       })
+      if (hasGroup && props.listHeight > 0) {
+        const offset = strategy.getItemOffset(rowIndex)
+        const itemEnd = offset + strategy.getItemHeight(rowIndex)
+        if (offset < next + groupHeight) next = Math.max(0, offset - groupHeight)
+        else if (itemEnd > next + props.listHeight) next = Math.max(0, itemEnd - props.listHeight)
+      }
       if (next !== el.scrollTop) el.scrollTop = next
+    }
+
+    watch(activeIndex, () => alignVirtualActiveRow(true))
+
+    watch(isOpen, (open) => {
+      if (open) nextTick(() => alignVirtualActiveRow(false))
+    })
+
+    watch([() => props.listHeight, () => props.size], () => {
+      alignVirtualActiveRow(false)
     })
 
     onBeforeUnmount(() => {
@@ -748,19 +803,24 @@ export const Select = defineComponent({
 
     function renderRows(
       rows: SelectListRow[],
-      fullRows: readonly SelectListRow[] = rows,
+      groupAt: readonly ({ id: number; label: string } | undefined)[],
       offset = 0
     ) {
       const nodes: VNode[] = []
-      let bucket: { key: string; label: string; header: boolean; children: VNode[] } | null = null
+      let bucket: {
+        key: string
+        group: { id: number; label: string }
+        header: boolean
+        children: VNode[]
+      } | null = null
       const flush = () => {
         if (!bucket) return
         nodes.push(
-          h('div', { key: bucket.key, role: 'group', 'aria-label': bucket.label }, [
+          h('div', { key: bucket.key, role: 'group', 'aria-label': bucket.group.label }, [
             h(
               'div',
               { class: bucket.header ? selectGroupLabelClasses : 'sr-only', 'aria-hidden': 'true' },
-              bucket.label
+              bucket.group.label
             ),
             ...bucket.children
           ])
@@ -770,13 +830,21 @@ export const Select = defineComponent({
       rows.forEach((row, localIndex) => {
         if (row.kind === 'group') {
           flush()
-          bucket = { key: row.key, label: row.label, header: true, children: [] }
+          bucket = {
+            key: row.key,
+            group: groupAt[offset + localIndex] ?? {
+              id: offset + localIndex,
+              label: row.label
+            },
+            header: true,
+            children: []
+          }
           return
         }
-        const label = selectRowGroupLabel(fullRows, offset + localIndex)
-        if (label && bucket?.label !== label) {
-          flush()
-          bucket = { key: `wrap-${row.key}`, label, header: false, children: [] }
+        const group = groupAt[offset + localIndex]
+        if (bucket && bucket.group !== group) flush()
+        if (group && !bucket) {
+          bucket = { key: `wrap-${row.key}`, group, header: false, children: [] }
         }
         const option = renderOptionRow(row)
         if (bucket) bucket.children.push(option)
@@ -846,6 +914,16 @@ export const Select = defineComponent({
           ...comboboxProps
         })
       } else {
+        const tagPresentation = props.multiple
+          ? resolveSelectTags({
+              value: selected.value,
+              options: sourceOptions.value,
+              createdOptions: liveCreated.value,
+              optionCache: optionCache.value,
+              maxTagCount: props.maxTagCount,
+              moreCountText: labels.value.moreCountText
+            })
+          : null
         trigger = h(
           'div',
           {
@@ -858,24 +936,9 @@ export const Select = defineComponent({
             ...comboboxProps
           },
           [
-            props.multiple &&
-            resolveSelectTags({
-              value: selected.value,
-              options: sourceOptions.value,
-              createdOptions: liveCreated.value,
-              optionCache: optionCache.value,
-              maxTagCount: props.maxTagCount,
-              moreCountText: labels.value.moreCountText
-            }).tags.length > 0
+            tagPresentation && tagPresentation.tags.length > 0
               ? h('span', { class: selectTagListClasses }, [
-                  ...resolveSelectTags({
-                    value: selected.value,
-                    options: sourceOptions.value,
-                    createdOptions: liveCreated.value,
-                    optionCache: optionCache.value,
-                    maxTagCount: props.maxTagCount,
-                    moreCountText: labels.value.moreCountText
-                  }).tags.map((tag) =>
+                  ...tagPresentation.tags.map((tag) =>
                     h('span', { key: tag.key, class: selectTagClasses }, [
                       h('span', { class: 'truncate' }, tag.label),
                       h(
@@ -897,48 +960,16 @@ export const Select = defineComponent({
                       )
                     ])
                   ),
-                  ...(resolveSelectTags({
-                    value: selected.value,
-                    options: sourceOptions.value,
-                    createdOptions: liveCreated.value,
-                    optionCache: optionCache.value,
-                    maxTagCount: props.maxTagCount,
-                    moreCountText: labels.value.moreCountText
-                  }).collapsedCount > 0
+                  ...(tagPresentation.collapsedCount > 0
                     ? [
                         h(
                           'span',
                           {
                             class: selectTagClasses,
-                            'aria-label': resolveSelectTags({
-                              value: selected.value,
-                              options: sourceOptions.value,
-                              createdOptions: liveCreated.value,
-                              optionCache: optionCache.value,
-                              maxTagCount: props.maxTagCount,
-                              moreCountText: labels.value.moreCountText
-                            }).collapsedLabel
+                            'aria-label': tagPresentation.collapsedLabel
                           },
-                          slots.maxTagPlaceholder?.({
-                            items: resolveSelectTags({
-                              value: selected.value,
-                              options: sourceOptions.value,
-                              createdOptions: liveCreated.value,
-                              optionCache: optionCache.value,
-                              maxTagCount: props.maxTagCount,
-                              moreCountText: labels.value.moreCountText
-                            }).collapsedItems
-                          }) ??
-                            collapsedTagSummary(
-                              resolveSelectTags({
-                                value: selected.value,
-                                options: sourceOptions.value,
-                                createdOptions: liveCreated.value,
-                                optionCache: optionCache.value,
-                                maxTagCount: props.maxTagCount,
-                                moreCountText: labels.value.moreCountText
-                              }).collapsedItems
-                            )
+                          slots.maxTagPlaceholder?.({ items: tagPresentation.collapsedItems }) ??
+                            collapsedTagSummary(tagPresentation.collapsedItems)
                         )
                       ]
                     : [])
@@ -979,9 +1010,44 @@ export const Select = defineComponent({
           rows,
           scrollTop: virtualScrollTop.value,
           listHeight: props.listHeight,
-          size: props.size,
-          activeRowIndex: activeRow
+          size: props.size
         })
+        const innerChildren = [
+          h(
+            'div',
+            {
+              style: virtualMounted.value
+                ? { position: 'relative', top: `${window.offsetTop}px` }
+                : { transform: `translateY(${window.offsetTop}px)` }
+            },
+            renderRows(
+              rows.slice(window.startIndex, window.endIndex + 1),
+              rowGroups.value,
+              window.startIndex
+            )
+          )
+        ]
+        if (activeRow >= 0 && (activeRow < window.startIndex || activeRow > window.endIndex)) {
+          let offset = 0
+          for (let i = 0; i < activeRow; i++) {
+            offset += getSelectVirtualRowHeight(props.size, rows[i]?.kind)
+          }
+          innerChildren.push(
+            h(
+              'div',
+              {
+                style: {
+                  position: 'absolute',
+                  top: '0',
+                  left: '0',
+                  right: '0',
+                  transform: `translateY(${offset}px)`
+                }
+              },
+              renderRows([rows[activeRow] as SelectListRow], rowGroups.value, activeRow)
+            )
+          )
+        }
         listNode = h(
           'div',
           {
@@ -997,17 +1063,11 @@ export const Select = defineComponent({
             }
           },
           [
-            h('div', { style: { height: `${window.totalHeight}px`, position: 'relative' } }, [
-              h(
-                'div',
-                { style: { transform: `translateY(${window.offsetTop}px)` } },
-                renderRows(
-                  rows.slice(window.startIndex, window.endIndex + 1),
-                  rows,
-                  window.startIndex
-                )
-              )
-            ])
+            h(
+              'div',
+              { style: { height: `${window.totalHeight}px`, position: 'relative' } },
+              innerChildren
+            )
           ]
         )
       } else if (hasOptions) {
@@ -1020,7 +1080,7 @@ export const Select = defineComponent({
             'aria-multiselectable': props.multiple ? true : undefined,
             'aria-busy': props.loading || undefined
           },
-          renderRows(rows)
+          renderRows(rows, rowGroups.value)
         )
       } else {
         listNode = h(
@@ -1114,7 +1174,7 @@ export const Select = defineComponent({
             inputGroup != null,
             classNames(props.className, coerceClassValue(attrClass))
           ),
-          style: (attrStyle as CSSProperties) ?? undefined,
+          ...styleProp(attrStyle as StyleValue | undefined),
           [TIGER_CHROME_ATTR]: '',
           onAnimationend: () => rootRef.value?.classList.remove(SHAKE_CLASS)
         },

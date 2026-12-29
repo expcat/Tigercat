@@ -4,8 +4,9 @@
 
 import type { TabType, TabPosition, TabSize } from '../types/tabs'
 import { isBrowser } from './env'
-import { typedKeyId } from './focus-utils'
+import { isHTMLElement, typedKeyId } from './focus-utils'
 import type { SwipeDirection } from './gesture-utils'
+import { isElementOfAnyRealm } from './node-realm'
 import { logicalInlineScrollPosition } from './scroll-area-utils'
 
 export interface TabNavListStyle {
@@ -279,10 +280,10 @@ export function isSwipeBlockedByNestedScroll(
   root: EventTarget | null,
   axis: 'x' | 'y' = 'x'
 ): boolean {
-  if (!isBrowser() || !(target instanceof Element)) return false
+  if (!isBrowser() || !isElementOfAnyRealm(target)) return false
   let node: Element | null = target
   while (node && node !== root) {
-    if (node instanceof HTMLElement) {
+    if (isHTMLElement(node)) {
       const style = getComputedStyle(node)
       const overflow = axis === 'y' ? style.overflowY : style.overflowX
       const scrollSize = axis === 'y' ? node.scrollHeight : node.scrollWidth
@@ -533,18 +534,15 @@ export function splitOverflowTabKeys<K extends string | number>(options: {
       used = next
     }
   })
-  if (
-    options.activeKey != null &&
-    !visible.some((key) => String(key) === String(options.activeKey))
-  ) {
-    const activeIndex = options.keys.findIndex((key) => String(key) === String(options.activeKey))
+  if (options.activeKey != null && !visible.some((key) => isKeyActive(key, options.activeKey))) {
+    const activeIndex = options.keys.findIndex((key) => isKeyActive(key, options.activeKey))
     if (activeIndex >= 0) {
       if (visible.length > 0) visible.pop()
       visible.push(options.keys[activeIndex])
     }
   }
-  const visibleSet = new Set(visible.map((key) => String(key)))
-  const overflow = options.keys.filter((key) => !visibleSet.has(String(key)))
+  const visibleSet = new Set(visible.map((key) => formatTabKey(key)))
+  const overflow = options.keys.filter((key) => !visibleSet.has(formatTabKey(key)))
   return { visible, overflow }
 }
 

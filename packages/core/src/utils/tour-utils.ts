@@ -6,8 +6,10 @@
 import type { TourPlacement, TourStep, TourStepContext, TourTarget } from '../types/tour'
 import { devWarn } from './dev-warn'
 import { isBrowser } from './env'
+import { isHTMLElement } from './focus-utils'
 import { overlayZIndexClass } from './floating'
 import { FLOATING_ARROW_SIZE_PX, getFloatingArrowStyle } from './floating-arrow'
+import { isElementOfAnyRealm } from './node-realm'
 
 // ---------------------------------------------------------------------------
 // Classes
@@ -163,17 +165,14 @@ export type TourTargetInput =
 
 function unwrapTourTarget(target: TourTargetInput): TourTarget | undefined {
   if (target == null) return undefined
-  if (
-    typeof target === 'string' ||
-    (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement)
-  ) {
+  if (typeof target === 'string' || isHTMLElement(target)) {
     return target
   }
   if (typeof target === 'object' && 'value' in target) {
     const inner = target.value
     if (inner == null) return undefined
     if (typeof inner === 'string') return inner
-    if (typeof HTMLElement !== 'undefined' && inner instanceof HTMLElement) return inner
+    if (isHTMLElement(inner)) return inner
   }
   return undefined
 }
@@ -185,12 +184,12 @@ export function resolveTourTarget(
   if (!isBrowser()) return undefined
   const resolved = unwrapTourTarget(target)
   if (resolved == null) return undefined
-  if (typeof HTMLElement !== 'undefined' && resolved instanceof HTMLElement) return resolved
+  if (isHTMLElement(resolved)) return resolved
   if (typeof resolved !== 'string' || resolved.trim() === '') return undefined
 
   try {
     const el = (root ?? document).querySelector(resolved)
-    if (el instanceof HTMLElement) return el
+    if (isHTMLElement(el)) return el
     devWarn(`Tour.target.missing:${resolved}`, `Tour target not found: ${resolved}`)
     return undefined
   } catch {
@@ -203,6 +202,53 @@ export function scrollTourTargetIntoView(target: HTMLElement): void {
   if (typeof target.scrollIntoView === 'function') {
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
+}
+
+function clipsOnAxis(overflow: string): boolean {
+  return overflow === 'auto' || overflow === 'scroll' || overflow === 'hidden'
+}
+
+/**
+ * Whether a clipping ancestor that lies entirely inside `view` hides `target`,
+ * so scrolling the ancestor reveals it and the document need not scroll.
+ */
+function hiddenByInsetScroller(target: HTMLElement, view: Window): boolean {
+  const rect = target.getBoundingClientRect()
+  let current = target.parentElement
+  while (current && current !== target.ownerDocument.body) {
+    const style = view.getComputedStyle(current)
+    const bound = current.getBoundingClientRect()
+    const inset =
+      bound.top >= 0 &&
+      bound.left >= 0 &&
+      bound.bottom <= view.innerHeight &&
+      bound.right <= view.innerWidth
+    const clips =
+      (clipsOnAxis(style.overflowY) && (rect.bottom <= bound.top || rect.top >= bound.bottom)) ||
+      (clipsOnAxis(style.overflowX) && (rect.right <= bound.left || rect.left >= bound.right))
+    if (inset && clips) return true
+    current = current.parentElement
+  }
+  return false
+}
+
+/**
+ * Whether `target` lies entirely inside its document's viewport, so scrolling
+ * it into view needs no scroll of the document itself. A target hidden by a
+ * scroll container that itself lies inside the viewport counts as inside: the
+ * scroll reveals it without moving the document. Out of the browser, with no
+ * layout, this is true.
+ */
+export function isTourTargetInViewport(target: HTMLElement): boolean {
+  const view = target.ownerDocument.defaultView
+  if (!view) return true
+  const rect = target.getBoundingClientRect()
+  const inside =
+    rect.top >= 0 &&
+    rect.left >= 0 &&
+    rect.bottom <= view.innerHeight &&
+    rect.right <= view.innerWidth
+  return inside || hiddenByInsetScroller(target, view)
 }
 
 // ---------------------------------------------------------------------------
@@ -322,8 +368,17 @@ function rawTourPopoverPosition(
   }
 }
 
+/**
+ * Viewport the server assumes for an unmeasured popover, as it cannot read the
+ * client's. A hydration render reuses it so its markup matches the server's.
+ */
+export const TOUR_SSR_VIEWPORT = {
+  width: 1024,
+  height: 768
+} as const
+
 function getTourViewportSize(): { width: number; height: number } {
-  if (!isBrowser()) return { width: 1024, height: 768 }
+  if (!isBrowser()) return TOUR_SSR_VIEWPORT
   return { width: window.innerWidth, height: window.innerHeight }
 }
 
@@ -362,9 +417,9 @@ function resolveTourPopoverPosition(
   targetRect: TourRect,
   popoverWidth: number,
   popoverHeight: number,
-  placement: TourPlacement
+  placement: TourPlacement,
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): { top: number; left: number; placement: TourPlacement } {
-  const viewport = getTourViewportSize()
   const vertical = placement.startsWith('top') || placement.startsWith('bottom')
   const candidates: TourPlacement[] = [
     placement,
@@ -393,18 +448,23 @@ function resolveTourPopoverPosition(
   }
 }
 
-/** Shift across the target, then try another side before clamping over it. */
+/**
+ * Shift across the target, then try another side before clamping over it.
+ * `viewport` defaults to the live one, or the server fallback outside a browser.
+ */
 export function getTourPopoverPosition(
   targetRect: TourRect,
   popoverWidth: number,
   popoverHeight: number,
-  placement: TourPlacement
+  placement: TourPlacement,
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): { top: number; left: number } {
   const { top, left } = resolveTourPopoverPosition(
     targetRect,
     popoverWidth,
     popoverHeight,
-    placement
+    placement,
+    viewport
   )
   return { top, left }
 }
@@ -436,9 +496,9 @@ export function getTourArrowStyle(
 
 export function getTourCenteredPosition(
   popoverWidth: number,
-  popoverHeight: number
+  popoverHeight: number,
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): { top: number; left: number } {
-  const viewport = getTourViewportSize()
   return clampTourPopoverPosition(
     {
       top: (viewport.height - popoverHeight) / 2,
@@ -450,18 +510,23 @@ export function getTourCenteredPosition(
   )
 }
 
+/**
+ * `viewport` defaults to the live one, or the server fallback outside a browser;
+ * pass `TOUR_SSR_VIEWPORT` to reproduce the server's placeholder.
+ */
 export function getTourPopoverStyle(
   targetRect: TourRect | undefined,
   popoverSize: TourSize | undefined,
   placement: TourPlacement,
-  direction: 'ltr' | 'rtl' = 'ltr'
+  direction: 'ltr' | 'rtl' = 'ltr',
+  viewport: { width: number; height: number } = getTourViewportSize()
 ): Record<string, string> {
   const resolved = resolveTourLogicalPlacement(placement, direction)
   const width = popoverSize?.width ?? 0
   const height = popoverSize?.height ?? 0
   const pos = targetRect
-    ? getTourPopoverPosition(targetRect, width, height, resolved)
-    : getTourCenteredPosition(width, height)
+    ? getTourPopoverPosition(targetRect, width, height, resolved, viewport)
+    : getTourCenteredPosition(width, height, viewport)
   return {
     position: 'fixed',
     top: `${pos.top}px`,
@@ -529,7 +594,7 @@ export function tourTargetExempt(step: TourStep | undefined): boolean {
 
 export function tourArrowKey(key: string, target: EventTarget | null): 'prev' | 'next' | null {
   if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null
-  if (target instanceof Element) {
+  if (isElementOfAnyRealm(target)) {
     const field = target.closest('input, textarea, select, [contenteditable="true"]')
     if (field) return null
   }

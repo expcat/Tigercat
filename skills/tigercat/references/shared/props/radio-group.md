@@ -13,7 +13,7 @@ description: Compact generated Tigercat Form props reference
 
 `packages/core/src/types/radio.ts` · `RadioGroupProps` · 4/12 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: 可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。具名 FormItem 里的单颗 Radio 写入该选项的 `value`。
+Note: 可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。具名 FormItem 里的单颗 Radio 写入该选项的 `value`。Vue RadioGroup 解除受控绑定后沿用最后接纳的选项。
 
 | Prop            | Type               | Default | Notes                                        |
 | --------------- | ------------------ | ------- | -------------------------------------------- |

@@ -1,7 +1,7 @@
 {
   "id": "input-number-01",
   "title": "步进",
-  "description": "受控 InputNumber，min/max 与 0.1 步进。增减名走 locale。",
+  "description": "输入 42 后直接按上箭头或点击加号，数值会从 42 步进到 42.1。增减名走 locale。",
   "entry": "App.tsx",
   "order": 1,
   "viewport": { "mode": "auto", "minHeight": 120, "maxHeight": 720 }

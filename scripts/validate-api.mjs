@@ -19,7 +19,6 @@ import { collectFiles as collectFilesIn } from './utils/files.mjs'
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const ROOT = join(__dirname, '..')
 const TYPES_DIR = join(ROOT, 'packages', 'core', 'src', 'types')
-const SKILL_REFERENCES_DIR = join(ROOT, 'skills', 'tigercat', 'references')
 const jsonMode = process.argv.includes('--json')
 const publicExports = loadPublicComponentExports(ROOT)
 const vuePublicComponents = new Set(publicExports.vue)
@@ -33,7 +32,7 @@ const PROP_ALTERNATIVES = [
   { bad: 'isLoading', good: 'loading', regex: /\bisLoading\b/ },
   { bad: 'isOpen', good: 'open', regex: /\bisOpen\b/ },
   { bad: 'isVisible', good: 'open', regex: /\bisVisible\b/ },
-  { bad: 'visible', good: 'open', regex: /\bvisible\s*[\?]?\s*:/ }
+  { bad: 'visible', good: 'open', regex: /\bvisible\s*[?]?\s*:/ }
 ]
 
 // Collect issues
@@ -130,8 +129,8 @@ for (const filename of reactFiles) {
 
     // Check for kebab-case event props in React interface definitions
     // Only match inside interface/type blocks (lines with prop?: or prop:)
-    if (/^\s+(on-[a-z]+)\s*[\?]?\s*:/.test(line)) {
-      const match = line.match(/^\s+(on-[a-z-]+)\s*[\?]?\s*:/)
+    if (/^\s+(on-[a-z]+)\s*[?]?\s*:/.test(line)) {
+      const match = line.match(/^\s+(on-[a-z-]+)\s*[?]?\s*:/)
       if (match) {
         addIssue(
           filepath,

@@ -13,6 +13,7 @@ import {
   mergeStyleValues,
   runShakeAnimation
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 
 export interface VueSwitchProps {
@@ -162,7 +163,7 @@ export const Switch = defineComponent({
             props.className,
             coerceClassValue(attrs.class)
           ),
-          style: mergeStyleValues(attrs.style, props.style)
+          ...styleProp(mergeStyleValues(attrs.style, props.style))
         },
         [
           h('span', { class: 'relative inline-flex items-center' }, [

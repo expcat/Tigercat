@@ -35,7 +35,7 @@ Note: 存储和 `name` 是公历日历日（`YYYY-MM-DD`，范围 `start|end`）
 - `maxDate?`: `DatePickerInputDate | null`; default `-`. -
 - `disabledDate?`: `(date: Date) => boolean`; default `-`. -
 - `weekStartsOn?`: `WeekStartsOn`; default `-`. -
-- `now?`: `Date`; default `-`. -
+- `now?`: `Date`; default `-`. Clock snapshot for the embedded Calendar and the Today action.
 - `clearable?`: `boolean`; default `true`. -
 - `name?`: `string`; default `-`. -
 - `id?`: `string`; default `-`. -

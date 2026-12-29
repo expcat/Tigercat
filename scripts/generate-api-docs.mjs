@@ -93,7 +93,7 @@ const COMPONENT_USAGE_NOTES = {
   DataExport: {
     uses: ['Dropdown', 'DropdownMenu', 'DropdownItem'],
     notes:
-      "将 columns + dataSource 导出为真正的 .xlsx（零依赖、STORED zip）、CSV（UTF-8 BOM + CRLF）或 GFM Markdown。序列化在点击时才 `import('@expcat/tigercat-core/utils/data-export')`。默认 `formats` 是 xlsx、csv 与 markdown 下拉；单个值才是一颗按钮。列复用 `TableColumn`（`title` 与 `dataKey || key`，不跑 `render`）；操作列和无字段的 `render` 列默认跳过，隐藏列传 `hiddenColumnKeys`。`fileName` 已有后缀不会再拼。多格式触发器的可访问名是 locale `triggerAriaLabel`。"
+      "将 columns + dataSource 导出为真正的 .xlsx（零依赖、STORED zip）、CSV（UTF-8 BOM + CRLF）或 GFM Markdown。序列化在点击时才 `import('@expcat/tigercat-core/utils/data-export')`。默认 `formats` 是 xlsx、csv 与 markdown 下拉；单个值才是一颗按钮。列复用 `TableColumn`（`title` 与 `dataKey || key`，不跑 `render`）；操作列和无字段的 `render` 列默认跳过，隐藏列传 `hiddenColumnKeys`。`fileName` 已有后缀不会再拼。多格式触发器的可访问名是 locale `triggerAriaLabel`。`customExport` 载荷每列一个字段（`dataKey || key`），实际导出列重复字段键时抛出错误并经 `onError` / `@error` 报告，内置格式仍写出两列。两端在接受导出请求时捕获列、数据、文件名与策略引用，等待首帧或模块加载期间替换的 props 不影响进行中的导出。要导出异步刷新后的数据，先等更新完成再触发 `export(format)`。"
   },
   Dropdown: {
     uses: ['DropdownMenu', 'DropdownItem'],
@@ -104,6 +104,10 @@ const COMPONENT_USAGE_NOTES = {
     notes:
       '`type` 是原生按钮类型（button / submit / reset），默认 button；3.0 不再提供 `htmlType`。`size` 未设时：ButtonGroup size → InputGroup size → `md`。纯图标用 icon prop / slot，并提供 `aria-label` 或 `aria-labelledby`；按钮按 size 为正方形。文字也可以来自子组件。loading 设置原生 disabled 和 `aria-busy`。'
   },
+  ConfigProvider: {
+    notes:
+      '命令式 `confirmModal` 及四种变体渲染在当前最内层 `ConfigProvider` 的宿主里。该宿主卸载时，已由同步返回值接受（未 `preventDefault`、未返回 `false` 且未返回 Promise）的确认按 `onOk` 返回值 `resolve` 一次，其余尚未结算的确认 Promise（含 `preventDefault`、返回 `false` 或延迟返回的 `onOk` 尚未完成）以 `Error: cancel` 拒绝一次；显式 `destroyAllModals()` 始终以 `Error: cancel` 拒绝。尚未关闭的 Message 与 notification 会立即触发一次 `onClose` 并清空；外层 `ConfigProvider` 的确认与 toast 不受影响。'
+  },
   SplitButton: {
     uses: ['Button', 'Dropdown', 'DropdownMenu', 'DropdownItem'],
     notes:
@@ -111,7 +115,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Breadcrumb: {
     notes:
-      '`maxItems` 溢出是本地 expand（无 v-model）；省略号 `aria-expanded` 跟随该状态。最后一项默认 current，除非 `current={false}`。`href` 走 `link-utils`，危险协议不输出地址。'
+      '`maxItems` 溢出是本地 expand（无 v-model）；省略号 `aria-expanded` 跟随该状态。最后一项默认 current，除非 `current={false}`。折叠菜单项沿用可见项的名称，显式 `current` 保留 `aria-current="page"`。`href` 走 `link-utils`，危险协议不输出地址。'
   },
   Anchor: {
     notes: '`href` 走 `link-utils`。`javascript:`、`data:`、`vbscript:` 不输出地址。'
@@ -122,7 +126,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Tabs: {
     notes:
-      '溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。'
+      '禁用的 `TabPane` 在溢出菜单中仍可见，键盘导航会跳过它，点击也不会触发标签点击或切换事件。溢出菜单按钮文案走 `locale.tabs.moreTabs`，组件 `labels.moreTabs` 优先于组件 locale、ConfigProvider locale 和 en-US 默认值。带 Ctrl、Alt、Meta 的方向键、Home、End 交给浏览器，不切换标签。'
   },
   PageHeader: {
     notes: '返回地址走 `Link`，因此同样只接受 `link-utils` 的协议。危险地址不输出 `href`。'
@@ -139,19 +143,19 @@ const COMPONENT_USAGE_NOTES = {
   },
   Spotlight: {
     notes:
-      '打开后等待输入节点挂载并自动聚焦。焦点约束、关闭后的焦点返回和滚动锁由共享 focus scope 管理。'
+      '打开后等待输入节点挂载并自动聚焦。焦点约束、关闭后的焦点返回和滚动锁由共享 focus scope 管理。初始活动项、方向键和 Home/End 按分组后的显示顺序跳过禁用项，Enter 选择当前活动项。重复快捷键仍按搜索排名取首个可用命令。Vue 中，`recentIds` 改变显示顺序时，活动项回到第一个可用命令；`defaultActiveFirstItem` 为 `false` 时清除活动项。'
   },
   Modal: {
     notes:
-      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。确定可返回 Promise 或 `preventDefault`：进行中不可再点，拒绝则不关闭。层本身不滚动，只有正文滚动。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。'
+      '`open` 当帧出 dialog。打开时焦点进对话框或 `initialFocus`，先读标题。默认页脚和自定义页脚的 `ok` 都会等待确认处理函数返回的 Promise。等待时不能重复确认，拒绝或调用 `preventDefault()` 会保留弹窗。关闭或卸载后，旧请求不会再触发关闭，也不会影响重开后的忙碌状态。层本身不滚动，只有正文滚动。`mobileSheet` 下滑达到面板高度的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。拖拽时过渡时长为 0。离开回调等这一层过渡结束；减少动效或没有过渡时立刻发。默认关场会播过渡再 hidden/卸；`destroyOnClose` 等到关场结束。`mask={false}` 点得透。`closable={false}` 只藏 X，Esc 仍关，除非 `keyboard={false}`。无标题仍有 locale dialog 名。关闭名走 `locale.modal`。嵌套 Modal 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。'
   },
   Drawer: {
     notes:
-      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
+      '与 Modal 同一套在场、焦点栈和关场。打开时焦点进对话框或 `initialFocus`。`placement` 含 `start`/`end`，先换成物理边再决定滑动方向；`fullscreenOnMobile` 铺满后，关闭滑动跟铺满后的边。swipe 只在标题栏或对应轴滚到头时成立。沿关闭方向滑动达到该轴面板尺寸的 35% 时请求关闭。松手时取最后一次跟手距离，包括与松手同批的移动。距离为 0 时才按松手手势判断。面板类名只有 `className`。`bodyPadding={false}` 去掉默认内边距，自定义间距用 `bodyClassName`。离开回调等这一层过渡结束。关闭名走 `locale.drawer`。只有顶层 Drawer 显示遮罩，顶层设为 `mask={false}` 时所有层都不显示遮罩。同一物理边每多开一层，下层就向内移 180px，关闭时自动移回。嵌套 Drawer 进外层 overlay-host，Esc 先关里层。里层 `keyboard={false}` 时 Esc 被里层消费，两层都不关。`resizable` 分隔条可 Tab 聚焦，方向键按 10px 调整对应轴尺寸，下限 80px。调用方的 `aria-describedby` 优先于默认内容描述。'
   },
   Tour: {
     notes:
-      '`current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。只在打开和换步时把目标滚进视口一次。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。'
+      '`current` 是 `steps` 的原始下标。关掉后非受控下标回到第一个未跳过的步骤；受控时发出回到该下标。同一次打开只加载一次 `loadSteps`，失败有可见状态，不先闪 `steps`。打开与换步时都把视区外目标滚入视区，嵌套滚动容器内的目标滚入容器；目标已在视区内时不动。正常关闭后回到打开前的窗口位置；打开时文档已被别的层锁住，则由最外层的锁归还位置，Tour 自己不记也不还原。默认洞只是视觉，点击落在遮罩上，目标保持 inert；`interact` 或 `type` 为 `advanceOnTarget` 时都把该目标排除在 inert 之外。换步时焦点回到气泡。`start` / `end` 按书写方向，left / right 是物理边。气泡沿边移入视口，首选与相反侧均放不下时尝试垂直侧；箭头跟随实际位置指向目标。`closable={false}` 只藏 X。`keyboard={false}` 时 Esc 被当前层消费，下面的层也不关。无标题仍有 locale dialog 名。文案优先读 `locale.tour`，关闭钮可访问名还会回退到 `locale.common.closeText`。'
   },
   ChartCanvas: {
     notes:
@@ -163,7 +167,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   ChartTooltip: {
     notes:
-      '`open` 为 false 时不挂节点。走 overlay-host 链，z 是 overlay 层。跟随指针的例子见 useChartInteraction。'
+      '`open` 为 false 时不挂节点。走 overlay-host 链，z 是 overlay 层。跟随指针的例子见 useChartInteraction。省略 `id` 时节点带框架生成的稳定 ID，SSR 与 hydrate 一致；触发器要引用提示时传入已知 `id`。'
   },
   ButtonGroup: {
     notes:
@@ -175,11 +179,12 @@ const COMPONENT_USAGE_NOTES = {
   },
   InputNumber: {
     notes:
-      'React `onChange` 收到 `number | string | null`。值可以是有限数字或数字字符串，`null` 和 `\'\'` 是空。`controlsPosition="both"` 是两侧按钮；`snapToStep` 默认关闭，步长只约束按钮和方向键。`controlsPosition="right"` 是阅读方向的尾侧。聚焦时显示裸数字，失焦再套 formatter。可访问名来自标签或 `aria-label`。'
+      'React `onChange` 收到 `number | string | null`。值可以是有限数字或数字字符串，`null` 和 `\'\'` 是空。`controlsPosition="both"` 是两侧按钮，`controlsPosition="right"` 是阅读方向的尾侧。`snapToStep` 默认关闭。上、下箭头、PageUp、PageDown 和步进按钮从可解析的草稿开始，无效草稿从已提交值开始。长按从第一步的结果继续。自定义 `parser` 只在步进、Enter 和失焦时调用，按钮在实际操作时检查自定义草稿的边界。聚焦时显示裸数字，失焦再套 formatter。可访问名来自标签或 `aria-label`。'
   },
   Slider: {
+    vuePropVariants: ['defaultValue?'],
     notes:
-      'Vue 只认 `modelValue` / `update:modelValue`。方向读最近的 `dir`，否则读 ConfigProvider。拖动松手才写入表单，键盘立即写入。`marks` 过密时只标两端。'
+      'Vue 值绑定用 `modelValue` / `update:modelValue`。解除受控绑定后沿用最后接纳并显示的单值或范围；`null` 表示受控空值。滑块、填充、刻度、指针和水平键都跟随浏览器计算的 `direction`，包括通过 CSS、祖先的 `dir` 或 ConfigProvider 继承的方向。通过 Portal 或 Teleport 挂载时，缺少 DOM `dir` 的 Slider 仍使用 ConfigProvider 的配置作为默认方向。RTL 中左键增大数值，右键减小数值。在轨道、外围空白或滑块上按下时，每次只调用一次 React `onPointerDown` 或 Vue `@pointerdown`。在回调中调用 `event.preventDefault()` 可阻止启动拖动。正常抬起指针时提交拖动结果，键盘立即提交。值变化时才发出更新事件，范围比较两个端点的数值。拖动中按 Escape 或收到 `pointercancel` 会恢复已提交的值，跳过值更新事件。`marks` 过密时只标两端。'
   },
   TagsInput: {
     notes:
@@ -207,14 +212,15 @@ const COMPONENT_USAGE_NOTES = {
   },
   Mentions: {
     notes:
-      '插入读文本框当前值和选区。解析和插入共用同一套分隔符。搜索事件带上前缀。组合输入期间不插入。清除文案是 `common.clearText`。只读用 `readOnly`，不能从列表插入。不要把 `prefix` 当成 Input 的前缀槽。'
+      '插入读文本框当前值和选区。解析和插入共用同一套分隔符。`filterOption` 只判断候选是否匹配，列表和活动项复用结果。查询副作用使用 React `onSearch` 或 Vue `search`，事件带上前缀。受控文本被接受后才更新建议。前缀、触发位置和查询相同时，候选刷新按稳定的 `id` 保留高亮，缺少 `id` 时按 `value` 查找。原候选被删除或禁用时回退到首个可用候选。异步结果使用唯一的 `id`，尤其是多个候选共用 `value` 时。受控重开同一虚拟列表时恢复滚动位置。组合输入期间不插入。清除文案是 `common.clearText`。只读用 `readOnly`，不能从列表插入。不要把 `prefix` 当成 Input 的前缀槽。'
   },
   RadioGroup: {
     notes:
-      '可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。具名 FormItem 里的单颗 Radio 写入该选项的 `value`。'
+      '可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。具名 FormItem 里的单颗 Radio 写入该选项的 `value`。Vue RadioGroup 解除受控绑定后沿用最后接纳的选项。'
   },
   CheckboxGroup: {
-    notes: '可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。'
+    notes:
+      '可传 `options[{ label, value, disabled }]`；有 children / 默认插槽时忽略 options。Vue CheckboxGroup 解除受控绑定后沿用最后接纳的选项数组。'
   },
   DatePicker: {
     notes:
@@ -222,15 +228,15 @@ const COMPONENT_USAGE_NOTES = {
   },
   NumberKeyboard: {
     notes:
-      '配一个显示用 Input。传 `open`/`defaultOpen` 时经 overlay-host 挂底栏；都不传则是常显 PIN 垫。打开后焦点在对话框里，当前键可见。进入的值先按模式收成合法串，收不干净当空。`phone` 默认 11 位，`id-card` 默认 18 位末位 X（无校验码）。Confirm 文案走 `common.okText`。只读用 `readOnly`，只读键不可激活。'
+      '配一个显示用 Input。传 `open`/`defaultOpen` 时经 overlay-host 挂底栏；都不传则是常显 PIN 垫。打开后焦点在对话框里，当前键可见。进入的值先按模式收成合法串，收不干净当空。`phone` 默认 11 位，`id-card` 默认 18 位末位 X（无校验码）。Confirm 文案走 `common.okText`。只读用 `readOnly`，只读键不可激活。内联和弹层的原生按键都先触发 Vue `@keydown` 或 React `onKeyDown`，调用 `event.preventDefault()` 可取消本次键盘处理。'
   },
   Select: {
     notes:
-      "单选未选是 `null`（`undefined` 表示非受控），多选未选是 `[]`。`''` 是合法选项值。Clear 发出 `null` 或 `[]`。创建项留在列表里，直到 `options` 接过去；完全相同才不算新建。小屏列表仍锚在触发器上。搜索防抖读最新回调。打开的 combobox 才有 `aria-controls`。overlay 列表高是 `listHeight`（默认 256）。列、返回和展开文案不在 Select 语言包。"
+      "单选未选是 `null`（`undefined` 表示非受控），多选未选是 `[]`。Core 的 `getSelectSelectedValues` 和 `serializeSelectFormValues` 对单选 `null` 均返回 `[]`。`''` 是合法选项值。Clear 发出 `null` 或 `[]`。创建项留在列表里，直到 `options` 接过去；完全相同才不算新建。小屏列表仍锚在触发器上。搜索防抖读最新回调。打开的 combobox 才有 `aria-controls`。overlay 列表高是 `listHeight`（默认 256）。列、返回和展开文案不在 Select 语言包。"
   },
   AutoComplete: {
     notes:
-      "关层（完成、点外面、受控关闭）提交或还原。原生 `name` 提交已提交的值，展示用提交时的标签。缺键、`null` 和 `''` 是未提交。空查询不命中 `value` 或 `label` 为 `''` 的选项。没有可选项时 Enter 提交查询。组合输入期间把键交给输入法。打开着的空列表 `aria-expanded` 仍是真。只读用 `readOnly`。"
+      "关层（完成、点外面、受控关闭）提交或还原。原生 `name` 提交已提交的值，展示用提交时的标签。缺键、`null` 和 `''` 是未提交。空查询不命中 `value` 或 `label` 为 `''` 的选项。没有可选项时 Enter 提交查询。`filterOption` 只判断候选是否匹配，列表和活动项复用结果。查询副作用使用 React `onSearchChange` 或 Vue `update:searchValue`。受控候选和活动项跟随父级接受的 `searchValue`。同一查询更新候选时优先保留悬停项，指针停在原处时也适用。异步结果使用稳定且唯一的 `id`，尤其是多个候选具有相同 `value` 时。受控重开同一虚拟列表时恢复滚动位置。滚动虚拟列表时只读取渲染行的候选身份。组合输入期间把键交给输入法。打开着的空列表 `aria-expanded` 仍是真。只读用 `readOnly`。"
   },
   Cascader: {
     notes:
@@ -238,15 +244,15 @@ const COMPONENT_USAGE_NOTES = {
   },
   TreeSelect: {
     notes:
-      "选中的是节点 `key`。空单选是 `null`，空多选是 `[]`。`''` 不是键，`0` 是合法键。勾选框表示级联，`checkStrategy` 只决定提交哪些键；`checkStrictly` 时不按策略过滤。搜索零命中是空列表。`defaultExpandAll` 只在树第一次有数据时生效。浮层高度只留 `listHeight`。文案在 `locale.treeSelect`。只读用 `readOnly`。"
+      "选中的是节点 `key`。空单选是 `null`，空多选是 `[]`。`''` 不是键，`0` 是合法键。勾选框表示级联，`checkStrategy` 只决定提交哪些键；`checkStrictly` 时不按策略过滤。搜索零命中是空列表。`filterFn` 只判断节点是否匹配。打开和展开时可复用匹配结果。查询副作用使用 React `onSearch` 或 Vue `update:searchValue`，程序设置的查询由调用方记录。`defaultExpandAll` 只在树第一次有数据时生效。浮层高度只留 `listHeight`。文案在 `locale.treeSelect`。只读用 `readOnly`。打开时自动展开非受控的已选路径，并优先激活可见的已选项。初始打开也会初始化展开和活动项，并在挂载后尝试聚焦可用的搜索框。受控展开以 `expandedKeys` 为准，Vue 初始打开时不会发出展开事件。"
   },
   TimePicker: {
     notes:
-      '值是 24h `HH:mm`；`showSeconds` 为真才留秒。此刻、键入和确定共用 `minTime` / `maxTime` / `disabledTime`。结束早于开始会对调。半截区间留在元组里，空单值是 `null`。桌面列和手机 select 同时在文档里，用 CSS 切换。`name` 提交同一套字符串。只读用 `readOnly`。`locale` 只收官方对象。'
+      '值是 24h `HH:mm`，`showSeconds` 为真才留秒。此刻、键入和确定共用 `minTime` / `maxTime` / `disabledTime`。结束早于开始会对调。半截区间留在元组里，空单值是 `null`。面板可见且定位后，移动布局聚焦小时选择框。桌面布局优先聚焦可见且启用的选中小时，其次聚焦首个可见且启用的小时。切换范围的开始或结束会重新聚焦。`name` 提交同一套字符串。只读用 `readOnly`。`locale` 只收官方对象。'
   },
   ColorPicker: {
     notes:
-      '文本在失焦或 Enter 时才按最终格式提交。解析失败留在草稿里并标成错误，不上屏，隐藏域提交空。饱和度、色相和透明度在拖动中只更新预览，松手再写入。触发按钮带 `aria-expanded`。只读用 `readOnly`。'
+      '文本在失焦或 Enter 时才按最终格式提交。解析失败留在草稿里并标成错误，不上屏，隐藏域提交空。饱和度、亮度、色相和透明度在拖动中只更新预览，正常松手时提交。按 Escape 或收到 `pointercancel` 时恢复已提交的颜色，并跳过颜色变更通知。触发按钮带 `aria-expanded`。只读用 `readOnly`。'
   },
   ColorSwatch: {
     notes:
@@ -254,11 +260,11 @@ const COMPONENT_USAGE_NOTES = {
   },
   CronEditor: {
     notes:
-      '提交给表单的值是空，或一份通过 5 段规则的表达式。非法文本留在草稿里，错误走 FormItem，输入过程用 `polite`。空值的字段显示空，不画成五个 `*`。只读用 `readOnly`：可以聚焦和提交，不能改值。'
+      '提交给表单的值是空，或一份通过 5 段规则的表达式。非法文本留在草稿里，错误走 FormItem，输入过程用 `polite`。空值的字段显示空，不画成五个 `*`。只读用 `readOnly`：可以聚焦和提交，不能改值。有效表达式在 SSR 和首次 hydration 时显示规则摘要，挂载后按客户端本地时间添加下次运行提示。'
   },
   Upload: {
     notes:
-      '界面、进度、`submit` 和表单写入用同一份列表。`name` 是表单字段，`fileFieldName` 是请求里的文件字段。成功时写回可用地址；没有地址不把 uid 当结果。`multiple` 为假时拖拽也只留第一个。失败行用同一把在途锁重试。只读用 `readOnly`。'
+      '界面、进度、`submit` 和表单写入用同一份列表。`name` 是表单字段，`fileFieldName` 是请求里的文件字段。成功时写回可用地址；没有地址不把 uid 当结果。`multiple` 为假时拖拽也只留第一个。失败行用同一把在途锁重试。启用 `resumable` 时，同一实例的 `retry` 仅在条目、File 对象和实际分片尺寸都相同时跳过成功片并保留最近一次带有效 URL 的响应。重新选择从头上传。`resumeKey` 仍为 `name:size:lastModified`，不同文件可能相同。只读用 `readOnly`。'
   },
   Transfer: {
     notes:
@@ -278,7 +284,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   CopyButton: {
     notes:
-      '按钮文字优先 children / 默认插槽，再读 `label`，缺省与复制结果读 ConfigProvider 的 text 文案。复制失败保留焦点。'
+      '按钮文字优先 children / 默认插槽，再读 `label`，缺省与复制结果读 ConfigProvider 的 text 文案。点击处理器同步调用 `preventDefault()`（Vue 可用 `@click.prevent`）时，按钮不会写入剪贴板，也不会触发 `copy` / `onCopy`。复制失败保留焦点。'
   },
   Gallery: {
     uses: ['Image', 'ImagePreview'],
@@ -323,7 +329,7 @@ const COMPONENT_USAGE_NOTES = {
   WorkflowActionBar: {
     uses: ['Button', 'Popconfirm', 'Textarea', 'Dropdown', 'Radio'],
     notes:
-      '完整审批按钮条。默认视觉序同意→拒绝→转交→退回→加签→撤回→评论。`placement: more` 进溢出菜单（Esc / 方向键 / 焦点返回）；确认层锚在真实“更多”按钮，关闭后焦点返回按钮。`commentRequired` 空意见会拦住 `onAction`（相对 2.4.2 有意升级）。`return` 需 `returnTargets` 或 `renderReturnPicker` / `#returnPicker`，否则禁用；`addsign`/`transfer` 需 `renderAssigneePicker` / `#assigneePicker`。加签确认层可选 before/after。无组织树、无 BPM 引擎。显式 `items` 覆盖 `buttonPolicy`，`items={[]}` / 空数组表示不显示动作。'
+      '完整审批按钮条。默认视觉序同意→拒绝→转交→退回→加签→撤回→评论。`placement: more` 进溢出菜单（Esc / 方向键 / 焦点返回）；确认层锚在真实“更多”按钮，关闭后焦点返回按钮。`commentRequired` 按单项（含 `buttonPolicy`）→ 操作条 → 动作默认值生效。必填时空白意见会拦住 `onAction`。`comment` 默认立即提交，必填时直接按钮和「更多」都先收集意见，确认后通过 `payload.comment` 传回原文。`return` 需 `returnTargets` 或 `renderReturnPicker` / `#returnPicker`，否则禁用；`addsign`/`transfer` 需 `renderAssigneePicker` / `#assigneePicker`。加签确认层可选 before/after。无组织树、无 BPM 引擎。显式 `items` 覆盖 `buttonPolicy`，`items={[]}` / 空数组表示不显示动作。'
   },
   WorkflowViewer: {
     uses: ['Tag'],
@@ -364,6 +370,10 @@ const COMPONENT_USAGE_NOTES = {
     notes:
       '默认 `preview=true` 时宿主是可聚焦 `<button>`，读屏名走 `locale.image.previewAriaLabel`。`zoomOnHover` 开启悬停 / focus 放大，点击仍打开全屏预览；组内由 ImageGroup 统一预览。lazy 使用原生 `loading="lazy"`。`onLoad` / `srcSet` 落在内层 `<img>`。'
   },
+  ImageAnnotation: {
+    notes:
+      '正常结束自由笔画时，先按最小点距采入同一渲染帧最后一个待处理的移动点，再追加松开点。路径达到 `minSize` 后，React `onChange` 和 Vue `update:modelValue` / `change` 返回包含这些归一化点的标注数组。'
+  },
   ImageGroup: {
     notes:
       '只收集子 Image 的 URL 与 alt。组 `preview={false}` 时子图不再是按钮。重复 src 按实例登记。'
@@ -386,7 +396,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Popconfirm: {
     notes:
-      '打开后聚焦确定按钮，Enter 确认；Shift+Tab 与 Tab 可在取消、确定之间移动。确认返回的 Promise 在进行中时，Escape、点外面和再点触发器都关不掉；拒绝则留下。Vue 读返回值，不只看 `preventDefault`。'
+      '打开后聚焦确定按钮，Enter 确认；Shift+Tab 与 Tab 可在取消、确定之间移动。确认返回的 Promise 在进行中时，Escape、点外面和再点触发器都关不掉；拒绝则留下。Vue 读返回值，也支持 `preventDefault()`。关闭或卸载后，旧请求不会关闭重开的面板、解除新请求的忙碌状态或移走焦点。'
   },
   Loading: {
     notes:
@@ -394,15 +404,15 @@ const COMPONENT_USAGE_NOTES = {
   },
   LoadingBar: {
     notes:
-      '`error` 和 `finish` 共用 `start` 计数。还有未结束的 `start` 时保持加载，全部结束再进入成功或失败然后隐藏。开始、失败、结束各说一次，百分比留在 `progressbar` 上。'
+      '`error` 和 `finish` 共用 `start` 计数。还有未结束的 `start` 时保持加载，全部结束再进入成功或失败然后隐藏。开始、失败、结束各说一次，百分比留在 `progressbar` 上。减少动态效果下，没有未结束的 `start` 时，`error` 会短暂挂入状态文本，不渲染进度条，随后清理宿主。`container` 可传另一份文档（如同源 iframe）的元素，宿主节点在该文档创建并挂载；样式表不自动跨文档带入，需由页面自行引入；跨文档宿主的状态文案与 aria-label 取宿主所在文档的 locale 配置，该文档没有 owner 时回退主文档；主文档宿主仍取主文档的 locale 配置，均不按 iframe 的 `lang` 推断语言。'
   },
   Message: {
     notes:
-      '命令式调用只改当前 ConfigProvider 里的队列。默认可关闭。指针或焦点在条目上时暂停计时。`loading` 不自动关。负时长和 `NaN` 不自动关。同一个 `key` 替换那一条。'
+      '命令式调用只改当前 ConfigProvider 里的队列。默认可关闭。指针或焦点在条目上时暂停计时。`loading` 不自动关。负时长和 `NaN` 不自动关。同一个 `key` 替换那一条。宿主卸载时，队列里尚未关闭的消息（含 `duration: 0` 与暂停计时中的条目）会立即触发一次 `onClose` 并清空，已手动关闭的不重复触发。'
   },
   Masonry: {
     notes:
-      '默认 `layout="source"` 用 CSS 多列保持源顺序。`layout="shortest"` 按最短列定位，容器说明视觉顺序与源顺序不同。'
+      '默认 `layout="source"` 用 CSS 多列保持源顺序。`layout="shortest"` 按最短列定位，容器说明视觉顺序与源顺序不同。每个条目 ResizeObserver 投递批次最多触发一次布局事件（Vue `layout` / React `onLayout`），携带最终列高。`relayout()` 会同步测量并通知。'
   },
   PrintLayout: {
     notes:
@@ -410,15 +420,15 @@ const COMPONENT_USAGE_NOTES = {
   },
   CropUpload: {
     notes:
-      'FormItem 写入的是裁切后的 `File`，不是媒体 id。需要上传后的 id 时由宿主替换（Users 页模式）。'
+      'FormItem 写入的是裁切后的 `File`，不是媒体 id。需要上传后的 id 时由宿主替换（Users 页模式）。传入 `cropperProps.cropRect` 时，确认结果使用 ImageCropper 按显示边界、最小尺寸和比例约束后的框。'
   },
   Pagination: {
     notes:
-      '`size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默认开并跟随 Table `size`；List 默认关。'
+      '`size` 是 `sm|md|lg`（与 Form/Button 相同）。Table 内置分页默认开并跟随 Table `size`，List 默认关。受控 `current` 不传 `pageSize` 时，改变每页条数导致的页码修正只由 `onPageSizeChange`（Vue `@page-size-change`）报告 `(current, pageSize)`，Vue 仍可用 `v-model:current` 同步页码。普通翻页和外部参数引起的独立修正由 `onChange`（Vue `@change`）报告。快速跳转默认保留输入，按 Enter 或失焦才提交并限制页码范围。List 和 Table 内置分页也沿用此规则。要在停顿后修正输入，给 Pagination 传 `:quick-jumper-validation="{}"`（Vue）或 `quickJumperValidation={{}}`（React）。默认等待 120 ms（`delay`），支持 `requestIdleCallback` 时再等浏览器空闲，最多再等 250 ms（`timeout`）。修正输入不会翻页。常规模式（非 `simple`）在 `nav` 首位输出一个 `sr-only`、`aria-live="polite"` 的页码状态，文本来自 locale 的 `pageIndicatorText` 模板（当前页、总页数）并随翻页更新；`simple` 模式沿用可见的页码文本，不另输出该节点。'
   },
   Tree: {
     notes:
-      '数字 `1` 与字符串 `"1"` 标识不同节点。`checkStrictly` 默认 false（父子级联）。勾选只在 `treeitem` 上用 `aria-checked`，勾选标记不另做一颗复选框。`posinset` / `setsize` 按同一父节点下的兄弟。搜索零命中是空列表。每棵树有自己的拖拽容器。`height` 是页面窗口，不是 overlay `listHeight`。'
+      '数字 `1` 与字符串 `"1"` 标识不同节点。每次懒加载成功，先用 `load(node, children)`（React `onLoad`）报告本次节点，再用 `update:loadedKeys`（React `onLoadedKeysChange`）报告完整数组。数组先保留父级传入的 `loadedKeys`，再按完成顺序合并当前树已加载的键并去重，即使父级尚未回写。`checkStrictly` 默认 false（父子级联）。勾选只在 `treeitem` 上用 `aria-checked`，勾选标记不另做一颗复选框。`posinset` / `setsize` 按同一父节点下的兄弟。搜索零命中是空列表。筛选和自动展开共用匹配结果，`filterFn` 只判断节点是否匹配。记录输入用 React `onSearch` 或 Vue `update:searchValue`，程序设置的查询在赋值处记录。每棵树有自己的拖拽容器。传入 `treeData` 时，有效拖放先发 `update:treeData`（React `onTreeDataChange`），再发 `drop`（React `onDrop`）。父级回写前顺序不变。要立即接受，Vue 用 `v-model:tree-data`，React 用 `onTreeDataChange={setTreeData}`。`height` 是页面窗口，不是 overlay `listHeight`。'
   },
   PieChart: {
     notes: '`innerRadiusRatio` 做环形（0.6 为甜甜圈）。`centerValue`/`centerLabel` 写在洞里。'
@@ -433,7 +443,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   ImageCropper: {
     notes:
-      '`src` 必填。产出 `getCropResult()`。坏图错误态。比例、旋转和翻转在裁剪区上方的工具条里，比例是一组可切换按钮。未选手动比例时 `aspectRatio` 重算选区。'
+      '`src` 必填。坏图错误态。比例、旋转和翻转在裁剪区上方的工具条里，比例是一组可切换按钮。未选手动比例时 `aspectRatio` 重算选区。受控 `cropRect` 使用显示像素，选区、拖动起点和 `getCropResult().cropRect` 都按显示边界、最小尺寸和当前比例约束。加载图片和读取外部受控值不会回写裁剪框。'
   },
   Avatar: {
     notes:
@@ -445,7 +455,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Badge: {
     notes:
-      '无 content 的 number/text 不渲染。standalone 默认显示 0；叠放时 `content=0` 默认隐藏，用 `showZero` 显示。`type="text"` 不被 `max` 封顶。叠放必须 `standalone={false}`，计数写进宿主名字。默认不是 live region。位置只用 `top-start`/`top-end`/`bottom-start`/`bottom-end`，start/end 跟阅读方向。'
+      '无 content 的 number/text 不渲染。standalone 默认显示 0；叠放时 `content=0` 默认隐藏，用 `showZero` 显示。`type="text"` 不被 `max` 封顶。叠放必须 `standalone={false}`。覆盖徽标与未命名的 dot 默认 `aria-hidden="true"`；`aria-label` / `aria-labelledby` 不落到隐藏的徽标上，要暴露徽标并使用调用方名称时显式传 `aria-hidden={false}`。standalone dot 显式暴露且没有 `aria-label` / `aria-labelledby` 时，名称回落到 locale 的 `status.badgeLabel`。计数与 dot 的名称只由跟在宿主之后的 sr-only 文本播报一次，不进入宿主名称；宿主名称要带计数时在宿主元素上自己写 `aria-label`。默认不是 live region。位置只用 `top-start`/`top-end`/`bottom-start`/`bottom-end`，start/end 跟阅读方向。'
   },
   Empty: {
     notes:
@@ -465,7 +475,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Rate: {
     notes:
-      '`readOnly` 可聚焦、不改值；`disabled` 才出 Tab。半星与方向键跟阅读方向。`valueText` 只替换 `{value}`。需要组名时传 `aria-label`。`size` 是 `sm|md|lg`（`RateSize` = `ComponentSize`）。'
+      '`readOnly` 可聚焦、不改值；`disabled` 才出 Tab。半星与方向键跟阅读方向。变化的评分在 Vue 依次触发 `update:modelValue` 和 `change`。启用 `allowClear` 时再次点选当前非零评分可清零。`valueText` 只替换 `{value}`。需要组名时传 `aria-label`。`size` 是 `sm|md|lg`（`RateSize` = `ComponentSize`）。FormItem 内的 Rate 关联滑块名称 `label`（`aria-labelledby`）、`extra` 描述、`required` 与 `disabled`（`Form disabled` 同样生效），不受是否传 `name` 影响；只有具名 FormItem（带 `name`）内的 Rate 在未传 `value` / `modelValue` 时才读写字段值，无 `name` 时不读写表单模型。'
   },
   Segmented: {
     notes:
@@ -485,7 +495,7 @@ const COMPONENT_USAGE_NOTES = {
   },
   Sidebar: {
     notes:
-      '`collapsedWidth="0px"` 时 `inert` + `aria-hidden`，里面的控件离开 Tab。边框是 `border-inline-end`。未传 `width` 时默认宽走 class。未传名时 landmark 走 locale。内层未传 `collapsed` 的 Menu 跟随侧栏。'
+      '未传 `collapsed` 时 `collapsible` 触发器自己切换折叠（初始展开），并发 `update:collapsed`；传了布尔值时只发事件，由父级更新。`collapsedWidth="0px"` 时 `inert` + `aria-hidden`，里面的控件离开 Tab。边框是 `border-inline-end`。未传 `width` 时默认宽走 class。未传名时 landmark 走 locale。内层未传 `collapsed` 的 Menu 跟随侧栏。'
   },
   Content: {
     notes:
@@ -541,7 +551,7 @@ const COMPONENT_USAGE_NOTES = {
   ActivityFeed: {
     uses: ['Timeline', 'Avatar', 'Tag', 'Card', 'Text', 'Link', 'Loading', 'VirtualList', 'Button'],
     notes:
-      '`groups` 一旦传入（含 `[]`）不再回落 `items`。根是 `region`，短列表时间线是 `list`；满 40 行后改为可聚焦的虚拟列表，方向键滚动后可用 Tab 进入后续动作。空态和加载态不自称 feed。已有条目时加载保留列表并写出加载说明。新的一条用组件自己的礼貌区域。`content` 只在标题和描述都空时当正文。默认显示时间时，首屏等客户端时区稳定后再写钟点。无 `href` 的动作是 Button。与命令式 toast 无关。'
+      '`groups` 一旦传入（含 `[]`）不再回落 `items`。根是 `region`，短列表时间线是 `list`；满 40 行后改为可聚焦的虚拟列表，方向键滚动后可用 Tab 进入后续动作。空态和加载态不自称 feed。已有条目时加载保留列表并写出加载说明。新的一条用组件自己的礼貌区域。`content` 只在标题和描述都空时当正文。默认显示时间时，首屏等客户端时区稳定后再写钟点。`groupByDate` 的日期组首屏用有效显式时区或稳定的 UTC 分桶，挂载后缺省时区才改用浏览器时区。无效显式时区恒用 UTC 日期桶，钟点照旧留空。时间值用带偏移的 ISO 或 epoch，日界才跨宿主稳定。无 `href` 的动作是 Button。与命令式 toast 无关。'
   },
   CommentThread: {
     uses: ['Avatar', 'Tag', 'Button', 'Textarea', 'Text'],
@@ -555,17 +565,18 @@ const COMPONENT_USAGE_NOTES = {
   },
   List: {
     notes:
-      "分页默认关（与 Table 默认开、`pageSize` 10 相反）。传入 `pagination` 才渲染 Pagination：页数大于 3 时自动展示可点击页码与跳页输入框，3 页及以内为上一页/下一页加页码指示的简洁模式，可用 `pagination.simple` / `pagination.showQuickJumper` 显式覆盖。服务端分页用 `pagination.remote: true`（与 Table `pagination.remote`、工具栏 `toolbar.searchMode: 'remote'` 是三套独立开关）：此时 `dataSource` 即当前页数据，组件跳过内部切片原样渲染，总页数与总数文案由 `pagination.total` 计算，`current`/`pageSize` 变为受控属性，业务侧监听 `page-change`（React `onPageChange`）后按新页码重新请求。虚拟窗高是 `virtualHeight`，不是 TreeSelect overlay `height` / Select `listHeight`。虚拟容器保留命名列表语义，可用 Tab 聚焦、方向键滚动；名称读取 `aria-labelledby` / `aria-label`，缺省沿用 `locale.scrollArea.ariaLabel`。`renderItem` 配行点击时，行可 Tab 聚焦并用 Enter / Space 激活，内部控件独立响应。`loading` 时内容区为 inert、内置行按钮和拖拽手柄禁用，保留 aria-busy，加载结束后恢复交互。"
+      "分页默认关（与 Table 默认开、`pageSize` 10 相反）。传入 `pagination` 才渲染 Pagination：页数大于 3 时自动展示可点击页码与跳页输入框，3 页及以内为上一页/下一页加页码指示的简洁模式，可用 `pagination.simple` / `pagination.showQuickJumper` 显式覆盖。`pagination.ellipsisJump: true` 让省略号点击后聚焦跳页输入（默认 false）。服务端分页用 `pagination.remote: true`（与 Table `pagination.remote`、工具栏 `toolbar.searchMode: 'remote'` 是三套独立开关）：此时 `dataSource` 即当前页数据，组件跳过内部切片原样渲染，总页数与总数文案由 `pagination.total` 计算，`current`/`pageSize` 变为受控属性，业务侧监听 `page-change`（React `onPageChange`）后按新页码重新请求。虚拟窗高是 `virtualHeight`，不是 TreeSelect overlay `height` / Select `listHeight`。虚拟容器保留命名列表语义，可用 Tab 聚焦、方向键滚动；名称读取 `aria-labelledby` / `aria-label`，缺省沿用 `locale.scrollArea.ariaLabel`。`renderItem` 配行点击时，行可 Tab 聚焦并用 Enter / Space 激活，内部控件独立响应。`loading` 时内容区为 inert、内置行按钮和拖拽手柄禁用，保留 aria-busy，加载结束后恢复交互。" +
+      '虚拟模式下，React 的 `renderItem` / `item` / `meta` / `actions` 回调、Vue 的同名插槽与用于行渲染的函数式 `rowKey` 只处理虚拟窗口请求的行，包括 `virtualOverscan` 额外请求的行。把状态写入、全量统计和数据预处理放到数据更新处，按已展示的行统计时用行组件的挂载逻辑。和 `grid` 同时开启时优先用网格。'
   },
   DataTableWithToolbar: {
     uses: ['Table', 'Input', 'Select', 'Button', 'Popover', 'Checkbox'],
     notes:
-      "搜索/筛选默认 `toolbar.searchMode: 'local'` 写进当前 `dataSource`（筛选项 `key` 对列 key）；`remote` 才只发 `toolbar.onSearch*` / `onFiltersChange`（Vue 还有 `@search-change` / `@search` / `@filters-change`）。`onFiltersChange` 带这一次要写的值。本地搜索和标量筛选把页码收到第 1 页，沿用表的分页回写。Vue 里让搜索框出现的那次监听也能点亮搜索按钮。批量订内层勾选。`pagination` 与 Table 同一默认（开、pageSize 10），`onPageChange` 是 `{ current, pageSize }`；改 pageSize 只发 `onPageSizeChange`。`id` / `style` / `data-*` / `aria-*` 在外壳，`tableClassName` 才是内层表。`query` 是可折叠查询，提交和重置是按钮，收起后留下摘要。对象条件只交给父级。`toolbar.filters` 不是 Table 列 `filters`。"
+      "搜索和筛选默认在本地处理（`toolbar.searchMode: 'local'`），筛选项 `key` 对应列 key。设为 `'remote'` 时不在本地过滤，使用 `toolbar.onSearch*` / `onFiltersChange`（Vue 也可用 `@search-change` / `@search` / `@filters-change`）。`onFiltersChange` 带这一次要写的值。省略 `pagination` 等同于传 `{}`，默认从第 1 页开始，每页 10 条，传 `false` 关闭。本地搜索和标量筛选会请求回到第 1 页，远程搜索在提交时请求重置。页码变化通过 `onPageChange`（Vue `@page-change`）回写 `{ current, pageSize }`。受控时由父级更新 `pagination.current`。首次及后续更改每页条数都通过 `onPageSizeChange`（Vue `@page-size-change`）回写相同格式的参数。若原页码越界，分页器会另行通知页码修正。Vue 里让搜索框出现的那次监听也能点亮搜索按钮。批量订内层勾选。`id` / `style` / `data-*` / `aria-*` 在外壳，`tableClassName` 才是内层表。`query` 是可折叠查询，提交和重置是按钮，收起后留下摘要。本地行只按 `fields` 里仍存在的键应用已提交标量，移除字段或整个 `query` 即停止对应条件，收起保留条件，被移除键上的工具栏过滤恢复生效。对象条件只交给父级。`toolbar.filters` 不是 Table 列 `filters`。"
   },
   Table: {
     uses: ['TableColumn', 'Pagination', 'row selection', 'expandable rows'],
     notes:
-      '`column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideable` 可见性不同）。有固定列时 `<colgroup>` 钉宽。卡片模式要显式 `responsiveMode="card"`。`hiddenColumnKeys` 受控。默认开分页（`pageSize` 10）；List 分页默认关。`pagination.remote: true` 不做本地筛排切（与工具栏 `toolbar.searchMode: \'remote\'` 不是同一个 remote）。内置导出只出 CSV。'
+      '`column.fixed` 钉列；`columnLockable` 是表头锁定钮（与 `hideable` 可见性不同）。有固定列时 `<colgroup>` 钉宽。卡片模式要显式 `responsiveMode="card"`。`hiddenColumnKeys` 受控。默认开分页（`pageSize` 10）；List 分页默认关。`pagination.remote: true` 不做本地筛排切（与工具栏 `toolbar.searchMode: \'remote\'` 不是同一个 remote）。`pagination.ellipsisJump: true` 让省略号点击后聚焦跳页输入（默认 false）。内置导出只出 CSV。按本次导出的原始记录排除无字段的纯渲染列。显示列都没有 `cellFormatter` 时，直接序列化原始记录，省去一次逐格预读。`column.cellFormatter(value, record)` 只格式化该列，其他显示列按 `dataKey || key` 读取原值并沿用 CSV 转换规则。'
   },
   Drag: {
     notes:
@@ -584,12 +595,12 @@ const COMPONENT_USAGE_NOTES = {
   SchemaForm: {
     uses: ['Form', 'FormItem', 'Input', 'Select', 'Button'],
     notes:
-      '用 JSON schema 渲 Form / FormItem，不是表单设计器。字段 `name` 支持点路径；`groups` 可嵌套。FormItem 收到的规则是补过 `required` 的那一份。`disabled` 不跑必填。未知 `type` 留空，等 `renderField`。模型按路径合并，后写只盖同路径；`source` / `defaultValue` / `schema` 变化时，没编辑过的非受控字段跟新种子走。`mapIn` / `mapOut` / `valuePath` 做值映射；submit 的 `mapped` 是映射后的对象。转发 Form 的 `controller` / `undoable` / `maxHistorySize` / `fieldDependencies` / `onValidate`。radio 走 RadioGroup `options`。工作流节点字段权限用 `applyWorkflowFieldPermissions` 派生 schema（initiate / approve / readonly）；隐藏字段不进校验。权限函数不从 `@expcat/tigercat-core/schema-form` 导出。Vue `v-model` / `modelValue`，React `value` + `onChange`。可选 `source` 跑 `mapIn`。'
+      '用 JSON schema 渲 Form / FormItem，不是表单设计器。字段 `name` 支持点路径；`groups` 可嵌套。`conditions[field.name]` 整条替换同名 `field.condition`，FormItem 显示、禁用和必填使用与校验相同的条件。`readOnly` 字段按有效条件显示为文本，跳过字段校验。字段值仍供其他字段的条件使用，并参与提交及输出映射。FormItem 收到的规则是补过 `required` 的那一份。`disabled` 不跑必填。未知 `type` 留空，等 `renderField`。模型按路径合并，后写只盖同路径；`source` / `defaultValue` / `schema` 变化时，没编辑过的非受控字段跟新种子走。`mapIn` / `mapOut` / `valuePath` 做值映射；submit 的 `mapped` 是映射后的对象。转发 Form 的 `controller` / `undoable` / `maxHistorySize` / `fieldDependencies` / `onValidate`。radio 走 RadioGroup `options`。工作流节点字段权限用 `applyWorkflowFieldPermissions` 派生 schema（initiate / approve / readonly）；隐藏字段不进校验。权限函数不从 `@expcat/tigercat-core/schema-form` 导出。Vue `v-model` / `modelValue`，React `value` + `onChange`。可选 `source` 跑 `mapIn`。'
   },
   TaskBoard: {
     uses: ['ConfigProvider', 'task-board drag utilities'],
     notes:
-      '放下下标和指示线是同一个插入点，末尾是源数组长度。每列一个键盘停靠点，方向键在卡片之间移动。抓取时播报源列、目标列和位置，句子走 locale。卡片里的按钮自己处理 Enter / Space。列 id 记在元素上。过滤 / hiddenColumns 只改显示。WIP 和计数用源卡数。列拖按 id 映回源下标。无 onCardAdd 时 allowAddCard 插入 locale 标题。Vue `@card-add` 与 `:on-card-add` 都会进回调。`swimlanes` 是列内按 `swimlaneField` 分组。'
+      '放下下标和指示线是同一个插入点，末尾是源数组长度。每列一个键盘停靠点，方向键在卡片之间移动。抓取时播报源列、目标列和位置，句子走 locale。卡片里的按钮自己处理 Enter / Space。列 id 记在元素上。过滤 / hiddenColumns 只改显示。WIP 和计数用源卡数。列拖按 id 映回源下标。无 onCardAdd 时 allowAddCard 插入 locale 标题。Vue `@card-add` 与 `:on-card-add` 都会进回调。`swimlanes` 是列内按 `swimlaneField` 分组。触摸取消结束当前手势，不发移动提案，下一次拖动提交自己的源卡，列体滚动随即恢复。触摸放下只在本板自己的列提交，放到另一块看板的同 id 列、嵌套看板的列或空白处不发提案并清空落点指示。'
   }
 }
 
@@ -605,6 +616,7 @@ Priority: SVG children > \`icon\` > \`name\`. Built-in \`name\` values live in \
 `,
   NotificationContainer: `
 Imperative \`notification\` renders inside the current ConfigProvider. Primary \`onClick\` is one button (\`actionLabel\`, default locale view text), not a click on the card. \`onCardClick\` handles non-interactive card surface clicks with \`{ id, close }\`, can be combined with primary and inline actions, and never makes the card focusable or closes automatically. Buttons and links keep their own handlers. Use \`closeOnClick\` or the callback \`close()\` to dismiss. The same \`key\` replaces the toast. Pointer or focus pauses the timer.
+When the hosting ConfigProvider unmounts, each still-open notification (including \`duration: 0\` and paused timers) fires \`onClose\` once immediately and is removed. Notifications already closed do not fire again. Toast queues in outer ConfigProviders are unaffected.
 `,
   Menu: `
 \`collapsed\` only applies to vertical/inline (horizontal \`devWarn\`s). Labels stay \`sr-only\`; text-only items show a first-letter glyph. \`popupPortal\` defaults true. Backend trees: \`MenuSchemaNode\` + \`filterMenuByPermission\` / \`menuSchemaToMenuItems\` / \`schemaToRouteRecords\` (schema-only fields stay off \`MenuItem\`; no \`addRoute\`).
@@ -710,7 +722,7 @@ React \`trigger\` and \`footer\` accept nodes or render functions. Vue exposes t
 | \`view-all\` | \`onViewAll\` |
 | \`update:open\` / \`open-change\` | \`onOpenChange\` |
 
-For controlled opening, React uses \`open={open}\` with \`onOpenChange={setOpen}\`. Vue uses \`open\` with \`v-model:open=\"open\"\` or \`@open-change=\"onOpenChange\"\`. The view-all action appears only when its callback is provided. \`viewAllText\` defaults to \`notificationCenter.viewAllText\`.
+For controlled opening, React uses \`open={open}\` with \`onOpenChange={setOpen}\`. Vue uses \`open\` with \`v-model:open="open"\` or \`@open-change="onOpenChange"\`. The view-all action appears only when its callback is provided. \`viewAllText\` defaults to \`notificationCenter.viewAllText\`.
 
 Fetching, routing, and toast behavior remain the caller's responsibility.
 `
@@ -911,6 +923,12 @@ function tableText(text) {
 
 function codeText(text) {
   return tableText(String(text).replace(/`/g, '\\`'))
+}
+
+function formatPropType(member, escapeType) {
+  const shared = `\`${escapeType(member.type)}\``
+  if (!member.vueType) return shared
+  return `${shared} (Core / React), \`${escapeType(member.vueType)}\` (Vue)`
 }
 
 function collectHeritageIdentifiers(node, names) {
@@ -1262,10 +1280,20 @@ function getResolvedComponentRows(entry, interfaceDetails, coreByName, publicCom
     [frameworkReact, frameworkVue].filter(Boolean).map((detail) => detail.members || [])
   )
   const members = uniqueMembers([mergedCore, frameworkOwn])
+  const vuePropVariants = COMPONENT_USAGE_NOTES[component]?.vuePropVariants
+  const propRows = members.filter((member) => member.kind === 'prop')
 
   return {
     details: coreDetails,
-    propRows: members.filter((member) => member.kind === 'prop'),
+    propRows: vuePropVariants
+      ? propRows.map((member) => {
+          if (!vuePropVariants.includes(member.name)) return member
+          const variant = frameworkVue?.members.find((prop) => prop.name === member.name)
+          return variant
+            ? { ...member, vueType: variant.type, description: variant.description }
+            : member
+        })
+      : propRows,
     eventRows: members.filter((member) => member.kind === 'event'),
     methodRows: members.filter((member) => member.kind === 'method')
   }
@@ -1323,7 +1351,7 @@ function generatePublicPropsReference(
       markdownText += '| Prop | Type | Default | Notes |\n'
       markdownText += '| ---- | ---- | ------- | ----- |\n'
       for (const member of visiblePropRows) {
-        markdownText += `| \`${codeText(member.name)}\` | \`${codeText(member.type)}\` | \`${codeText(member.defaultValue)}\` | ${tableText(member.description)} |\n`
+        markdownText += `| \`${codeText(member.name)}\` | ${formatPropType(member, codeText)} | \`${codeText(member.defaultValue)}\` | ${tableText(member.description)} |\n`
       }
       markdownText += '\n'
       const additional = propRows.filter(
@@ -1332,7 +1360,8 @@ function generatePublicPropsReference(
       if (additional.length > 0) {
         markdownText += '### Remaining props (complete public API)\n\n'
         for (const member of additional) {
-          markdownText += `- \`${member.name}\`: \`${member.type.replace(/`/g, '\\`')}\`; default \`${member.defaultValue}\`. ${member.description.replaceAll('\\|', '|')}\n`
+          const type = formatPropType(member, (text) => text.replace(/`/g, '\\`'))
+          markdownText += `- \`${member.name}\`: ${type}; default \`${member.defaultValue}\`. ${member.description.replaceAll('\\|', '|')}\n`
         }
         markdownText += '\n'
       }
@@ -1381,15 +1410,14 @@ function getVueSnippet(component, category, requiredNames) {
     category === 'Form' &&
     ['Input', 'Select', 'Checkbox', 'Radio', 'Switch', 'Textarea'].includes(component)
   ) {
-    return `<${component} v-model=\"value\" />`
+    return `<${component} v-model="value" />`
   }
   if (component === 'Form')
     return '<Form v-model="form"><FormItem name="name" label="Name"><Input /></FormItem></Form>'
-  if (component === 'Table')
-    return '<Table :columns=\"columns\" :data-source=\"rows\" row-key=\"id\" />'
+  if (component === 'Table') return '<Table :columns="columns" :data-source="rows" row-key="id" />'
   const requiredSnippet = buildRequiredPropSnippet(component, requiredNames, 'Vue')
   if (requiredSnippet) return requiredSnippet
-  if (category === 'Charts') return `<${component} :data=\"data\" />`
+  if (category === 'Charts') return `<${component} :data="data" />`
   return `<${component} />`
 }
 
@@ -1409,7 +1437,7 @@ function getReactSnippet(component, category, requiredNames) {
   }
   if (component === 'Form')
     return '<Form value={form} onChange={setForm}><FormItem name="name" label="Name"><Input /></FormItem></Form>'
-  if (component === 'Table') return '<Table columns={columns} dataSource={rows} rowKey=\"id\" />'
+  if (component === 'Table') return '<Table columns={columns} dataSource={rows} rowKey="id" />'
   const requiredSnippet = buildRequiredPropSnippet(component, requiredNames, 'React')
   if (requiredSnippet) return requiredSnippet
   if (category === 'Charts') return `<${component} data={data} />`

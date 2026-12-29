@@ -47,11 +47,13 @@ import {
   isKeySelected,
   isMenuRoving,
   isSubmenuPopup,
+  isTypeaheadCharacter,
   MENU_POPUP_HOVER_CLOSE_MS,
   menuCollapsedGlyphClasses,
   menuCollapsedIconClasses,
   menuItemGroupTitleClasses,
   menuItemIconClasses,
+  menuKeyId,
   menuSearchEmptyClasses,
   menuSearchFieldClasses,
   menuSearchInputClasses,
@@ -62,7 +64,9 @@ import {
   shouldShowMenuSearch,
   nextOpenKeys,
   nextSelectedKeys,
+  parseMenuKeyId,
   reconcileSearchOpenKeys,
+  resolveDisplayedOpenKeys,
   resolveMenuCollapsed,
   resolveMenuIconKind,
   resolveMenuMode,
@@ -87,6 +91,7 @@ import {
 } from '@expcat/tigercat-core'
 import { renderVueOverlayTeleport, useVueAnchoredOverlay } from '../utils/overlay'
 import { SidebarContextKey } from '../utils/layout-context'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { Icon } from './Icon'
 import { Badge } from './Badge'
@@ -107,6 +112,7 @@ export interface MenuContext {
   handleSelect: (key: MenuKey) => void
   handleOpenChange: (key: MenuKey, open?: boolean) => void
   tabStopKey: ComputedRef<MenuKey | undefined>
+  setTabStopKey: (key: MenuKey) => void
   typeahead: ReturnType<typeof createTypeaheadHighlight>
 }
 
@@ -119,6 +125,16 @@ export interface SubMenuScope {
 
 export function useMenuContext(): MenuContext | null {
   return inject(MenuContextKey, null)
+}
+
+function syncMenuRootTabStop(
+  menuContext: MenuContext,
+  parentScope: SubMenuScope | null,
+  current: HTMLElement
+): void {
+  if (parentScope) return
+  const key = current.ownerDocument.activeElement?.getAttribute('data-tiger-menuitem-key')
+  if (key != null) menuContext.setTabStopKey(parseMenuKeyId(key))
 }
 
 function warnMissingMenuContext(component: 'MenuItem' | 'SubMenu'): void {
@@ -138,14 +154,19 @@ function asVNodeList(value: unknown): VNode[] {
   return []
 }
 
-function collectVueMenuKeys(nodes: VNode[] | undefined): MenuKey[] {
+function collectVueMenuKeys(nodes: VNode[] | undefined, disabledKeys?: Set<string>): MenuKey[] {
   if (!nodes) return []
   const keys: MenuKey[] = []
   const walk = (list: VNode[]) => {
     for (const node of list) {
       if (!isVNode(node)) continue
-      const props = (node.props ?? {}) as { itemKey?: MenuKey }
-      if (props.itemKey != null) keys.push(props.itemKey)
+      const props = (node.props ?? {}) as { itemKey?: MenuKey; disabled?: unknown }
+      if (props.itemKey != null) {
+        keys.push(props.itemKey)
+        if (props.disabled === '' || Boolean(props.disabled)) {
+          disabledKeys?.add(menuKeyId(props.itemKey))
+        }
+      }
       const children = node.children
       if (Array.isArray(children)) walk(asVNodeList(children))
       else if (children && typeof children === 'object' && 'default' in children) {
@@ -156,6 +177,14 @@ function collectVueMenuKeys(nodes: VNode[] | undefined): MenuKey[] {
   }
   walk(asVNodeList(nodes))
   return keys
+}
+
+function collectVueMenuRootTabStops(nodes: VNode[] | undefined): {
+  itemKeys: MenuKey[]
+  disabledKeys: ReadonlySet<string>
+} {
+  const disabledKeys = new Set<string>()
+  return { itemKeys: collectVueMenuKeys(nodes, disabledKeys), disabledKeys }
 }
 
 function renderMenuIcon(icon: unknown, collapsed: boolean) {
@@ -369,15 +398,17 @@ export const Menu = defineComponent({
       return rest
     })
 
+    const activeTabStopKey = ref<MenuKey | undefined>(undefined)
     const tabStopKey = computed(() => {
       const root =
         props.items != null
           ? collectMenuRootTabStops(filteredItems.value)
-          : { itemKeys: collectVueMenuKeys(slots.default?.()), disabledKeys: undefined }
+          : collectVueMenuRootTabStops(slots.default?.())
       return resolveMenuTabStopKey({
         itemKeys: root.itemKeys,
         selectedKeys: currentSelectedKeys.value,
-        disabledKeys: root.disabledKeys
+        disabledKeys: root.disabledKeys,
+        current: activeTabStopKey.value
       })
     })
 
@@ -388,11 +419,19 @@ export const Menu = defineComponent({
       inlineIndent: computed(() => props.inlineIndent),
       popupPortal: computed(() => props.popupPortal),
       selectedKeys: currentSelectedKeys,
-      openKeys: currentOpenKeys,
+      openKeys: computed(() =>
+        resolveDisplayedOpenKeys({
+          openKeys: currentOpenKeys.value,
+          searchExpandKeys: searchResult.value.expandKeys
+        })
+      ),
       dir,
       handleSelect,
       handleOpenChange,
       tabStopKey,
+      setTabStopKey: (key: MenuKey) => {
+        activeTabStopKey.value = key
+      },
       typeahead: createTypeaheadHighlight()
     })
 
@@ -455,7 +494,7 @@ export const Menu = defineComponent({
         'nav',
         {
           class: menuClasses.value,
-          style: menuStyle.value,
+          ...styleProp(menuStyle.value),
           'data-tiger-menu': '',
           'data-tiger-menu-mode': resolvedMode.value,
           'data-tiger-menu-requested-mode': props.mode,
@@ -594,7 +633,7 @@ export const MenuItem = defineComponent({
       if (event.defaultPrevented || props.disabled || !menuContext) return
       const current = event.currentTarget as HTMLElement
       const list = current.closest('[data-tiger-menu-list]') as HTMLElement | null
-      if (list) {
+      if (list && isTypeaheadCharacter(event.key, event)) {
         const nodes = getMenuButtons(list)
         const labels = nodes.map((node) => node.textContent ?? '')
         const from = nodes.indexOf(current)
@@ -603,6 +642,7 @@ export const MenuItem = defineComponent({
           event.preventDefault()
           markTypeaheadMatch(nodes, highlight.index)
           moveFocusInMenu(current, highlight.index - from)
+          syncMenuRootTabStop(menuContext, submenuScope, current)
           return
         }
       }
@@ -616,21 +656,25 @@ export const MenuItem = defineComponent({
       if (event.key === nextKey) {
         event.preventDefault()
         moveFocusInMenu(current, 1)
+        syncMenuRootTabStop(menuContext, submenuScope, current)
         return
       }
       if (event.key === prevKey) {
         event.preventDefault()
         moveFocusInMenu(current, -1)
+        syncMenuRootTabStop(menuContext, submenuScope, current)
         return
       }
       if (event.key === 'Home') {
         event.preventDefault()
         focusMenuEdge(current, 'start')
+        syncMenuRootTabStop(menuContext, submenuScope, current)
         return
       }
       if (event.key === 'End') {
         event.preventDefault()
         focusMenuEdge(current, 'end')
+        syncMenuRootTabStop(menuContext, submenuScope, current)
         return
       }
       if ((event.key === 'Escape' || event.key === closeKey) && submenuScope) {
@@ -685,8 +729,9 @@ export const MenuItem = defineComponent({
 
       const shared = {
         class: itemClasses.value,
-        style: itemStyle.value,
+        ...styleProp(itemStyle.value),
         'data-tiger-menuitem': 'true',
+        'data-tiger-menuitem-key': menuKeyId(props.itemKey),
         'data-tiger-selected': isSelected.value ? 'true' : 'false',
         'aria-disabled': props.disabled ? 'true' : undefined,
         tabindex: tabIndex,
@@ -778,7 +823,7 @@ export const MenuItemGroup = defineComponent({
                 id: titleId,
                 role: usesMenuRole.value ? 'presentation' : undefined,
                 class: classNames(menuItemGroupTitleClasses, hidden.value && 'sr-only'),
-                style: indentStyle.value
+                ...styleProp(indentStyle.value)
               },
               props.title
             )
@@ -789,7 +834,7 @@ export const MenuItemGroup = defineComponent({
               {
                 role: usesMenuRole.value ? 'group' : undefined,
                 class: groupClasses.value,
-                style: groupStyle.value,
+                ...styleProp(groupStyle.value),
                 'aria-labelledby': props.title ? titleId : undefined,
                 ...passthroughAttrs.value
               },
@@ -1009,21 +1054,25 @@ export const SubMenu = defineComponent({
       if (event.key === nextKey) {
         event.preventDefault()
         moveFocusInMenu(current, 1)
+        syncMenuRootTabStop(menuContext, parentScope, current)
         return
       }
       if (event.key === prevKey) {
         event.preventDefault()
         moveFocusInMenu(current, -1)
+        syncMenuRootTabStop(menuContext, parentScope, current)
         return
       }
       if (event.key === 'Home') {
         event.preventDefault()
         focusMenuEdge(current, 'start')
+        syncMenuRootTabStop(menuContext, parentScope, current)
         return
       }
       if (event.key === 'End') {
         event.preventDefault()
         focusMenuEdge(current, 'end')
+        syncMenuRootTabStop(menuContext, parentScope, current)
         return
       }
       if (event.key === 'Escape' || event.key === closeKey) {
@@ -1109,9 +1158,10 @@ export const SubMenu = defineComponent({
           type: 'button',
           ref: titleEl,
           class: titleClasses.value,
-          style: titleStyle.value,
+          ...styleProp(titleStyle.value),
           role: titleRole,
           'data-tiger-menuitem': 'true',
+          'data-tiger-menuitem-key': menuKeyId(props.itemKey),
           'data-tiger-submenu-title': '',
           'aria-expanded': isExpanded.value ? 'true' : 'false',
           'aria-haspopup': isPopup.value ? 'menu' : undefined,

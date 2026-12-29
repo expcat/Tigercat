@@ -53,6 +53,7 @@ import { useControlledState } from '../../hooks/useControlledState'
 import { useTigerConfig } from '../tiger-config'
 import { useInputGroupContext } from '../InputGroup'
 import { useFormItemControlContext } from '../FormItemContext'
+import { useFormItemRawValue } from '../../internal/form-item-raw-value'
 import { isMultipleSelect, type SelectProps, type SelectRenderContext } from './types'
 
 export function useSelectController(props: SelectProps) {
@@ -111,6 +112,8 @@ export function useSelectController(props: SelectProps) {
 
   const inputGroup = useInputGroupContext()
   const formItemControl = useFormItemControlContext()
+  const formItemRawValue = useFormItemRawValue()
+  const formValue = formItemRawValue !== undefined ? formItemRawValue : formItemControl?.value
   const config = useTigerConfig()
   const mergedLocale = useMemo(
     () => mergeTigerLocale(config.locale, locale),
@@ -147,8 +150,7 @@ export function useSelectController(props: SelectProps) {
     value !== undefined
       ? value
       : formItemControl?.name
-        ? (coerceSelectFormValue(formItemControl.value, options, isMultiple) ??
-          (isMultiple ? [] : null))
+        ? (coerceSelectFormValue(formValue, options, isMultiple) ?? (isMultiple ? [] : null))
         : undefined
   const [selected, setSelected] = useControlledState<SelectModelValue>({
     value: incomingValue,

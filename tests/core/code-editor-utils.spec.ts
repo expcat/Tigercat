@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   tokenizeLine,
   getTokenClasses,
@@ -34,6 +34,123 @@ describe('code-editor-utils', () => {
 
     expect(first.lines[0].tokens).toEqual([{ text: 'AAA' }])
     expect(second.lines[0].tokens).toEqual([{ text: 'BBB' }])
+  })
+
+  it('reuses split lines on cache hits and splits once on miss while rebuilding row models', () => {
+    const base = Array.from({ length: 200 }, (_, i) => `const item${i}: number = ${i}`).join('\n')
+    const edited = base.slice(0, -1) + '7'
+    const options = {
+      language: 'typescript',
+      theme: 'light',
+      highlightActiveLine: true,
+      disabled: false
+    } as const
+
+    const cold = buildCodeEditorLineModels({ ...options, value: base, activeLine: 0 })
+    let splitsDuringHit = 0
+    let splitsDuringMiss = 0
+    let phase: 'hit' | 'miss' = 'hit'
+    const original = String.prototype.split
+    const splitSpy = vi.spyOn(String.prototype, 'split')
+    splitSpy.mockImplementation(function (this: string, separator?: string, limit?: number) {
+      if (separator === '\n') {
+        if (phase === 'hit') splitsDuringHit++
+        else splitsDuringMiss++
+      }
+      return original.call(this, separator, limit)
+    })
+    let hit: ReturnType<typeof buildCodeEditorLineModels>
+    let changed: ReturnType<typeof buildCodeEditorLineModels>
+    try {
+      hit = buildCodeEditorLineModels({ ...options, value: base, activeLine: 5 })
+      phase = 'miss'
+      changed = buildCodeEditorLineModels({ ...options, value: edited, activeLine: 5 })
+    } finally {
+      splitSpy.mockRestore()
+    }
+
+    expect(splitsDuringHit).toBe(0)
+    expect(splitsDuringMiss).toBe(1)
+    expect(hit.lines).not.toBe(cold.lines)
+    expect(hit.lines[0]).not.toBe(cold.lines[0])
+    expect(hit.lines).toHaveLength(200)
+    expect(hit.lines[5].isActive).toBe(true)
+    expect(hit.lines[0].isActive).toBe(false)
+    expect(changed.lines[199].text).toBe('const item199: number = 197')
+    expect(changed.lines[199].tokens.map((token) => token.text).join('')).toBe(
+      changed.lines[199].text
+    )
+  })
+
+  it('keeps custom highlightLine priority, highlightCode fallback and token class updates', () => {
+    const highlightCode = vi.fn((code: string) =>
+      code.split('\n').map((text) => [{ text: `block:${text}` }])
+    )
+    const both = {
+      name: 'both',
+      highlightLine: (line: string) => [{ text: `line:${line}` }],
+      highlightCode
+    }
+    const lineFirst = buildCodeEditorLineModels({
+      value: 'alpha\nbeta',
+      language: 'plain',
+      theme: 'light',
+      activeLine: 1,
+      highlightActiveLine: true,
+      disabled: false,
+      highlighter: both
+    })
+    expect(lineFirst.lines.map((line) => line.tokens[0].text)).toEqual(['line:alpha', 'line:beta'])
+    expect(highlightCode).not.toHaveBeenCalled()
+
+    const shortCode = {
+      name: 'short',
+      highlightCode: (code: string) => (code.length >= 0 ? [[{ text: 'first-only' }]] : [])
+    }
+    const blockFallback = buildCodeEditorLineModels({
+      value: 'alpha\nbeta',
+      language: 'plain',
+      theme: 'light',
+      activeLine: 0,
+      highlightActiveLine: false,
+      disabled: false,
+      highlighter: shortCode
+    })
+    expect(blockFallback.lines.map((line) => line.tokens)).toEqual([
+      [{ text: 'first-only' }],
+      [{ text: 'beta' }]
+    ])
+
+    const originalKeyword = tokenClassesLight.keyword
+    try {
+      tokenClassesLight.keyword = 'custom-keyword-class'
+      const remapped = buildCodeEditorLineModels({
+        value: 'const remapped = 1\nconst other = 2',
+        language: 'typescript',
+        theme: 'light',
+        activeLine: 0,
+        highlightActiveLine: false,
+        disabled: false
+      })
+      expect(remapped.lines[0].tokens[0]).toEqual({
+        text: 'const',
+        className: 'custom-keyword-class'
+      })
+      expect(remapped.lines[1].tokens[0].className).toBe('custom-keyword-class')
+      tokenClassesLight.keyword = originalKeyword
+      const restored = buildCodeEditorLineModels({
+        value: 'const remapped = 1\nconst other = 3',
+        language: 'typescript',
+        theme: 'light',
+        activeLine: 0,
+        highlightActiveLine: false,
+        disabled: false
+      })
+      expect(restored.lines[0].tokens[0].className).toBe(originalKeyword)
+      expect(remapped.lines[0].tokens[0].className).toBe('custom-keyword-class')
+    } finally {
+      tokenClassesLight.keyword = originalKeyword
+    }
   })
 
   describe('tokenizeLine', () => {
@@ -266,6 +383,50 @@ describe('code-editor-utils', () => {
     it('clamps invalid tabSize so repeat does not throw', () => {
       expect(handleTabKey('x', 0, 0, 0).value).toBe('  x')
       expect(handleTabKey('x', 0, 0, Number.NaN).value).toBe('  x')
+    })
+
+    it('retokenizes when the language changes even if every line keeps its text', () => {
+      const value = 'interface Foo { a: number }'
+      const options = {
+        value,
+        theme: 'light',
+        activeLine: 0,
+        highlightActiveLine: false,
+        disabled: false
+      } as const
+      const ts = buildCodeEditorLineModels({ ...options, language: 'typescript' })
+      const js = buildCodeEditorLineModels({ ...options, language: 'javascript' })
+      const byText = (tokens: { text: string; className?: string }[], text: string) =>
+        tokens.find((token) => token.text === text)
+      expect(byText(ts.lines[0].tokens, 'interface')).toEqual({
+        text: 'interface',
+        className: tokenClassesLight.keyword
+      })
+      expect(byText(ts.lines[0].tokens, 'number')).toEqual({
+        text: 'number',
+        className: tokenClassesLight.keyword
+      })
+      expect(byText(js.lines[0].tokens, 'interface')).toEqual({ text: 'interface' })
+      expect(byText(js.lines[0].tokens, 'number')).toEqual({ text: 'number' })
+      expect(js.lines[0].tokens.map((token) => token.text).join('')).toBe(value)
+    })
+
+    it('does not publish the cache when a highlighter throws, so a retry calls it again', () => {
+      const highlightLine = vi.fn(() => {
+        throw new Error('boom')
+      })
+      const options = {
+        value: 'stable',
+        language: 'plain',
+        theme: 'light',
+        activeLine: 0,
+        highlightActiveLine: false,
+        disabled: false,
+        highlighter: { name: 'boom', highlightLine }
+      } as const
+      expect(() => buildCodeEditorLineModels(options)).toThrow('boom')
+      expect(() => buildCodeEditorLineModels(options)).toThrow('boom')
+      expect(highlightLine).toHaveBeenCalledTimes(2)
     })
   })
 })

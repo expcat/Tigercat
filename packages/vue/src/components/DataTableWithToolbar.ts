@@ -11,6 +11,7 @@ import {
   type Component
 } from 'vue'
 import {
+  DEFAULT_TABLE_PAGINATION,
   applyToolbarLocalView,
   canSubmitToolbarSearch,
   classNames,
@@ -48,6 +49,7 @@ import {
   type TableToolbarRenderContext,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { Table } from './Table'
 import { tableProps, type VueTableProps } from './Table/props'
 import { useTigerConfig } from './tiger-config'
@@ -143,11 +145,6 @@ export const DataTableWithToolbar = defineComponent({
     const internalSelectedKeys = ref<(string | number)[]>(
       props.rowSelection?.defaultSelectedRowKeys ?? []
     )
-    const previousPageSize = ref(
-      props.pagination && typeof props.pagination === 'object'
-        ? (props.pagination.pageSize ?? props.pagination.defaultPageSize ?? 10)
-        : undefined
-    )
     const resolvedTableLocale = ref<Partial<TigerLocale> | undefined>()
     let tableLocaleResolveId = 0
 
@@ -179,15 +176,6 @@ export const DataTableWithToolbar = defineComponent({
     const tableLabels = computed(() => getTableLabels(tableLocale.value, props.labels))
 
     watch(
-      () => props.pagination,
-      (nextValue) => {
-        if (nextValue && typeof nextValue === 'object') {
-          previousPageSize.value = nextValue.pageSize ?? nextValue.defaultPageSize ?? 10
-        }
-      }
-    )
-
-    watch(
       () => props.toolbar?.filters,
       (filters) => {
         const next = seedToolbarFilterState(internalFilters.value, filters)
@@ -202,8 +190,11 @@ export const DataTableWithToolbar = defineComponent({
     const resolvedHiddenKeys = computed(() =>
       props.hiddenColumnKeys !== undefined ? props.hiddenColumnKeys : internalHiddenKeys.value
     )
+    const toolbarFilters = computed(() => props.toolbar?.filters)
+    const queryFields = computed(() => props.query?.fields)
+    const isRemoteSearch = computed(() => isToolbarSearchRemote(props.toolbar))
     const resolvedFilters = computed(() =>
-      resolveToolbarFilterMap(props.toolbar?.filters, internalFilters.value, extraFilterKeys.value)
+      resolveToolbarFilterMap(toolbarFilters.value, internalFilters.value, extraFilterKeys.value)
     )
     const searchListener = () => {
       return hasEmitHandler(instance, 'search') || hasEmitHandler(instance, 'search-change')
@@ -219,35 +210,35 @@ export const DataTableWithToolbar = defineComponent({
     const hasColumnSettings = computed(() => Boolean(props.toolbar?.showColumnSettings))
     const viewRows = computed(() => {
       const rows = (props.dataSource ?? []) as Record<string, unknown>[]
-      if (isToolbarSearchRemote(props.toolbar)) return rows
+      if (isRemoteSearch.value) return rows
+      // Only fields still present in query apply their submitted scalars.
+      const activeQuery: Record<string, TableToolbarFilterValue> = {}
+      for (const field of queryFields.value ?? []) {
+        if (Object.prototype.hasOwnProperty.call(submittedQuery.value, field.key)) {
+          activeQuery[field.key] = submittedQuery.value[field.key]
+        }
+      }
       return applyToolbarLocalView(rows, props.columns as TableColumn[], searchValue.value ?? '', {
         ...resolvedFilters.value,
-        ...queryScalarsForLocalView(submittedQuery.value)
+        ...queryScalarsForLocalView(activeQuery)
       })
     })
     const selectedKeys = computed(() =>
       resolveToolbarSelectedKeys(props.rowSelection?.selectedRowKeys, internalSelectedKeys.value)
     )
     const selectedCount = computed(() => selectedKeys.value.length)
-    const paginationConfig = computed(() =>
-      props.pagination && typeof props.pagination === 'object' ? props.pagination : null
+    const paginationConfig = computed(() => props.pagination || DEFAULT_TABLE_PAGINATION)
+    const uncontrolledPage = ref(
+      paginationConfig.value.defaultCurrent ?? DEFAULT_TABLE_PAGINATION.defaultCurrent!
     )
-    const pageControlled = computed(() => paginationConfig.value?.current != null)
-    const uncontrolledPage = ref(paginationConfig.value?.defaultCurrent ?? 1)
-    const pageSize = computed(
-      () =>
-        paginationConfig.value?.pageSize ??
-        paginationConfig.value?.defaultPageSize ??
-        previousPageSize.value ??
-        10
+    const uncontrolledSize = ref(
+      paginationConfig.value.defaultPageSize ?? DEFAULT_TABLE_PAGINATION.defaultPageSize!
     )
-    const pageCurrent = computed(() =>
-      pageControlled.value ? (paginationConfig.value?.current ?? 1) : uncontrolledPage.value
+    const pageCurrent = computed(() => paginationConfig.value.current ?? uncontrolledPage.value)
+    const pageSize = computed(() => paginationConfig.value.pageSize ?? uncontrolledSize.value)
+    const tablePagination = computed(() =>
+      props.pagination === false ? false : { ...props.pagination, current: pageCurrent.value }
     )
-    const tablePagination = computed(() => {
-      if (props.pagination === false || !paginationConfig.value) return props.pagination
-      return { ...paginationConfig.value, current: pageCurrent.value }
-    })
     const bulkLabel = computed(
       () => props.toolbar?.bulkActionsLabel ?? tableLabels.value.selectedText
     )
@@ -273,9 +264,8 @@ export const DataTableWithToolbar = defineComponent({
     }
 
     const resetPageToFirst = () => {
-      if (props.pagination === false || !paginationConfig.value) return
-      if (pageCurrent.value === 1) return
-      if (!pageControlled.value) uncontrolledPage.value = 1
+      if (props.pagination === false || pageCurrent.value === 1) return
+      if (paginationConfig.value.current == null) uncontrolledPage.value = 1
       emit('page-change', { current: 1, pageSize: pageSize.value })
     }
 
@@ -318,9 +308,9 @@ export const DataTableWithToolbar = defineComponent({
     }
 
     const handleTablePageChange = (page: { current: number; pageSize: number }) => {
-      const result = resolveToolbarPageChange(page, previousPageSize.value)
-      previousPageSize.value = page.pageSize
-      if (!pageControlled.value) uncontrolledPage.value = page.current
+      const result = resolveToolbarPageChange(page, pageSize.value)
+      if (paginationConfig.value.pageSize == null) uncontrolledSize.value = page.pageSize
+      if (paginationConfig.value.current == null) uncontrolledPage.value = page.current
       if (result.kind === 'size') emit('page-size-change', page)
       else emit('page-change', page)
     }
@@ -481,7 +471,7 @@ export const DataTableWithToolbar = defineComponent({
                 {
                   key: filter.key,
                   class: filter.itemClass ?? 'w-full sm:w-auto',
-                  style: filter.itemStyle
+                  ...styleProp(filter.itemStyle)
                 },
                 filterNode == null ? [] : [filterNode]
               )
@@ -495,7 +485,7 @@ export const DataTableWithToolbar = defineComponent({
               {
                 key: filter.key,
                 class: filter.itemClass ?? 'w-full sm:w-auto sm:min-w-[120px] sm:max-w-[180px]',
-                style: filter.itemStyle
+                ...styleProp(filter.itemStyle)
               },
               [
                 h(Select, {
@@ -577,7 +567,7 @@ export const DataTableWithToolbar = defineComponent({
             bordered: props.bordered,
             className: props.toolbar?.className
           }),
-          style: props.toolbar?.style,
+          ...styleProp(props.toolbar?.style),
           role: 'toolbar',
           'aria-label': tableLabels.value.toolbarAriaLabel
         },
@@ -720,7 +710,7 @@ export const DataTableWithToolbar = defineComponent({
         {
           ...host,
           class: wrapperClass,
-          style: mergeStyleValues(host.style, props.style),
+          ...styleProp(mergeStyleValues(host.style, props.style)),
           'data-tiger-data-table-with-toolbar': ''
         },
         [

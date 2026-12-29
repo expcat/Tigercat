@@ -16,6 +16,8 @@ import {
   getSchemaFormLabels,
   narrowWidgetParams,
   mergeTigerLocale,
+  type FormConditions,
+  type FormFieldCondition,
   type FormHandle,
   type FormLabelPosition,
   type FormRules,
@@ -27,7 +29,6 @@ import {
   type SchemaFormSubmitEvent
 } from '@expcat/tigercat-core'
 import {
-  clampSchemaFormSpan,
   collectSchemaFormConditions,
   collectSchemaFormRules,
   collectChangedSchemaFormPaths,
@@ -49,7 +50,7 @@ import {
   schemaFormRootClasses
 } from '@expcat/tigercat-core/schema-form'
 import { useTigerConfig } from './tiger-config'
-import { Form } from './Form'
+import { Form, useFormContext } from './Form'
 import { FormItem } from './FormItem'
 import { Input } from './Input'
 import { InputNumber } from './InputNumber'
@@ -178,12 +179,32 @@ function renderWidget(field: SchemaFormField): React.ReactNode {
   )
 }
 
+function SchemaFormReadOnlyField({
+  name,
+  condition,
+  children
+}: {
+  name: string
+  condition?: FormFieldCondition
+  children: React.ReactNode
+}): React.ReactNode {
+  const { registerFieldDisabled, clearValidate, getFieldConditionState } = useFormContext()!
+  useEffect(() => {
+    registerFieldDisabled(name, true)
+    clearValidate(name)
+    return () => registerFieldDisabled(name, null)
+  }, [name, registerFieldDisabled, clearValidate])
+
+  return getFieldConditionState(name, condition).shown ? children : null
+}
+
 function SchemaFormFieldCell({
   field,
   columns,
   labelPosition,
   renderField,
   fieldRules,
+  condition,
   values
 }: {
   field: SchemaFormField
@@ -191,43 +212,43 @@ function SchemaFormFieldCell({
   labelPosition?: FormLabelPosition
   renderField?: (field: SchemaFormField) => React.ReactNode
   fieldRules?: FormRules
+  condition?: FormFieldCondition
   values?: FormValues
 }): React.ReactElement {
   const aligned = schemaFormUsesLabelColumns(labelPosition)
-  const className = getSchemaFormFieldSpanClasses(
-    clampSchemaFormSpan(field.span, columns),
-    columns,
-    labelPosition
-  )
-  const style = aligned ? schemaFormLabelColumnFieldStyle : undefined
-  if (field.readOnly) {
-    return (
-      <div
-        className={className}
-        style={style}
-        data-schema-field={field.name}
-        data-schema-readonly="">
-        {field.label ? <span>{field.label}</span> : null}
-        <span>{formatExportCell(getValueByPath(values, field.name), values ?? {})}</span>
-      </div>
-    )
-  }
-  const custom = renderField?.(field)
-  const control = custom ?? renderWidget(field)
-  return (
-    <div className={className} style={style} data-schema-field={field.name}>
-      <FormItem
-        name={field.name}
-        label={field.label}
-        required={field.disabled || field.readOnly ? false : field.required}
-        rules={field.disabled || field.readOnly ? undefined : fieldRules?.[field.name]}
-        disabled={field.disabled}
-        condition={field.condition}
-        extra={field.extra}
-        style={aligned ? schemaFormLabelColumnItemStyle : undefined}>
-        {control}
-      </FormItem>
+  const { name, label, readOnly, disabled } = field
+  const cell = (
+    <div
+      className={getSchemaFormFieldSpanClasses(field.span ?? 1, columns, labelPosition)}
+      style={aligned ? schemaFormLabelColumnFieldStyle : undefined}
+      data-schema-field={name}
+      data-schema-readonly={readOnly ? '' : undefined}>
+      {readOnly ? (
+        <>
+          {label ? <span>{label}</span> : null}
+          <span>{formatExportCell(getValueByPath(values, name), values)}</span>
+        </>
+      ) : (
+        <FormItem
+          name={name}
+          label={label}
+          required={disabled ? false : field.required}
+          rules={disabled ? undefined : fieldRules?.[name]}
+          disabled={disabled}
+          condition={condition}
+          extra={field.extra}
+          style={aligned ? schemaFormLabelColumnItemStyle : undefined}>
+          {renderField?.(field) ?? renderWidget(field)}
+        </FormItem>
+      )}
     </div>
+  )
+  return readOnly ? (
+    <SchemaFormReadOnlyField name={name} condition={condition}>
+      {cell}
+    </SchemaFormReadOnlyField>
+  ) : (
+    cell
   )
 }
 
@@ -237,13 +258,15 @@ function SchemaFormGroupView({
   labelPosition,
   renderField,
   fieldRules,
+  conditions,
   values
 }: {
   group: SchemaFormLayoutGroup
-  nested: boolean
+  nested?: boolean
   labelPosition?: FormLabelPosition
   renderField?: (field: SchemaFormField) => React.ReactNode
   fieldRules?: FormRules
+  conditions?: FormConditions
   values?: FormValues
 }): React.ReactElement {
   const titleId = useId()
@@ -260,6 +283,11 @@ function SchemaFormGroupView({
               labelPosition={labelPosition}
               renderField={renderField}
               fieldRules={fieldRules}
+              condition={
+                conditions && Object.hasOwn(conditions, field.name)
+                  ? conditions[field.name]
+                  : undefined
+              }
               values={values}
             />
           ))}
@@ -273,6 +301,7 @@ function SchemaFormGroupView({
           labelPosition={labelPosition}
           renderField={renderField}
           fieldRules={fieldRules}
+          conditions={conditions}
           values={values}
         />
       ))}
@@ -459,10 +488,10 @@ export const SchemaForm = forwardRef<FormHandle, SchemaFormProps>(function Schem
         <SchemaFormGroupView
           key={group.key}
           group={group}
-          nested={false}
           labelPosition={labelPosition}
           renderField={renderField}
           fieldRules={formRules}
+          conditions={formConditions}
           values={formModel}
         />
       ))}

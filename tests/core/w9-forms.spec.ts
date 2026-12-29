@@ -1,38 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import {
   addDecimalString,
-  addTags,
   collapsedTagSummary,
   commitSelectOption,
   createFormEngine,
-  deleteMentionBeforeCaret,
   describeCronExpression,
-  filesFromDirectoryList,
-  filterCheckedPaths,
   formErrorSummary,
-  formatCalendarUnit,
   getValueByPath,
-  highlightMatchFragments,
   insertFieldArrayItem,
-  insertTextAtCaret,
-  moveTag,
-  moveTransferOneWay,
-  nextCronRun,
   normalizeSelectOptions,
-  parseCalendarUnit,
   parseInputNumberModel,
-  pressureLineWidth,
   removeFieldArrayItem,
   resolveSelectTags,
   selectAllSelectValues,
   shiftFieldArrayErrors,
+  snapTimeColumnScroll,
+  sliderPushApartRange,
+  type FormRule
+} from '@expcat/tigercat-core'
+import { nextCronRun } from '../../packages/core/src/utils/cron-editor-utils'
+import { formatCalendarUnit, parseCalendarUnit } from '../../packages/core/src/utils/date-utils'
+import {
+  deleteMentionBeforeCaret,
+  filesFromDirectoryList,
+  filterCheckedPaths,
+  highlightMatchFragments,
+  insertTextAtCaret,
+  moveTransferOneWay,
+  pressureLineWidth,
   shuffleInPlace,
   signatureInkBounds,
   signatureRedo,
-  signatureUndo,
-  snapTimeColumnScroll,
-  sliderPushApartRange
-} from '@expcat/tigercat-core'
+  signatureUndo
+} from '../../packages/core/src/utils/w9-form-enhancements'
 
 describe('W9 form core', () => {
   it('selects filtered options up to max and summarizes omitted names', () => {
@@ -58,7 +58,7 @@ describe('W9 form core', () => {
         value: 'id',
         description: 'note'
       })
-    ).toEqual([{ label: 'Ada', value: 'a', description: 'Pilot' }])
+    ).toEqual([{ label: 'Ada', value: 'a', description: 'Pilot', id: 'a' }])
   })
 
   it('keeps field-array paths stable across insert and remove', () => {
@@ -80,6 +80,34 @@ describe('W9 form core', () => {
     expect(engine.getFieldValue('rows[0].name')).toBe('b')
   })
 
+  it('keeps trigger results with their row across insert and remove', async () => {
+    const rules: FormRule[] = [
+      { required: true, trigger: 'blur', message: 'Required' },
+      { min: 3, trigger: 'change', message: 'Too short' }
+    ]
+    const inserted = createFormEngine({
+      initialValues: { rows: [{ name: '' }] },
+      rules: { 'rows[0].name': rules, 'rows[1].name': rules }
+    })
+    expect(await inserted.validateField('rows[0].name', undefined, 'blur')).toBe('Required')
+    inserted.insertFieldArrayItem('rows', 0, { name: 'valid' })
+    expect(await inserted.validateField('rows[0].name', undefined, 'change')).toBeNull()
+    expect(await inserted.validateField('rows[1].name', undefined, 'change')).toBe('Required')
+    expect(inserted.errors).toEqual([{ field: 'rows[1].name', message: 'Required' }])
+
+    const removed = createFormEngine({
+      initialValues: { rows: [{ name: 'old' }, { name: '' }] },
+      rules: { 'rows[0].name': rules, 'rows[1].name': rules }
+    })
+    expect(await removed.validateField('rows[1].name', undefined, 'blur')).toBe('Required')
+    removed.removeFieldArrayItem('rows', 0)
+    expect(await removed.validateField('rows[0].name', undefined, 'change')).toBe('Required')
+    expect(removed.errors).toEqual([{ field: 'rows[0].name', message: 'Required' }])
+    removed.setFieldValue('rows[0].name', 'ok')
+    expect(await removed.validateField('rows[0].name', undefined, 'blur')).toBeNull()
+    expect(removed.errors).toEqual([])
+  })
+
   it('stores unsafe integers as strings and steps them as strings', () => {
     expect(parseInputNumberModel('12')).toBe(12)
     expect(parseInputNumberModel('9007199254740993')).toBe('9007199254740993')
@@ -89,13 +117,6 @@ describe('W9 form core', () => {
   it('pushes slider thumbs apart and snaps time columns', () => {
     expect(sliderPushApartRange([2, 2], 2, 'min', 0, 10, 1)).toEqual([2, 3])
     expect(snapTimeColumnScroll(33, 20)).toBe(40)
-  })
-
-  it('reorders tags and records why a tag was rejected', () => {
-    expect(moveTag(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
-    expect(addTags(['a'], ['a', 'b'], { max: 2 }).rejections).toEqual([
-      { tag: 'a', reason: 'duplicate' }
-    ])
   })
 
   it('formats calendar units and cron next run without month names', () => {

@@ -5,13 +5,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
-import { h, ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { Tour } from '@expcat/tigercat-vue/Tour'
+import { Modal } from '@expcat/tigercat-vue/Modal'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Dropdown, DropdownItem, DropdownMenu } from '@expcat/tigercat-vue/Dropdown'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { jaJP } from '@expcat/tigercat-core/locales/ja-JP'
+import { getBodyScrollLockCount } from '@expcat/tigercat-core'
 import type { TourStep } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils'
 
@@ -526,6 +528,327 @@ describe('Tour', () => {
       await waitFor(() => expect(document.body.style.overflow).not.toBe('hidden'))
     })
 
+    it('scrolls the page back to where it was before the tour opened', async () => {
+      const target = mountTarget()
+      const trigger = document.createElement('button')
+      trigger.textContent = 'Open tour'
+      document.body.appendChild(trigger)
+      trigger.focus()
+      // happy-dom does no layout: the page sits at 240 before the tour opens, and
+      // scrolling the target into view moves it to 657, where the lock is taken.
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => {
+          scrollY = 657
+        })
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      try {
+        const { rerender } = render(Tour, { props: { steps, open: true } })
+        await screen.findByRole('dialog')
+        expect(scrollIntoView).toHaveBeenCalledTimes(1)
+        expect(getBodyScrollLockCount()).toBe(1)
+
+        await rerender({ steps, open: false })
+        await waitFor(() => expect(trigger).toHaveFocus())
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+        // The lock restores the position it was taken at, then the tour puts the
+        // page back to where it was before the target was scrolled into view.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 657],
+          [0, 240]
+        ])
+        expect(getBodyScrollLockCount()).toBe(0)
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        target.remove()
+        trigger.remove()
+      }
+    })
+
+    it('scrolls a target rendered in the same update as the opening into view', async () => {
+      // The target mounts in the update that opens the tour. Vue patches the
+      // tour before it mounts the new sibling, so the target is not in the
+      // document during the pre flush: the page is scrolled once the render is
+      // committed, and the lock is taken after that scroll, as on the pre flush
+      // path.
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrolled: Element[] = []
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(function (this: Element) {
+          scrolled.push(this)
+          scrollY = 657
+        })
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const shown = ref(false)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      try {
+        render(
+          defineComponent({
+            setup() {
+              return () => [
+                shown.value ? h('div', { id: 'tour-target' }, 'Tour target') : null,
+                h(Tour, { steps, open: shown.value })
+              ]
+            }
+          })
+        )
+        shown.value = true
+        await screen.findByRole('dialog', { name: 'With target' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        expect(scrolled).toEqual([document.getElementById('tour-target')])
+
+        shown.value = false
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog', { name: 'With target' })).not.toBeInTheDocument()
+        )
+        // The lock restores the position it was taken at, after the target was
+        // scrolled into view, then the tour puts the page back to where it was
+        // before the tour opened.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 657],
+          [0, 240]
+        ])
+        expect(getBodyScrollLockCount()).toBe(0)
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+      }
+    })
+
+    it('does not warn for a target inserted in the same render as the tour', async () => {
+      // Both openings resolve the selector before the target is in the
+      // document: at mount the watcher runs during setup, and an update patches
+      // the tour before it mounts the sibling holding the target. The
+      // development warning is reserved for a target that stays missing.
+      const warnings: string[] = []
+      const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '))
+      })
+      const scrolled: string[] = []
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(function (this: Element) {
+          scrolled.push(this.id)
+        })
+      try {
+        // Open at mount, with the target after the tour.
+        const mounted = render(
+          defineComponent({
+            setup() {
+              return () => [
+                h(Tour, {
+                  steps: [{ title: 'Mounted open', target: '#tour-mounted-target' }],
+                  open: true
+                }),
+                h('div', { id: 'tour-mounted-target' }, 'Tour target')
+              ]
+            }
+          })
+        )
+        await screen.findByRole('dialog', { name: 'Mounted open' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        mounted.unmount()
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+
+        // Opened by the same update that inserts the target.
+        const shown = ref(false)
+        render(
+          defineComponent({
+            setup() {
+              return () => [
+                shown.value ? h('div', { id: 'tour-same-render-target' }, 'Tour target') : null,
+                h(Tour, {
+                  steps: [{ title: 'Same render', target: '#tour-same-render-target' }],
+                  open: shown.value
+                })
+              ]
+            }
+          })
+        )
+        shown.value = true
+        await screen.findByRole('dialog', { name: 'Same render' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+
+        expect(warnings.filter((text) => text.includes('Tour target not found'))).toEqual([])
+        expect(scrolled).toEqual(['tour-mounted-target', 'tour-same-render-target'])
+      } finally {
+        scrollIntoView.mockRestore()
+        warn.mockRestore()
+      }
+    })
+
+    it('does not scroll and still locks when a declared target never renders', async () => {
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'Missing target', description: '...', target: '#tour-missing' }]
+      try {
+        const { rerender } = render(Tour, { props: { steps, open: true } })
+        await screen.findByRole('dialog', { name: 'Missing target' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        expect(scrollIntoView).not.toHaveBeenCalled()
+
+        await rerender({ steps, open: false })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+        // Nothing moved the page: the lock's release and the tour both put it
+        // back where it already was.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 240],
+          [0, 240]
+        ])
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+      }
+    })
+
+    it('warns once for a declared target that never renders', async () => {
+      const warnings: string[] = []
+      const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '))
+      })
+      try {
+        render(Tour, {
+          props: {
+            steps: [{ title: 'Absent target', target: '#tour-absent-target' }],
+            open: true
+          }
+        })
+        await screen.findByRole('dialog', { name: 'Absent target' })
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        // The tour resolves the target again while open (after the render, in
+        // measure and in the resize observer); the report stays at one.
+        expect(warnings.filter((text) => text.includes('Tour target not found'))).toEqual([
+          'Tour target not found: #tour-absent-target'
+        ])
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('leaves the page position to the outer layer when the tour opens under a held scroll lock', async () => {
+      const target = mountTarget()
+      // happy-dom does no layout: the page sits at 240 before the outer modal
+      // opens and keeps reading 240 under the lock.
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      const modalOpen = ref(false)
+      const tourOpen = ref(false)
+      try {
+        render(
+          defineComponent({
+            setup() {
+              return () => [
+                h(Modal, { open: modalOpen.value, title: 'Outer' }),
+                h(Tour, { steps, open: tourOpen.value })
+              ]
+            }
+          })
+        )
+        modalOpen.value = true
+        await screen.findByRole('dialog', { name: 'Outer' })
+        expect(getBodyScrollLockCount()).toBe(1)
+
+        tourOpen.value = true
+        await screen.findByRole('dialog', { name: 'With target' })
+        expect(scrollIntoView).toHaveBeenCalledTimes(1)
+        expect(getBodyScrollLockCount()).toBe(2)
+
+        // The outer layer closes first: its release leaves the page alone.
+        modalOpen.value = false
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(1))
+        expect(scrollTo).not.toHaveBeenCalled()
+
+        // The tour closes last. The lock's final release puts the page back to
+        // where it was before the outer layer opened; the tour, which recorded
+        // nothing, does not scroll it away.
+        tourOpen.value = false
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+        expect(screen.queryByRole('dialog', { name: 'With target' })).not.toBeInTheDocument()
+        expect(scrollTo.mock.calls).toEqual([[0, 240]])
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        target.remove()
+      }
+    })
+
+    it('does not restore a position when only the tour closes under a held scroll lock', async () => {
+      const target = mountTarget()
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [{ title: 'With target', description: '...', target: '#tour-target' }]
+      const modalOpen = ref(false)
+      const tourOpen = ref(false)
+      try {
+        render(
+          defineComponent({
+            setup() {
+              return () => [
+                h(Modal, { open: modalOpen.value, title: 'Outer' }),
+                h(Tour, { steps, open: tourOpen.value })
+              ]
+            }
+          })
+        )
+        modalOpen.value = true
+        await screen.findByRole('dialog', { name: 'Outer' })
+        tourOpen.value = true
+        await screen.findByRole('dialog', { name: 'With target' })
+        expect(getBodyScrollLockCount()).toBe(2)
+
+        // Only the tour closes: the outer layer still holds its lock, so the
+        // page must not move.
+        tourOpen.value = false
+        await waitFor(() =>
+          expect(screen.queryByRole('dialog', { name: 'With target' })).not.toBeInTheDocument()
+        )
+        expect(getBodyScrollLockCount()).toBe(1)
+        expect(scrollTo).not.toHaveBeenCalled()
+
+        modalOpen.value = false
+        await waitFor(() => expect(getBodyScrollLockCount()).toBe(0))
+        expect(scrollTo.mock.calls).toEqual([[0, 240]])
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        target.remove()
+      }
+    })
+
     it('restores focus to the previously focused element on close', async () => {
       const trigger = document.createElement('button')
       trigger.textContent = 'Open tour'
@@ -550,6 +873,126 @@ describe('Tour', () => {
       unmount()
       await waitFor(() => expect(trigger).toHaveFocus())
       trigger.remove()
+    })
+
+    it('scrolls an off-screen step target into view on Next and still returns to the opening position', async () => {
+      const user = userEvent.setup()
+      const near = mountTarget('tour-target-near')
+      const far = mountTarget('tour-target-far')
+      // happy-dom does no layout: the near target sits inside the 768px viewport,
+      // the far target below it.
+      far.getBoundingClientRect = () =>
+        ({
+          top: 1620,
+          left: 200,
+          width: 50,
+          height: 30,
+          right: 250,
+          bottom: 1650,
+          x: 200,
+          y: 1620,
+          toJSON: () => ({})
+        }) as DOMRect
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(function (this: Element) {
+          // Scrolling the far target into view takes the page to where that
+          // target is at the top of the viewport.
+          if (this === far) scrollY = 1620
+        })
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [
+        { title: 'Near', description: 'near', target: '#tour-target-near' },
+        { title: 'Far', description: 'far', target: '#tour-target-far' }
+      ]
+      try {
+        const { rerender } = render(Tour, { props: { steps, open: true } })
+        await screen.findByRole('dialog', { name: 'Near' })
+        // The near target is already in view: the opening took the lock at 240
+        // without scrolling.
+        expect(scrollIntoView).toHaveBeenCalledTimes(1)
+        expect(getBodyScrollLockCount()).toBe(1)
+        expect(document.body.style.position).toBe('fixed')
+
+        await user.click(screen.getByRole('button', { name: 'Next' }))
+        await screen.findByRole('dialog', { name: 'Far' })
+        // Next scrolled the far target into view while the lock was released,
+        // then retook the lock: the body is fixed again and the count is back to
+        // one. The release scrolled back to where the lock was taken (a no-op on
+        // a real page, already there); the retaken lock holds the page at 1620.
+        expect(scrollIntoView).toHaveBeenCalledTimes(2)
+        expect(scrollY).toBe(1620)
+        expect(getBodyScrollLockCount()).toBe(1)
+        expect(document.body.style.position).toBe('fixed')
+        expect(scrollTo.mock.calls).toEqual([[0, 240]])
+
+        await rerender({ steps, open: false })
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        // The lock restores the position it was retaken at, then the tour puts
+        // the page back to where it was before the tour opened.
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 240],
+          [0, 1620],
+          [0, 240]
+        ])
+        expect(getBodyScrollLockCount()).toBe(0)
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        near.remove()
+        far.remove()
+      }
+    })
+
+    it('does not release the scroll lock when the next step target is already in view', async () => {
+      const user = userEvent.setup()
+      const first = mountTarget('tour-target-first')
+      const second = mountTarget('tour-target-second')
+      let scrollY = 240
+      const scrollYDescriptor = Object.getOwnPropertyDescriptor(window, 'scrollY')
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, 'scrollIntoView')
+        .mockImplementation(() => undefined)
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
+      const steps = [
+        { title: 'First', description: 'first', target: '#tour-target-first' },
+        { title: 'Second', description: 'second', target: '#tour-target-second' }
+      ]
+      try {
+        const { rerender } = render(Tour, { props: { steps, open: true } })
+        await screen.findByRole('dialog', { name: 'First' })
+        expect(getBodyScrollLockCount()).toBe(1)
+
+        await user.click(screen.getByRole('button', { name: 'Next' }))
+        await screen.findByRole('dialog', { name: 'Second' })
+        // Both targets are in view: Next leaves the lock alone, so the body never
+        // loses its fixed position and nothing scrolls the page.
+        expect(scrollIntoView).toHaveBeenCalledTimes(2)
+        expect(getBodyScrollLockCount()).toBe(1)
+        expect(document.body.style.position).toBe('fixed')
+        expect(scrollTo).not.toHaveBeenCalled()
+
+        await rerender({ steps, open: false })
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        expect(scrollTo.mock.calls).toEqual([
+          [0, 240],
+          [0, 240]
+        ])
+        expect(getBodyScrollLockCount()).toBe(0)
+      } finally {
+        scrollTo.mockRestore()
+        scrollIntoView.mockRestore()
+        if (scrollYDescriptor) Object.defineProperty(window, 'scrollY', scrollYDescriptor)
+        else delete window.scrollY
+        first.remove()
+        second.remove()
+      }
     })
   })
 

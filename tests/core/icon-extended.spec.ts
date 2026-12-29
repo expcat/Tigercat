@@ -2,9 +2,11 @@
  * @vitest-environment happy-dom
  */
 
+import { build } from 'esbuild'
 import { describe, it, expect } from 'vitest'
 import {
   iconNames,
+  iconRegistry,
   extendedIcons,
   rocketIcon,
   gridIcon,
@@ -27,11 +29,37 @@ describe('extended icons', () => {
     expect(extendedIcons.rocket).toBe(rocketIcon)
     expect(extendedIcons.grid).toBe(gridIcon)
     expect(extendedIcons['chart-pie']).toBe(chartPieIcon)
+    expect(gridIcon).toBe(iconRegistry.dashboard)
+    for (const name of [
+      'fullscreen',
+      'fullscreen-exit',
+      'bolt',
+      'chart-bar',
+      'database'
+    ] as const) {
+      expect(extendedIcons[name]).toBe(iconRegistry[name])
+    }
   })
 
-  it('stays out of the global registry so component bundles keep their size', () => {
+  it('keeps standalone names out of the built-in registry', () => {
     for (const name of ['grid', 'rocket', 'sort-ascending', 'cart', 'play']) {
       expect(iconNames).not.toContain(name)
     }
+  })
+
+  it('bundles a standalone icon without retaining built-in paths', async () => {
+    const { outputFiles } = await build({
+      stdin: {
+        contents: "export { rocketIcon } from './packages/core/src/utils/icons/registry'",
+        resolveDir: process.cwd()
+      },
+      bundle: true,
+      format: 'esm',
+      minify: true,
+      write: false
+    })
+    const bundle = outputFiles[0].text
+    expect(bundle).toContain(rocketIcon.paths[0])
+    expect(iconNames.filter((name) => bundle.includes(iconRegistry[name].paths[0]))).toEqual([])
   })
 })

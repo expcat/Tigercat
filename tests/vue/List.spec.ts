@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, onTestFinished, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { h } from 'vue'
@@ -59,6 +59,29 @@ describe('List', () => {
     })
 
     expect(screen.getByText('No items')).toBeInTheDocument()
+  })
+
+  it('renders empty state only after loading finishes when data is empty', async () => {
+    const { container, rerender } = render(List, {
+      props: { dataSource: [], loading: true, emptyText: 'No items' }
+    })
+
+    expect(screen.queryByText('No items')).not.toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(container.querySelector('[inert]')).toBeTruthy()
+    expect(container.querySelector('[data-tiger-list-skeleton]')).toBeTruthy()
+
+    await rerender({ dataSource: [], loading: false, emptyText: 'No items' })
+    expect(screen.getByText('No items')).toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(container.querySelector('[inert]')).toBeNull()
+    expect(container.querySelector('[data-tiger-list-skeleton]')).toBeNull()
+
+    await rerender({ dataSource: [], loading: true, emptyText: 'No items' })
+    expect(screen.queryByText('No items')).not.toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeTruthy()
+    expect(container.querySelector('[inert]')).toBeTruthy()
+    expect(container.querySelector('[data-tiger-list-skeleton]')).toBeTruthy()
   })
 
   it('isolates mounted row controls while loading and restores them afterwards', async () => {
@@ -176,14 +199,18 @@ describe('List', () => {
     expect(onPageChange).toHaveBeenCalledWith({ current: 2, pageSize: 10 })
   })
 
-  it('renders dataSource as-is and derives page count from total in remote mode', () => {
+  it('renders dataSource as-is and derives page count from total in remote mode', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     // Server-side pagination: dataSource holds only the current page (page 2 of 48 items)
     const pageTwoItems = Array.from({ length: 10 }, (_, i) => ({
       key: i + 11,
       title: `Item ${i + 11}`
     }))
 
-    render(List, {
+    const { emitted } = render(List, {
       props: {
         dataSource: pageTwoItems,
         pagination: { remote: true, current: 2, pageSize: 10, total: 48 }
@@ -196,8 +223,78 @@ describe('List', () => {
     // More than 3 pages: page-number buttons plus quick jumper
     expect(screen.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Page 5' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Go to')).toBeInTheDocument()
     expect(screen.getByText('Total 48 items')).toBeInTheDocument()
+
+    const jumper = screen.getByLabelText('Go to')
+    await fireEvent.update(jumper, '99')
+    await vi.advanceTimersByTimeAsync(450)
+    expect(jumper).toHaveValue('99')
+    expect(emitted()['page-change']).toBeUndefined()
+    await fireEvent.keyDown(jumper, { key: 'Enter' })
+    expect(emitted()['page-change']).toEqual([[{ current: 5, pageSize: 10 }]])
+  })
+
+  it('forwards pagination.ellipsisJump to focus the jumper input and jump on Enter', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      key: i + 1,
+      title: 'Item ' + (i + 1)
+    }))
+
+    render(List, {
+      props: {
+        dataSource: items,
+        pagination: { pageSize: 10, ellipsisJump: true },
+        onPageChange
+      }
+    })
+
+    const buttons = screen.getAllByRole('button', { name: 'Go to page' })
+    const inputs = Array.from(
+      screen.getByRole('navigation').querySelectorAll('input[aria-label="Go to page"]')
+    )
+    expect(buttons.length).toBeGreaterThan(0)
+
+    await user.click(buttons[0])
+    expect(inputs[0]).toHaveFocus()
+    expect(onPageChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+
+    await user.type(inputs[0], '15')
+    expect(onPageChange).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(onPageChange).toHaveBeenCalledWith({ current: 15, pageSize: 10 })
+    expect(screen.getByRole('button', { name: 'Page 15' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Item 141')).toBeTruthy()
+  })
+
+  it('keeps plain ellipsis when pagination.ellipsisJump is false or omitted', async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      key: i + 1,
+      title: 'Item ' + (i + 1)
+    }))
+
+    const { rerender } = render(List, {
+      props: {
+        dataSource: items,
+        pagination: { pageSize: 10, ellipsisJump: false },
+        onPageChange
+      }
+    })
+    for (let pass = 0; pass < 2; pass++) {
+      expect(screen.queryByRole('button', { name: 'Go to page' })).toBeNull()
+      const ellipsis = Array.from(
+        screen.getByRole('navigation').querySelectorAll('span[aria-hidden="true"]')
+      ).find((el) => el.textContent === '...')
+      expect(ellipsis?.textContent).toBe('...')
+      if (ellipsis) await user.click(ellipsis)
+      expect(onPageChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+      await rerender({ dataSource: items, pagination: { pageSize: 10 }, onPageChange })
+    }
   })
 
   it('keeps client-side slicing when remote is not set (regression)', () => {
@@ -219,21 +316,82 @@ describe('List', () => {
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   })
 
-  it('applies grid gutter as gap style', () => {
-    const { container } = render(List, {
+  it('applies grid gutter and keeps grid precedence over virtual', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const { container, rerender } = render(List, {
+        props: {
+          dataSource: sampleData,
+          grid: {
+            gutter: 12,
+            column: 3
+          },
+          bordered: false,
+          virtual: true,
+          virtualHeight: 20,
+          virtualItemHeight: 20,
+          virtualOverscan: 0
+        }
+      })
+
+      const grid = screen.getByRole('list')
+      expect(grid.tagName).toBe('UL')
+      expect(grid.style.gap).toBe('12px')
+      expect(screen.getAllByRole('listitem')).toHaveLength(sampleData.length)
+      expect(container.firstElementChild?.classList.contains('border')).toBe(false)
+      expect(warn).toHaveBeenCalledWith('List: `virtual` is ignored when `grid` is set.')
+
+      await rerender({ bordered: true })
+      expect(grid.style.gap).toBe('12px')
+      expect(screen.getAllByRole('listitem')).toHaveLength(sampleData.length)
+      expect(container.firstElementChild?.classList.contains('border')).toBe(true)
+      const propWarnings = warn.mock.calls.filter(([message]) =>
+        String(message).includes('type check failed for prop')
+      )
+      expect(propWarnings).toHaveLength(0)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('renders only the windowed rows’ item callbacks in virtual mode', async () => {
+    const dataSource = Array.from({ length: 25 }, (_, id) => ({ id, title: `Item ${id}` }))
+    const rowKey = vi.fn((_item: unknown, index: number) => `row-${index}`)
+    const renderItem = vi.fn(({ item }: { item: (typeof dataSource)[number]; index: number }) =>
+      h('span', item.title)
+    )
+    const actions = vi.fn(({ index }: { index: number }) => h('span', `Action ${index}`))
+
+    render(List, {
       props: {
-        dataSource: sampleData,
-        grid: {
-          gutter: 12,
-          column: 3
-        },
-        bordered: 'none'
-      }
+        dataSource,
+        pagination: { pageSize: 10 },
+        virtual: true,
+        virtualHeight: 80,
+        virtualItemHeight: 20,
+        virtualOverscan: 0,
+        rowKey
+      },
+      slots: { renderItem, actions }
     })
 
-    const grid = container.querySelector('.grid') as HTMLElement | null
-    expect(grid).toBeTruthy()
-    expect(grid?.style.gap).toBe('12px')
+    const expectWindowCalls = (expected: number[]) => {
+      const rendered = renderItem.mock.calls.map(([{ index }]) => index)
+      expect([...new Set(rendered)]).toEqual(expected)
+      expect(rowKey.mock.calls.map(([, index]) => index)).toEqual(rendered)
+      expect(actions.mock.calls.map(([{ index }]) => index)).toEqual(rendered)
+    }
+
+    expectWindowCalls([0, 1, 2, 3])
+    renderItem.mockClear()
+    rowKey.mockClear()
+    actions.mockClear()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    expectWindowCalls([10, 11, 12, 13])
+    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(screen.getByText('Item 10')).toBeInTheDocument()
   })
 
   it('provides a named virtual list with keyboard scrolling and one semantic item per row', async () => {

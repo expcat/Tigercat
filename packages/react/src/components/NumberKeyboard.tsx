@@ -178,11 +178,14 @@ export const NumberKeyboard = forwardRef<HTMLDivElement, NumberKeyboardProps>(
     }, [formItemControl, invalidValue, labels.invalidValueText])
 
     const overlayEnabled = overlayMode && isOpen && !effectiveDisabled
+    // Declared before the trap so the layout effect locks before focus moves into the sheet.
+    useBodyScrollLock({ enabled: overlayEnabled })
     useFocusTrap({
       enabled: overlayEnabled,
       containerRef: sheetRef,
       inert: true,
       autoFocus: true,
+      sharedScrollLock: true,
       // The field opens this sheet on focus. Restoring that focus would reopen it.
       returnFocus: false
     })
@@ -193,7 +196,6 @@ export const NumberKeyboard = forwardRef<HTMLDivElement, NumberKeyboardProps>(
         sheetRef.current
       active?.focus()
     }, [overlayEnabled])
-    useBodyScrollLock({ enabled: overlayEnabled })
     useEscapeKey({
       enabled: overlayEnabled,
       onEscape: () => setOpen(false),

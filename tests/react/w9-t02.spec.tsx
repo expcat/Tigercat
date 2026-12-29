@@ -185,7 +185,7 @@ describe('W9 T02 React', () => {
         }}>
         <Gallery
           items={[
-            { src: '/g1.jpg', alt: 'One' },
+            { src: '/g1.jpg', alt: '' },
             { src: '/g2.jpg', alt: 'Two' },
             { src: '/g3.jpg', alt: 'Three' }
           ]}
@@ -193,6 +193,7 @@ describe('W9 T02 React', () => {
       </Profiler>
     )
     expect(screen.getByText('1 / 3')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1 / 3' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Thumbnails' })).toBeInTheDocument()
     await user.tab()
     await user.tab()
@@ -201,6 +202,8 @@ describe('W9 T02 React', () => {
     await user.keyboard('{Enter}')
     expect(screen.getByText('2 / 3')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Two' })).toHaveAttribute('aria-current', 'true')
+    // A thumbnail without alt keeps its own position in the count template.
+    expect(screen.getByRole('button', { name: '1 / 3' })).toBeInTheDocument()
     await user.tab({ shift: true })
     await user.tab({ shift: true })
     expect(screen.getByRole('button', { name: 'Open preview' })).toHaveFocus()

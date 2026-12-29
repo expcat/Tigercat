@@ -27,7 +27,7 @@ LoadingBar.finish()
 - `notification` **不是**公开组件；收件箱 UI 用 `NotificationCenter`。
 - 命令参数类型是 `MessageOptions` / `NotificationOptions`。`MessageProps` / `NotificationProps` / `LoadingBarProps` 是条目/容器字段。
 - `Message` 和 `notification` 只改当前 `ConfigProvider` 渲染的队列，读这一层的文案和方向。调用点不另开 React root 或 Vue app。服务端调用什么都不做。先挂上 `ConfigProvider`。
-- 同一个 `key` 替换那一条。`onClose` 抛错也不会把条目留在界面上。
+- 同一个 `key` 替换那一条。`onClose` 抛错也不会把条目留在界面上。宿主 `ConfigProvider` 卸载时，该宿主队列里尚未关闭的 Message 与 `notification` 会立即各触发一次 `onClose` 并清空（含 `duration: 0` 与暂停计时中的条目），已手动关闭的不重复触发，外层 Provider 的队列不受影响。
 - `Message` 默认可关闭。指针或焦点在条目上时暂停计时。同一位置超出上限时丢掉最旧的一条。`loading` 不自动关。负时长和 `NaN` 不自动关。
 - `notification` 的主动作是一颗按钮（`actionLabel`，默认 locale 的查看文案）。`onCardClick` 可另外处理非交互卡片区域的点击，上下文同 `actions` 的 `{ id, close }`；按钮和链接不触发它，卡片不获得键盘焦点，也不自动关闭。需要「整条点击加一个按钮」时只传 `onCardClick` 与 `actions`，需要关闭时调用 `close()` 或用 `closeOnClick`。
 - 声明式容器：Vue 发 `close`（`@close`），不要只绑 `:on-close`。

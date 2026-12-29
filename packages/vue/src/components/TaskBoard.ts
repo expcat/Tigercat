@@ -4,6 +4,7 @@ import {
   ref,
   watch,
   h,
+  isVNode,
   PropType,
   type VNode,
   onMounted,
@@ -43,7 +44,6 @@ import {
   describeTaskBoardGrabAnnouncement,
   isTaskBoardNestedControl,
   nextTaskBoardRovingCardId,
-  taskBoardRovingTabIndex,
   appendDefaultTaskBoardCard,
   appendDefaultTaskBoardColumn,
   createTaskBoardDragController,
@@ -61,17 +61,9 @@ import {
   type TaskBoardDragSnapshot
 } from '@expcat/tigercat-core'
 import { createTaskBoardMoveGuard } from '../../../core/src/internal/task-board-move'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
 import { hasEmitHandler } from '../utils/emit-with-return'
-
-function cardMatchesFilter(card: TaskBoardCard, filterText: string): boolean {
-  if (!filterText.trim()) return false
-  const lower = filterText.toLowerCase()
-  return (
-    (card.title ?? '').toLowerCase().includes(lower) ||
-    (card.description ?? '').toLowerCase().includes(lower)
-  )
-}
 
 export interface VueTaskBoardProps {
   columns?: TaskBoardColumn[]
@@ -184,6 +176,8 @@ export const TaskBoard = defineComponent({
     )
 
     const collapsedOverride = ref<Record<string, boolean>>({})
+
+    const hasFilterText = computed(() => Boolean((props.filterText || '').trim()))
 
     const view = computed(() =>
       resolveTaskBoardView({
@@ -328,7 +322,8 @@ export const TaskBoard = defineComponent({
     const renderCard = (
       card: TaskBoardCard,
       column: TaskBoardColumn,
-      visibleCards: readonly TaskBoardCard[]
+      visibleCards: readonly TaskBoardCard[],
+      tabIndex: 0 | -1
     ) => {
       const isDragging = dragSnap.value.drag?.type === 'card' && dragSnap.value.drag.id === card.id
       const isKbGrabbed =
@@ -336,26 +331,21 @@ export const TaskBoard = defineComponent({
       const cardClasses = classNames(
         taskBoardCardClasses,
         isDragging && taskBoardCardDraggingClasses,
-        cardMatchesFilter(card, props.filterText || '') && kanbanFilterHighlightClasses,
+        hasFilterText.value && kanbanFilterHighlightClasses,
         isKbGrabbed &&
           'ring-2 ring-[var(--tiger-primary)] ring-offset-2 shadow-[0_0_12px_rgba(37,99,235,0.25)]'
       )
 
       const cardAttrs = {
-        key: String(card.id),
+        key: treeKeyId(card.id),
         class: cardClasses,
         draggable: props.draggable,
-        tabindex: props.draggable
-          ? taskBoardRovingTabIndex(
-              visibleCards,
-              card.id,
-              rovingCardIds.value.get(columnRovingKey(column.id))
-            )
-          : -1,
+        tabindex: tabIndex,
         role: 'listitem',
         title: labels.value.dragHintText,
         'data-tiger-taskboard-card': '',
         'data-tiger-taskboard-card-id': String(card.id),
+        'data-tiger-taskboard-card-key': treeKeyId(card.id),
         onDragstart: (e: DragEvent) => {
           if (e.dataTransfer) dragCtrl.cardDragStart(e.dataTransfer, card, column)
         },
@@ -382,15 +372,15 @@ export const TaskBoard = defineComponent({
           nextMap.set(columnRovingKey(column.id), nextId)
           rovingCardIds.value = nextMap
           e.preventDefault()
-          const list = (e.currentTarget as HTMLElement | null)?.closest('[role="list"]')
-          const escaped =
-            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-              ? CSS.escape(String(nextId))
-              : String(nextId)
+          const nextKey = treeKeyId(nextId)
+          const currentEl = e.currentTarget as HTMLElement | null
+          const list =
+            currentEl?.closest('[data-tiger-taskboard-column-body]') ??
+            currentEl?.closest('[role="list"]')
           queueMicrotask(() => {
-            const target = list?.querySelector(
-              `[data-tiger-taskboard-card-id="${escaped}"]`
-            ) as HTMLElement | null
+            const target = Array.from(
+              list?.querySelectorAll<HTMLElement>('[data-tiger-taskboard-card]') ?? []
+            ).find((el) => el.getAttribute('data-tiger-taskboard-card-key') === nextKey)
             target?.focus()
           })
         }
@@ -405,7 +395,11 @@ export const TaskBoard = defineComponent({
         card.description
           ? h(
               'div',
-              { class: 'mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2' },
+              {
+                class: hasFilterText.value
+                  ? 'mt-1 text-xs text-[var(--tiger-text)] line-clamp-2'
+                  : 'mt-1 text-xs text-[var(--tiger-text-secondary)] line-clamp-2'
+              },
               card.description
             )
           : null
@@ -414,6 +408,10 @@ export const TaskBoard = defineComponent({
 
     const renderColumnNode = (viewColumn: (typeof view.value.columns)[number]) => {
       const column = viewColumn.source
+      const rovingId = rovingCardIds.value.get(columnRovingKey(column.id))
+      const rovingActive =
+        rovingId == null ? undefined : viewColumn.visibleCards.find((card) => card.id === rovingId)
+      const dockId = rovingActive?.id ?? viewColumn.visibleCards[0]?.id
       const kbGrabbing = dragSnap.value.kbDrag?.type === 'card'
       const isDropTarget =
         (dragSnap.value.drag?.type === 'card' || kbGrabbing) &&
@@ -506,7 +504,7 @@ export const TaskBoard = defineComponent({
             e.preventDefault()
             if (e.key === 'Escape') e.stopPropagation()
           },
-          style: props.columnDraggable ? 'cursor: grab' : undefined
+          ...styleProp(props.columnDraggable ? 'cursor: grab' : undefined)
         },
         headerContent
       )
@@ -518,12 +516,21 @@ export const TaskBoard = defineComponent({
             h('div', { key: `drop-${visibleIndex}`, class: taskBoardDropIndicatorClasses })
           )
         }
-        nodes.push(renderCard(card, column, viewColumn.visibleCards))
+        nodes.push(
+          renderCard(
+            card,
+            column,
+            viewColumn.visibleCards,
+            props.draggable && card.id === dockId ? 0 : -1
+          )
+        )
         return nodes
       }
 
       let cards
+      let hasSwimlanes = false
       if (viewColumn.groups && viewColumn.groups.length > 0) {
+        hasSwimlanes = true
         let offset = 0
         cards = viewColumn.groups.map((group) => {
           const prefix = offset
@@ -562,7 +569,13 @@ export const TaskBoard = defineComponent({
               ),
               group.swimlane.collapsed
                 ? null
-                : group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))
+                : group.cards.length > 0
+                  ? h(
+                      'div',
+                      { role: 'list' },
+                      group.cards.flatMap((card, i) => renderCardNode(card, prefix + i))
+                    )
+                  : null
             ]
           )
         })
@@ -578,17 +591,23 @@ export const TaskBoard = defineComponent({
             h('div', { key: 'drop-end', class: taskBoardDropIndicatorClasses })
           ])
         }
+      } else if (isDropTarget) {
+        cards = [h('div', { key: 'drop-empty', class: taskBoardDropIndicatorClasses })]
+      } else if (slots['empty-column']) {
+        const slotNodes = slots['empty-column']({ column })
+        const onlyNode = slotNodes.length === 1 ? slotNodes[0] : undefined
+        cards =
+          isVNode(onlyNode) &&
+          (onlyNode.props as Record<string, unknown> | null)?.role === 'listitem'
+            ? slotNodes
+            : [h('div', { role: 'listitem' }, slotNodes)]
       } else {
         cards = [
-          isDropTarget
-            ? h('div', { key: 'drop-empty', class: taskBoardDropIndicatorClasses })
-            : slots['empty-column']
-              ? slots['empty-column']({ column })
-              : h(
-                  'div',
-                  { class: taskBoardEmptyClasses },
-                  resolveLocaleText(labels.value.emptyColumnText)
-                )
+          h(
+            'div',
+            { role: 'listitem', class: taskBoardEmptyClasses },
+            resolveLocaleText(labels.value.emptyColumnText)
+          )
         ]
       }
 
@@ -596,9 +615,10 @@ export const TaskBoard = defineComponent({
         'div',
         {
           class: taskBoardColumnBodyClasses,
-          role: 'list',
+          role: hasSwimlanes ? 'group' : 'list',
           'aria-label': column.title,
           tabindex: viewColumn.visibleCards.length === 0 ? 0 : undefined,
+          'data-tiger-taskboard-column-body': '',
           onDragover: (e: DragEvent) => {
             e.preventDefault()
             dragCtrl.cardDragOver(e.clientY, e.currentTarget as HTMLElement, column)
@@ -641,7 +661,7 @@ export const TaskBoard = defineComponent({
       return h(
         'div',
         {
-          key: String(column.id),
+          key: treeKeyId(column.id),
           class: colClasses,
           onVnodeMounted: (vnode: VNode) =>
             bindTaskBoardColumnId(vnode.el as Element | null, column.id),
@@ -703,7 +723,7 @@ export const TaskBoard = defineComponent({
           ...attrs,
           ref: boardRef,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           role: attrs.role ?? 'region',
           'aria-label': ariaLabel,
           'data-tiger-task-board': ''

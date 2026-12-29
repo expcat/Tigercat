@@ -164,10 +164,6 @@ export function getTimePickerItemClasses(isSelected: boolean, isDisabled: boolea
   )
 }
 
-export function getTimePickerPeriodButtonClasses(isSelected: boolean): string {
-  return getTimePickerItemClasses(isSelected, false)
-}
-
 export const timePickerFooterClasses = classNames(
   'px-3 py-2 border-t border-[var(--tiger-border)]',
   'flex items-center justify-between gap-2'

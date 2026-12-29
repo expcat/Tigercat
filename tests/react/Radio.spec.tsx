@@ -11,12 +11,7 @@ import { Radio } from '@expcat/tigercat-react/Radio'
 import { RadioGroup } from '@expcat/tigercat-react/RadioGroup'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import {
-  expectNoA11yViolations,
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils/react'
 
 const getRadio = (container: HTMLElement) =>
   container.querySelector('input[type="radio"]') as HTMLInputElement

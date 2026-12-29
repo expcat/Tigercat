@@ -4,13 +4,15 @@ import {
   COUNTDOWN_DEFAULT_INTERVAL_MS,
   createCountdownPayload,
   formatCountdown,
-  getCountdownParts,
   getCountdownRemaining,
   getCountdownTitleClasses,
   getCountdownValueClasses,
-  padCountdownNumber,
   parseCountdownTimestamp
 } from '@expcat/tigercat-core'
+import {
+  getCountdownParts,
+  padCountdownNumber
+} from '../../packages/core/src/utils/countdown-utils'
 
 afterEach(() => {
   vi.useRealTimers()

@@ -38,6 +38,7 @@ import { useChartInteraction } from '../hooks/useChartInteraction'
 import { useResponsiveChartSize } from '../hooks/useResponsiveChartSize'
 import { useTigerConfig } from './tiger-config'
 import { RadarBind } from './w9-chart-bind'
+import { isSVGElementOfAnyRealm } from '../utils/node-realm'
 
 export interface RadarChartProps
   extends
@@ -422,7 +423,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({
       const node = event.currentTarget.ownerSVGElement?.querySelector(
         `[data-radar-point][data-series-index="${next.seriesIndex}"][data-point-index="${next.pointIndex}"]`
       )
-      if (node instanceof SVGElement) node.focus()
+      if (isSVGElementOfAnyRealm(node)) node.focus()
       return
     }
   }

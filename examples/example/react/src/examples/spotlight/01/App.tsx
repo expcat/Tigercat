@@ -11,7 +11,8 @@ const items: SpotlightItem[] = [
     keywords: ['home'],
     shortcut: ['⌘', 'D']
   },
-  { key: 'invite', label: '邀请成员', group: '操作', keywords: ['team'] }
+  { key: 'invite', label: '邀请成员', group: '操作', keywords: ['team'] },
+  { key: 'help', label: '打开帮助中心', group: '导航', keywords: ['help'] }
 ]
 
 export default function App() {
@@ -20,7 +21,7 @@ export default function App() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-gray-500">按 Ctrl/⌘ K 打开。页内按钮只是补充通道。</p>
+      <p className="text-sm text-gray-500">按 Ctrl/⌘ K 打开，再按方向键浏览分组后的命令。</p>
       <Button onClick={() => setOpen(true)}>打开命令面板</Button>
       {selected && <p className="text-sm text-gray-500">已选择：{selected}</p>}
       <Spotlight

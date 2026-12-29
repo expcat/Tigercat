@@ -1,4 +1,11 @@
-import { sanitizeHtml, isValidUrl, parseHeight } from './rich-text-editor-utils'
+import {
+  sanitizeHtml,
+  isValidUrl,
+  parseHeight,
+  matchesHotkey,
+  parseHotkey
+} from './rich-text-editor-utils'
+import { escapeHtmlEntities } from './html-escape'
 import type {
   MarkdownEditorMode,
   MarkdownInsertResult,
@@ -141,12 +148,7 @@ export function subscribeMarkdownNarrow(onChange: () => void): () => void {
 }
 
 export function escapeMarkdownHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+  return escapeHtmlEntities(value)
 }
 
 function escapeAttribute(value: string): string {
@@ -157,16 +159,29 @@ function normalizeMarkdown(value: string): string {
   return value.replace(/\r\n?/g, '\n')
 }
 
+const UNORDERED_LIST_ITEM_PATTERN = /^[ \t]*[-*+][ \t]+(.*)$/
+const ORDERED_LIST_ITEM_PATTERN = /^[ \t]*\d+[.)][ \t]+(.*)$/
+const HEADING_PATTERN = /^(#{1,6})[^\S\n\u2028\u2029]+(.*)$/
+const BLOCKQUOTE_PATTERN = /^>[^\S\n\u2028\u2029]?/
+const CODE_FENCE_PATTERN =
+  /^\x60{3}[^\S\n\u2028\u2029]*([^\x60\s\u2028\u2029][^\x60\n\u2028\u2029]*)?$/
+const CODE_FENCE_CLOSE_PATTERN = /^```[^\S\n\u2028\u2029]*$/
+const HORIZONTAL_RULE_PATTERN =
+  /^[^\S\n\u2028\u2029]*([-*_])(?:[^\S\n\u2028\u2029]*\1){2,}[^\S\n\u2028\u2029]*$/
+const TABLE_ROW_START_PATTERN = /^[^\S\n\u2028\u2029]*\|/
+const TABLE_DIVIDER_PATTERN =
+  /^[^\S\n\u2028\u2029]*\|?[^\S\n\u2028\u2029]*:?-{3,}:?[^\S\n\u2028\u2029]*(\|[^\S\n\u2028\u2029]*:?-{3,}:?[^\S\n\u2028\u2029]*)*\|?[^\S\n\u2028\u2029]*$/
+
 function isBlockStart(line: string): boolean {
   return (
-    /^#{1,6}\s+/.test(line) ||
-    /^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line) ||
-    /^>\s?/.test(line) ||
-    /^\s*[-*+]\s+/.test(line) ||
-    /^\s*\d+[.)]\s+/.test(line) ||
-    /^```/.test(line) ||
-    /^\s*\|/.test(line) ||
-    /^\s*\|?\s*:?-{3,}/.test(line)
+    HEADING_PATTERN.test(line) ||
+    HORIZONTAL_RULE_PATTERN.test(line) ||
+    BLOCKQUOTE_PATTERN.test(line) ||
+    UNORDERED_LIST_ITEM_PATTERN.test(line) ||
+    ORDERED_LIST_ITEM_PATTERN.test(line) ||
+    CODE_FENCE_PATTERN.test(line) ||
+    TABLE_ROW_START_PATTERN.test(line) ||
+    TABLE_DIVIDER_PATTERN.test(line)
   )
 }
 
@@ -248,7 +263,7 @@ function renderList(
   ordered: boolean
 ): { html: string; next: number } {
   const tag = ordered ? 'ol' : 'ul'
-  const matcher = ordered ? /^\s*\d+[.)]\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/
+  const matcher = ordered ? ORDERED_LIST_ITEM_PATTERN : UNORDERED_LIST_ITEM_PATTERN
   const items: string[] = []
   let index = startIndex
   while (index < lines.length) {
@@ -264,11 +279,7 @@ function renderTable(lines: string[], startIndex: number): { html: string; next:
   if (startIndex + 1 >= lines.length) return null
   const header = lines[startIndex]
   const divider = lines[startIndex + 1]
-  if (
-    !header.includes('|') ||
-    !divider.includes('|') ||
-    !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(divider)
-  ) {
+  if (!header.includes('|') || !divider.includes('|') || !TABLE_DIVIDER_PATTERN.test(divider)) {
     return null
   }
 
@@ -300,7 +311,7 @@ function renderTable(lines: string[], startIndex: number): { html: string; next:
   return { html: `<table>${thead}${tbody}</table>`, next: index }
 }
 
-function renderMarkdownBlocks(markdown: string): string {
+function renderMarkdownBlocks(markdown: string, fenceLanguages: string[]): string {
   const lines = normalizeMarkdown(markdown).split('\n')
   const blocks: string[] = []
   let index = 0
@@ -320,22 +331,26 @@ function renderMarkdownBlocks(markdown: string): string {
       continue
     }
 
-    const fence = line.match(/^```\s*([\w-]+)?\s*$/)
+    const fence = line.match(CODE_FENCE_PATTERN)
     if (fence) {
-      const language = fence[1]
+      const info = fence[1] ? fence[1].trim() : ''
+      const language = (info ? info.split(/[^\S\n\u2028\u2029]+/)[0] : '') || undefined
       const code: string[] = []
       index++
-      while (index < lines.length && !/^```\s*$/.test(lines[index])) {
+      while (index < lines.length && !CODE_FENCE_CLOSE_PATTERN.test(lines[index])) {
         code.push(lines[index])
         index++
       }
       if (index < lines.length) index++
-      const languageClass = language ? ` class="language-${escapeMarkdownHtml(language)}"` : ''
+      // Index every language, including numeric names, so literal names cannot
+      // collide with placeholders. Only this branch emits <pre><code> tags.
+      const languageClass = language ? ` class="language-${fenceLanguages.length}"` : ''
+      if (language) fenceLanguages.push(escapeMarkdownHtml(language))
       blocks.push(`<pre><code${languageClass}>${escapeMarkdownHtml(code.join('\n'))}</code></pre>`)
       continue
     }
 
-    const heading = line.match(/^(#{1,6})\s+(.*)$/)
+    const heading = line.match(HEADING_PATTERN)
     if (heading) {
       const level = heading[1].length
       blocks.push(`<h${level}>${renderMarkdownInline(heading[2].trim())}</h${level}>`)
@@ -343,34 +358,40 @@ function renderMarkdownBlocks(markdown: string): string {
       continue
     }
 
-    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+    if (HORIZONTAL_RULE_PATTERN.test(line)) {
       blocks.push('<hr />')
       index++
       continue
     }
 
-    if (/^>\s?/.test(line)) {
+    if (BLOCKQUOTE_PATTERN.test(line)) {
       const quote: string[] = []
-      while (index < lines.length && /^>\s?/.test(lines[index])) {
-        quote.push(lines[index].replace(/^>\s?/, ''))
+      while (index < lines.length && BLOCKQUOTE_PATTERN.test(lines[index])) {
+        quote.push(lines[index].replace(BLOCKQUOTE_PATTERN, ''))
         index++
       }
-      blocks.push(`<blockquote>${renderMarkdownBlocks(quote.join('\n'))}</blockquote>`)
+      blocks.push(
+        `<blockquote>${renderMarkdownBlocks(quote.join('\n'), fenceLanguages)}</blockquote>`
+      )
       continue
     }
 
-    if (/^\s*[-*+]\s+/.test(line)) {
+    if (UNORDERED_LIST_ITEM_PATTERN.test(line)) {
       const list = renderList(lines, index, false)
-      blocks.push(list.html)
-      index = list.next
-      continue
+      if (list.next > index) {
+        blocks.push(list.html)
+        index = list.next
+        continue
+      }
     }
 
-    if (/^\s*\d+[.)]\s+/.test(line)) {
+    if (ORDERED_LIST_ITEM_PATTERN.test(line)) {
       const list = renderList(lines, index, true)
-      blocks.push(list.html)
-      index = list.next
-      continue
+      if (list.next > index) {
+        blocks.push(list.html)
+        index = list.next
+        continue
+      }
     }
 
     const paragraph: string[] = [line]
@@ -386,8 +407,14 @@ function renderMarkdownBlocks(markdown: string): string {
 }
 
 export function renderMarkdownToHtml(markdown: string, renderer?: MarkdownRenderer): string {
-  const rendered = renderer ? renderer.render(markdown) : renderMarkdownBlocks(markdown)
-  return sanitizeHtml(rendered)
+  if (renderer) return sanitizeHtml(renderer.render(markdown))
+  const fenceLanguages: string[] = []
+  const rendered = sanitizeHtml(renderMarkdownBlocks(markdown, fenceLanguages))
+  if (fenceLanguages.length === 0) return rendered
+  return rendered.replace(
+    /<pre><code class="language-(\d+)">/g,
+    (_, index: string) => `<pre><code class="language-${fenceLanguages[Number(index)]}">`
+  )
 }
 
 function wrapSelection(
@@ -514,16 +541,7 @@ export function markdownHotkeyMatches(
   event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; key: string },
   hotkey: string
 ): boolean {
-  const parts = hotkey.split('+').map((part) => part.trim().toLowerCase())
-  const key = parts[parts.length - 1]
-  const wantsMod = parts.includes('ctrl') || parts.includes('cmd') || parts.includes('meta')
-  const hasMod = event.ctrlKey || event.metaKey
-  return (
-    event.key.toLowerCase() === key &&
-    wantsMod === hasMod &&
-    event.shiftKey === parts.includes('shift') &&
-    event.altKey === parts.includes('alt')
-  )
+  return matchesHotkey(event, parseHotkey(hotkey))
 }
 
 export function findMarkdownHotkeyMatch(

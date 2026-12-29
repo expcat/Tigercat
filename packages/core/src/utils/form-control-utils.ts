@@ -2,6 +2,8 @@
  * FormItem value extraction and a11y helpers shared by Vue / React.
  */
 
+import { isHTMLElement } from './focus-utils'
+
 export type ExtractedFormChange = { found: true; value: unknown } | { found: false }
 
 function isEventTarget(value: unknown): value is {
@@ -169,7 +171,7 @@ export function commitFocusedFormControl(root: ParentNode | null | undefined): v
   if (!root || typeof (root as Element).contains !== 'function') return
   const owner = (root as Node).ownerDocument
   const active = owner?.activeElement
-  if (!(active instanceof HTMLElement)) return
+  if (!isHTMLElement(active)) return
   if (!(root as Node).contains(active)) return
   active.blur()
 }

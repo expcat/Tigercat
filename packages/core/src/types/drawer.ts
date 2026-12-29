@@ -67,7 +67,8 @@ export interface DrawerProps {
 
   /**
    * Whether Escape closes the drawer. Independent of `closable`, which only
-   * shows or hides the close button.
+   * shows or hides the close button. `false` consumes Escape so layers below
+   * stay open.
    * @default true
    */
   keyboard?: boolean

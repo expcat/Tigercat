@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { render, fireEvent, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { Select } from '@expcat/tigercat-vue/Select'
@@ -11,6 +11,13 @@ import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
 import { Modal } from '@expcat/tigercat-vue/Modal'
+import {
+  getSelectVirtualRowHeight,
+  resolveSelectTags,
+  scrollTopForVirtualAlign,
+  variableSizeStrategy,
+  type SelectOptionSlotContext
+} from '@expcat/tigercat-core'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import { zhTW } from '@expcat/tigercat-core/locales/zh-TW'
 import { expectNoA11yViolations } from '../utils'
@@ -182,6 +189,51 @@ describe('Select', () => {
     expect(getByRole('group', { name: 'Group A' })).toBeInTheDocument()
   })
 
+  it.each([false, true])(
+    'keeps the mapped option instance when others disappear (remote=%s)',
+    async (remote) => {
+      let mounts = 0
+      const OptionContent = defineComponent({
+        props: { label: { type: String, required: true } },
+        setup(props) {
+          const instance = ++mounts
+          return () => h('span', { 'data-instance': instance }, props.label)
+        }
+      })
+
+      const beta = { label: 'Beta', value: 'same', id: 'beta' }
+      const options = [
+        { label: 'Letters', options: [{ label: 'Alpha', value: 'same', id: 'alpha' }, beta] }
+      ]
+      const { getByRole, queryByRole, rerender } = render(Select, {
+        props: { options, searchable: true, remote, optionFields: { label: 'label' } },
+        slots: {
+          option: ({ label }: SelectOptionSlotContext) => h(OptionContent, { label })
+        }
+      })
+      await fireEvent.click(getByRole('combobox'))
+      const original = getByRole('option', { name: 'Beta' })
+      const content = original.firstElementChild
+      const instance = content?.getAttribute('data-instance')
+      expect(instance).toBeTruthy()
+
+      await fireEvent.update(getByRole('combobox'), 'Beta')
+      if (remote) {
+        expect(getByRole('option', { name: 'Alpha' })).toBeInTheDocument()
+        await rerender({
+          options: [{ label: 'Letters', options: [{ ...beta, label: 'Beta updated' }] }]
+        })
+      }
+
+      expect(queryByRole('option', { name: 'Alpha' })).toBeNull()
+      const surviving = getByRole('option', { name: remote ? 'Beta updated' : 'Beta' })
+      expect(getByRole('group', { name: 'Letters' })).toContainElement(surviving)
+      expect(surviving).toBe(original)
+      expect(surviving.firstElementChild).toBe(content)
+      expect(surviving.firstElementChild).toHaveAttribute('data-instance', instance)
+    }
+  )
+
   it('reads FormItem and validates the committed value', async () => {
     const validator = vi.fn().mockResolvedValue(true)
     const Wrapper = defineComponent({
@@ -210,6 +262,80 @@ describe('Select', () => {
     await waitFor(() => {
       expect(validator.mock.calls.some((call) => call[0] === 42)).toBe(true)
     })
+  })
+
+  it('distinguishes null and empty string field values in a named FormItem', async () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    const Wrapper = defineComponent({
+      setup() {
+        const model = ref<Record<string, unknown>>({ choice: null })
+        return () =>
+          h('div', [
+            h(
+              'button',
+              { type: 'button', onClick: () => (model.value = { choice: '' }) },
+              'Set empty string'
+            ),
+            h(
+              Form,
+              {
+                modelValue: model.value,
+                'onUpdate:modelValue': (next: Record<string, unknown>) => (model.value = next)
+              },
+              () =>
+                h(FormItem, { name: 'choice', label: 'City' }, () =>
+                  h(Select, { options: emptyOptions, placeholder: 'Choose a value' })
+                )
+            )
+          ])
+      }
+    })
+    const { container, getByRole, getByText } = render(Wrapper)
+    const trigger = getByRole('combobox')
+    const hidden = () => container.querySelector('input[type="hidden"]') as HTMLInputElement
+    expect(trigger.textContent).toContain('Choose a value')
+    expect(hidden().value).toBe('')
+    await fireEvent.click(trigger)
+    expect(container.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(0)
+    await fireEvent.click(getByText('Set empty string'))
+    expect(trigger.textContent).toContain('Empty choice')
+    expect(getByRole('option', { name: 'Empty choice' })).toHaveAttribute('aria-selected', 'true')
+    await fireEvent.click(getByRole('option', { name: 'Option 1' }))
+    expect(trigger.textContent).toContain('Option 1')
+    expect(hidden().value).toBe('1')
+  })
+
+  it('keeps unset undefined fields and explicit Select props aligned with FormItem', async () => {
+    const emptyOptions = [{ label: 'Empty choice', value: '' }, ...testOptions]
+    const model = ref<Record<string, unknown>>({})
+    const propValue = ref<string | null | undefined>(undefined)
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(Form, { modelValue: model.value }, () =>
+            h(FormItem, { name: 'choice', label: 'City' }, () =>
+              h(Select, {
+                options: emptyOptions,
+                modelValue: propValue.value,
+                defaultValue: '1',
+                placeholder: 'Choose a value'
+              })
+            )
+          )
+      }
+    })
+    const { getByRole } = render(Wrapper)
+    expect(getByRole('combobox').textContent).toContain('Empty choice')
+
+    model.value = { choice: '' }
+    propValue.value = null
+    await nextTick()
+    expect(getByRole('combobox').textContent).toContain('Choose a value')
+
+    model.value = { choice: '2' }
+    propValue.value = ''
+    await nextTick()
+    expect(getByRole('combobox').textContent).toContain('Empty choice')
   })
 
   it('exposes focus / open / close', async () => {
@@ -387,5 +513,204 @@ describe('Select', () => {
     await fireEvent.click(getByRole('combobox'))
     const reopened = document.body.querySelector('input[role="combobox"]') as HTMLInputElement
     expect(reopened.value).toBe('')
+  })
+
+  it('mounts only viewport rows plus a detached active row when active is far offscreen', async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ label: `Option ${i}`, value: `${i}` }))
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(20, 20, 240, 32))
+    const { getByRole, getAllByRole } = render(Select, {
+      props: { options: many, virtual: true, listHeight: 256, 'aria-label': 'Far active' }
+    })
+    try {
+      await fireEvent.click(getByRole('combobox'))
+      const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      list.scrollTop = 39000
+      await fireEvent.scroll(list)
+      await waitFor(() => {
+        expect(getAllByRole('option')).toHaveLength(18)
+      })
+      const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
+      const matches = getAllByRole('option').filter((node) => node.id === activeId)
+      expect(activeId).toBeTruthy()
+      expect(matches).toHaveLength(1)
+      expect(matches[0]).toHaveTextContent('Option 0')
+      expect(matches[0]).toHaveAttribute('data-active')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('aligns End in grouped virtual list using variable row offsets', async () => {
+    const groups = Array.from({ length: 60 }, (_, i) => ({
+      label: `Group ${i}`,
+      options: [{ label: `Option ${i}`, value: `v${i}` }]
+    }))
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(20, 20, 240, 32))
+    try {
+      const { getByRole } = render(Select, {
+        props: {
+          options: groups,
+          virtual: true,
+          listHeight: 256,
+          size: 'md',
+          'aria-label': 'Grouped virtual'
+        }
+      })
+      await fireEvent.click(getByRole('combobox'))
+      await nextTick()
+      const list = document.querySelector('[data-tiger-select-virtual]') as HTMLElement
+      list.scrollTop = 0
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'End' })
+      await nextTick()
+      const rows = groups.flatMap((_group) => [
+        { kind: 'group' as const },
+        { kind: 'option' as const }
+      ])
+      const strategy = variableSizeStrategy(
+        (index) => getSelectVirtualRowHeight('md', rows[index]?.kind),
+        rows.length
+      )
+      const lastRowIndex = rows.length - 1
+      const expected = scrollTopForVirtualAlign({
+        scrollTop: 0,
+        viewport: 256,
+        offset: strategy.getItemOffset(lastRowIndex),
+        size: strategy.getItemHeight(lastRowIndex),
+        align: 'auto'
+      })
+      expect(expected).toBe(4064)
+      expect(list.scrollTop).toBe(expected)
+      expect(getByRole('option', { name: 'Option 59' })).toHaveAttribute('data-active')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('does not render a detached active row when active is inside the window', async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ label: `Option ${i}`, value: `${i}` }))
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(20, 20, 240, 32))
+    const { getByRole, getAllByRole } = render(Select, {
+      props: { options: many, virtual: true, listHeight: 256, 'aria-label': 'Near active' }
+    })
+    await fireEvent.click(getByRole('combobox'))
+    const options = getAllByRole('option')
+    expect(options).toHaveLength(12)
+    expect(options.filter((node) => node.hasAttribute('data-active'))).toHaveLength(1)
+    const activeId = getByRole('combobox').getAttribute('aria-activedescendant')
+    expect(options[0].id).toBe(activeId)
+    rectSpy.mockRestore()
+  })
+
+  it('keeps mixed ungrouped options and creatable rows outside role=group', async () => {
+    const options = [
+      {
+        label: 'G1',
+        options: [
+          { label: 'a', value: 'a' },
+          { label: 'b', value: 'b' }
+        ]
+      },
+      { label: 'c', value: 'c' },
+      { label: 'd', value: 'd' }
+    ]
+    const { getByRole, getAllByRole, queryByRole } = render(Select, {
+      props: {
+        options,
+        searchable: true,
+        creatable: true,
+        filterOption: () => true,
+        listHeight: 1000,
+        'aria-label': 'Mixed'
+      }
+    })
+    await fireEvent.click(getByRole('combobox'))
+    expect(getAllByRole('group').map((node) => node.getAttribute('aria-label'))).toEqual(['G1'])
+    expect(getByRole('option', { name: 'c' }).parentElement).toBe(getByRole('listbox'))
+    expect(getByRole('option', { name: 'd' }).parentElement).toBe(getByRole('listbox'))
+
+    const input = document.body.querySelector('input[role="combobox"]') as HTMLInputElement
+    await fireEvent.update(input, 'zz')
+    expect(getAllByRole('group').map((node) => node.getAttribute('aria-label'))).toEqual(['G1'])
+    expect(getByRole('option', { name: 'Create "zz"' }).parentElement).toBe(getByRole('listbox'))
+    expect(queryByRole('option', { name: 'zz' })).toBeNull()
+  })
+
+  it('keeps groups with the same label as separate role=group containers', async () => {
+    const options = [
+      { label: 'G', options: [{ label: 'x1', value: 'x1' }] },
+      { label: 'solo', value: 'solo' },
+      { label: 'G', options: [{ label: 'x2', value: 'x2' }] }
+    ]
+    const { getByRole, getAllByRole } = render(Select, {
+      props: { options, listHeight: 1000, 'aria-label': 'Same name' }
+    })
+    await fireEvent.click(getByRole('combobox'))
+    const groups = getAllByRole('group')
+    expect(groups).toHaveLength(2)
+    expect(groups[0]).toContainElement(getByRole('option', { name: 'x1' }))
+    expect(groups[0]).not.toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).toContainElement(getByRole('option', { name: 'x2' }))
+    expect(groups[1]).not.toContainElement(getByRole('option', { name: 'x1' }))
+    expect(getByRole('option', { name: 'solo' }).parentElement).toBe(getByRole('listbox'))
+  })
+
+  it('resolves multi-select tag labels once per render when tags collapse', async () => {
+    const labels = ['Alpha', 'Beta', 'Gamma']
+    let labelReads = 0
+    const cachedOptions = labels.map((text, index) => {
+      const option = { value: String(index + 1), label: '' }
+      Object.defineProperty(option, 'label', {
+        enumerable: true,
+        get() {
+          labelReads += 1
+          return text
+        }
+      })
+      return option
+    })
+    const options = ref(cachedOptions)
+    const tick = ref(0)
+    const Host = defineComponent({
+      setup() {
+        return () =>
+          h(Select, {
+            options: options.value,
+            multiple: true,
+            modelValue: ['1', '2', '3'],
+            maxTagCount: 1,
+            'aria-label': 'Cached people',
+            'data-tick': tick.value
+          })
+      }
+    })
+    const { container } = render(Host)
+    await nextTick()
+
+    options.value = []
+    await nextTick()
+
+    const beforeDirect = labelReads
+    resolveSelectTags({
+      value: ['1', '2', '3'],
+      options: [],
+      optionCache: new Map(cachedOptions.map((option) => [option.value, option])),
+      maxTagCount: 1
+    })
+    const directReads = labelReads - beforeDirect
+
+    labelReads = 0
+    tick.value += 1
+    await nextTick()
+
+    expect(labelReads).toBeLessThanOrEqual(directReads)
+    expect(container.querySelector('[role="combobox"]')).toHaveTextContent('Alpha')
+    expect(container.querySelector('[aria-label="+2 more"]')).toHaveTextContent('Beta, Gamma')
   })
 })

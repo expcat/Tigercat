@@ -327,7 +327,7 @@ describe('Input a11y regression', () => {
 
 describe('Tooltip a11y regression', () => {
   it('React: trigger has aria-describedby when tooltip is shown', async () => {
-    const { container } = renderReact(
+    renderReact(
       <ReactTooltip content="Help text">
         <button>Hover me</button>
       </ReactTooltip>

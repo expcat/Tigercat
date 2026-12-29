@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  computeHeatmapCells,
   getHeatmapCellIndexAtPoint,
   layoutHeatmap,
   nextHeatmapCellIndex,
+  paintHeatmapCanvas,
   resolveHeatmapRenderMode
 } from '@expcat/tigercat-core'
 
@@ -24,7 +24,7 @@ describe('heatmap chart utils', () => {
   })
 
   it('finds the heatmap cell at a canvas point', () => {
-    const cells = computeHeatmapCells(
+    const { cells } = layoutHeatmap(
       [
         { x: 'Mon', y: 'AM', value: 1 },
         { x: 'Tue', y: 'PM', value: 2 }
@@ -153,5 +153,77 @@ describe('heatmap chart utils', () => {
     const empty = layout.cells.find((cell) => cell.empty)
     expect(empty?.fill).toBe('var(--tiger-surface-muted)')
     expect(empty?.fill).not.toBe('#f3f4f6')
+  })
+
+  it('reuses the empty token color within one paint and re-reads the theme on the next paint', () => {
+    const layout = layoutHeatmap([{ x: 'X0', y: 'Y0', value: 1 }], {
+      xLabels: Array.from({ length: 50 }, (_, i) => `X${i}`),
+      yLabels: Array.from({ length: 50 }, (_, i) => `Y${i}`),
+      width: 500,
+      height: 500
+    })
+    let themeColor = '#111111'
+    const getComputedStyleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () =>
+        ({
+          getPropertyValue: (name: string) =>
+            name === '--tiger-surface-muted' ? ` ${themeColor} ` : ''
+        }) as unknown as CSSStyleDeclaration
+    )
+    const fills: string[] = []
+    const ctx = {
+      fillStyle: '',
+      globalAlpha: 1,
+      textAlign: '',
+      textBaseline: '',
+      font: '',
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(),
+      fill() {
+        fills.push(this.fillStyle)
+      },
+      fillRect: vi.fn(),
+      fillText: vi.fn()
+    }
+
+    try {
+      paintHeatmapCanvas(ctx as unknown as CanvasRenderingContext2D, layout.cells, {
+        width: 500,
+        height: 500,
+        cellRadius: 2,
+        activeIndex: null
+      })
+      expect(getComputedStyleSpy).toHaveBeenCalledTimes(1)
+      expect(fills.filter((color) => color === themeColor)).toHaveLength(2499)
+
+      themeColor = '#222222'
+      getComputedStyleSpy.mockClear()
+      fills.length = 0
+      paintHeatmapCanvas(ctx as unknown as CanvasRenderingContext2D, layout.cells, {
+        width: 500,
+        height: 500,
+        cellRadius: 2,
+        activeIndex: 0
+      })
+      expect(getComputedStyleSpy).toHaveBeenCalledTimes(1)
+      expect(fills.filter((color) => color === themeColor)).toHaveLength(2499)
+
+      getComputedStyleSpy.mockClear()
+      paintHeatmapCanvas(ctx as unknown as CanvasRenderingContext2D, layout.cells, {
+        width: 500,
+        height: 500,
+        cellRadius: 2,
+        showValues: true,
+        valueFormatter: (value) => `${value}%`
+      })
+      expect(getComputedStyleSpy).toHaveBeenCalledTimes(2499)
+    } finally {
+      getComputedStyleSpy.mockRestore()
+    }
   })
 })

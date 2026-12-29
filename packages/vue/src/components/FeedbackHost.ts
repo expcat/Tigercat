@@ -2,9 +2,11 @@ import { defineComponent, h, inject, onBeforeUnmount, shallowRef, type Injection
 import {
   activateFeedbackScope,
   createFeedbackScope,
+  destroyAllConfirmModals,
   dismissConfirmModal,
   isBrowser,
   settleConfirmModalOk,
+  type DismissActionEvent,
   type ImperativeModalRecord,
   type MessagePosition,
   type NotificationPosition
@@ -47,7 +49,7 @@ function renderImperativeModal(
       cancelText: modal.cancelText,
       'data-tiger-confirm-kind': modal.kind,
       onOk: (event: unknown) => {
-        const result = modal.onOk?.(event as never)
+        const result = modal.onOk?.(event as DismissActionEvent)
         modal.okResult = result
         return result
       },
@@ -86,10 +88,17 @@ export const FeedbackHost = defineComponent({
       modals.value = scope.modals.getSnapshot()
     })
     onBeforeUnmount(() => {
-      deactivate?.()
+      // Unsubscribe first so clearing the modal queue cannot schedule a render
+      // on an unmounting host. Reject this scope's confirmations before removing
+      // it from the activation stack; reject handlers run in microtasks and see
+      // the already-deactivated stack.
       stopMessages()
       stopNotifications()
       stopModals()
+      destroyAllConfirmModals(scope)
+      deactivate?.()
+      scope.messages.clear()
+      scope.notifications.clear()
     })
 
     return () => {

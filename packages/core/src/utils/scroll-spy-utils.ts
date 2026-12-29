@@ -16,8 +16,8 @@ import {
 import { overlayZIndexClass } from './floating'
 import { typedKeyId } from './focus-utils'
 import { isBrowser } from './env'
+import { getAccessibleWindowDocument, isWindowOfAnyRealm } from './node-realm'
 import { resolveScrollRoot } from './scroll-root'
-import { createSectionScrollModel } from './section-scroll-utils'
 
 export interface FlatScrollSpyItem extends ScrollSpyItem {
   depth: number
@@ -178,20 +178,19 @@ export function scrollToScrollSpyItem(
   scrollToAnchor(item.href, container, targetOffset)
 }
 
-export function resolveScrollSpySectionModel(options: {
-  activeHref?: string
-  container?: ScrollRootInput
-  from?: Element | null
-  reducedMotion?: boolean
-}) {
-  return createSectionScrollModel(options)
-}
-
 function scrollSpySectionOrigin(
   items: ScrollSpyItem[] | undefined,
   host?: Element | null
 ): Element | null {
   if (isBrowser()) {
+    const docs: Array<Document | null> = [host?.ownerDocument ?? null]
+    for (const doc of docs) {
+      if (!doc) continue
+      for (const item of getEnabledScrollSpyItems(items)) {
+        const target = getAnchorTargetElement(item.href, doc)
+        if (target) return target
+      }
+    }
     for (const item of getEnabledScrollSpyItems(items)) {
       const target = getAnchorTargetElement(item.href)
       if (target) return target
@@ -209,14 +208,21 @@ export function resolveScrollSpyContainer(
   // omitted container is that scroller, not the window behind the nav.
   const origin = input === undefined ? scrollSpySectionOrigin(items, from) : from
   const root = resolveScrollRoot(input, { from: origin })
-  if (!root.target || root.isWindow) return isBrowser() ? window : (null as unknown as Window)
+  if (!root.target || root.isWindow) {
+    if (root.isWindow && root.target) return root.target as Window
+    return isBrowser() ? window : (null as unknown as Window)
+  }
   return root.target as HTMLElement
 }
 
-export function shouldActivateScrollSpyClick(item: ScrollSpyItem, event: AnchorClickLike): boolean {
+export function shouldActivateScrollSpyClick(
+  item: ScrollSpyItem,
+  event: AnchorClickLike,
+  doc?: Document | null
+): boolean {
   if (item.disabled || !item.href) return false
   return shouldHandleAnchorClick(event, {
-    hasTargetElement: Boolean(getAnchorTargetElement(item.href))
+    hasTargetElement: Boolean(getAnchorTargetElement(item.href, doc))
   })
 }
 
@@ -226,7 +232,11 @@ export function activateScrollSpyClick(
   offset: number
 ): void {
   scrollToScrollSpyItem(item, container, offset)
-  replaceAnchorHash(item.href)
+  const doc =
+    (container as Element).nodeType === 1
+      ? (container as HTMLElement).ownerDocument
+      : (getAccessibleWindowDocument(container as Window) ?? undefined)
+  replaceAnchorHash(item.href, doc)
 }
 
 export function createScrollSpyObserver(
@@ -245,12 +255,17 @@ export function createScrollSpyObserver(
   }
   const offset = resolveScrollSpyOffset(options.targetOffset, options.offsetTop)
   const container = resolveScrollSpyContainer(options.container, options.from, items)
-  const root = container === window ? null : (container as Element)
+  const isWindow = isWindowOfAnyRealm(container)
+  const root = isWindow ? null : (container as Element)
+  const rootWindow = isWindow
+    ? (container as Window)
+    : ((container as Element).ownerDocument?.defaultView ?? null)
 
   return createAnchorObserver(hrefs, {
     offsetTop: offset,
     bounds: options.bounds ?? 5,
     root,
+    rootWindow,
     holdUntilScroll: options.holdUntilScroll ?? true,
     onChange: (href) => {
       const item = itemByHref.get(href)

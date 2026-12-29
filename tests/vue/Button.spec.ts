@@ -53,17 +53,13 @@ describe('Button', () => {
       slots: { default: 'Reset' }
     })
     expect(second.container.querySelector('button')).toHaveAttribute('type', 'reset')
-  })
+    second.unmount()
 
-  it('honors native type when type is omitted', () => {
-    const { container, rerender } = render(Button, {
-      props: { type: 'submit' },
-      slots: { default: 'Submit' }
+    const third = render(Button, {
+      slots: { default: 'Default' }
     })
-    expect(container.querySelector('button')).toHaveAttribute('type', 'submit')
-
-    rerender({ type: 'reset', type: 'submit' })
-    expect(container.querySelector('button')).toHaveAttribute('type', 'submit')
+    expect(third.container.querySelector('button')).toHaveAttribute('type', 'button')
+    third.unmount()
   })
 
   it('renders an unknown variant without throwing', () => {
@@ -189,7 +185,7 @@ describe('Button', () => {
   })
 
   it('does not activate via keyboard when loading', async () => {
-    const user = userEvent.setup()
+    const _user = userEvent.setup()
     const onClick = vi.fn()
 
     render(Button, {

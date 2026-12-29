@@ -320,38 +320,44 @@ describe('ImageAnnotation', () => {
     expect(onSelect).toHaveBeenLastCalledWith(null)
   })
 
-  it('draws a freehand stroke that follows the pointer and stays open', async () => {
+  it('keeps the last queued freehand move before the release point', async () => {
     const onChange = vi.fn()
     const { getByRole, getByLabelText, container } = await renderLoadedAnnotation(
       <ImageAnnotation src="/scene.jpg" onChange={onChange} />
     )
     fireEvent.click(getByRole('button', { name: 'Freehand' }))
     const canvas = getByLabelText(/Image annotation canvas/)
-    drawBox(canvas, { x: 80, y: 60 }, { x: 240, y: 180 })
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    try {
+      fireEvent.pointerDown(canvas, { clientX: 80, clientY: 60, button: 0, pointerId: 1 })
+      fireEvent.pointerMove(document, { clientX: 160, clientY: 120, pointerId: 1 })
+      fireEvent.pointerMove(document, { clientX: 240, clientY: 60, pointerId: 1 })
+      expect(vi.getTimerCount()).toBe(1)
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.pointerUp(document, { clientX: 240, clientY: 180, pointerId: 1 })
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
 
+    expect(onChange).toHaveBeenCalledTimes(1)
     const annotations = onChange.mock.calls.at(-1)?.[0] as CoreImageAnnotation[]
     const stroke = annotations[0]
-    expect(stroke.type).toBe('freehand')
-    if (stroke.type !== 'freehand') return
-    expect(stroke.points[0].x).toBeCloseTo(0.1)
-    expect(stroke.points[0].y).toBeCloseTo(0.1)
-    const end = stroke.points[stroke.points.length - 1]
-    expect(end.x).toBeCloseTo(0.3)
-    expect(end.y).toBeCloseTo(0.3)
-    expect(
-      stroke.points.every((point, index) => index === 0 || point.x >= stroke.points[index - 1].x)
-    ).toBe(true)
+    expect(stroke).toMatchObject({
+      type: 'freehand',
+      points: [
+        { x: 0.1, y: 0.1 },
+        { x: 0.3, y: 0.1 },
+        { x: 0.3, y: 0.3 }
+      ]
+    })
+    expect(onChange).toHaveBeenLastCalledWith(annotations, { type: 'add', annotation: stroke })
 
     const ink = [
       ...container.querySelectorAll('[data-tiger-annotation-shape="freehand"] path')
     ].find((node) => node.getAttribute('stroke') !== 'transparent')
     expect(ink).toHaveAttribute('fill', 'none')
-    const numbers = (ink?.getAttribute('d') ?? '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? []
-    expect(numbers[0]).toBeCloseTo(80)
-    expect(numbers[1]).toBeCloseTo(60)
-    expect(numbers.at(-2)).toBeCloseTo(240)
-    expect(numbers.at(-1)).toBeCloseTo(180)
-    expect(ink?.getAttribute('d')).not.toContain('Z')
+    expect(ink).toHaveAttribute('d', 'M 80 60 L 240 60 L 240 180')
     expect(canvas).toHaveAttribute('preserveAspectRatio', 'none')
     expect(canvas.getAttribute('viewBox')).toBe('0 0 800 600')
     expect(canvas.parentElement).toHaveAttribute('data-tiger-annotation-frame')
@@ -379,6 +385,9 @@ describe('ImageAnnotation', () => {
 
       expect(getByLabelText(/Floor plan/)).toBeInTheDocument()
       expect(container.querySelector('img')).toHaveAttribute('aria-hidden', 'true')
+      const img = container.querySelector('img')
+      expect(img?.getAttribute('crossorigin')).toBe('anonymous')
+      expect(img?.crossOrigin).toBe('anonymous')
     })
 
     it('disables tools and delete when disabled', async () => {
@@ -523,18 +532,105 @@ describe('ImageAnnotation', () => {
       )
     })
 
-    it('discards a freehand draft on Escape', async () => {
-      const onChange = vi.fn()
-      const { getByRole, getByLabelText } = await renderLoadedAnnotation(
-        <ImageAnnotation src="/scene.jpg" onChange={onChange} />
-      )
-      fireEvent.click(getByRole('button', { name: 'Freehand' }))
-      const canvas = getByLabelText(/Image annotation canvas/)
-      fireEvent.pointerDown(canvas, { clientX: 80, clientY: 60, button: 0, pointerId: 1 })
-      fireEvent.pointerMove(document, { clientX: 240, clientY: 180, pointerId: 1 })
-      fireEvent.keyDown(canvas, { key: 'Escape' })
-      fireEvent.pointerUp(document, { clientX: 240, clientY: 180, pointerId: 1 })
-      expect(onChange).not.toHaveBeenCalled()
+    it.each(['Escape', 'pointercancel'])(
+      'discards a queued freehand move on %s',
+      async (cancel) => {
+        const onChange = vi.fn()
+        const { getByRole, getByLabelText } = await renderLoadedAnnotation(
+          <ImageAnnotation src="/scene.jpg" onChange={onChange} />
+        )
+        fireEvent.click(getByRole('button', { name: 'Freehand' }))
+        const canvas = getByLabelText(/Image annotation canvas/)
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+        try {
+          fireEvent.pointerDown(canvas, { clientX: 80, clientY: 60, button: 0, pointerId: 1 })
+          fireEvent.pointerMove(document, { clientX: 240, clientY: 60, pointerId: 1 })
+          expect(vi.getTimerCount()).toBe(1)
+          if (cancel === 'Escape') {
+            fireEvent.keyDown(canvas, { key: 'Escape' })
+          } else {
+            fireEvent.pointerCancel(document, { clientX: 240, clientY: 60, pointerId: 1 })
+          }
+          fireEvent.pointerUp(document, { clientX: 240, clientY: 180, pointerId: 1 })
+          expect(vi.getTimerCount()).toBe(0)
+          expect(onChange).not.toHaveBeenCalled()
+        } finally {
+          vi.useRealTimers()
+        }
+      }
+    )
+
+    it('renders 100 annotations without calling findIndex on the value array', async () => {
+      const annotations: CoreImageAnnotation[] = Array.from({ length: 100 }, (_, i) => ({
+        id: 'item-' + i,
+        type: 'rectangle',
+        x: 0.01 * i,
+        y: 0.1,
+        width: 0.005,
+        height: 0.05,
+        label: 'Label ' + i
+      }))
+      const findIndexSpy = vi.spyOn(annotations, 'findIndex')
+      try {
+        const { getByRole, getAllByRole, rerender } = await renderLoadedAnnotation(
+          <ImageAnnotation src="/scene.jpg" value={annotations} />
+        )
+        expect(getAllByRole('option')).toHaveLength(100)
+        expect(findIndexSpy).not.toHaveBeenCalled()
+
+        const next = annotations.map((item) => ({ ...item }))
+        const nextFindIndexSpy = vi.spyOn(next, 'findIndex')
+        try {
+          rerender(<ImageAnnotation src="/scene.jpg" value={next} showLabels={false} />)
+          expect(getAllByRole('option')).toHaveLength(100)
+          expect(nextFindIndexSpy).not.toHaveBeenCalled()
+        } finally {
+          nextFindIndexSpy.mockRestore()
+        }
+
+        const listbox = getByRole('listbox')
+        listbox.focus()
+        fireEvent.keyDown(listbox, { key: 'ArrowRight' })
+        expect(document.activeElement).toHaveAccessibleName('Label 0, Rectangle annotation')
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+        expect(document.activeElement).toHaveAccessibleName('Label 1, Rectangle annotation')
+
+        // In-place mutations on the same array reference must stay visible.
+        const swapped = annotations.slice(2)
+        swapped.unshift(annotations[1], annotations[0])
+        annotations.splice(0, annotations.length, ...swapped)
+        rerender(<ImageAnnotation src="/scene.jpg" value={annotations} alt="v2" />)
+        expect(findIndexSpy).not.toHaveBeenCalled()
+        const afterSwap = getAllByRole('option')
+        expect(afterSwap[0]).toHaveAccessibleName('Label 1, Rectangle annotation')
+        expect(afterSwap[1]).toHaveAccessibleName('Label 0, Rectangle annotation')
+        fireEvent.keyDown(afterSwap[0], { key: 'ArrowRight' })
+        expect(document.activeElement).toBe(afterSwap[1])
+
+        listbox.focus()
+        fireEvent.keyDown(listbox, { key: 'ArrowRight' })
+        expect(document.activeElement).toBe(afterSwap[0])
+
+        // Exclude the canvas keydown handler's single active-id lookup from render counts.
+        findIndexSpy.mockClear()
+        const extra: CoreImageAnnotation = {
+          id: 'item-100',
+          type: 'rectangle',
+          x: 0.2,
+          y: 0.2,
+          width: 0.005,
+          height: 0.05,
+          label: 'Label 100'
+        }
+        annotations.push(extra)
+        rerender(<ImageAnnotation src="/scene.jpg" value={annotations} alt="v3" />)
+        expect(findIndexSpy).not.toHaveBeenCalled()
+        const afterPush = getAllByRole('option')
+        fireEvent.keyDown(afterPush[afterPush.length - 1], { key: 'ArrowRight' })
+        expect(document.activeElement).toBe(afterPush[0])
+      } finally {
+        findIndexSpy.mockRestore()
+      }
     })
   })
 })

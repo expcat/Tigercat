@@ -60,7 +60,9 @@ import {
   type ImageAnnotationTool,
   type TigerLocale
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { useTigerConfig } from './tiger-config'
+import { isElementOfAnyRealm } from '../utils/node-realm'
 
 export interface VueImageAnnotationProps {
   locale?: Partial<TigerLocale>
@@ -331,24 +333,27 @@ export const ImageAnnotation = defineComponent({
           frames.push(payload)
         },
         onEnd: (payload) => {
-          frames.cancel()
-          if (drawFrames === frames) drawFrames = null
           const current = drawing.value
+          const canFinish =
+            current !== null &&
+            !payload.cancelled &&
+            canEdit.value &&
+            current.tool === resolvedTool.value
+          if (canFinish && current.tool === 'freehand') frames.flush()
+          else frames.cancel()
+
+          if (drawFrames === frames) drawFrames = null
+          const finalDrawing = drawing.value
           drawing.value = null
           dragSession = null
-          if (
-            !current ||
-            payload.cancelled ||
-            !canEdit.value ||
-            current.tool !== resolvedTool.value
-          ) {
+          if (!canFinish || !finalDrawing) {
             draft.value = null
             return
           }
           const annotation = finishImageAnnotationDraw(
-            current,
+            finalDrawing,
             getPointFromEvent(payload.currentX, payload.currentY),
-            nextId(current.tool),
+            nextId(finalDrawing.tool),
             props.minSize
           )
           draft.value = null
@@ -399,7 +404,7 @@ export const ImageAnnotation = defineComponent({
     }
 
     const isCanvasTarget = (target: EventTarget | null): boolean => {
-      if (!(target instanceof Element)) return false
+      if (!isElementOfAnyRealm(target)) return false
       if (target.closest('button')) return false
       return Boolean(target.closest('[data-tiger-annotation-stage]'))
     }
@@ -422,7 +427,7 @@ export const ImageAnnotation = defineComponent({
         annotations.value.length > 0
       ) {
         const target = event.target
-        if (target instanceof Element && target.closest('[role="option"]')) return
+        if (isElementOfAnyRealm(target) && target.closest('[role="option"]')) return
         event.preventDefault()
         const selected = annotations.value.findIndex(
           (annotation) => annotation.id === activeSelectedId.value
@@ -455,10 +460,14 @@ export const ImageAnnotation = defineComponent({
       if (next < props.tools.length) setActiveTool(props.tools[next])
     }
 
-    const renderAnnotation = (annotation: CoreImageAnnotation, isDraft = false) => {
+    const renderAnnotation = (
+      annotation: CoreImageAnnotation,
+      indexById: Map<string, number>,
+      isDraft = false
+    ) => {
       const selected = !isDraft && annotation.id === activeSelectedId.value
       const paint = getImageAnnotationShapePaint(annotation, selected, props.strokeWidth)
-      const index = annotations.value.findIndex((item) => item.id === annotation.id)
+      const index = indexById.get(annotation.id) ?? -1
       const paintAttrs = {
         stroke: paint.stroke,
         'stroke-width': paint.strokeWidth,
@@ -631,6 +640,10 @@ export const ImageAnnotation = defineComponent({
       )
 
     return () => {
+      const annotationIndexById = new Map<string, number>()
+      annotations.value.forEach((item, index) => {
+        if (!annotationIndexById.has(item.id)) annotationIndexById.set(item.id, index)
+      })
       const forwardedAttrs = Object.fromEntries(
         Object.entries(attrs).filter(([key]) => key !== 'class' && key !== 'style')
       )
@@ -727,6 +740,7 @@ export const ImageAnnotation = defineComponent({
                 [
                   h('img', {
                     src: props.src,
+                    crossorigin: 'anonymous',
                     alt: '',
                     'aria-hidden': 'true',
                     class: imageAnnotationImageClasses,
@@ -756,8 +770,12 @@ export const ImageAnnotation = defineComponent({
                       onDblclick: commitPolygon
                     },
                     [
-                      ...annotations.value.map((annotation) => renderAnnotation(annotation)),
-                      ...(draft.value ? [renderAnnotation(draft.value, true)] : []),
+                      ...annotations.value.map((annotation) =>
+                        renderAnnotation(annotation, annotationIndexById)
+                      ),
+                      ...(draft.value
+                        ? [renderAnnotation(draft.value, annotationIndexById, true)]
+                        : []),
                       ...(props.showLabels
                         ? annotations.value
                             .filter((annotation) => annotation.label)
@@ -794,7 +812,7 @@ export const ImageAnnotation = defineComponent({
         {
           ...forwardedAttrs,
           class: containerClasses.value,
-          style: containerStyle.value,
+          ...styleProp(containerStyle.value),
           onKeydown: (event: KeyboardEvent) => {
             handleKeyDown(event)
             callUnknownEventHandler(forwardedAttrs.onKeydown, event)

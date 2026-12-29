@@ -57,15 +57,6 @@ describe('Carousel', () => {
       )
     })
 
-    it('renders arrows when arrows is true', () => {
-      render(Carousel, {
-        props: { arrows: true },
-        slots: { default: () => slideNodes() }
-      })
-      expect(screen.getByRole('button', { name: 'Previous slide' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Next slide' })).toBeInTheDocument()
-    })
-
     it('localizes chrome from the official zhCN object without naming the landmark', () => {
       render({
         setup() {
@@ -185,6 +176,44 @@ describe('Carousel', () => {
       expect(track.style.transform).toBe('translate3d(0%, 0, 0)')
       expect(track.firstElementChild).toHaveTextContent('B')
     })
+
+    it('cancels the pending backward transition frames on unmount', async () => {
+      const queue = new Map<number, FrameRequestCallback>()
+      let nextId = 1
+      let executed = 0
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((cb: FrameRequestCallback) => {
+          const id = nextId++
+          queue.set(id, (ts: number) => {
+            executed++
+            cb(ts)
+          })
+          return id
+        })
+      )
+      const cancelSpy = vi.fn((id: number) => {
+        queue.delete(id)
+      })
+      vi.stubGlobal('cancelAnimationFrame', cancelSpy)
+
+      const { unmount } = render(Carousel, {
+        props: { defaultCurrentIndex: 1, speed: 500, infinite: false },
+        slots: { default: () => slideNodes() }
+      })
+      expect(queue.size).toBe(0)
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Go to slide 1' }))
+      expect(queue.size).toBe(1)
+
+      unmount()
+      expect(queue.size).toBe(0)
+      expect(cancelSpy).toHaveBeenCalled()
+
+      for (const cb of Array.from(queue.values())) cb(16)
+      expect(executed).toBe(0)
+      expect(queue.size).toBe(0)
+    })
   })
 
   describe('Navigation', () => {
@@ -196,6 +225,7 @@ describe('Carousel', () => {
         slots: { default: () => slideNodes() }
       })
 
+      expect(screen.getByRole('button', { name: 'Previous slide' })).toBeInTheDocument()
       await fireEvent.click(screen.getByRole('button', { name: 'Next slide' }))
       expect(onBeforeChange).toHaveBeenCalledWith(0, 1)
       expect(onChange).toHaveBeenCalledWith(1, 0)
@@ -344,6 +374,80 @@ describe('Carousel', () => {
       expect(onChange).toHaveBeenCalledWith(1, 0)
     })
 
+    it('stops autoplay rAF without a next target and resumes after expanding or leaving the last page', async () => {
+      const onChange = vi.fn()
+      const raf = vi.mocked(requestAnimationFrame)
+      let count = 1
+      const { rerender } = render(Carousel, {
+        props: {
+          autoplay: true,
+          autoplaySpeed: 300,
+          infinite: false,
+          defaultCurrentIndex: 0,
+          onChange
+        },
+        slots: { default: () => slideNodes().slice(0, count) }
+      })
+      // Pause control visibility still follows autoplayEnabled, not canAdvance.
+      expect(screen.getByRole('button', { name: 'Pause autoplay' })).toBeInTheDocument()
+      vi.advanceTimersByTime(1200)
+      expect(raf).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+
+      count = 3
+      await rerender({ infinite: true })
+      expect(raf).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(299)
+      expect(onChange).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(40)
+      expect(onChange).toHaveBeenCalledTimes(1)
+
+      onChange.mockClear()
+      raf.mockClear()
+      await rerender({ infinite: false, defaultCurrentIndex: 2, currentIndex: 2 })
+      expect(raf).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(raf).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+
+      await rerender({ currentIndex: 0 })
+      expect(raf).toHaveBeenCalled()
+      vi.advanceTimersByTime(350)
+      expect(onChange).toHaveBeenCalledWith(1, 0)
+    })
+
+    it('respects controlled index boundaries when deciding whether autoplay can advance', async () => {
+      const onBeforeChange = vi.fn()
+      const onChange = vi.fn()
+      const raf = vi.mocked(requestAnimationFrame)
+      const { container, rerender } = render(Carousel, {
+        props: {
+          autoplay: true,
+          autoplaySpeed: 200,
+          currentIndex: 2,
+          infinite: false,
+          onBeforeChange,
+          onChange
+        },
+        slots: { default: () => slideNodes() }
+      })
+      vi.advanceTimersByTime(1000)
+      expect(raf).not.toHaveBeenCalled()
+      expect(onBeforeChange).not.toHaveBeenCalled()
+      expect(onChange).not.toHaveBeenCalled()
+      expect(container.querySelector('[data-tiger-carousel-slide="active"]')).toHaveTextContent(
+        'Slide 3'
+      )
+
+      await rerender({ currentIndex: 0, infinite: true })
+      vi.advanceTimersByTime(650)
+      expect(onBeforeChange).toHaveBeenCalledWith(0, 1)
+      expect(onChange).toHaveBeenCalledTimes(3)
+      expect(container.querySelector('[data-tiger-carousel-slide="active"]')).toHaveTextContent(
+        'Slide 1'
+      )
+    })
+
     it('keeps autoplay paused when hover and focus overlap', async () => {
       const onChange = vi.fn()
       const { container } = render(Carousel, {
@@ -363,9 +467,88 @@ describe('Carousel', () => {
       vi.advanceTimersByTime(2000)
       expect(onChange).not.toHaveBeenCalled()
     })
+
+    it('does not keep stale hover or focus pause when options are re-enabled after leaving', async () => {
+      const onChange = vi.fn()
+      const { container, rerender } = render(Carousel, {
+        props: {
+          autoplay: true,
+          autoplaySpeed: 1000,
+          pauseOnHover: true,
+          pauseOnFocus: true,
+          onChange
+        },
+        slots: { default: () => slideNodes() }
+      })
+      const root = container.querySelector('[data-tiger-carousel]') as HTMLElement
+      const btn = screen.getByRole('button', { name: 'Slide 1 action' })
+
+      await fireEvent.mouseEnter(root)
+      await rerender({ pauseOnHover: false })
+      await fireEvent.mouseLeave(root)
+      await rerender({ pauseOnHover: true })
+      vi.advanceTimersByTime(1100)
+      expect(onChange).toHaveBeenCalledWith(1, 0)
+
+      await fireEvent.focusIn(btn)
+      await rerender({ pauseOnFocus: false })
+      await fireEvent.focusOut(root, { relatedTarget: document.body })
+      await rerender({ pauseOnFocus: true })
+      vi.advanceTimersByTime(1100)
+      expect(onChange).toHaveBeenCalledWith(2, 1)
+
+      onChange.mockClear()
+      await rerender({ pauseOnHover: false, pauseOnFocus: false })
+      await fireEvent.mouseEnter(root)
+      await rerender({ pauseOnHover: true })
+      vi.advanceTimersByTime(1100)
+      expect(onChange).not.toHaveBeenCalled()
+    })
   })
 
   describe('Fade', () => {
+    it('navigates backward without instant state or window plan frames', async () => {
+      const queue = new Map<number, FrameRequestCallback>()
+      let nextId = 1
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        vi.fn((cb: FrameRequestCallback) => {
+          const id = nextId++
+          queue.set(id, cb)
+          return id
+        })
+      )
+      const { container } = render(Carousel, {
+        props: { effect: 'fade', defaultCurrentIndex: 1, speed: 90, infinite: false },
+        slots: { default: () => slideNodes() }
+      })
+      expect(queue.size).toBe(0)
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Go to slide 1' }))
+
+      const track = container.querySelector('[data-tiger-carousel-track]') as HTMLElement
+      const rendered = Array.from(container.querySelectorAll('[data-tiger-carousel-slide]'))
+      expect(screen.getByRole('status')).toHaveTextContent('Slide 1 of 3')
+      expect(track).not.toHaveClass('tiger-carousel-track-instant')
+      expect(rendered.map((node) => node.getAttribute('aria-label'))).toEqual([
+        'Slide 1 of 3',
+        'Slide 2 of 3',
+        'Slide 3 of 3'
+      ])
+      expect(rendered.map((node) => node.getAttribute('data-tiger-carousel-slide'))).toEqual([
+        'active',
+        'inactive',
+        'inactive'
+      ])
+      for (const node of rendered) {
+        expect((node as HTMLElement).style.getPropertyValue('--tiger-carousel-duration')).toBe(
+          '90ms'
+        )
+      }
+      expect(queue.size).toBe(0)
+      expect(vi.mocked(requestAnimationFrame)).not.toHaveBeenCalled()
+    })
+
     it('sizes the track from the current slide rather than the first', () => {
       const { container } = render(Carousel, {
         props: { effect: 'fade', arrows: true, defaultCurrentIndex: 1 },

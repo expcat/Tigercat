@@ -28,6 +28,7 @@ import {
   resolveFileOpen,
   buildFileBreadcrumb,
   applyFileManagerReorder,
+  navigateToFolder,
   clampFileManagerFocusIndex,
   resolveFileManagerItemKeydown,
   resolveFileItemExtension,
@@ -185,7 +186,12 @@ export const FileManager: React.FC<FileManagerProps> = ({
       if (fromIndex < 0 || toIndex < 0) return
       const result = applyFileManagerReorder(tree, path, fromIndex, toIndex, model.processedItems)
       if (!result) return
-      onReorder?.(result.layer, fromIndex, toIndex)
+      const source = navigateToFolder(tree, path)
+      const sourceFrom = source.findIndex(
+        (item) => item.key === model.processedItems[fromIndex].key
+      )
+      const sourceTo = source.findIndex((item) => item.key === model.processedItems[toIndex].key)
+      onReorder?.(result.layer, sourceFrom, sourceTo)
       onFilesChange?.(result.files)
     }
   })
@@ -361,8 +367,8 @@ export const FileManager: React.FC<FileManagerProps> = ({
 
   const fileWindow = useMemo(() => {
     if (viewMode === 'grid') {
-      return measureRef.current.windowFor(
-        model.processedItems.map((item) => item.key),
+      return measureRef.current.windowForItems(
+        model.processedItems,
         scrollTop,
         viewport,
         gridColumns
@@ -394,14 +400,16 @@ export const FileManager: React.FC<FileManagerProps> = ({
     const rowHeights = new Map<number, number>()
     let rowGap = 0
     let changed = false
-    host.querySelectorAll<HTMLElement>('[data-option-index]').forEach((node) => {
+    const nodes = host.querySelectorAll<HTMLElement>('[data-option-index]')
+    const firstParent = nodes[0]?.parentElement
+    if (firstParent) {
+      rowGap = Number.parseFloat(getComputedStyle(firstParent).rowGap) || 0
+    }
+    nodes.forEach((node) => {
       const index = Number(node.dataset.optionIndex)
       const row = Math.floor(index / columns)
       const height = node.getBoundingClientRect().height
       rowHeights.set(row, Math.max(rowHeights.get(row) ?? 0, height))
-      if (node.parentElement) {
-        rowGap = Number.parseFloat(getComputedStyle(node.parentElement).rowGap) || 0
-      }
     })
     rowHeights.forEach((height, row) => {
       const next = height + rowGap
@@ -563,11 +571,11 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <div
                 className={viewMode === 'grid' ? 'grid gap-2' : undefined}
                 style={{ ...gridStyle, transform: `translateY(${fileWindow.offsetTop}px)` }}>
-                {visibleItems.map((item) => renderFileOption(item))}
+                {visibleItems.map((item, localIndex) => renderFileOption(item, localIndex))}
               </div>
             </div>
           ) : (
-            visibleItems.map((item) => renderFileOption(item))
+            visibleItems.map((item, localIndex) => renderFileOption(item, localIndex))
           )}
         </div>
       ) : (
@@ -586,8 +594,10 @@ export const FileManager: React.FC<FileManagerProps> = ({
     </div>
   )
 
-  function renderFileOption(item: FileItem) {
-    const index = model.processedItems.indexOf(item)
+  function renderFileOption(item: FileItem, localIndex: number) {
+    // Window slices processedItems, so start + localIndex is its index (0-based when non-virtual).
+    // Same-folder keys are unique, so siblings never share an item reference.
+    const index = fileWindow.start + localIndex
     const isSelected = model.selectedSet.has(item.key)
     const itemClass = getFileItemClasses(viewMode, isSelected, Boolean(item.disabled))
     const canDrag = model.canReorder && !item.disabled

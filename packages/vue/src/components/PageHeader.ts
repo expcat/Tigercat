@@ -28,8 +28,10 @@ import {
   type TigerLocalePageHeader
 } from '@expcat/tigercat-core'
 import { chevronLeftSolidIcon20PathD } from '@expcat/tigercat-core/icons/picker'
+import { styleProp } from '../utils/style-prop'
 import { Button } from './Button'
 import { Link } from './Link'
+import { isMouseEventOfAnyRealm } from '../utils/event-realm'
 import { useTigerConfig } from './tiger-config'
 
 export interface VuePageHeaderProps {
@@ -144,7 +146,7 @@ export const PageHeader = defineComponent({
     /**
      * Emitted when the default back control is activated
      */
-    back: (event: MouseEvent) => event instanceof MouseEvent
+    back: (event: MouseEvent) => isMouseEventOfAnyRealm(event)
   },
   setup(props, { slots, emit, attrs }) {
     const instance = getCurrentInstance()
@@ -281,7 +283,7 @@ export const PageHeader = defineComponent({
             getPageHeaderRootClasses(props.className),
             coerceClassValue(attrsRecord.class)
           ),
-          style: mergeStyleValues(attrsRecord.style, props.style),
+          ...styleProp(mergeStyleValues(attrsRecord.style, props.style)),
           'data-page-header': '',
           ...(hasTitle ? { 'aria-labelledby': titleId } : {})
         },

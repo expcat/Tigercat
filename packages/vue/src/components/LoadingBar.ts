@@ -1,4 +1,14 @@
-import { createApp, defineComponent, h, onBeforeUnmount, shallowRef, type App } from 'vue'
+import {
+  computed,
+  createApp,
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  provide,
+  shallowRef,
+  type App,
+  type PropType
+} from 'vue'
 import {
   createImperativeHost,
   createLoadingBarController,
@@ -7,9 +17,12 @@ import {
   readDocumentOwnerLocale,
   type LoadingBarApi,
   type LoadingBarOptions,
-  type LoadingBarRuntimeState
+  type LoadingBarRuntimeState,
+  type TigerConfig,
+  type TigerLocale
 } from '@expcat/tigercat-core'
 import { LoadingBarContainer } from './LoadingBarContainer'
+import { TigerConfigKey } from './tiger-config'
 
 export { LoadingBarContainer } from './LoadingBarContainer'
 export type { VueLoadingBarContainerProps } from './LoadingBarContainer'
@@ -30,7 +43,7 @@ function getController(): ReturnType<typeof createLoadingBarController> {
 
 const host = createImperativeHost<App<Element>>({
   mount(element) {
-    const app = createApp(LoadingBarHost)
+    const app = createApp(LoadingBarHost, { hostElement: element })
     app.mount(element)
     return app
   },
@@ -39,18 +52,40 @@ const host = createImperativeHost<App<Element>>({
   }
 })
 
+function readHostLocale(hostElement: HTMLElement): Partial<TigerLocale> | undefined {
+  const doc = hostElement.ownerDocument
+  if (doc !== document) {
+    const targetLocale = readDocumentOwnerLocale(doc.documentElement)
+    if (targetLocale) return targetLocale
+  }
+  return readDocumentOwnerLocale()
+}
+
 const LoadingBarHost = /* @__PURE__ */ defineComponent({
   name: 'TigerLoadingBarHost',
-  setup() {
+  props: {
+    hostElement: {
+      type: Object as PropType<HTMLElement>,
+      required: true
+    }
+  },
+  setup(props) {
     const state = shallowRef<LoadingBarRuntimeState>(getController().getState())
+    const locale = shallowRef(readHostLocale(props.hostElement))
     const stop = getController().subscribe(() => {
       state.value = getController().getState()
+      locale.value = readHostLocale(props.hostElement)
     })
     onBeforeUnmount(stop)
 
+    provide(
+      TigerConfigKey,
+      computed(() => ({ locale: locale.value }) as TigerConfig)
+    )
+
     return () => {
       const current = state.value
-      const notice = getLoadingBarNoticeText(current.notice, readDocumentOwnerLocale() ?? undefined)
+      const notice = getLoadingBarNoticeText(current.notice, locale.value)
       if (!current.visible) {
         return notice ? h('span', { class: 'sr-only', role: 'status' }, notice) : null
       }
@@ -70,9 +105,11 @@ const LoadingBarHost = /* @__PURE__ */ defineComponent({
   }
 })
 
-function syncHost(container?: string | HTMLElement): void {
+function syncHost(container?: string | HTMLElement, preserveExisting = false): void {
   if (!isBrowser()) return
-  if (!getController().getState().visible) return
+  const state = getController().getState()
+  if (!state.visible && !state.notice) return
+  if (preserveExisting && host.isMounted()) return
   host.ensure(container)
 }
 
@@ -95,16 +132,12 @@ export const LoadingBar: LoadingBarApi = {
   finish(): void {
     if (!isBrowser()) return
     getController().finish()
-    if (getController().getState().visible) {
-      syncHost(getController().getState().container)
-    }
+    syncHost(getController().getState().container, true)
   },
   error(): void {
     if (!isBrowser()) return
     getController().error()
-    if (getController().getState().visible) {
-      syncHost(getController().getState().container)
-    }
+    syncHost(getController().getState().container, true)
   },
   clear(): void {
     if (!isBrowser()) return

@@ -6,6 +6,8 @@ import {
   ref,
   watch,
   h,
+  mergeProps,
+  normalizeStyle,
   PropType,
   type ComputedRef,
   cloneVNode,
@@ -37,6 +39,8 @@ import {
   type FormErrorDisplayMode,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
+import { FORM_ITEM_RAW_VALUE_INJECTION_KEY } from '../internal/form-item-raw-value'
 import { FormContextKey, type FormContext } from './Form'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 export { FORM_ITEM_CONTROL_INJECTION_KEY } from './FormItemContext'
@@ -47,10 +51,18 @@ const FormItemControlHost = defineComponent({
     control: {
       type: Object as PropType<VueFormItemControlContext>,
       required: true
+    },
+    getRawValue: {
+      type: Function as PropType<() => unknown>,
+      required: true
     }
   },
   setup(props, { slots }) {
     provide(FORM_ITEM_CONTROL_INJECTION_KEY, props.control)
+    provide(
+      FORM_ITEM_RAW_VALUE_INJECTION_KEY,
+      computed(() => props.getRawValue())
+    )
     return () => slots.default?.()
   }
 })
@@ -73,6 +85,7 @@ export interface VueFormItemProps {
 
 export const FormItem = defineComponent({
   name: 'TigerFormItem',
+  inheritAttrs: false,
   props: {
     name: {
       type: String
@@ -280,6 +293,9 @@ export const FormItem = defineComponent({
       if (!props.name) return undefined
       return formContext.value?.getFieldValue(props.name) ?? ''
     })
+    const rawFieldValue = computed(() =>
+      props.name ? formContext.value?.getFieldValue(props.name) : undefined
+    )
     const effectiveFieldId = computed(() => fieldId)
 
     const controlContext: VueFormItemControlContext = {
@@ -389,7 +405,7 @@ export const FormItem = defineComponent({
             'label',
             {
               class: labelClasses.value,
-              style: labelStyles.value,
+              ...styleProp(labelStyles.value),
               id: labelId,
               for: isGroupControl ? undefined : controlId
             },
@@ -423,7 +439,7 @@ export const FormItem = defineComponent({
             'aria-live': announcement,
             role: announcement === 'assertive' ? 'alert' : 'status',
             class: errorClass,
-            style: popupOpen ? overlay.floatingStyles.value : undefined,
+            ...styleProp(popupOpen ? overlay.floatingStyles.value : undefined),
             'data-positioned': popupOpen ? overlay.positioned.value : undefined
           },
           errorMessage.value
@@ -468,7 +484,10 @@ export const FormItem = defineComponent({
             fieldChildren.length > 0
               ? h(
                   FormItemControlHost,
-                  { control: controlContext },
+                  {
+                    control: controlContext,
+                    getRawValue: () => rawFieldValue.value
+                  },
                   { default: () => fieldChildren }
                 )
               : null,
@@ -491,15 +510,16 @@ export const FormItem = defineComponent({
         ]
       )
 
-      return h(
-        'div',
+      const { style: attrStyle, ...restAttrs } = attrs
+      const rootProps = mergeProps(
         {
           class: formItemClasses.value,
-          style: attrs.style as string | Record<string, string | number> | undefined,
+          ...styleProp(normalizeStyle([attrStyle])),
           'data-tiger-field': props.name || undefined
         },
-        [labelElement, contentElement]
+        restAttrs
       )
+      return h('div', rootProps, [labelElement, contentElement])
     }
   }
 })

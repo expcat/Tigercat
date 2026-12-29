@@ -13,7 +13,7 @@ description: Compact generated Tigercat Basic props reference
 
 `packages/core/src/types/rate.ts` · `RateProps` · 4/12 compact props · [Complete props](#remaining-props-complete-public-api)
 
-Note: `readOnly` 可聚焦、不改值；`disabled` 才出 Tab。半星与方向键跟阅读方向。`valueText` 只替换 `{value}`。需要组名时传 `aria-label`。`size` 是 `sm|md|lg`（`RateSize` = `ComponentSize`）。
+Note: `readOnly` 可聚焦、不改值；`disabled` 才出 Tab。半星与方向键跟阅读方向。变化的评分在 Vue 依次触发 `update:modelValue` 和 `change`。启用 `allowClear` 时再次点选当前非零评分可清零。`valueText` 只替换 `{value}`。需要组名时传 `aria-label`。`size` 是 `sm|md|lg`（`RateSize` = `ComponentSize`）。FormItem 内的 Rate 关联滑块名称 `label`（`aria-labelledby`）、`extra` 描述、`required` 与 `disabled`（`Form disabled` 同样生效），不受是否传 `name` 影响；只有具名 FormItem（带 `name`）内的 Rate 在未传 `value` / `modelValue` 时才读写字段值，无 `name` 时不读写表单模型。
 
 | Prop          | Type      | Default | Notes                                                                        |
 | ------------- | --------- | ------- | ---------------------------------------------------------------------------- |

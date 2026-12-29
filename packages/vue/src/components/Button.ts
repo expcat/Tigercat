@@ -27,6 +27,7 @@ import {
   type ButtonIconPosition,
   type ButtonHtmlType
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { BUTTON_GROUP_INJECTION_KEY, type ButtonGroupContext } from './ButtonGroup'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { useTigerConfig } from './tiger-config'
@@ -178,7 +179,7 @@ export const Button = defineComponent({
           ...domAttrs,
           [TIGER_CHROME_ATTR]: '',
           class: buttonClasses,
-          style: mergedStyle.value,
+          ...styleProp(mergedStyle.value),
           'aria-busy': attrs['aria-busy'] ?? (props.loading ? 'true' : undefined),
           'aria-disabled':
             attrs['aria-disabled'] ?? (props.disabled || props.loading ? 'true' : undefined),

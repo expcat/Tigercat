@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
+  getDropIndex,
   createTaskBoardDragController,
   createDefaultDragSnapshot,
   bindTaskBoardColumnId,
@@ -7,8 +8,7 @@ import {
   type TaskBoardDragSnapshot,
   type TaskBoardDragCallbacks,
   type TaskBoardDragController,
-  type TaskBoardColumn,
-  type TaskBoardCard
+  type TaskBoardColumn
 } from '@expcat/tigercat-core'
 import { installFrameScheduler } from '../utils/frame-scheduler'
 
@@ -94,6 +94,7 @@ function makeTouchEvent(x: number, y: number): TouchEvent {
 
 function makeBoardWithColumns() {
   const board = document.createElement('div')
+  board.setAttribute('data-tiger-task-board', '')
   const todo = document.createElement('div')
   const doing = document.createElement('div')
   todo.setAttribute('data-tiger-taskboard-column', '')
@@ -221,7 +222,7 @@ describe('createTaskBoardDragController', () => {
     it('dragLeave clears drop target when related is outside', () => {
       ctrl.cardDragStart(makeDT(), card0, col0)
       // Simulate entering a column
-      const snap = ctrl.getSnapshot()
+      const _snap = ctrl.getSnapshot()
       // Manually set drop target by calling cardDragOver would require DOM, skip
       // Instead test that dragLeave works with card type
       const parent = document.createElement('div')
@@ -445,6 +446,98 @@ describe('createTaskBoardDragController', () => {
     })
   })
 
+  // ---- Touch drop ownership (D061): only this board's own columns accept a card ----
+
+  describe('touch drop ownership', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+    let cleanup: (() => void)[] = []
+
+    afterEach(() => {
+      cleanup.forEach((fn) => fn())
+      cleanup = []
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+      document.body.innerHTML = ''
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+    })
+
+    function setupOwnBoard() {
+      const frames = installFrameScheduler()
+      const { board, todo, doing } = makeBoardWithColumns()
+      bindTaskBoardColumnId(todo, 'todo')
+      bindTaskBoardColumnId(doing, 'doing')
+      document.body.appendChild(board)
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+      const callbacks = createMockCallbacks({ getBoardEl: () => board })
+      const controller = createTaskBoardDragController(callbacks)
+      controller.init()
+      cleanup.push(() => controller.dispose())
+      return { frames, board, todo, doing, callbacks, controller }
+    }
+
+    function boardColumn(parent: HTMLElement, id: string): HTMLElement {
+      const root = document.createElement('div')
+      root.setAttribute('data-tiger-task-board', '')
+      const col = document.createElement('div')
+      col.setAttribute('data-tiger-taskboard-column', '')
+      bindTaskBoardColumnId(col, id)
+      root.appendChild(col)
+      parent.appendChild(root)
+      return col
+    }
+
+    it('touch drop on a same-id column of another board commits nothing, returning home commits once', () => {
+      const { frames, doing, callbacks, controller } = setupOwnBoard()
+      const foreign = boardColumn(document.body, 'doing')
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(foreign)
+
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+      expect(callbacks.lastSnap.drag).toBeNull()
+
+      elementFromPoint.mockReturnValue(doing)
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledTimes(1)
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledWith('c1', 'todo', 'doing', 1)
+    })
+
+    it('nested board columns and blank points clear the held drop target', () => {
+      const { frames, board, doing, callbacks, controller } = setupOwnBoard()
+      const nested = boardColumn(board, 'doing')
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(nested)
+
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+
+      // An own-column hit sets the target; a later blank point must clear it
+      // before release instead of keeping the stale target.
+      elementFromPoint.mockReturnValue(doing)
+      controller.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBe('doing')
+      elementFromPoint.mockReturnValue(null)
+      controller.cardTouchMove(makeTouchEvent(300, 70))
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+      controller.cardTouchEnd()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+    })
+  })
+
   describe('touch column drag', () => {
     it('moves a touched column by final x position', () => {
       const { board } = makeBoardWithColumns()
@@ -481,6 +574,198 @@ describe('createTaskBoardDragController', () => {
     })
   })
 
+  // ---- Touch cancel and scroll guards (board-level listeners) ----
+
+  describe('touch cancel and scroll guards', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+    let cleanup: (() => void)[] = []
+
+    afterEach(() => {
+      cleanup.forEach((fn) => fn())
+      cleanup = []
+      vi.unstubAllGlobals()
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+    })
+
+    function setupTouchBoard(overrides: Partial<TaskBoardDragCallbacks> = {}) {
+      const frames = installFrameScheduler()
+      const { board, todo, doing } = makeBoardWithColumns()
+      bindTaskBoardColumnId(todo, 'todo')
+      bindTaskBoardColumnId(doing, 'doing')
+      document.body.appendChild(board)
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+      const callbacks = createMockCallbacks({ getBoardEl: () => board, ...overrides })
+      const controller = createTaskBoardDragController(callbacks)
+      controller.init()
+      cleanup.push(() => {
+        controller.dispose()
+        board.remove()
+      })
+      return { frames, board, todo, doing, callbacks, controller }
+    }
+
+    function dispatchBoardTouch(target: HTMLElement, type: string, x = 0, y = 0): TouchEvent {
+      const point = { clientX: x, clientY: y } as unknown as Touch
+      const event = new TouchEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        touches: type === 'touchstart' || type === 'touchmove' ? [point] : [],
+        changedTouches: [point]
+      })
+      target.dispatchEvent(event)
+      return event
+    }
+
+    it('touchcancel ends the gesture without a proposal and the next drag commits its own card', () => {
+      const { frames, todo, doing, callbacks, controller } = setupTouchBoard()
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(todo)
+      cleanup.push(() => elementFromPoint.mockRestore())
+
+      const firstCard = document.createElement('div')
+      todo.appendChild(firstCard)
+      controller.cardTouchStart(makeTouchEvent(10, 10), firstCard, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(callbacks.lastSnap.drag?.id).toBe('c1')
+
+      dispatchBoardTouch(firstCard, 'touchcancel')
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+      expect(callbacks.lastSnap.drag).toBeNull()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+
+      const secondCard = document.createElement('div')
+      doing.appendChild(secondCard)
+      controller.cardTouchStart(makeTouchEvent(150, 70), secondCard, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(60, 30))
+      frames.flush()
+      controller.cardTouchEnd()
+
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledTimes(1)
+      expect(callbacks.applyCardMoveFn).toHaveBeenCalledWith('c4', 'doing', 'todo', 0)
+    })
+
+    it('touchcancel on a column gesture commits nothing and the next column drag commits itself', () => {
+      const { board, callbacks, controller } = setupTouchBoard()
+      const header = document.createElement('div')
+      board.appendChild(header)
+
+      controller.columnTouchStart(makeTouchEvent(10, 10), header, col0)
+      controller.columnTouchMove(makeTouchEvent(175, 10))
+      expect(callbacks.lastSnap.drag?.type).toBe('column')
+
+      dispatchBoardTouch(header, 'touchcancel')
+      expect(callbacks.applyColumnMoveFn).not.toHaveBeenCalled()
+      expect(callbacks.lastSnap.drag).toBeNull()
+
+      controller.columnTouchStart(makeTouchEvent(175, 10), header, cols[1])
+      controller.columnTouchMove(makeTouchEvent(10, 10))
+      controller.columnTouchEnd()
+
+      expect(callbacks.applyColumnMoveFn).toHaveBeenCalledTimes(1)
+      expect(callbacks.applyColumnMoveFn).toHaveBeenCalledWith(1, 0)
+    })
+
+    it('intercepts board touchmove only while the tracker is active and engaged', () => {
+      const { doing, callbacks, controller } = setupTouchBoard()
+      expect(dispatchBoardTouch(doing, 'touchmove', 50, 50).defaultPrevented).toBe(false)
+
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(50, 50), cardEl, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(52, 52))
+      expect(dispatchBoardTouch(doing, 'touchmove', 52, 52).defaultPrevented).toBe(false)
+
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 70).defaultPrevented).toBe(true)
+
+      controller.cardTouchEnd()
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 90).defaultPrevented).toBe(false)
+
+      controller.cardTouchStart(makeTouchEvent(50, 50), cardEl, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      dispatchBoardTouch(cardEl, 'touchcancel')
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 90).defaultPrevented).toBe(false)
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+    })
+
+    it('touchcancel revokes the pending touch frame', () => {
+      const { frames, doing, callbacks, controller } = setupTouchBoard()
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(10, 10), cardEl, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(frames.pendingCount()).toBe(1)
+
+      dispatchBoardTouch(cardEl, 'touchcancel')
+      expect(frames.pendingCount()).toBe(0)
+      frames.flush()
+      expect(callbacks.lastSnap.dropTargetColumnId).toBeNull()
+    })
+
+    it('dispose unbinds the touchcancel and touchmove guards', () => {
+      let emissions = 0
+      const { board, doing, controller } = setupTouchBoard({
+        onStateChange: () => {
+          emissions += 1
+        }
+      })
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(10, 10), cardEl, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      controller.dispose()
+      const settled = emissions
+
+      expect(() => dispatchBoardTouch(cardEl, 'touchcancel')).not.toThrow()
+      expect(dispatchBoardTouch(doing, 'touchmove', 150, 90).defaultPrevented).toBe(false)
+      expect(emissions).toBe(settled)
+      expect(board.isConnected).toBe(true)
+    })
+
+    it('Escape cancels an engaged touch gesture without a proposal', () => {
+      const { doing, callbacks, controller } = setupTouchBoard()
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(10, 10), cardEl, card0, col0)
+      controller.cardTouchMove(makeTouchEvent(150, 70))
+      expect(callbacks.lastSnap.drag?.id).toBe('c1')
+
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      document.dispatchEvent(event)
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(callbacks.lastSnap.drag).toBeNull()
+      expect(callbacks.applyCardMoveFn).not.toHaveBeenCalled()
+    })
+
+    it('a touchcancel after touchend leaves a pending async commit untouched', async () => {
+      let release: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const applyCardMove = vi.fn(() => gate)
+      const { frames, todo, doing, callbacks, controller } = setupTouchBoard({ applyCardMove })
+      const elementFromPoint = vi.spyOn(document, 'elementFromPoint').mockReturnValue(todo)
+      cleanup.push(() => elementFromPoint.mockRestore())
+
+      const cardEl = document.createElement('div')
+      doing.appendChild(cardEl)
+      controller.cardTouchStart(makeTouchEvent(150, 70), cardEl, cols[1].cards[0], cols[1])
+      controller.cardTouchMove(makeTouchEvent(60, 30))
+      frames.flush()
+      controller.cardTouchEnd()
+      expect(applyCardMove).toHaveBeenCalledTimes(1)
+
+      dispatchBoardTouch(cardEl, 'touchcancel')
+      expect(callbacks.lastSnap.drag).not.toBeNull()
+
+      release()
+      await gate
+      expect(callbacks.lastSnap.drag).toBeNull()
+    })
+  })
+
   // ---- setOptions ----
 
   describe('setOptions', () => {
@@ -507,6 +792,110 @@ describe('createTaskBoardDragController', () => {
     it('init and dispose do not throw', () => {
       expect(() => ctrl.init()).not.toThrow()
       expect(() => ctrl.dispose()).not.toThrow()
+    })
+  })
+
+  describe('on-demand card rect reads during dragover', () => {
+    const originalMaxTouchPoints = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints')
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+      if (originalMaxTouchPoints) {
+        Object.defineProperty(navigator, 'maxTouchPoints', originalMaxTouchPoints)
+      }
+    })
+
+    function makeTallColumn(count: number) {
+      const container = document.createElement('div')
+      const cards: HTMLElement[] = []
+      const rects: DOMRect[] = []
+      const readOrder: number[] = []
+      let top = 0
+      for (let i = 0; i < count; i++) {
+        if (i % 7 === 0) {
+          const indicator = document.createElement('div')
+          container.appendChild(indicator)
+        }
+        const el = document.createElement('div')
+        el.setAttribute('data-tiger-taskboard-card', '')
+        const inner = document.createElement('button')
+        el.appendChild(inner)
+        const height = [24, 42, 60, 30][i % 4]
+        const rect = makeRect(0, top, 200, height)
+        top += height
+        rects.push(rect)
+        const index = i
+        vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => {
+          readOrder.push(index)
+          return rect
+        })
+        cards.push(el)
+        container.appendChild(el)
+      }
+      return { container, cards, rects, readOrder }
+    }
+
+    it('HTML5 cardDragOver reads rects in DOM order only until getDropIndex matches', () => {
+      const { container, rects, readOrder } = makeTallColumn(1000)
+      ctrl.cardDragStart(makeDT(), card0, col0)
+
+      const firstMid = rects[0].top + rects[0].height / 2
+      const equalMidY = rects[10].top + rects[10].height / 2
+      const expectedMiddle = getDropIndex(rects[500].top + 1, rects)
+      const cases = [
+        { y: firstMid - 1, reads: 1 },
+        { y: equalMidY, reads: getDropIndex(equalMidY, rects) + 1 },
+        { y: rects[500].top + 1, reads: expectedMiddle + 1 },
+        { y: rects[999].top + rects[999].height, reads: 1000 }
+      ]
+
+      for (const { y, reads } of cases) {
+        readOrder.length = 0
+        ctrl.cardDragOver(y, container, cols[1])
+        expect(cbs.lastSnap.dropIndex).toBe(getDropIndex(y, rects))
+        expect(readOrder).toEqual(Array.from({ length: reads }, (_, i) => i))
+      }
+
+      const empty = document.createElement('div')
+      ctrl.cardDragOver(50, empty, cols[1])
+      expect(cbs.lastSnap.dropIndex).toBe(0)
+    })
+
+    it('touch RAF dragover reads target column card rects on demand', () => {
+      const frames = installFrameScheduler()
+      const board = document.createElement('div')
+      board.setAttribute('data-tiger-task-board', '')
+      const todo = document.createElement('div')
+      todo.setAttribute('data-tiger-taskboard-column', '')
+      bindTaskBoardColumnId(todo, 'todo')
+      const { container: doing, readOrder } = makeTallColumn(1000)
+      doing.setAttribute('data-tiger-taskboard-column', '')
+      bindTaskBoardColumnId(doing, 'doing')
+      board.append(todo, doing)
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 1, configurable: true })
+
+      const rects = Array.from(doing.querySelectorAll('[data-tiger-taskboard-card]')).map((el) =>
+        (el as HTMLElement).getBoundingClientRect()
+      )
+      readOrder.length = 0
+      cbs = createMockCallbacks({ getBoardEl: () => board })
+      ctrl = createTaskBoardDragController(cbs)
+      ctrl.init()
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(doing.querySelector('button'))
+
+      try {
+        ctrl.cardTouchStart(makeTouchEvent(10, 10), document.createElement('div'), card0, col0)
+        const y = rects[500].top + rects[500].height / 2
+        ctrl.cardTouchMove(makeTouchEvent(50, y))
+        frames.flush()
+
+        expect(cbs.lastSnap.dropTargetColumnId).toBe('doing')
+        expect(cbs.lastSnap.dropIndex).toBe(getDropIndex(y, rects))
+        expect(readOrder).toEqual(Array.from({ length: getDropIndex(y, rects) + 1 }, (_, i) => i))
+      } finally {
+        ctrl.dispose()
+      }
     })
   })
 })

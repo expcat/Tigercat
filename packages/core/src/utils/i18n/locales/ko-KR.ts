@@ -922,5 +922,3 @@ export const koKR: TigerLocale = {
     collapse: '접기'
   }
 }
-
-export default koKR

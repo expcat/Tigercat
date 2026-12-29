@@ -3,6 +3,7 @@ import {
   defineComponent,
   h,
   inject,
+  onMounted,
   reactive,
   ref,
   useId,
@@ -56,6 +57,37 @@ import {
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
+
+// Keep the editor's live inputs outside the summary's mount update.
+const CronScheduleSummary = defineComponent({
+  props: {
+    expression: { type: String as PropType<string | null>, default: null },
+    locale: Object as PropType<Partial<TigerLocale>>,
+    labels: { type: Object as PropType<TigerLocaleCronEditor>, required: true }
+  },
+  setup(props) {
+    const mounted = ref(false)
+    onMounted(() => {
+      mounted.value = true
+    })
+
+    return () => {
+      const { expression, locale, labels } = props
+      if (expression === null) return null
+
+      const summary = describeCronExpression(expression, locale, labels) ?? ''
+      const nextRun = mounted.value ? describeNextCronRun(expression, locale, labels) : ''
+      return h(
+        'p',
+        {
+          class: 'min-w-0 break-words text-sm text-[var(--tiger-text-secondary)]',
+          'data-tiger-cron-summary': ''
+        },
+        nextRun ? `${summary} ${nextRun}` : summary
+      )
+    }
+  }
+})
 
 export type VueCronEditorProps = InstanceType<typeof CronEditor>['$props']
 export type CronEditorProps = VueCronEditorProps
@@ -512,20 +544,14 @@ export const CronEditor = markFormItemGroupControl(
                 ])
               })
             ),
-            validation.value.valid && !isCronExpressionEmpty(expressionDraft.value)
-              ? h(
-                  'p',
-                  {
-                    class: 'min-w-0 break-words text-sm text-[var(--tiger-text-secondary)]',
-                    'data-tiger-cron-summary': ''
-                  },
-                  [
-                    describeCronExpression(expressionDraft.value, mergedLocale.value, labels.value),
-                    ' ',
-                    describeNextCronRun(expressionDraft.value, mergedLocale.value, labels.value)
-                  ]
-                )
-              : null
+            h(CronScheduleSummary, {
+              expression:
+                validation.value.valid && !isCronExpressionEmpty(expressionDraft.value)
+                  ? expressionDraft.value
+                  : null,
+              locale: mergedLocale.value,
+              labels: labels.value
+            })
           ]
         )
       }

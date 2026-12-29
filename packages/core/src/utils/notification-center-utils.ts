@@ -88,6 +88,38 @@ export function notificationItemsPendingRead(
   return items.filter((item) => !item.read)
 }
 
+/**
+ * Reconcile internal read overrides against the latest props in one source pass.
+ * Group items come before flat items and the first match per normalized id wins.
+ */
+export function reconcileNotificationReadOverrides(
+  overrides: Map<string, boolean>,
+  items?: readonly NotificationItem[] | null,
+  groups?: readonly NotificationGroup[] | null
+): Map<string, boolean> {
+  if (overrides.size === 0) return overrides
+
+  const byId = new Map<string, NotificationItem>()
+  const indexItems = (list?: readonly NotificationItem[] | null) => {
+    for (const entry of list ?? []) {
+      const key = notificationItemKey(entry.id)
+      if (!byId.has(key)) byId.set(key, entry)
+    }
+  }
+  for (const group of groups ?? []) indexItems(group.items)
+  indexItems(items)
+
+  let next: Map<string, boolean> | undefined
+  for (const [id, read] of overrides) {
+    const item = byId.get(id)
+    if (!item || Boolean(item.read) === read) {
+      next ??= new Map(overrides)
+      next.delete(id)
+    }
+  }
+  return next ?? overrides
+}
+
 export function shouldUseNotificationTabs(
   groups?: NotificationGroup[] | null,
   groupBy?: (item: NotificationItem) => string

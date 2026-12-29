@@ -25,7 +25,7 @@ import { installFrameScheduler } from '../utils/frame-scheduler'
 
 const scale = createLinearScale([0, 100], [0, 200])
 const xScale = createLinearScale([0, 100], [0, 200])
-const yScale = createLinearScale([0, 100], [100, 0])
+const _yScale = createLinearScale([0, 100], [100, 0])
 const tickValues = [0, 50, 100]
 
 // ===========================================================================
@@ -175,6 +175,75 @@ describe('ChartCanvas', () => {
     await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
     const host = container.querySelector('[data-chart-canvas-host]')
     expect(MockResizeObserver.instances[0].observe).toHaveBeenCalledWith(host)
+  })
+
+  it('does not feed host height inflated by its own svg back into svg height', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    const { container, emitted } = renderWithProps(ChartCanvas, {
+      width: 360,
+      height: 240,
+      responsive: true
+    })
+
+    await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+    const host = container.querySelector('[data-chart-canvas-host]') as HTMLElement
+    const svg = container.querySelector('svg') as SVGSVGElement
+    const observer = MockResizeObserver.instances[0]
+
+    // Simulate an unconstrained parent whose host height comes from in-flow children
+    // (an inline svg adds its line-box baseline gap on top of its rendered height).
+    const measureFlowHostHeight = () => {
+      let flowHeight = 0
+      for (const child of Array.from(host.children)) {
+        const element = child as HTMLElement
+        if (getComputedStyle(element).position === 'absolute') continue
+        if (element.tagName.toLowerCase() === 'svg') {
+          flowHeight += Number(svg.getAttribute('height')) + 4
+        } else {
+          flowHeight += Number.parseFloat(element.style.height) || 0
+        }
+      }
+      return flowHeight
+    }
+
+    for (let round = 0; round < 12; round++) {
+      observer.trigger(360, measureFlowHostHeight())
+      frames.flush()
+      await nextTick()
+    }
+
+    expect(svg).toHaveAttribute('height', '240')
+    const reportedHeights = (emitted()['resolved-size-change'] ?? []).map(
+      ([size]) => (size as { width: number; height: number }).height
+    )
+    expect(reportedHeights.every((height) => height === 240)).toBe(true)
+  })
+
+  it('follows externally constrained host heights and stops when responsive turns off', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const frames = installFrameScheduler()
+    const { container, emitted, rerender } = renderWithProps(ChartCanvas, {
+      width: 360,
+      height: 240,
+      responsive: true
+    })
+
+    await waitFor(() => expect(MockResizeObserver.instances).toHaveLength(1))
+    const svg = container.querySelector('svg')
+    MockResizeObserver.instances[0].trigger(360, 300)
+    frames.flush()
+    await nextTick()
+    expect(svg).toHaveAttribute('height', '300')
+    expect(emitted()['resolved-size-change']?.at(-1)?.[0]).toEqual({ width: 360, height: 300 })
+
+    MockResizeObserver.instances[0].trigger(360, 320)
+    frames.flush()
+    await nextTick()
+    expect(svg).toHaveAttribute('height', '320')
+
+    await rerender({ width: 360, height: 240, responsive: false })
+    expect(svg).toHaveAttribute('height', '240')
   })
 
   it('names the svg when a title is provided', async () => {
@@ -354,6 +423,48 @@ describe('ChartTooltip', () => {
       createSSRApp(() => h(ChartTooltip, { content: 'Tooltip text', open: true, x: 100, y: 100 }))
     )
     expect(html).toContain('translate3d(100px, 100px, 0)')
+  })
+
+  it('falls back to a generated id that stays referencable across rerenders', async () => {
+    const view = renderWithProps(ChartTooltip, {
+      content: 'Tooltip text',
+      open: true,
+      x: 100,
+      y: 100
+    })
+    await nextTick()
+    const tooltip = document.querySelector('[role="tooltip"]') as HTMLElement
+    const generatedId = tooltip.getAttribute('id')
+    expect(generatedId).toBeTruthy()
+    expect(document.getElementById(generatedId as string)).toBe(tooltip)
+
+    await view.rerender({ content: 'Changed text' })
+    expect(document.querySelector('[role="tooltip"]')).toBe(tooltip)
+    expect(tooltip.getAttribute('id')).toBe(generatedId)
+
+    await view.rerender({ id: 'tooltip-for-sample' })
+    expect(tooltip.getAttribute('id')).toBe('tooltip-for-sample')
+    expect(document.getElementById('tooltip-for-sample')).toBe(tooltip)
+  })
+
+  it('uses the same generated id in the server render and after hydration', async () => {
+    const app = createSSRApp(() =>
+      h(ChartTooltip, { content: 'Tooltip text', open: true, x: 100, y: 100 })
+    )
+    const container = document.createElement('div')
+    container.innerHTML = await renderToString(app)
+    const serverId = container.querySelector('[role="tooltip"]')?.getAttribute('id')
+    expect(serverId).toBeTruthy()
+
+    const warnHandler = vi.fn()
+    app.config.warnHandler = warnHandler
+    app.mount(container)
+    await nextTick()
+    const hydrated = document.querySelector('[role="tooltip"]')
+    expect(hydrated?.getAttribute('id')).toBe(serverId)
+    expect(document.getElementById(serverId as string)).toBe(hydrated)
+    expect(warnHandler).not.toHaveBeenCalled()
+    app.unmount()
   })
 
   it('renders content when open', async () => {

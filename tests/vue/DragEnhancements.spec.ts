@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/vue'
 import { List } from '@expcat/tigercat-vue/List'
 import { Modal } from '@expcat/tigercat-vue/Modal'
@@ -161,9 +161,9 @@ describe('Modal - Drag Enhancements', () => {
 
     await fireEvent.pointerDown(header, { clientX: 100, clientY: 100, button: 0 })
     await fireEvent.pointerMove(document, { clientX: 150, clientY: 120 })
-    await fireEvent.pointerUp(document)
-
     expect(dialog.style.transform).toBe('translate(50px, 48px)')
+    await fireEvent.pointerUp(document, { clientX: 185, clientY: 160 })
+    expect(dialog.style.transform).toBe('translate(85px, 60px)')
   })
 
   it('resets position when modal closes and reopens', async () => {
@@ -174,7 +174,7 @@ describe('Modal - Drag Enhancements', () => {
 
     await fireEvent.pointerDown(header, { clientX: 100, clientY: 100, button: 0 })
     await fireEvent.pointerMove(document, { clientX: 200, clientY: 200 })
-    await fireEvent.pointerUp(document)
+    await fireEvent.pointerUp(document, { clientX: 200, clientY: 200 })
 
     // Close and reopen
     await rerender({

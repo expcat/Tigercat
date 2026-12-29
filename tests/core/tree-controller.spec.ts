@@ -12,9 +12,9 @@ import {
   resolveTreeDropPosition,
   resolveTreeSelection,
   resolveTreeView,
-  shouldLoadTreeNode,
   type TreeNode
 } from '@expcat/tigercat-core'
+import { shouldLoadTreeNode } from '../../packages/core/src/utils/tree-controller'
 
 const treeData: TreeNode[] = [
   {

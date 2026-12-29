@@ -1,7 +1,7 @@
 {
   "id": "pagination-02",
   "title": "本地化分页",
-  "description": "不传 labels，用地标和跳页文案对照官方 zh-CN / zh-TW 对象。跳页和每页条数在这一块打开。",
+  "description": "不传 labels，对照 zh-CN 和 zh-TW 的分页文案。在跳页框输入 99 后稍停，第一组保留 99，第二组自动修正为 10。按 Enter 或失焦才会跳页。",
   "entry": "App.vue",
   "order": 2,
   "viewport": {

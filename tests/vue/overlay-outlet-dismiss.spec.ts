@@ -1,8 +1,8 @@
 /**
  * @vitest-environment happy-dom
  */
-import { defineComponent, h, nextTick, ref } from 'vue'
-import { fireEvent, render, screen } from '@testing-library/vue'
+import { defineComponent, h, nextTick, ref, Teleport, type Ref } from 'vue'
+import { fireEvent, render, screen, within } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { ContextMenu, ContextMenuItem, ContextMenuMenu } from '@expcat/tigercat-vue/ContextMenu'
@@ -11,6 +11,8 @@ import { Modal } from '@expcat/tigercat-vue/Modal'
 import { NumberKeyboard } from '@expcat/tigercat-vue/NumberKeyboard'
 import { Spotlight } from '@expcat/tigercat-vue/Spotlight'
 import { enUS } from '@expcat/tigercat-core/locales/en-US'
+import { getBodyScrollLockCount } from '@expcat/tigercat-core'
+import { renderVueOverlayOutlet } from '../../packages/vue/src/utils/overlay-outlet'
 import { flushOverlayOutsideDismiss } from '../utils/frame-scheduler'
 
 const confirmName = enUS.common!.okText!
@@ -191,18 +193,223 @@ describe('overlay dismiss inside ConfigProvider', () => {
     })
     render(Demo)
     await screen.findByRole('dialog', { name: 'Outer' })
+    // One lock per modal instance, not one per hook.
+    expect(getBodyScrollLockCount()).toBe(1)
     await fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     const inner = await screen.findByRole('dialog', { name: 'Inner' })
     const outer = screen.getByRole('dialog', { name: 'Outer' })
     expect(inner.closest('[inert]')).toBeNull()
     expect(inner.closest('[data-tiger-overlay-host]')?.id).toBe(outer.getAttribute('aria-owns'))
+    expect(getBodyScrollLockCount()).toBe(2)
     await fireEvent.click(screen.getByRole('button', { name: enUS.common!.okText! }))
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Inner' })).toBeNull()
+    expect(getBodyScrollLockCount()).toBe(1)
+    expect(document.body.style.overflow).toBe('hidden')
     const closeOuter = screen.getByRole('button', { name: 'Close outer' })
     expect(closeOuter.closest('[inert]')).toBeNull()
     await fireEvent.click(closeOuter)
     await flushOverlayOutsideDismiss()
     expect(screen.queryByRole('dialog', { name: 'Outer' })).toBeNull()
+    expect(getBodyScrollLockCount()).toBe(0)
+    expect(document.body.style.overflow).toBe('')
+  })
+})
+
+describe('overlay outlet across documents', () => {
+  const layersPerDocument = (docs: Document[], selector: string) =>
+    docs.map((doc) => doc.querySelectorAll(selector).length)
+
+  it('renders a viewport layer in the document of its target and clears it on unmount', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const open = ref(false)
+    const Demo = defineComponent({
+      setup() {
+        return () =>
+          h(ConfigProvider, null, () =>
+            h(Teleport, { to: frameDocument.body }, [
+              h(Modal, { open: open.value, title: 'In frame' }, { default: () => 'Body' })
+            ])
+          )
+      }
+    })
+    const dialogs = () => [
+      screen.queryByRole('dialog', { name: 'In frame' }) !== null,
+      within(frameDocument.body).queryByRole('dialog', { name: 'In frame' }) !== null
+    ]
+    const modalRoots = () => layersPerDocument([document, frameDocument], '[data-tiger-modal-root]')
+
+    try {
+      const view = render(Demo)
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(dialogs()).toEqual([false, true])
+      expect(frameDocument.querySelector('[data-tiger-modal-root]')?.ownerDocument).toBe(
+        frameDocument
+      )
+      expect(document.querySelector('[data-tiger-overlay-root]')?.childElementCount).toBe(0)
+      // The explicit lock covers the application document; the scope locks
+      // the layer's own document instead of adding a second token there.
+      expect(getBodyScrollLockCount(document)).toBe(1)
+      expect(getBodyScrollLockCount(frameDocument)).toBe(1)
+      expect(document.body.style.overflow).toBe('hidden')
+      expect(frameDocument.body.style.overflow).toBe('hidden')
+
+      open.value = false
+      await nextTick()
+      expect(dialogs()).toEqual([false, false])
+      expect(getBodyScrollLockCount(document)).toBe(0)
+      expect(getBodyScrollLockCount(frameDocument)).toBe(0)
+      expect(document.body.style.overflow).toBe('')
+      expect(frameDocument.body.style.overflow).toBe('')
+
+      open.value = true
+      await nextTick()
+      expect(dialogs()).toEqual([false, true])
+
+      view.unmount()
+      expect(modalRoots()).toEqual([0, 0])
+    } finally {
+      frame.remove()
+    }
+  })
+
+  it('keeps one copy of a layer whose target changes document while it is open', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const target = ref<HTMLElement>(document.body)
+    const Demo = defineComponent({
+      setup() {
+        return () =>
+          h(ConfigProvider, null, () =>
+            renderVueOverlayOutlet(
+              'probe',
+              h('div', { 'data-tiger-overlay-layer': '', role: 'dialog' }, 'Panel'),
+              target.value
+            )
+          )
+      }
+    })
+    const dialogs = () => layersPerDocument([document, frameDocument], '[role="dialog"]')
+
+    try {
+      const view = render(Demo)
+      await nextTick()
+      expect(dialogs()).toEqual([1, 0])
+
+      target.value = frameDocument.body
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(dialogs()).toEqual([0, 1])
+
+      target.value = document.body
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(dialogs()).toEqual([1, 0])
+
+      view.unmount()
+      expect(dialogs()).toEqual([0, 0])
+    } finally {
+      frame.remove()
+    }
+  })
+
+  // The Teleport sits inside an element of a page component's template, as in a page
+  // that teleports a panel. Toggling it moves the consumer without rendering Modal again.
+  const movedConsumer = (open: Ref<boolean>, inFrame: Ref<boolean>, frameDocument: Document) => {
+    const Page = defineComponent({
+      components: { Modal },
+      setup: () => ({ open, inFrame, frameDocument }),
+      template: `
+        <div>
+          <Teleport :to="frameDocument.body" :disabled="!inFrame">
+            <Modal :open="open" title="Moved consumer"><div>Body</div></Modal>
+          </Teleport>
+        </div>
+      `
+    })
+    return defineComponent({
+      components: { ConfigProvider, Page },
+      template: '<ConfigProvider><Page /></ConfigProvider>'
+    })
+  }
+
+  it('moves an open viewport layer after its consumer returns to the application document', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const open = ref(false)
+    const inFrame = ref(true)
+    const modalRoots = () => layersPerDocument([document, frameDocument], '[data-tiger-modal-root]')
+
+    try {
+      const view = render(movedConsumer(open, inFrame, frameDocument))
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(modalRoots()).toEqual([0, 1])
+
+      inFrame.value = false
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      const roots = [...document.querySelectorAll('[data-tiger-modal-root]')]
+      expect(modalRoots()).toEqual([1, 0])
+      expect(roots[0].ownerDocument).toBe(document)
+      expect(roots[0].closest('[data-tiger-overlay-root]')).not.toBeNull()
+      expect(document.querySelector('[data-tiger-overlay-root]')?.childElementCount).toBe(1)
+      expect(frameDocument.body.style.overflow).toBe('')
+      expect(document.body.style.overflow).toBe('hidden')
+
+      view.unmount()
+      expect(modalRoots()).toEqual([0, 0])
+      expect(getBodyScrollLockCount()).toBe(0)
+    } finally {
+      frame.remove()
+    }
+  })
+
+  it('opens in the document the consumer moved to while the layer was closed', async () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const frameDocument = frame.contentDocument!
+    const open = ref(false)
+    const inFrame = ref(true)
+    const modalRoots = () => layersPerDocument([document, frameDocument], '[data-tiger-modal-root]')
+
+    try {
+      const view = render(movedConsumer(open, inFrame, frameDocument))
+      // Never opened: the consumer returns to the application document first.
+      inFrame.value = false
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(modalRoots()).toEqual([1, 0])
+
+      // Closed with its hidden copy kept: the consumer moves into the frame.
+      open.value = false
+      await nextTick()
+      inFrame.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      open.value = true
+      await nextTick()
+      await flushOverlayOutsideDismiss()
+      expect(modalRoots()).toEqual([0, 1])
+      expect(frameDocument.querySelector('[data-tiger-modal-root]')?.hasAttribute('hidden')).toBe(
+        false
+      )
+
+      view.unmount()
+      expect(modalRoots()).toEqual([0, 0])
+      expect(getBodyScrollLockCount()).toBe(0)
+    } finally {
+      frame.remove()
+    }
   })
 })

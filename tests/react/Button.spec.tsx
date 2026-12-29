@@ -53,18 +53,6 @@ describe('Button', () => {
     expect(screen.getByRole('button')).toHaveAttribute('type', 'button')
   })
 
-  it('treats native type as the same attribute as type', () => {
-    const { rerender } = render(<Button type="submit">Submit</Button>)
-    expect(screen.getByRole('button')).toHaveAttribute('type', 'submit')
-
-    rerender(
-      <Button type="reset" type="submit">
-        Submit
-      </Button>
-    )
-    expect(screen.getByRole('button')).toHaveAttribute('type', 'submit')
-  })
-
   it('forwards ref to the native button', () => {
     const ref = React.createRef<HTMLButtonElement>()
     render(<Button ref={ref}>Focus me</Button>)

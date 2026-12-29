@@ -16,10 +16,10 @@ import {
   defineLocale,
   defineText,
   formatColorPickerSelectPreset,
-  getCodeLabels,
+  getDatePickerLabels,
+  getDatePickerLocaleCode,
   getSelectLabels,
   getAvatarGroupLabels,
-  getColorPickerLabels,
   getCronEditorLabels,
   getDataExportLabels,
   getEmptyDescription,
@@ -35,7 +35,7 @@ import {
   TIGER_LOCALE_KEYS
 } from '@expcat/tigercat-core'
 import { workflowDesignerIssueMessage } from '@expcat/tigercat-core/workflow-designer'
-import { FR_FR_DATEPICKER_LOCALE } from '@expcat/tigercat-core/datepicker-locales/fr-FR'
+import { getTimePickerOptionAriaLabel } from '../../packages/core/src/utils/timepicker-utils'
 
 const locales = { enUS, zhCN, zhTW, jaJP, koKR, thTH, viVN, idID, esES, frFR, deDE, ptBR, arSA }
 
@@ -91,6 +91,66 @@ const SAME_AS_ENGLISH_ALLOWLIST = new Set([
   ])
 ])
 
+const DATEPICKER_OK_ALLOWLIST = new Set(['ja-JP', 'fr-FR', 'de-DE', 'pt-BR', 'id-ID', 'vi-VN'])
+
+const REQUIRED_LOCALE_PATHS = [
+  'pagination.totalText',
+  'table.searchButtonText',
+  'select.doneText',
+  'select.placeholder',
+  'select.emptyText',
+  'select.searchPlaceholder',
+  'select.clearAriaLabel',
+  'select.createOptionLabel',
+  'select.moreCountText',
+  'select.loadingText',
+  'cascader.levelLabel',
+  'cascader.backText',
+  'cascader.expandAriaLabel',
+  'cascader.collapseAriaLabel',
+  'treeSelect.levelLabel',
+  'treeSelect.backText',
+  'treeSelect.expandAriaLabel',
+  'treeSelect.collapseAriaLabel',
+  'colorPicker.trigger',
+  'colorPicker.panelTitle',
+  'colorPicker.clear',
+  'common.noMoreText',
+  'qrcode.ariaLabel',
+  'qrcode.expiredText',
+  'qrcode.refreshText',
+  'qrcode.loadingText',
+  'timeline.pendingText'
+] as const
+
+const DATEPICKER_LABEL_KEYS = [
+  'calendar',
+  'clearDate',
+  'day',
+  'end',
+  'invalidDateText',
+  'missingEndText',
+  'missingStartText',
+  'month',
+  'nextMonth',
+  'ok',
+  'placeholder',
+  'previousMonth',
+  'rangePlaceholder',
+  'start',
+  'today',
+  'toggleCalendar',
+  'unavailableDateText',
+  'year'
+]
+
+function getPath(value: unknown, path: string): unknown {
+  return path.split('.').reduce<unknown>((acc, key) => {
+    if (!acc || typeof acc !== 'object') return undefined
+    return (acc as Record<string, unknown>)[key]
+  }, value)
+}
+
 function leafEntries(value: unknown, prefix = ''): Array<{ path: string; value: string }> {
   if (typeof value === 'string') {
     return [{ path: prefix, value }]
@@ -123,7 +183,11 @@ describe('i18n locale presets', () => {
     expect(getSelectLabels({ locale: 'zh-CN' }).selectAllText).toBe(getSelectLabels().selectAllText)
   })
 
-  it('every built-in pack has the same sections and leaves as en-US', () => {
+  it('every built-in pack has the same non-date leaves as en-US and no Select level keys', () => {
+    for (const path of REQUIRED_LOCALE_PATHS) {
+      expect(getPath(enUS, path), `en-US ${path}`).toBeDefined()
+    }
+
     const skip = (path: string) =>
       path === 'locale' || path === 'direction' || path.startsWith('datePicker.')
     const enLeaves = leafEntries(enUS).filter((leaf) => !skip(leaf.path))
@@ -131,6 +195,14 @@ describe('i18n locale presets', () => {
 
     const problems: string[] = []
     for (const [name, locale] of Object.entries(locales)) {
+      const select = locale.select
+      expect(select, `${name} select`).toBeDefined()
+      if (select) {
+        expect(select, `${name} select`).not.toHaveProperty('levelLabel')
+        expect(select, `${name} select`).not.toHaveProperty('backText')
+        expect(select, `${name} select`).not.toHaveProperty('expandAriaLabel')
+        expect(select, `${name} select`).not.toHaveProperty('collapseAriaLabel')
+      }
       if (name === 'enUS') continue
       const leaves = leafEntries(locale).filter((leaf) => !skip(leaf.path))
       const byPath = new Map(leaves.map((leaf) => [leaf.path, leaf.value]))
@@ -160,6 +232,10 @@ describe('i18n locale presets', () => {
     expect(getTimePickerLabels(esES).selectTime).toBe('Seleccionar hora')
     expect(getTimePickerLabels(zhTW).selectTime).toBe('請選擇時間')
     expect(getTimePickerLabels('es-ES').selectTime).toBe('Select time')
+    expect(
+      getTimePickerLabels({ timePicker: { selectTime: 'Seleccionar hora', ok: 'موافق' } }).ok
+    ).toBe('موافق')
+    expect(getTimePickerOptionAriaLabel(2, 'hour', 'en-US')).toBe('02 Hour')
   })
 
   it('getUploadLabels fills missing labels from English before locale and overrides', () => {
@@ -220,43 +296,6 @@ describe('i18n locale presets', () => {
     expect(getLocaleDirection(esES)).toBe('ltr')
   })
 
-  it('all locales have pagination.totalText', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.pagination.totalText).toBeDefined()
-    }
-  })
-
-  it('all locales have table searchButtonText', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.table.searchButtonText).toBeDefined()
-    }
-  })
-
-  it('all locales have select.doneText, placeholder, emptyText, and createOptionLabel', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.select?.doneText).toBeDefined()
-      expect(locale.select?.placeholder).toBeDefined()
-      expect(locale.select?.emptyText).toBeDefined()
-      expect(locale.select?.searchPlaceholder).toBeDefined()
-      expect(locale.select?.clearAriaLabel).toBeDefined()
-      expect(locale.select?.createOptionLabel).toBeDefined()
-      expect(locale.select?.moreCountText).toBeDefined()
-      expect(locale.select?.loadingText).toBeDefined()
-      expect(locale.select).not.toHaveProperty('levelLabel')
-      expect(locale.select).not.toHaveProperty('backText')
-      expect(locale.select).not.toHaveProperty('expandAriaLabel')
-      expect(locale.select).not.toHaveProperty('collapseAriaLabel')
-      expect(locale.cascader?.levelLabel).toBeDefined()
-      expect(locale.cascader?.backText).toBeDefined()
-      expect(locale.cascader?.expandAriaLabel).toBeDefined()
-      expect(locale.cascader?.collapseAriaLabel).toBeDefined()
-      expect(locale.treeSelect?.levelLabel).toBeDefined()
-      expect(locale.treeSelect?.backText).toBeDefined()
-      expect(locale.treeSelect?.expandAriaLabel).toBeDefined()
-      expect(locale.treeSelect?.collapseAriaLabel).toBeDefined()
-    }
-  })
-
   it('enUS rich text / markdown toolbar bold is Bold and zhCN is 加粗', () => {
     expect(enUS.richTextEditor?.bold).toBe('Bold')
     expect(enUS.richTextEditor?.italic).toBe('Italic')
@@ -273,14 +312,6 @@ describe('i18n locale presets', () => {
     expect(zhCN.select?.emptyText).toBe('暂无选项')
   })
 
-  it('all locales have colorPicker trigger / panelTitle / clear', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.colorPicker?.trigger).toBeDefined()
-      expect(locale.colorPicker?.panelTitle).toBeDefined()
-      expect(locale.colorPicker?.clear).toBeDefined()
-    }
-  })
-
   it('enUS colorPicker trigger is Pick color and zhCN is 选择颜色', () => {
     expect(enUS.colorPicker?.trigger).toBe('Pick color')
     expect(enUS.colorPicker?.panelTitle).toBe('Color')
@@ -290,27 +321,42 @@ describe('i18n locale presets', () => {
     expect(zhCN.colorPicker?.clear).toBe('清空')
   })
 
-  it('all locales have common.noMoreText', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.common.noMoreText).toBeDefined()
+  it('all locales carry their own 18-key DatePicker preset with non-empty labels', () => {
+    const enLabels = enUS.datePicker?.labels as Record<string, string>
+    const enLeaves = Object.keys(enLabels).sort()
+    expect(enLeaves).toEqual(DATEPICKER_LABEL_KEYS)
+    const problems: string[] = []
+    for (const [name, locale] of Object.entries(locales)) {
+      const preset = locale.datePicker
+      if (!preset || !locale.locale || preset.locale !== locale.locale) {
+        problems.push(`${name} DatePicker id is ${preset?.locale}, not ${locale.locale}`)
+        continue
+      }
+      const labels = preset.labels as Record<string, string>
+      const keys = Object.keys(labels).sort()
+      if (keys.join() !== enLeaves.join()) {
+        problems.push(`${name} keys ${keys.join(',')} != ${enLeaves.join(',')}`)
+      }
+      for (const key of enLeaves) {
+        const value = labels[key]
+        if (!value) problems.push(`${name}.${key} missing`)
+        if (preset.locale !== 'en-US' && value === enLabels[key]) {
+          if (key === 'ok' && DATEPICKER_OK_ALLOWLIST.has(locale.locale)) continue
+          problems.push(`${name}.${key} equals en-US`)
+        }
+      }
     }
+    expect(problems).toEqual([])
   })
 
-  it('all locales have qrcode and timeline text', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.qrcode?.ariaLabel).toBeDefined()
-      expect(locale.qrcode?.expiredText).toBeDefined()
-      expect(locale.qrcode?.refreshText).toBeDefined()
-      expect(locale.qrcode?.loadingText).toBeDefined()
-      expect(locale.timeline?.pendingText).toBeDefined()
-    }
-  })
-
-  it('all locales carry their own DatePicker preset', () => {
-    for (const [, locale] of Object.entries(locales)) {
-      expect(locale.datePicker?.locale).toBe(locale.locale)
-      expect(locale.datePicker?.labels?.today).toBeDefined()
-    }
+  it('getDatePickerLabels resolves bare presets, top-level id priority and partial overrides', () => {
+    expect(getDatePickerLabels(zhCN.datePicker)).toEqual(zhCN.datePicker?.labels)
+    expect(getDatePickerLabels(zhCN.datePicker).today).toBe('今天')
+    expect(getDatePickerLocaleCode({ locale: 'zh-TW', datePicker: zhCN.datePicker })).toBe('zh-TW')
+    const labels = getDatePickerLabels(zhCN, { today: '今天覆盖', clearDate: '清除覆盖' })
+    expect(labels.today).toBe('今天覆盖')
+    expect(labels.clearDate).toBe('清除覆盖')
+    expect(labels.placeholder).toBe('请选择日期')
   })
 
   it('enUS chatWindow.sendText is "Send" and zhCN is "发送"', () => {
@@ -325,39 +371,6 @@ describe('i18n locale presets', () => {
     expect(zhCN.code.copyLabel).toBe('复制')
     expect(zhCN.code.copiedLabel).toBe('已复制')
     expect(zhCN.code.copyFailedLabel).toBe('复制失败')
-  })
-
-  it('getCodeLabels(undefined) is English Copy / Copied / Copy failed', () => {
-    expect(getCodeLabels(undefined)).toEqual(enUS.code)
-    expect(getCodeLabels()).toMatchObject({
-      copyLabel: 'Copy',
-      copiedLabel: 'Copied',
-      copyFailedLabel: 'Copy failed',
-      scrollLabel: 'Code'
-    })
-  })
-
-  it('getCodeLabels reads Chinese from the zh-CN pack, not from locale: zh-CN', () => {
-    expect(getCodeLabels({ locale: 'zh-CN' }).copyLabel).toBe('Copy')
-    expect(getCodeLabels(zhCN)).toMatchObject({
-      copyLabel: '复制',
-      copiedLabel: '已复制',
-      copyFailedLabel: '复制失败',
-      scrollLabel: '代码'
-    })
-  })
-
-  it('getColorPickerLabels(undefined) is English Pick color / Color / Clear', () => {
-    expect(getColorPickerLabels(undefined)).toEqual(enUS.colorPicker)
-    expect(getColorPickerLabels().trigger).toBe('Pick color')
-    expect(getColorPickerLabels().swatches).toBe('Color swatches')
-  })
-
-  it('getColorPickerLabels reads Chinese from the zh-CN pack, not from locale: zh-CN', () => {
-    expect(getColorPickerLabels({ locale: 'zh-CN' }).trigger).toBe('Pick color')
-    expect(getColorPickerLabels(zhCN).trigger).toBe('选择颜色')
-    expect(getColorPickerLabels(zhTW).trigger).toBe('選擇顏色')
-    expect(getColorPickerLabels(jaJP).trigger).toBe('色を選択')
   })
 
   it('getCronEditorLabels uses official locale objects', () => {
@@ -564,28 +577,19 @@ describe('i18n locale presets', () => {
     expect(zhCN.avatarGroup?.overflowAriaLabel).toBe('还有 {count} 位')
   })
 
-  it('defineText returns only the custom text overlay', () => {
-    const source = {
-      modal: { okText: 'Confirm', cancelText: 'Dismiss' },
-      pagination: { totalText: '{total} results' }
-    }
-    const text = defineText(source)
-
-    expect(text).toEqual(source)
-    expect(text).not.toHaveProperty('locale')
-    expect(text).not.toHaveProperty('direction')
-    expect(text).not.toHaveProperty('datePicker')
-  })
-
   it('defineLocale accepts an explicit DatePicker preset without registry lookup', () => {
-    const locale = defineLocale({
-      locale: 'fr-FR',
-      datePicker: FR_FR_DATEPICKER_LOCALE,
-      common: { okText: 'Valider' }
-    })
+    const locale = defineLocale(
+      {
+        locale: 'fr-FR',
+        datePicker: frFR.datePicker,
+        common: { okText: 'Valider' }
+      },
+      enUS
+    )
 
     expect(locale.locale).toBe('fr-FR')
     expect(locale.common?.okText).toBe('Valider')
+    expect(locale.common?.cancelText).toBe('Cancel')
     expect(locale.datePicker?.labels?.today).toBe("Aujourd'hui")
   })
 })

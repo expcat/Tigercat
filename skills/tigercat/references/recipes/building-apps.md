@@ -51,7 +51,7 @@ Vue 同构：`<ConfigProvider :locale="locale">` 包裹，`<router-view/>` 放�
 
 - 暗色：`<ConfigProvider colorScheme="dark">`，或首屏 `<html class="dark">`。`auto` 不另写 `.dark`。
 - 现代视觉：`<ConfigProvider theme="modern">`。
-- 运行时换色：`setThemeColors({ primary })`。细节见 [../theme.md](../theme.md)。
+- 在浏览器中用 `setCssVarsCached(el, { [THEME_CSS_VARS.primary]: primary })` 给宿主元素换色。细节见 [../theme.md](../theme.md)。
 
 ## 4. i18n
 

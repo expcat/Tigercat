@@ -14,9 +14,11 @@ import {
   warnUnknownIconName,
   type IconSize,
   type IconName,
-  type IconDefinition
+  type IconDefinition,
+  type StyleValue
 } from '@expcat/tigercat-core'
 import { useTigerConfig } from './tiger-config'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueIconProps {
   name?: IconName | (string & {})
@@ -120,14 +122,19 @@ export const Icon = defineComponent({
       }
 
       const children = builtInSvg ? [builtInSvg] : (defaultSlot ?? []).map(normalizeSlotNode)
-      const styleObject = normalizeStyle([attrs.style]) as Record<string, unknown>
+      const { style: attrStyle, ...restAttrs } = attrs
+      const styleObject = normalizeStyle([attrStyle]) as Record<string, unknown>
+      const wrapperStyle = styleProp(
+        resolveIconWrapperStyle(props.color, styleObject) as StyleValue | undefined
+      )
 
       return h(
         'span',
         {
-          ...attrs,
+          // Keep the caller's attribute order when the style is present.
+          ...(wrapperStyle ? attrs : restAttrs),
           class: wrapperClasses.value,
-          style: resolveIconWrapperStyle(props.color, styleObject),
+          ...wrapperStyle,
           ...(isDecorative ? { 'aria-hidden': 'true' } : { role: (attrs.role as string) ?? 'img' })
         },
         children

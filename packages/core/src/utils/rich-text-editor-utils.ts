@@ -12,6 +12,7 @@ import type {
   ToolbarSeparator
 } from '../types/rich-text-editor'
 import type { TigerLocaleRichTextEditor } from '../types/locale'
+import { escapeHtmlEntities } from './html-escape'
 
 // ─── Toolbar item helpers ─────────────────────────────────────────
 
@@ -127,10 +128,6 @@ export function createDefaultRichTextToolbar(
     { name: 'clear', label: labels.clear, tooltip: labels.clear }
   ]
 }
-
-export const defaultToolbar: ToolbarItem[] = createDefaultRichTextToolbar(
-  {} as Required<TigerLocaleRichTextEditor>
-)
 
 // ─── Tailwind class constants ─────────────────────────────────────
 
@@ -644,12 +641,7 @@ export function isContentEmpty(html: string): boolean {
 }
 
 function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+  return escapeHtmlEntities(value)
 }
 
 function codePointToChar(code: number): string {

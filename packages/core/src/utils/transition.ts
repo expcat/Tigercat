@@ -156,29 +156,6 @@ export function getTransitionClasses(
   }
 }
 
-/**
- * Map component names to their default transition types
- */
-export const componentTransitionMap: Record<string, TransitionType> = {
-  Modal: 'fade',
-  Drawer: 'slide-right',
-  Collapse: 'collapse',
-  Dropdown: 'scale',
-  Tooltip: 'scale',
-  Popover: 'scale',
-  Popconfirm: 'scale',
-  Message: 'slide-down',
-  Notification: 'slide-right'
-}
-
-/**
- * Get the default transition for a component
- */
-export function getComponentTransition(componentName: string): TransitionClasses {
-  const type = componentTransitionMap[componentName]
-  return type ? transitionPresets[type] : transitionPresets.fade
-}
-
 // ============================================================================
 // Reduced Motion
 // ============================================================================

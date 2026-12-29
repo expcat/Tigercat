@@ -50,18 +50,15 @@ describe('ScatterChart', () => {
     await expectNoA11yViolations(container)
   })
 
-  it('localizes generated point and legend aria labels', () => {
-    const { container } = renderWithProps(ScatterChart, {
+  it('localizes legend aria label', () => {
+    const { getByRole } = renderWithProps(ScatterChart, {
       data: [{ x: 10, y: 20 }],
       showLegend: true,
       locale: zhCN,
       ...defaultSize
     })
 
-    expect(container.querySelector('[data-chart-legend="true"]')).toHaveAttribute(
-      'aria-label',
-      '图表图例'
-    )
+    expect(getByRole('list', { name: '图表图例' })).toHaveAttribute('aria-label', '图表图例')
   })
 
   it('renders empty state with no data', () => {
@@ -88,16 +85,6 @@ describe('ScatterChart', () => {
       })
 
       expect(container.querySelector('circle')?.getAttribute('class')).toContain('cursor-pointer')
-    })
-
-    it('renders legend when showLegend is true', () => {
-      const { container } = renderWithProps(ScatterChart, {
-        data: interactiveData,
-        showLegend: true,
-        ...defaultSize
-      })
-
-      expect(container.querySelector('[data-chart-legend="true"]')).toBeTruthy()
     })
   })
 
@@ -205,6 +192,40 @@ describe('ScatterChart', () => {
     expect(point.getAttribute('fill')).toMatch(/^url\(#tiger-scatter-grad-/)
     fireEvent.click(point)
     expect(onPointClick).toHaveBeenCalledWith(0, expect.objectContaining({ x: 10, y: 20 }))
+  })
+
+  it('shares radial gradients by point color and keeps solid fill when gradient is off', () => {
+    const data = [
+      { x: 1, y: 2, color: '#0ea5e9', size: 6 },
+      { x: 3, y: 4, color: 'var(--tiger-primary)', size: 10 },
+      { x: 5, y: 6, color: '#0ea5e9', size: 14 }
+    ]
+    const { container, rerender } = renderWithProps(ScatterChart, {
+      data,
+      gradient: true,
+      pointStyle: 'diamond',
+      ...defaultSize
+    })
+    const svg = container.querySelector('svg')!
+    expect(svg.querySelectorAll('defs > radialGradient')).toHaveLength(2)
+    const paths = Array.from(container.querySelectorAll('path[data-point-index]'))
+    const fills = paths.map((p) => p.getAttribute('fill'))
+    expect(fills[0]).toBe(fills[2])
+    expect(fills[0]).not.toBe(fills[1])
+    for (const fill of fills) {
+      const grad = svg.querySelector('#' + fill!.slice(5, -1))!
+      expect(grad).not.toBeNull()
+      expect(grad.querySelectorAll('stop')[1].getAttribute('stop-color')).toBe(
+        grad.querySelectorAll('stop')[2].getAttribute('stop-color')
+      )
+    }
+    rerender(<ScatterChart data={data} gradient={false} pointStyle="diamond" {...defaultSize} />)
+    expect(container.querySelectorAll('radialGradient')).toHaveLength(0)
+    expect(
+      Array.from(container.querySelectorAll('path[data-point-index]')).map((p) =>
+        p.getAttribute('fill')
+      )
+    ).toEqual(['#0ea5e9', 'var(--tiger-primary)', '#0ea5e9'])
   })
 
   it('localizes the tooltip when a point has no label', () => {

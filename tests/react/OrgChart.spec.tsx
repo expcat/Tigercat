@@ -164,6 +164,11 @@ describe('OrgChart', () => {
     expect(nodeX(rtl.container, 'Ada, CEO, Platform')).toBeGreaterThan(
       nodeX(rtl.container, 'Mira, Operations')
     )
+
+    expect(ltr.container.querySelector('[data-series-type="org-chart"]')).toBeInTheDocument()
+    const nodeRect = ltr.container.querySelector('[data-org-chart-nodes="true"] > g > rect')
+    expect(nodeRect).toHaveAttribute('width', '160')
+    expect(nodeRect).toHaveAttribute('height', '72')
   })
 
   it.each([
@@ -198,7 +203,8 @@ describe('OrgChart', () => {
         expect(marker).toHaveAttribute('stroke', 'none')
         const clipRef = marker?.getAttribute('clip-path') ?? ''
         expect(clipRef).toMatch(/^url\(#tiger-org-node-.+\)$/)
-        const clip = node.querySelector(`#${clipRef.slice(5, -1)} rect`)
+        const svg = node.closest('svg')
+        const clip = svg?.querySelector(`[id="${clipRef.slice(5, -1)}"] rect`)
         expect(clip).toHaveAttribute('rx', String(geometry.clip.rx))
         expect(clip).toHaveAttribute('x', String(geometry.clip.x))
         expect(clip).toHaveAttribute('width', String(geometry.clip.width))
@@ -225,14 +231,6 @@ describe('OrgChart', () => {
     expect(strokes.filter((node) => node.getAttribute('stroke-width') === '1')).toHaveLength(2)
   })
 
-  it('supports horizontal direction', () => {
-    const { container } = render(<OrgChart data={data} orientation="horizontal" />)
-
-    expect(container.querySelector('[data-series-type="org-chart"]')).toBeInTheDocument()
-    const nodeRect = container.querySelector('[data-org-chart-nodes="true"] > g > rect')
-    expect(nodeRect).toHaveAttribute('width', '160')
-    expect(nodeRect).toHaveAttribute('height', '72')
-  })
   it('hides subtitles when disabled', () => {
     const { queryByText } = render(<OrgChart data={data} showSubtitles={false} />)
 

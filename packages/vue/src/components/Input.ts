@@ -4,6 +4,7 @@ import {
   ref,
   watch,
   h,
+  normalizeStyle,
   nextTick,
   inject,
   getCurrentInstance,
@@ -38,6 +39,7 @@ import {
   type InputType,
   type InputStatus
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { INPUT_GROUP_INJECTION_KEY, type InputGroupContext } from './InputGroup'
 import { FORM_ITEM_CONTROL_INJECTION_KEY, type VueFormItemControlContext } from './FormItemContext'
 import { useTigerConfig } from './tiger-config'
@@ -441,7 +443,7 @@ export const Input = defineComponent({
           props.className,
           coerceClassValue(attrClass)
         ),
-        style: [attrStyle, props.style]
+        ...styleProp(normalizeStyle([attrStyle, props.style]))
       }
       if (!inGroup.value) return h('div', hostProps, [chromeNode, ...extras])
 

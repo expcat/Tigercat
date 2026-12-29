@@ -15,7 +15,6 @@ import { useTigerConfig } from './tiger-config'
 import { ChartCanvas } from './ChartCanvas'
 
 export type WaterfallChartProps = CoreWaterfallChartProps
-export type VueWaterfallChartProps = InstanceType<typeof WaterfallChart>['$props']
 
 const KIND_COLOR: Record<WaterfallDatum['kind'], string> = {
   increase: 'var(--tiger-success, #16a34a)',
@@ -54,9 +53,12 @@ export const WaterfallChart = defineComponent({
     return () => {
       const ariaLabel = attrs['aria-label']
       const laid = layoutWaterfall(props.data)
-      const samples = laid.flatMap((bar) => [bar.y0, bar.y1])
-      const min = Math.min(0, ...samples, 0)
-      const max = Math.max(0, ...samples, 1)
+      let min = 0
+      let max = 1
+      for (const bar of laid) {
+        min = Math.min(min, bar.y0, bar.y1)
+        max = Math.max(max, bar.y0, bar.y1)
+      }
       const span = max - min || 1
       return h('div', { ref: hostRef, class: props.className, ...attrs }, [
         h(

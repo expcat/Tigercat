@@ -13,23 +13,15 @@ const stylesSource = readFileSync(
   new URL('../../packages/core/src/utils/styles/index.ts', import.meta.url),
   'utf8'
 )
-const builtIndex = readFileSync(
-  new URL('../../packages/core/dist/index.js', import.meta.url),
-  'utf8'
-)
 const packageJson = JSON.parse(
   readFileSync(new URL('../../packages/core/package.json', import.meta.url), 'utf8')
 ) as { sideEffects: boolean }
 
 describe('foundation entry', () => {
-  it('keeps Tailwind and heavy subpath modules out of the main entry', () => {
+  it('keeps Tailwind, heavy modules and style reducers out of root barrels', () => {
     expect(indexSource).not.toMatch(/tailwind-plugin|tailwindcss/)
     expect(indexSource).not.toMatch(/export const version/)
-    expect(builtIndex).not.toMatch(/from ["']tailwindcss/)
     expect(packageJson.sideEffects).toBe(false)
-  })
-
-  it('does not re-export reducers from the styles barrel', () => {
     expect(stylesSource).not.toMatch(
       /form-validation|workflow-runtime|tree-controller|menu-controller|navigation-menu-controller|chart-interaction/
     )

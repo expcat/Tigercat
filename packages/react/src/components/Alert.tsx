@@ -27,6 +27,7 @@ import {
 } from '@expcat/tigercat-core'
 import { StatusIcon } from './shared/icons'
 import { useTigerConfig } from './tiger-config'
+import { isNodeOfAnyRealm } from '../utils/node-realm'
 
 export interface AlertProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'>, CoreAlertProps {
@@ -92,7 +93,6 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
   const [dismissed, setDismissed] = useState(false)
   const [ratio, setRatio] = useState(1)
   const alertRef = useRef<HTMLDivElement>(null)
-  const inserted = useRef(isAlertInsertedAfterPaint()).current
   const countdown = useRef(
     createAlertCountdown({
       enabled: typeof document !== 'undefined',
@@ -141,6 +141,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
   )
 
   const shown = open === false ? false : open === true ? true : !dismissed
+  const inserted = useMemo(() => shown && isAlertInsertedAfterPaint(), [shown])
 
   const syncPaused = (
     event: React.SyntheticEvent<HTMLDivElement>,
@@ -148,8 +149,9 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(function Alert(
     active: boolean
   ) => {
     if (key === 'focus') {
-      const next = event.nativeEvent instanceof FocusEvent ? event.nativeEvent.relatedTarget : null
-      if (next instanceof Node && event.currentTarget.contains(next)) return
+      const native = event.nativeEvent
+      const next = 'relatedTarget' in native ? native.relatedTarget : null
+      if (isNodeOfAnyRealm(next) && event.currentTarget.contains(next)) return
     }
     interaction.current[key] = active
     countdown.setPaused(interaction.current.pointer || interaction.current.focus)

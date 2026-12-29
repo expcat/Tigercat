@@ -13,17 +13,21 @@ import {
   chartCanvasBaseClasses,
   chartCanvasHostClasses,
   classNames,
+  CHART_SVG_ROLE,
   coerceClassValue,
   createChartResizeObserverController,
   DEFAULT_CHART_PADDING,
   DEFAULT_CHART_SIZE,
   getChartInnerRect,
+  isChartPlotEmpty,
   mergeStyleValues,
   resolveResponsiveChartSize,
+  sanitizeChartSize,
   type ChartCanvasProps,
   type ChartCanvasSize,
   type ChartPadding
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 
 export interface VueChartCanvasProps extends ChartCanvasProps {
   padding?: ChartPadding
@@ -84,7 +88,15 @@ export const ChartCanvas = defineComponent({
       classNames(chartCanvasBaseClasses, coerceClassValue(attrs.class), props.className)
     )
 
-    const svgStyle = computed(() => mergeStyleValues(attrs.style))
+    const svgStyle = computed(() =>
+      mergeStyleValues(
+        attrs.style,
+        props.responsive ? { position: 'absolute', top: 0, left: 0 } : undefined
+      )
+    )
+    const anchorHeight = computed(
+      () => sanitizeChartSize({ width: props.width, height: props.height }).height
+    )
 
     const syncResponsiveObserver = () => {
       if (!props.responsive) {
@@ -126,7 +138,7 @@ export const ChartCanvas = defineComponent({
       const descId = props.desc ? `${labelId}-desc` : undefined
       const accessibleName =
         (typeof attrs['aria-label'] === 'string' ? attrs['aria-label'] : undefined) || props.title
-      const plotReady = rect.width > 0 && rect.height > 0
+      const plotReady = !isChartPlotEmpty(rect)
       return h(
         'div',
         {
@@ -135,6 +147,20 @@ export const ChartCanvas = defineComponent({
           'data-chart-canvas-host': ''
         },
         [
+          props.responsive
+            ? h('span', {
+                'aria-hidden': 'true',
+                'data-chart-canvas-anchor': '',
+                style: {
+                  display: 'block',
+                  width: '0px',
+                  height: `${anchorHeight.value}px`,
+                  maxHeight: '100%',
+                  visibility: 'hidden',
+                  pointerEvents: 'none'
+                }
+              })
+            : null,
           h(
             'svg',
             {
@@ -143,8 +169,8 @@ export const ChartCanvas = defineComponent({
               height: size.height,
               viewBox: `0 0 ${size.width} ${size.height}`,
               class: svgClasses.value,
-              style: svgStyle.value,
-              role: 'group',
+              ...styleProp(svgStyle.value),
+              role: CHART_SVG_ROLE,
               'data-chart-canvas': '',
               'aria-label': accessibleName,
               'aria-labelledby':

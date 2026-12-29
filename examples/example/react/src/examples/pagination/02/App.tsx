@@ -15,7 +15,7 @@ export default function App() {
       <div>
         <p className="mb-1 text-sm text-gray-500">zh-TW</p>
         <ConfigProvider locale={zhTW}>
-          <Pagination total={96} showQuickJumper />
+          <Pagination total={96} showQuickJumper quickJumperValidation={{}} />
         </ConfigProvider>
       </div>
     </div>

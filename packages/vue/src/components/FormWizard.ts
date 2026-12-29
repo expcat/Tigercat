@@ -38,6 +38,7 @@ import {
   type TigerLocale,
   type TigerLocaleFormWizard
 } from '@expcat/tigercat-core'
+import { styleProp } from '../utils/style-prop'
 import { confirmModal } from './Modal'
 import { Steps } from './Steps'
 import { Button } from './Button'
@@ -389,7 +390,7 @@ export const FormWizard = defineComponent({
         return h('div', {
           ...hostAttrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           'data-tiger-form-wizard': '',
           role: 'group',
           'aria-label': ariaLabel
@@ -401,7 +402,7 @@ export const FormWizard = defineComponent({
         {
           ...hostAttrs,
           class: wrapperClasses.value,
-          style: wrapperStyle.value,
+          ...styleProp(wrapperStyle.value),
           'data-tiger-form-wizard': '',
           role: 'group',
           'aria-label': ariaLabel

@@ -1,5 +1,6 @@
 import { classNames } from './class-names'
 import { isPositiveFinite } from './image-utils'
+import { isElementOfAnyRealm } from './node-realm'
 import type { TigerLocaleImageEditor } from '../types/locale'
 import type {
   ImageAnnotation,
@@ -325,15 +326,6 @@ export function getNextImageAnnotationTool(
   return tools[(index + 1) % tools.length] ?? 'select'
 }
 
-export function getPreviousImageAnnotationTool(
-  current: ImageAnnotationTool,
-  tools: ImageAnnotationTool[] = defaultImageAnnotationTools
-): ImageAnnotationTool {
-  const index = tools.indexOf(current)
-  if (index === -1) return tools[0] ?? 'select'
-  return tools[(index - 1 + tools.length) % tools.length] ?? 'select'
-}
-
 export function isImageAnnotationShapeTool(
   tool: ImageAnnotationTool
 ): tool is ImageAnnotationShape {
@@ -443,7 +435,7 @@ const IMAGE_ANNOTATION_SHAPE_SELECTOR = '[data-tiger-annotation-shape]'
 
 /** True when the event target is a committed shape (or a node inside one). */
 export function isImageAnnotationShapeTarget(target: EventTarget | null): boolean {
-  if (typeof Element === 'undefined' || !(target instanceof Element)) return false
+  if (!isElementOfAnyRealm(target)) return false
   return Boolean(target.closest(IMAGE_ANNOTATION_SHAPE_SELECTOR))
 }
 
@@ -540,10 +532,4 @@ export function shouldCommitImageAnnotationPath(
   return (
     Math.max(...xs) - Math.min(...xs) >= minSize && Math.max(...ys) - Math.min(...ys) >= minSize
   )
-}
-
-export function clampImageAnnotationShapeIndex(index: number, count: number): number {
-  if (count <= 0) return -1
-  if (index >= 0 && index < count) return index
-  return 0
 }

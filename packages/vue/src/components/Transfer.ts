@@ -6,6 +6,7 @@ import {
   watch,
   inject,
   useId,
+  isReactive,
   type PropType,
   type VNode
 } from 'vue'
@@ -14,7 +15,8 @@ import type {
   TransferSearchValue,
   TransferSelectedKeys,
   ComponentSize,
-  InputStatus
+  InputStatus,
+  VirtualRange
 } from '@expcat/tigercat-core'
 import {
   applyTransferSelectAll,
@@ -27,6 +29,7 @@ import {
   classNames,
   coerceArrayFormValue,
   coerceClassValue,
+  createTransferWindowResolver,
   dedupeTransferKeys,
   emptyTransferSelectedKeys,
   filterTransferItems,
@@ -36,7 +39,6 @@ import {
   getTransferItemClasses,
   getTransferLabels,
   getTransferSelectAllState,
-  hasTransferKey,
   markFormItemGroupControl,
   mergeAriaDescribedBy,
   mergeTigerLocale,
@@ -57,7 +59,6 @@ import {
   transferMoveToTargetIconClasses,
   transferOperationClasses,
   getTransferPanelBodyStyle,
-  getTransferVirtualWindow,
   transferListNeedsWindow,
   transferPanelBodyClasses,
   transferPanelClasses,
@@ -134,6 +135,76 @@ function TransferCheckbox(options: {
     ),
     options.children
   ])
+}
+
+type TransferWindowResolver = (scrollTop: number) => VirtualRange
+
+function transferDescriptionSignature(items: readonly TransferItem[]): string {
+  let signature = ''
+  for (const item of items) signature += item.description ? '1' : '0'
+  return signature
+}
+
+function transferKeysSignature(keys: readonly (string | number)[]): string {
+  return JSON.stringify(keys.map(transferKeyId))
+}
+
+function createPanelPartitionCache() {
+  let signature = ''
+  let cachedVisible: TransferItem[] | undefined
+  let cachedAll: TransferItem[] | undefined
+  let cached: { hidden: (string | number)[]; selectedCount: number } | undefined
+
+  return (selectedKeys: (string | number)[], visible: TransferItem[], all: TransferItem[]) => {
+    const nextSignature = transferKeysSignature(selectedKeys)
+    if (cached && nextSignature === signature && visible === cachedVisible && all === cachedAll) {
+      return cached
+    }
+    signature = nextSignature
+    cachedVisible = visible
+    cachedAll = all
+    const part = partitionTransferSelection(selectedKeys, visible)
+    cached = {
+      hidden: part.hidden,
+      selectedCount:
+        visible === all
+          ? part.visible.length
+          : partitionTransferSelection(selectedKeys, all).visible.length
+    }
+    return cached
+  }
+}
+
+function createPanelWindowCache(
+  filtered: { readonly value: TransferItem[] },
+  getSize: () => ComponentSize
+): (items: TransferItem[]) => TransferWindowResolver | null {
+  const computedWindow = computed<TransferWindowResolver | null>(() => {
+    const items = filtered.value
+    const size = getSize()
+    return transferListNeedsWindow(items, size) ? createTransferWindowResolver(items, size) : null
+  })
+
+  let plainItems: TransferItem[] | undefined
+  let plainSignature = ''
+  let plainSize: ComponentSize | undefined
+  let plainResolver: TransferWindowResolver | null = null
+
+  return (items: TransferItem[]) => {
+    const size = getSize()
+    if (!transferListNeedsWindow(items, size)) return null
+    if (isReactive(items) || (items.length > 0 && isReactive(items[0]))) {
+      return computedWindow.value
+    }
+    const signature = transferDescriptionSignature(items)
+    if (items !== plainItems || signature !== plainSignature || size !== plainSize) {
+      plainItems = items
+      plainSignature = signature
+      plainSize = size
+      plainResolver = createTransferWindowResolver(items, size)
+    }
+    return plainResolver
+  }
 }
 
 export const Transfer = markFormItemGroupControl(
@@ -268,12 +339,16 @@ export const Transfer = markFormItemGroupControl(
           props.filterOption
         )
       )
+      const getSourceWindowResolver = createPanelWindowCache(filteredSource, () => props.size)
+      const getTargetWindowResolver = createPanelWindowCache(filteredTarget, () => props.size)
       const sourceSelection = computed(() =>
         partitionTransferSelection(selected.value.source, filteredSource.value)
       )
       const targetSelection = computed(() =>
         partitionTransferSelection(selected.value.target, filteredTarget.value)
       )
+      const getSourcePanelSelection = createPanelPartitionCache()
+      const getTargetPanelSelection = createPanelPartitionCache()
       const canMoveRight = computed(() =>
         canMoveTransferItems(sourceSelection.value.visible, props.dataSource, !canMutate.value)
       )
@@ -312,10 +387,10 @@ export const Transfer = markFormItemGroupControl(
 
       function renderTransferRow(
         item: TransferItem,
-        selectedKeys: (string | number)[],
+        selectedIds: Set<string>,
         panel: 'source' | 'target'
       ) {
-        const isSelected = hasTransferKey(selectedKeys, item.key)
+        const isSelected = selectedIds.has(transferKeyId(item.key))
         const itemDisabled = effectiveDisabled.value || Boolean(item.disabled)
         return h(
           'div',
@@ -351,17 +426,20 @@ export const Transfer = markFormItemGroupControl(
         items: TransferItem[],
         selectedKeys: (string | number)[]
       ) {
-        if (!transferListNeedsWindow(items, props.size)) {
-          return items.map((item) => renderTransferRow(item, selectedKeys, panel))
+        const selectedIds = new Set(selectedKeys.map(transferKeyId))
+        const resolveWindow =
+          panel === 'source' ? getSourceWindowResolver(items) : getTargetWindowResolver(items)
+        if (!resolveWindow) {
+          return items.map((item) => renderTransferRow(item, selectedIds, panel))
         }
         const scrollTop = panel === 'source' ? sourceScroll.value : targetScroll.value
-        const range = getTransferVirtualWindow(items, scrollTop, props.size)
+        const range = resolveWindow(scrollTop)
         const slice = items.slice(range.startIndex, range.endIndex + 1)
         return h('div', { style: { height: `${range.totalHeight}px`, position: 'relative' } }, [
           h(
             'div',
             { style: { transform: `translateY(${range.offsetTop}px)` } },
-            slice.map((item) => renderTransferRow(item, selectedKeys, panel))
+            slice.map((item) => renderTransferRow(item, selectedIds, panel))
           )
         ])
       }
@@ -375,10 +453,11 @@ export const Transfer = markFormItemGroupControl(
         title: string,
         allItems: TransferItem[],
         visibleItems: TransferItem[],
-        query: string
+        query: string,
+        panelSelection: { hidden: (string | number)[]; selectedCount: number }
       ) {
         const selectedKeys = selected.value[panel]
-        const selectedCount = partitionTransferSelection(selectedKeys, allItems).visible.length
+        const { hidden, selectedCount } = panelSelection
         const selectState = getTransferSelectAllState(visibleItems, selectedKeys)
         return h('div', { class: transferPanelClasses, role: 'group', 'aria-label': title }, [
           h('div', { class: transferPanelHeaderClasses }, [
@@ -455,7 +534,6 @@ export const Transfer = markFormItemGroupControl(
             ]
           ),
           (() => {
-            const hidden = partitionTransferSelection(selectedKeys, visibleItems).hidden
             if (hidden.length === 0) return null
             const clearText = mergedLocale.value?.common?.clearText ?? 'Clear'
             return h(
@@ -551,7 +629,12 @@ export const Transfer = markFormItemGroupControl(
               labels.value.sourceTitle,
               computedData.value.sourceItems,
               filteredSource.value,
-              search.value.source ?? ''
+              search.value.source ?? '',
+              getSourcePanelSelection(
+                selected.value.source,
+                filteredSource.value,
+                computedData.value.sourceItems
+              )
             ),
             h('div', { class: transferOperationClasses }, [
               h(
@@ -598,7 +681,12 @@ export const Transfer = markFormItemGroupControl(
               labels.value.targetTitle,
               computedData.value.targetItems,
               filteredTarget.value,
-              search.value.target ?? ''
+              search.value.target ?? '',
+              getTargetPanelSelection(
+                selected.value.target,
+                filteredTarget.value,
+                computedData.value.targetItems
+              )
             )
           ]
         )
