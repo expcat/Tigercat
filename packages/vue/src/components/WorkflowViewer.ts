@@ -353,6 +353,16 @@ function renderViewerLoop(
   )
 }
 
+function edgeCoordinateKey(row: number, col: number, colSpan: number): string {
+  return `${row},${col},${colSpan}`
+}
+
+function buildOutgoingEdgeKeys(edges: readonly WorkflowViewerLayoutEdge[]): Set<string> {
+  const keys = new Set<string>()
+  for (const edge of edges) keys.add(edgeCoordinateKey(edge.row, edge.col, edge.colSpan))
+  return keys
+}
+
 function renderViewerGraph(
   nodes: WorkflowViewerNode[],
   labels: Required<TigerLocaleWorkflowTimeline>,
@@ -361,6 +371,7 @@ function renderViewerGraph(
   tasks?: WorkflowTask[]
 ): VNode {
   const layout = layoutWorkflowViewer(nodes)
+  const outgoingEdgeKeys = buildOutgoingEdgeKeys(layout.edges)
   return h(
     'div',
     {
@@ -383,11 +394,8 @@ function renderViewerGraph(
             class: workflowViewerCellClasses,
             style: workflowViewerCardGridStyle(placement),
             'data-workflow-node': placement.key,
-            'data-workflow-outgoing': layout.edges.some(
-              (edge) =>
-                edge.row === placement.row &&
-                edge.col === placement.col &&
-                edge.colSpan === placement.colSpan
+            'data-workflow-outgoing': outgoingEdgeKeys.has(
+              edgeCoordinateKey(placement.row, placement.col, placement.colSpan)
             )
               ? 'true'
               : undefined

@@ -344,6 +344,16 @@ function ViewerLoop({
   )
 }
 
+function edgeCoordinateKey(row: number, col: number, colSpan: number): string {
+  return `${row},${col},${colSpan}`
+}
+
+function buildOutgoingEdgeKeys(edges: readonly WorkflowViewerLayoutEdge[]): Set<string> {
+  const keys = new Set<string>()
+  for (const edge of edges) keys.add(edgeCoordinateKey(edge.row, edge.col, edge.colSpan))
+  return keys
+}
+
 function ViewerGraph({
   nodes,
   labels,
@@ -358,6 +368,7 @@ function ViewerGraph({
   tasks?: WorkflowTask[]
 }) {
   const layout = useMemo(() => layoutWorkflowViewer(nodes), [nodes])
+  const outgoingEdgeKeys = buildOutgoingEdgeKeys(layout.edges)
   return (
     <div
       className={workflowViewerGraphClasses}
@@ -387,12 +398,7 @@ function ViewerGraph({
           style={workflowViewerCardGridStyle(placement)}
           data-workflow-node={placement.key}
           data-workflow-outgoing={
-            layout.edges.some(
-              (edge) =>
-                edge.row === placement.row &&
-                edge.col === placement.col &&
-                edge.colSpan === placement.colSpan
-            )
+            outgoingEdgeKeys.has(edgeCoordinateKey(placement.row, placement.col, placement.colSpan))
               ? 'true'
               : undefined
           }>

@@ -19,7 +19,6 @@
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例     | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。 |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减 | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。  |
 | O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸           | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。         |
-| O243 | W3   | 双端 | Viewer 每张卡片标注出边时反复扫描整组连线         | C32-F03 | 渲染节点复用出边索引，首条标注与回路线仍正确。          |
 | O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表           | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                |
 | O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局           | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。    |
 | O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次       | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。  |
@@ -81,14 +80,6 @@
 - **收益（实测依据）**　深分支重复走完整后代，试作把 1,001 节点样本的尺寸计算从 252,502 次压到 1,001 次。
 - **消费方与回归**　React 和 Vue Viewer 共用这个 Core 根导出。尺寸结果按对象或当前递归位置复用，重名节点也可有不同子树。多次布局之间的节点变化仍需新尺寸。保持空输入、单子链、跨列宽的 slot 偏移与 SSR。 `tests/core/workflow-viewer-layout.spec.ts` · `BASELINE.md:5530`
 - **本地验证**　`pnpm exec vitest run tests/core/workflow-viewer-layout.spec.ts tests/react/WorkflowViewer.spec.tsx tests/vue/WorkflowViewer.spec.ts`。
-
-### O243 Viewer 每张卡片标注出边时反复扫描整组连线
-
-- **现状**　React `ViewerGraph` 与 Vue `renderViewerGraph` 都为每个 placement 执行 `layout.edges.some`，比较 `row`、`col`、`colSpan`。Chromium 平铺 200、1,000 节点，首次挂载、仅改 `className` 或只改最后一个任务状态，每个框架各实测 20,099、500,499 次。 定位于 `packages/react/src/components/WorkflowViewer.tsx:383`、`packages/vue/src/components/WorkflowViewer.ts:377`。
-- **实施**　按布局的三个坐标字段建 Set，渲染卡片就查一次。1,000 节点原型实测 1,000 次查询，另建索引用 999 条边。整组浏览器耗时现有实现。保留当前返回类型和 DOM 标记。
-- **收益（实测依据）**　双端在 1,000 张卡片的一次渲染中各做 500,499 次边谓词比较，布局缓存命中时仍执行这些比较。
-- **消费方与回归**　`edge.from` 不能直接替代三个坐标的比较，join、riser 与 loop 的网格语义不同。两端的卡片、网格 class、示例、SSR 输出沿用同样条件。 `packages/core/src/utils/workflow-viewer-layout.ts:13` · `tests/react/WorkflowViewer.spec.tsx:270`
-- **本地验证**　`pnpm exec vitest run tests/react/WorkflowViewer.spec.tsx tests/vue/WorkflowViewer.spec.ts`。
 
 ### O244 Viewer 渲染每张人员卡片时过滤整张任务表
 

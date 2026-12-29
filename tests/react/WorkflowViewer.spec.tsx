@@ -284,6 +284,124 @@ describe('WorkflowViewer (React)', () => {
     )
   })
 
+  // `data-workflow-outgoing` paints the stem under a card, so a card is marked only
+  // when a connector sits exactly in its (row, col, colSpan) grid cell. That is
+  // not the same as "some edge starts at this node": loop edges sit at 0/0/0 and
+  // never mark their source, while a connector leaving a sibling run can run
+  // through a leaf's cell.
+  const outgoingCases: Array<[string, WorkflowTimelineStep[], Record<string, string | undefined>]> =
+    [
+      [
+        'a straight-chain leaf carries the connector to the next sibling',
+        [
+          {
+            key: 'x',
+            title: 'X',
+            status: 'approved',
+            children: [{ key: 'x2', title: 'X2', status: 'approved' }]
+          },
+          { key: 'y', title: 'Y', status: 'pending', loopTo: 'x' }
+        ],
+        // x2 owns no edge, but the x -> y connector runs in its cell. y only owns a
+        // loop edge and stays unmarked.
+        { x: 'true', x2: 'true' }
+      ],
+      [
+        'fork, branch and loop-only cards',
+        [
+          { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
+          {
+            key: 'cond',
+            kind: 'condition',
+            title: 'Amount',
+            status: 'approved',
+            children: [
+              { key: 'low', title: 'Low', status: 'approved' },
+              { key: 'high', title: 'High', status: 'pending' }
+            ]
+          },
+          { key: 'end', kind: 'end', title: 'Done', status: 'pending', loopTo: 'start' }
+        ],
+        { start: 'true', cond: 'true', low: 'true', high: 'true' }
+      ],
+      [
+        'a riser spanning two columns does not mark a single-column leaf',
+        [
+          {
+            key: 'f',
+            title: 'F',
+            status: 'approved',
+            children: [
+              {
+                key: 'a',
+                title: 'A',
+                status: 'approved',
+                children: [
+                  { key: 'a1', title: 'A1', status: 'approved' },
+                  { key: 'a2', title: 'A2', status: 'pending' }
+                ]
+              },
+              { key: 'b', title: 'B', status: 'pending' }
+            ]
+          },
+          { key: 'z', title: 'Z', status: 'pending' }
+        ],
+        // The riser leaving a spans columns 1-2 under a1 and a2, so neither leaf
+        // is marked even though a connector row sits below them.
+        { f: 'true', a: 'true', b: 'true' }
+      ],
+      [
+        "a neighbour's single-column connector does not mark a side leaf",
+        [
+          {
+            key: 'f',
+            title: 'F',
+            status: 'approved',
+            children: [
+              {
+                key: 'p',
+                title: 'P',
+                status: 'approved',
+                children: [
+                  {
+                    key: 'p1',
+                    title: 'P1',
+                    status: 'approved',
+                    children: [{ key: 'p2', title: 'P2', status: 'approved' }]
+                  }
+                ]
+              },
+              {
+                key: 'q',
+                title: 'Q',
+                status: 'approved',
+                children: [
+                  { key: 'q1', title: 'Q1', status: 'approved' },
+                  { key: 'q2', title: 'Q2', status: 'pending' }
+                ]
+              }
+            ]
+          },
+          { key: 'z', title: 'Z', status: 'pending' }
+        ],
+        // p1 -> p2 is the only one-column connector in the row of q1 and q2.
+        { f: 'true', p: 'true', p1: 'true', p2: 'true', q: 'true' }
+      ]
+    ]
+
+  it.each(outgoingCases)(
+    'marks outgoing cards by their connector cell (%s)',
+    (_name, steps, expected) => {
+      const { container } = render(<WorkflowViewer steps={steps} />)
+      const actual: Record<string, string | undefined> = {}
+      for (const card of container.querySelectorAll('[data-workflow-node]')) {
+        const key = card.getAttribute('data-workflow-node') ?? ''
+        actual[key] = card.getAttribute('data-workflow-outgoing') ?? undefined
+      }
+      expect(actual).toEqual(expected)
+    }
+  )
+
   describe('Accessibility', () => {
     it('should have no accessibility violations', async () => {
       const { container } = render(<WorkflowViewer steps={treeSteps} />)
