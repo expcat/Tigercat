@@ -12,32 +12,16 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                           | 来源    | 可观察验收                                            |
-| ---- | ---- | ---- | ---------------------------------------------- | ------- | ----------------------------------------------------- |
-| O019 | W5   | 测试 | modern 主题测试复制插件和 scope 的断言         | K02-F08 | 保留插件和 scope 独有的断言，删除重复后四项覆盖达标。 |
-| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试 | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。  |
-| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较  | C02-F06 | Result 用真实几何输出验证，移除常量自比。             |
-| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待           | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。            |
-| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线      | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。       |
+| 编号 | 波次 | 端   | 任务                                           | 来源    | 可观察验收                                           |
+| ---- | ---- | ---- | ---------------------------------------------- | ------- | ---------------------------------------------------- |
+| O067 | W5   | 测试 | 两端 Button 有重复且不能验证标题所述行为的测试 | C01-F04 | 保留能区分禁用、加载和键盘行为的断言，减少重复挂载。 |
+| O072 | W5   | 测试 | Result 的 Core 几何用例只把一个常量与自身比较  | C02-F06 | Result 用真实几何输出验证，移除常量自比。            |
+| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待           | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。           |
+| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线      | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。      |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O019 modern 主题测试复制插件和 scope 的断言
-
-- **现状**　对照如下。文件末尾 ChatWindow 的消费断言与双端组件示例有不同责任，继续保留。 定位于 `tests/core/modern-theme-interaction.spec.ts:33`、`tests/core/modern-theme.spec.ts:59`、`tests/core/themes-manager.spec.ts:183`。
-- **实施**　按表移两项独有断言，删三个用例和不再需要的捕获插件/清理 setup。保留两端实际接线、初次 DOM scope、dark、SSR、交互、焦点和 ARIA 层的现有覆盖。
-- **收益（估算依据）**　可合并 3 个重复用例并保留其两项独有断言，`modern-theme-interaction` 从 4 个减到 1 个，连同重复 setup 大约净减 50–60 行。B00 三个完整文件窗口分别为 18.768 ms、6.079 ms、48.165 ms，删减后的节省没有测量。
-- **消费方与回归**　改动限于 Core 测试。继续覆盖发货插件的工厂及默认对象、Core scope、双端示例中的命名主题用法。聚合 coverage 中 branches 为 76.59%，距 76% 阈值 0.59 个百分点，定向用例通过后仍须重跑现有门禁。无类型、Demo、发布路径或生成器调整。 `tests/core/modern-style-components.spec.tsx` · `BASELINE.md:4998`
-- **本地验证**　`pnpm exec vitest run tests/core/{modern-theme,modern-theme-interaction,themes-manager,document-config}.spec.ts tests/core/modern-style-components.spec.tsx`、`pnpm test:coverage:report`。
-
-| 可观察行为                                           | 重复用例                                     | 保留层与需补入的断言                                                                                                                            |
-| ---------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| 默认插件使用默认半径，且无第二套 style 开关          | interaction `42–46`                          | Core modern-theme 检查 `tigercatPlugin`，并对无选项 `createTigercatPlugin()` 使用同组断言                                                       |
-| 工厂可在 `:root` 使用 modern 半径                    | interaction `48–52`                          | Core modern-theme 已检查 `--tiger-radius-md:12px`，补入独有 `--tiger-radius-lg:16px`                                                            |
-| 用户可在文档切换 modern、default，主题属性和半径跟随 | interaction `54–69`                          | themes-manager 已检查同一切换和无额外 style 属性。旧 interaction 用例只调用 dispose，恢复行为由现有 manager 与 document-config 生命周期用例覆盖 |
-| 组件消费变量且无单独 modern class 层                 | interaction `73–79`，modern-style-components | 保留 ChatWindow 的渲染断言和两端 Button/Input/Card 各自的绑定，保留双端 ConfigProvider 生命周期及浏览器、a11y 用例                              |
 
 ### O067 两端 Button 有重复且不能验证标题所述行为的测试
 
@@ -93,7 +77,7 @@ Gauge 的私有 easeOutCubic 与 `packages/core/src/utils/statistic-utils.ts:59�
   **复核（2026-12-14）**　O014 对照已验证。同一 Chromium 149 headless、1280×800 与 Apple M4 上复测三轮，每页每轮 10 次冷载、20 次交替 dark-light 提交。两层示例与 10 宿主页的冷载 style 写入分别为 6 → 3、22 → 11，提交为 4 → 2、22 → 11。10 宿主页的同步提交中位数 Vue 为 2.5–2.6 → 1.65–2.0 ms，React 为 2.05–2.1 → 1.55–1.7 ms，三轮前后区间均不重叠，满足本项在 O014 的可测改善条件。首次绘制与下一帧耗时处于采样波动内，三轮各 44 项非计时字段全部一致，切换后的最终状态一致。V-K02-02 仍保留 O015 对照，暂不整项验收。探针与原始结果见 `.local/review/2026-12-11/scratch/O014/`。
   **复核（2026-12-14）**　已验证。O013–O015 的对照已齐全。O015 在同一 Chromium 149 headless、1280×800 与 Apple M4 上前后交替采集三轮，每页每轮 10 次冷载、20 次交替提交；冷载读数不变，首帧、嵌套 portal 宿主与布局等每轮 44 项非计时字段一致，最终状态去掉自增 scope id 后 19,509 字符逐字相同。O014 已满足代表性更新耗时的可测改善条件。O015 的 React 10 宿主页每次提交属性写入 81 → 51、scope 标记 21 → 11、样式节点增删 10/10 → 0/0，同步提交中位数 1.60 → 1.30 / 1.35 ms，但最小—最大区间有重叠，不单独申报确定提速；Vue 在这条路径上没有冗余写入，耗时不变。验证对话复跑实施后一轮，计数与上述结果一致。探针与原始结果见 `.local/review/2026-12-11/scratch/O015/`。
 - **V-K02-03 · O017**　**O017 浏览器级联。** 可证伪条件是实际应用仅靠 `tokens.css` 时其他规则已复位三项，或补齐后作者样式覆盖公共规则。用单一元素和显式非零延迟复现，分别加载发货 `tokens.css` 和 Tailwind 插件生成的 CSS，模拟 `reducedMotion: 'reduce'`，按 computed style 记录各属性值。组件专用规则另保留现有 a11y 断言。 **复核（2026-12-10）**　已验证。Chromium 单元素实测 tokens.css 仍为 2 s、3 s、smooth；插件对应规则及内存补齐后为 0 s、0 s、auto。后置同权重作者样式又可覆盖复位；O017 实现后须按实际生成 CSS 复验正常与 reduce 两种偏好。
-- **V-K02-04 · O019**　**O019 删除后的覆盖率。** B00 是未改代码的快照。任一总体覆盖低于既有阈值，或迁移的两个插件断言缺失，均不接受精简。最低成本先跑定向 spec，再按既有设置跑覆盖率门禁。 `BASELINE.md:4998` **复核（2026-12-10）**　原文事实已核对。现有插件与 scope 断言和 B00 均为修改前结果。O019 实施后先跑定向 spec，再跑现有 Coverage 门禁；保留两项独有断言，四项总体覆盖须分别达到 83%、84%、76%、85%。
+- **V-K02-04 · O019**　**O019 删除后的覆盖率。** B00 是未改代码的快照。任一总体覆盖低于既有阈值，或迁移的两个插件断言缺失，均不接受精简。最低成本先跑定向 spec，再按既有设置跑覆盖率门禁。 `BASELINE.md:4998` **复核（2026-12-10）**　原文事实已核对。现有插件与 scope 断言和 B00 均为修改前结果。O019 实施后先跑定向 spec，再跑现有 Coverage 门禁；保留两项独有断言，四项总体覆盖须分别达到 83%、84%、76%、85%。**复核（2026-12-29，O019）**　已验证。O019 合并 3 个重复用例（modern-theme-interaction 4→1，ChatWindow 消费断言原样保留），两项独有断言已迁入 modern-theme.spec 原用例：无参 createTigercatPlugin() 与 tigercatPlugin 同组断言默认半径 6px、--tiger-primary、.dark 半径、无 [data-tiger-style="modern"] 层与 reduced-motion 块存在；modern preset 的 --tiger-radius-lg 为 16px。变异实测有效：工厂默认 preset 改 modern 时改后 spec 报 expected '12px' to be '6px'，:root 强制 --tiger-radius-lg 为 12px 时报 expected '12px' to be '16px'，两次变异下基点版 Core spec 均 exit 0 漏检。5 个目标 spec 61 例全过；切换 modern/default 与 dispose 恢复由 themes-manager.spec 184–192、289–387 与 document-config.spec 29–66、108–131 既有断言覆盖，无参 createTigerThemeScope() 由 theme-css-var-aliases.spec:100 保留，三源文件定向覆盖率四项命中与基点逐数持平。全量 --maxWorkers=4 coverage 584 文件 11,178 例全过，statements 87.1%、functions 90.75%、branches 79.45%、lines 90.28%，均高于 83/84/76/85 阈值。
 - **V-K03-01 · O021**　**全 locale 合并在用户页面是否值得收口。** `mergeTigerLocale` 有 80 个允许字段，传单个完整包也分配一个新外层对象并访问整个白名单。只在两边都为普通对象时才进入递归，未改的 section 保持引用。合并结果接 DatePicker getter 的同一成品探针，输入 zh-CN Proxy 被读取 81 次，80 个不同键。直接将同一包交给该 getter 只读 `datePicker` 一次。生产源码字面调用为 React 95 处/92 文件、Vue 97 处/92 文件。该日期 getter 先创建一个英文基值的浅拷贝，普通对象形状的日期段与实例覆盖各再创建至多一份。两个 DatePicker 都以 memo 或 computed 复用这些结果，日期网格单元格共用已解析的标签。对非 memo 例子如 React Form 错误摘要、React AssigneePicker render 和 Vue NotificationBell 的标签函数，先按 O021 收口已证实的重复读取。只有在实际界面复现频繁重新合并且有可重复的 ms 改善时，才值得收口全树合并。最低成本是同一个已建 Demo，固定语言对象与一段局部覆盖，分别采集与语言无关的更新、切换语言各 20 次，记录调用次数、同设备中位数及波动，验证嵌套继承、修改可见性和参考身份。没有超过采样波动的差异即可证伪。 `packages/core/src/utils/i18n/locale-merge.ts:151` · `packages/react/src/components/DatePicker/state.ts:106` · `packages/vue/src/components/DatePicker.ts:170` **复核（2026-12-10）**　原文事实已核对。实测合并读取 81 次、80 个键，日期 getter 单独读取一次；源码实际调用 React 95 处、Vue 97 处，各 92 文件。扩展全树合并前在同一成品 Demo 分别采集无关更新和语言切换各 20 次，记录次数、耗时波动及引用身份。
   **复核（2026-12-14）**　O021 开工前的前提已复现。同一 Proxy 探针测得单取 Gallery 或 ImageCropper 标签读取 7 个词典段，N=100 张无 alt 图片时 Gallery 自身一次渲染读取 721 次；Gallery 示例页已留下 N=10、100 的页面基线。全 locale 全树合并是否值得收口本任务没有回答，未采集无关更新与语言切换各 20 次及引用身份，条目保留。探针与原始结果见 `.local/review/2026-12-11/scratch/O021/`。
 - **V-K03-02 · O021、O022**　**两个调用量优化的实际页面耗时。** O021 当前已有 N=100 的公式和单次查词次数，尚无 Chrome trace。最低成本是在同一已有 Gallery 示例用本地稳定图片及无 alt 的条目，按 N=10、100 在同浏览器比较选择下一张时的 Scripting ms 中位数和波动，确认焦点及缩略图可访问名称。O022 先继续使用 Node Intl 计数。需要页面结论时用既有分页或表格 Demo，固定数据、模板和浏览器，比较换页/切语言前后。两项均可被“调用按预期下降，耗时仍落在波动内”证伪。B00 已有大表格与虚拟表格基准，里面没有这两项的专测。 `BASELINE.md` **复核（2026-12-10）**　原文事实已核对。当前分页即使模板无占位也创建 3 个 NumberFormat 和 1 个 PluralRules；W9 各 getter 的读取次数已复现。O021、O022 实施后同浏览器对照 N=10、100 的 Gallery 与分页页面，记录 Scripting ms 波动并复核焦点及名称。
