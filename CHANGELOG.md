@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **mcp-routing 示例模块 demo.json 访问去重（MCP 测试，O260）（O260）**：`tests/mcp/mcp-routing.spec.ts` 的「每个索引组件都有带已注册模块的 examples 小节」用例改为只在组件自身小节内匹配模块，并把目录收集到 Set 后逐个唯一目录 access(demo.json)，小节缺失、零模块、缺 demo.json 三条断言全部保留。独立实测 24 例通过、用例数净增 0；管理方探针数据显示 185 组件、匹配 1,018 次、唯一目录 832 个，fs.access 由 1,018 次降到 832 次且目标集合完全相等。生产变异 `extractMarkdownSection` 返回空串时 6 failed / 18 passed，access 断言反证 1 failed / 23 passed。共享门禁 coverage、special、a11y、types、lint、size 全过。
+
 - **Vue NotificationBell 合并重复 open 用例（Vue 测试，O255）（O255）**：把 `tests/vue/w9-data-components.spec.ts` 中用同一未读项重复挂载的 open 事件用例并入「标已读只回写一次」用例，首次打开后保留 `update:open`、`open-change` 各为 true 与根节点无 `open` 属性三条断言，再点击「Mark as read」沿用同一项只回写一次且参数为原对象与 true 的断言；受控 open 与自定义键盘触发两例分开保留。独立实测 Vue 文件 18 → 17 例、双端 33 例通过；生产变异翻转 `update:open` 载荷后被合并用例及另两例捕获，3 failed / 14 passed。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。
 
 - **退出未发包测试辅助名并清理表单 spec 闲置导入（测试基础设施，O256）（O256）**：删除 `tests/utils/theme-helpers.ts` 的 `setThemeVariables` / `clearThemeVariables` 与 `tests/utils/frame-scheduler.ts` 的 `FrameScheduler` / `InstalledFrameScheduler` 类型别名，同步 `dom-cleanup.ts` 注释，并收窄 12 份 Checkbox / Input / Radio / Slider / Switch / Textarea 双端 spec 的 import。独立实测四个名字仓内 0 处残留、types:check 通过、12 份 spec 用例数与断言不变；两份 Input spec 在基点已先行清理故落仓为 13 文件。生产变异 React Checkbox 的 aria-describedby 被保留的 a11y 断言捕获（1 failed / 85 passed）。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。

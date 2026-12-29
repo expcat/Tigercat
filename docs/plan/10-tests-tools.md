@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
 | ---- | ---- | ---- | --------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O260 | W5   | 测试 | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access                              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                                                                                                                                                                                                                                                                              |
 | O261 | W5   | 测试 | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
 | O341 | W5   | Core | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
 | O366 | W4   | 工具 | pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误         | I01-F95 | pnpm lint（或新增受 quality:static 引用的 lint 脚本项）覆盖 packages 之外的 examples、scripts/*.mjs 与 tests，且执行后 0 error（warning 不高于实施时实测基线）；基点在 examples、scripts 与 tests 中分别埋入一个 no-undef / preserve-caught-error / no-unused-vars 违规均能被门禁捕获，原有 packages 的 0 error / 6 warning 基线不被放宽。 |
@@ -22,14 +21,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O260 MCP 示例覆盖用例对 186 次重复注册路径重复执行 access
-
-- **现状**　`tests/mcp/mcp-routing.spec.ts:70–92` 对每个组件检查标题、匹配数与每个匹配的 `demo.json`。在同一提交用成品 `loadSkillIndex()` 遍历 `components.values()`、对 `references.examples` 应用同一正则并取 Set，得到上述计数，826 条均可达。用 `extractMarkdownSection` 同样的小节边界复核时，185 个小节各有匹配，路径集合相同。
-- **实施**　每个组件仍检查自己的标题和小节中至少一个模块。将这些模块路径合到该用例的一份 Set 后逐一验证 `demo.json`。预期 826 次 `access`，继续逐项捕获缺失注册。保留 `tests/mcp/mcp-routing.spec.ts:51–68` 的 props 小节契约。
-- **收益（实测依据）**　相同 185 个示例引用文件的正则扫描得到 1,012 个匹配、826 个唯一模块目录，可省 186 次文件系统检查（18.38%）。耗时变化待实现后复测。
-- **消费方与回归**　MCP 路由引用由生成文档、185 个组件条目及两端 Demo 注册共同支撑。应保留组件缺标题、该小节缺所有模块、任一模块登记文件缺失这三类失败信号。测试仍通过实际注册文件验收。
-- **本地验证**　`pnpm exec vitest run tests/mcp/mcp-routing.spec.ts`、`pnpm test:coverage:report`。
 
 ### O261 同一远程 stdio spec 为健康态再建一个等价连接
 

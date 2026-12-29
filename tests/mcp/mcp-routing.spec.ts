@@ -70,6 +70,7 @@ describe('extractMarkdownSection', () => {
   it('finds an examples section with registered modules for every indexed component', async () => {
     const missing: string[] = []
     const cache = new Map<string, string>()
+    const moduleDirs = new Set<string>()
 
     for (const component of index.components.values()) {
       const path = component.references.examples
@@ -78,17 +79,22 @@ describe('extractMarkdownSection', () => {
         text = await readFile(join(REPO_ROOT, path), 'utf8')
         cache.set(path, text)
       }
-      if (extractMarkdownSection(text, component.name) === undefined) {
+      const section = extractMarkdownSection(text, component.name)
+      if (section === undefined) {
         missing.push(`${component.name} (${path})`)
+        continue
       }
-      const modules = [...text.matchAll(/`(examples\/example\/[^`]+)`/g)]
+      const modules = [...section.matchAll(/`(examples\/example\/[^`]+)`/g)]
       expect(modules.length, component.name).toBeGreaterThan(0)
       for (const module of modules) {
-        await expect(access(join(REPO_ROOT, module[1], 'demo.json'))).resolves.toBeUndefined()
+        moduleDirs.add(module[1])
       }
     }
 
     expect(missing).toEqual([])
+    for (const dir of moduleDirs) {
+      await expect(access(join(REPO_ROOT, dir, 'demo.json'))).resolves.toBeUndefined()
+    }
   })
 })
 
