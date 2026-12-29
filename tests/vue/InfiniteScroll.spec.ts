@@ -228,26 +228,100 @@ describe('InfiniteScroll (Vue)', () => {
     }
   })
 
-  it('does not emit load-more while loading', async () => {
-    const onLoadMore = vi.fn()
-    render(InfiniteScroll, {
-      props: { hasMore: true, loading: true, height: 288, onLoadMore },
-      slots: { default: () => h('div', {}, 'one') }
+  it('gates loading and continuous intersection through real observer callbacks', async () => {
+    MockIntersectionObserver.reset()
+    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+    const deferreds: Array<{
+      resolve: (value: unknown) => void
+      reject: (reason: unknown) => void
+    }> = []
+    const onLoadMore = vi.fn(
+      () =>
+        new Promise<unknown>((resolve, reject) => {
+          deferreds.push({ resolve, reject })
+        })
+    )
+    const slots = { default: () => h('div', {}, 'one') }
+    const props = (loading: boolean) => ({
+      hasMore: true,
+      loading,
+      height: 288,
+      root: 'container',
+      onLoadMore
     })
-    await Promise.resolve()
-    expect(onLoadMore).not.toHaveBeenCalled()
-  })
+    const view = render(InfiniteScroll, { props: props(true), slots })
+    await nextTick()
+    const el = view.container.firstElementChild as HTMLElement
+    Object.defineProperty(el, 'clientHeight', { value: 288, configurable: true })
+    Object.defineProperty(el, 'scrollHeight', { value: 1200, configurable: true })
+    el.scrollTop = 900
+    const sentinel = el.querySelector('.tiger-infinite-scroll-sentinel') as HTMLElement
+    const intersect = (isIntersecting: boolean) => {
+      const instance = MockIntersectionObserver.instances.at(-1)!
+      expect(instance.disconnect).not.toHaveBeenCalled()
+      expect(instance.root).toBe(el)
+      instance.trigger({
+        target: sentinel,
+        isIntersecting,
+        intersectionRatio: isIntersecting ? 1 : 0
+      })
+    }
 
-  it('does not load again while the sentinel stays in view after loading ends', async () => {
-    const onLoadMore = vi.fn()
-    const { rerender } = render(InfiniteScroll, {
-      props: { hasMore: true, loading: true, height: 288, root: 'container', onLoadMore },
-      slots: { default: () => h('div', {}, 'one') }
-    })
-    expect(onLoadMore).not.toHaveBeenCalled()
-    await rerender({ hasMore: true, loading: false, height: 288, root: 'container', onLoadMore })
-    await Promise.resolve()
-    expect(onLoadMore).not.toHaveBeenCalled()
+    try {
+      expect(el.scrollHeight - el.clientHeight).toBe(912)
+      expect(sentinel).toBeTruthy()
+      expect(el.getAttribute('aria-busy')).toBe('true')
+
+      expect(onLoadMore).not.toHaveBeenCalled()
+      intersect(true)
+      expect(onLoadMore).not.toHaveBeenCalled()
+
+      await view.rerender(props(false))
+      await nextTick()
+      expect(el.getAttribute('aria-busy')).toBeNull()
+      intersect(true)
+      expect(onLoadMore).not.toHaveBeenCalled()
+
+      intersect(false)
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+      await view.rerender(props(true))
+      await nextTick()
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      deferreds[0]!.reject(new Error('load failed'))
+      for (let tick = 0; tick < 6; tick += 1) await Promise.resolve()
+      expect(el.getAttribute('aria-busy')).toBe('true')
+      intersect(true)
+      intersect(false)
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+
+      await view.rerender(props(false))
+      await nextTick()
+      expect(el.getAttribute('aria-busy')).toBeNull()
+      intersect(true)
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      intersect(false)
+      expect(onLoadMore).toHaveBeenCalledTimes(1)
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+
+      // Second load resolves -> inFlight=false, awaitingExit=true; leave/re-enter loads a 3rd time.
+      deferreds[1]!.resolve(undefined)
+      for (let tick = 0; tick < 6; tick += 1) await Promise.resolve()
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(2)
+      intersect(false)
+      intersect(true)
+      expect(onLoadMore).toHaveBeenCalledTimes(3)
+    } finally {
+      view.unmount()
+      MockIntersectionObserver.reset()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('does not retry while disabled, then loads once when enabled (T09)', async () => {

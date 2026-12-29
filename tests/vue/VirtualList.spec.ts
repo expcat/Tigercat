@@ -66,8 +66,8 @@ describe('VirtualList', () => {
   })
 
   // --- Visible items ---
-  it('renders only visible items (+ overscan)', () => {
-    const { container } = render(VirtualList, {
+  it('renders only visible items (+ overscan)', async () => {
+    const { container, rerender } = render(VirtualList, {
       props: defaultProps,
       slots: {
         default: ({ index }: { index: number }) => `Item ${index}`
@@ -77,25 +77,28 @@ describe('VirtualList', () => {
     const outer = container.firstElementChild as HTMLElement
     const inner = outer.firstElementChild as HTMLElement
     const itemContainer = inner.firstElementChild as HTMLElement
-    const items = itemContainer.children
-    // 400px / 40px = 10 visible, + 5 overscan = ~15
-    expect(items.length).toBeGreaterThanOrEqual(10)
-    expect(items.length).toBeLessThanOrEqual(25)
-  })
+    // Default overscan is 5: startRaw=0, endRaw=400/40=10 -> [0, 15).
+    expect(itemContainer.children.length).toBe(15)
+    const initialLabels = Array.from(itemContainer.children, (node) => node.textContent)
+    expect(initialLabels).toEqual(Array.from({ length: 15 }, (_, index) => `Item ${index}`))
+    expect(itemContainer.firstElementChild).toHaveAttribute('role', 'listitem')
+    expect(itemContainer.firstElementChild).toHaveAttribute('aria-posinset', '1')
+    expect(itemContainer.lastElementChild).toHaveAttribute('aria-posinset', '15')
 
-  // --- Custom overscan ---
-  it('respects overscan prop', () => {
-    const { container } = render(VirtualList, {
-      props: { ...defaultProps, overscan: 5 },
-      slots: {
-        default: ({ index }: { index: number }) => `Item ${index}`
-      }
-    })
-    const outer = container.firstElementChild as HTMLElement
-    const inner = outer.firstElementChild as HTMLElement
-    const itemContainer = inner.firstElementChild as HTMLElement
-    const items = itemContainer.children
-    expect(items.length).toBeGreaterThanOrEqual(10)
+    // Mid-scroll window with explicit overscan 0 -> 5: [20, 30) then [15, 35).
+    await rerender({ ...defaultProps, overscan: 0 })
+    outer.scrollTop = 800
+    await fireEvent.scroll(outer)
+    expect(itemContainer.children.length).toBe(10)
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 20')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 29')
+
+    await rerender({ ...defaultProps, overscan: 5 })
+    await fireEvent.scroll(outer)
+    expect(itemContainer.children.length).toBe(20)
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 15')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 34')
+    expect(itemContainer.firstElementChild).toHaveAttribute('aria-posinset', '16')
   })
 
   // --- Scroll event ---
@@ -274,8 +277,8 @@ describe('VirtualList', () => {
     expect(itemContainer.children.length).toBeLessThan(30)
   })
 
-  it('renders with overscan=0', () => {
-    const { container } = render(VirtualList, {
+  it('renders with overscan=0', async () => {
+    const { container, rerender } = render(VirtualList, {
       props: { itemCount: 100, itemHeight: 40, height: 200, overscan: 0 },
       slots: { default: ({ index }: { index: number }) => `Item ${index}` }
     })
@@ -284,6 +287,14 @@ describe('VirtualList', () => {
     const itemContainer = inner.firstElementChild as HTMLElement
     // 200/40 = 5 visible, overscan 0, exclusive end → 5 items
     expect(itemContainer.children.length).toBe(5)
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 0')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 4')
+
+    await rerender({ itemCount: 100, itemHeight: 40, height: 200, overscan: 5 })
+    // endRaw = ceil(200/40) = 5, + overscan 5 -> exclusive end 10
+    expect(itemContainer.children.length).toBe(10)
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 0')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 9')
   })
 
   it('renders with estimatedItemHeight (dynamic strategy)', () => {

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **合并两端 InfiniteScroll 门控用例并收紧 VirtualList 窗口断言（测试，O190）（O190）**：两端 InfiniteScroll 把「loading 期间不加载」与「loading 结束后哨兵仍在视图内不重复加载」合并为一条真实 IntersectionObserver 回放用例，含 clientHeight/scrollHeight 正对照、reject 复位与 3 次 leave→enter 计数；两端 VirtualList 删除弱断言 respects overscan prop，把 10–25 区间断言收紧为精确 15 项与 aria-posinset、同挂载 rerender 覆盖 overscan 0→5，React 把全局污染 offsetHeight 的旧用例并入动态估算用例并在 finally 还原描述符，断言总高 3000→3200px 与首项 Item 0→Item 15。用例差值 React InfiniteScroll −1、Vue −1、React VirtualList −2、Vue VirtualList −1。生产变异 aria-setsize 1 例失败，新补断言反转各 1 例失败；共享门禁 coverage 四项、special、a11y、types/lint/size 全过。
+
 - **精简两端 Tabs 懒挂载重复用例并清理 Collapse 闲置帧调度器（测试，O146）（O146）**：删除 React/Vue Tabs Lazy rendering 下与长用例共享同一 defaultActiveKey="1" 与 lazy 夹具的短用例，把首项已挂载断言并入保留的访问序列用例开头；删除两端 Collapse spec 从未真实 flush 的 createFrameScheduler、对应 afterEach 与 Vue stub，Testing Library cleanup 仍由全局 setup 负责。Tabs React 60→59、Vue 58→57，Collapse 两端用例数不变，合计 +4/−91。生产变异 data-tiger-tab-key 被 React Tabs 10 例抓到，新补首项断言反转即失败；共享门禁 coverage 87.11/79.5/90.82/90.3、special 29、a11y 45、types/lint/size 全过。
 
 - **两端 Carousel 箭头与 Marquee 禁用悬停用例折并（测试，O164）（O164）**：React/Vue Carousel 各删 1 条"renders arrows when arrows is true"，在保留的 Next 点击用例点击前断言 Previous 按钮存在，事件/状态/inert 断言不变；React/Vue Marquee 各删 1 条"does not pause on hover when pauseOnHover is false"，在"still pauses on focus when pauseOnHover is false"的按钮夹具里依次断言 `data-marquee-pause-on-hover="false"`、mouseenter 后 `paused=false`、focusin 后 `paused=true`。4 文件 +7/−33，收集数 31/27/33/30 → 30/26/32/29（合计 121→117），axe 用例 0 删改，未抽共用 helper；独立生产变异（React Carousel 不渲染 Previous、Marquee `resolvedPauseOnHover` 恒 true）分别 3 例、1 例变红。V-C21-01 仅约束本任务，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。

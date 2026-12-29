@@ -61,19 +61,21 @@ describe('VirtualList', () => {
     const outer = container.firstElementChild as HTMLElement
     const inner = outer.firstElementChild as HTMLElement
     const itemContainer = inner.firstElementChild as HTMLElement
-    const items = itemContainer.children
-    expect(items.length).toBeGreaterThanOrEqual(10)
-    expect(items.length).toBeLessThanOrEqual(25)
-  })
+    // Default overscan is 5: startRaw=0, endRaw=400/40=10 -> [0, 15).
+    expect(itemContainer.children.length).toBe(15)
+    const initialLabels = Array.from(itemContainer.children, (node) => node.textContent)
+    expect(initialLabels).toEqual(Array.from({ length: 15 }, (_, index) => `Item ${index}`))
+    expect(itemContainer.firstElementChild).toHaveAttribute('role', 'listitem')
+    expect(itemContainer.firstElementChild).toHaveAttribute('aria-posinset', '1')
+    expect(itemContainer.lastElementChild).toHaveAttribute('aria-posinset', '15')
 
-  // --- Custom overscan ---
-  it('respects overscan prop', () => {
-    const { container } = render(<VirtualList {...defaultProps} overscan={5} />)
-    const outer = container.firstElementChild as HTMLElement
-    const inner = outer.firstElementChild as HTMLElement
-    const itemContainer = inner.firstElementChild as HTMLElement
-    const items = itemContainer.children
-    expect(items.length).toBeGreaterThanOrEqual(10)
+    // Mid-scroll window: startRaw=800/40=20, endRaw=ceil(1200/40)=30, overscan 5 -> [15, 35).
+    outer.scrollTop = 800
+    fireEvent.scroll(outer)
+    expect(itemContainer.children.length).toBe(20)
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 15')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 34')
+    expect(itemContainer.firstElementChild).toHaveAttribute('aria-posinset', '16')
   })
 
   // --- Scroll event ---
@@ -265,7 +267,7 @@ describe('VirtualList', () => {
   })
 
   it('renders with overscan=0', () => {
-    const { container } = render(
+    const { container, rerender } = render(
       <VirtualList
         itemCount={100}
         itemHeight={40}
@@ -279,20 +281,72 @@ describe('VirtualList', () => {
     const itemContainer = inner.firstElementChild as HTMLElement
     // 200/40 = 5 visible, overscan 0, exclusive end → 5 items
     expect(itemContainer.children.length).toBe(5)
-  })
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 0')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 4')
 
-  it('renders with estimatedItemHeight (dynamic strategy)', () => {
-    const { container } = render(
+    rerender(
       <VirtualList
-        itemCount={50}
-        estimatedItemHeight={60}
-        height={300}
+        itemCount={100}
+        itemHeight={40}
+        height={200}
+        overscan={5}
         renderItem={defaultProps.renderItem}
       />
     )
-    const outer = container.firstElementChild as HTMLElement
-    const inner = outer.firstElementChild as HTMLElement
-    expect(inner.style.height).toBe('3000px')
+    // endRaw = ceil(200/40) = 5, + overscan 5 -> exclusive end 10
+    expect(itemContainer.children.length).toBe(10)
+    expect(itemContainer.firstElementChild?.textContent).toBe('Item 0')
+    expect(itemContainer.lastElementChild?.textContent).toBe('Item 9')
+  })
+
+  it('renders with estimatedItemHeight (dynamic strategy)', () => {
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight'
+    )
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get() {
+        if (!this.hasAttribute('role') || this.getAttribute('role') !== 'listitem') {
+          return originalOffsetHeight?.get?.call(this) ?? 0
+        }
+        const posinset = Number(this.getAttribute('aria-posinset')) - 1
+        return posinset >= 20 ? 80 : 0
+      }
+    })
+    try {
+      const { container } = render(
+        <VirtualList
+          itemCount={50}
+          estimatedItemHeight={60}
+          height={300}
+          overscan={5}
+          renderItem={defaultProps.renderItem}
+        />
+      )
+      const outer = container.firstElementChild as HTMLElement
+      const inner = outer.firstElementChild as HTMLElement
+      const firstRow = () => inner.querySelector('[role="listitem"]')
+
+      // Before scroll: 50 unmeasured items at estimated 60px; new rows (>= index 20) are 80px.
+      expect(inner.style.height).toBe('3000px')
+      expect(firstRow()?.textContent).toBe('Item 0')
+      expect(firstRow()).toHaveAttribute('aria-posinset', '1')
+
+      // Scroll to px 1200: startRaw=20 (>=20), window [15, 28] gets measured at 80px
+      // while indices 15..19 keep estimate 60px (0px read is not committed) and 29..49 keep 60px:
+      // 20 * 60 + 10 * 80 + 20 * 60 = 3200px (not 3000px), first item = 15.
+      outer.scrollTop = 1200
+      fireEvent.scroll(outer)
+      expect(inner.style.height).toBe('3200px')
+      expect(inner.style.height).not.toBe('3000px')
+      expect(firstRow()?.textContent).toBe('Item 15')
+      expect(firstRow()).toHaveAttribute('aria-posinset', '16')
+    } finally {
+      if (originalOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      }
+    }
   })
 
   it('applies height=0 gracefully', () => {
@@ -387,30 +441,6 @@ describe('VirtualList', () => {
     })
     expect(ref.current?.getScrollElement()?.scrollTop).toBe(20000)
     expect(container.textContent).toContain('Item 500')
-  })
-
-  it('measures newly visible dynamic items after scroll', () => {
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-      configurable: true,
-      get() {
-        return 80
-      }
-    })
-    const { container } = render(
-      <VirtualList
-        itemCount={100}
-        estimatedItemHeight={30}
-        height={300}
-        overscan={0}
-        renderItem={({ index }) => <div>Item {index}</div>}
-      />
-    )
-    const outer = container.firstElementChild as HTMLElement
-    const inner = outer.firstElementChild as HTMLElement
-    expect(Number.parseInt(inner.style.height, 10)).toBeGreaterThan(3000)
-    outer.scrollTop = 400
-    fireEvent.scroll(outer)
-    expect(Number.parseInt(inner.style.height, 10)).toBeGreaterThan(3000)
   })
 
   it('keeps row observers bound when measured sizes stay unchanged', () => {
