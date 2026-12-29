@@ -870,6 +870,131 @@ describe('example playground sandbox', () => {
     expect(second).toContain('body { --live: 2 }')
   })
 
+  it('passes plain CSS responses through and caches only hashed stylesheet URLs', async () => {
+    const hashedCss = 'https://cdn.example.test/Tigercat/vue/assets/sandbox-A1b2C3d4.css'
+    const liveCss = 'https://example.test/@fs/shared/sandbox.css'
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href === hashedCss) {
+        return new Response('body { --hashed: 1 } .block { display: block }', {
+          headers: { 'content-type': 'text/css' }
+        })
+      }
+      if (href === liveCss) {
+        return new Response('body { --live-css: 1 }', { headers: { 'content-type': 'text/css' } })
+      }
+      return new Response('export const ok = true')
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await createSandboxDocument({ ...sandboxOptions(), stylesheetUrl: hashedCss })
+    await createSandboxDocument({ ...sandboxOptions(), stylesheetUrl: hashedCss })
+    const liveDoc = await createSandboxDocument({ ...sandboxOptions(), stylesheetUrl: liveCss })
+
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === hashedCss)).toHaveLength(1)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === liveCss)).toHaveLength(1)
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('inline'))).toBe(false)
+    expect(liveDoc).toContain('<style>body { --live-css: 1 }</style>')
+  })
+
+  it('unwraps Vite dev CSS JS wrappers through ?inline and keeps non-hashed CSS live', async () => {
+    const devCss = 'http://localhost:5174/@fs/shared/sandbox.css'
+    const inlineUrl = 'http://localhost:5174/@fs/shared/sandbox.css?inline='
+    let live = 1
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href === devCss) {
+        const css = 'body { --live: ' + live + ' }'
+        return new Response(
+          'const __vite__css = ' +
+            JSON.stringify(css) +
+            '\n__vite__updateStyle(__vite__id, __vite__css)\n',
+          { headers: { 'content-type': 'text/javascript' } }
+        )
+      }
+      if (href === inlineUrl) {
+        if (live === 2) {
+          return new Response('body { --live: 2 }', { headers: { 'content-type': 'text/css' } })
+        }
+        const css = '.h-full { height: 100% } body { --live: 1 } /* "quoted" \\ */'
+        return new Response('export default ' + JSON.stringify(css) + '\n', {
+          headers: { 'content-type': 'text/javascript' }
+        })
+      }
+      return new Response('export const dep = true')
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const options = { ...sandboxOptions(), stylesheetUrl: devCss }
+
+    const first = await createSandboxDocument(options)
+    live = 2
+    const second = await createSandboxDocument(options)
+
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === devCss)).toHaveLength(2)
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u) === inlineUrl)).toHaveLength(2)
+    const expectedFirst =
+      '<style>.h-full { height: 100% } body { --live: 1 } /* "quoted" \\ */</style>'
+    const expectedSecond = '<style>body { --live: 2 }</style>'
+    expect(first).toContain(expectedFirst)
+    expect(second).toContain(expectedSecond)
+    const styleTags = second.match(/<style>[^<]*<\/style>/g) ?? []
+    expect(styleTags).toHaveLength(3)
+    for (const tag of styleTags) {
+      expect(tag).not.toContain('__vite__updateStyle')
+      expect(tag).not.toContain('export default')
+    }
+  })
+
+  it('replaces the ?url query parameter with ?inline instead of a base64 url export', async () => {
+    const urlModule = 'http://localhost:5174/@fs/shared/sandbox.css?url'
+    const inlineUrl = 'http://localhost:5174/@fs/shared/sandbox.css?inline='
+    const css = '.block { display: block } .h-full { height: 100% }'
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      if (href === urlModule) {
+        return new Response('export default ' + JSON.stringify('http://localhost:5174/x.css'), {
+          headers: { 'content-type': 'text/javascript' }
+        })
+      }
+      if (href === inlineUrl) {
+        return new Response('export default ' + JSON.stringify(css), {
+          headers: { 'content-type': 'text/javascript' }
+        })
+      }
+      return new Response('export const dep = true')
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const doc = await createSandboxDocument({ ...sandboxOptions(), stylesheetUrl: urlModule })
+    expect(doc).toContain('<style>' + css + '</style>')
+    const cssCalls = fetchSpy.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('.css'))
+    expect(cssCalls).toEqual([urlModule, inlineUrl])
+  })
+
+  it('rejects instead of inlining CSS module code when ?inline cannot yield pure CSS', async () => {
+    const devCss = 'http://localhost:5174/src/style.css'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const href = String(input)
+        if (href === devCss) {
+          return new Response('export default "' + devCss + '"', {
+            headers: { 'content-type': 'application/javascript' }
+          })
+        }
+        if (href.includes('inline')) {
+          return new Response('export default __vite__updateStyle(1)', {
+            headers: { 'content-type': 'text/javascript' }
+          })
+        }
+        return new Response('export const ok = true')
+      })
+    )
+
+    await expect(
+      createSandboxDocument({ ...sandboxOptions(), stylesheetUrl: devCss })
+    ).rejects.toThrow()
+  })
+
   it('inlines site-base hashed dynamic chunks and maps Vite preload helper resolution without site entry chunks', async () => {
     const origin = 'https://o303-prod.example.test'
     const base = origin + '/Tigercat/vue/'

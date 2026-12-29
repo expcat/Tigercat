@@ -439,16 +439,78 @@ function readRuntimeModule(url: string): Promise<ParsedModuleSource> {
   return pending
 }
 
+const INLINE_CSS_EXPORT =
+  /^\s*export\s+default\s+("(?:[^"\\]|\\[\s\S])*")\s*;?\s*(?:\/\/#[^\n]*\s*)?$/
+
+function isCssModuleResponse(response: Response, text: string): boolean {
+  const contentType = response.headers.get('content-type') ?? ''
+  if (/javascript|ecmascript/i.test(contentType)) return true
+  if (text.includes('__vite__updateStyle')) return true
+  return /^\s*export\s+default\s+"/m.test(text)
+}
+
+/** `?url&inline` yields a data URI in Vite, so drop `url` before requesting the compiled CSS text. */
+function inlineStylesheetUrl(url: string): string {
+  const isAbsolute = /^[a-z][a-z\d+.-]*:/i.test(url)
+  const parsed = new URL(url, 'http://sandbox.invalid')
+  parsed.searchParams.delete('url')
+  parsed.searchParams.set('inline', '')
+  return isAbsolute ? parsed.href : parsed.pathname + parsed.search + parsed.hash
+}
+
+async function fetchStylesheet(url: string, depth = 0): Promise<string> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`无法加载示例资源：${url} (${response.status})`)
+  const text = await response.text()
+  // Production assets and style-element requests already return plain CSS.
+  if (!isCssModuleResponse(response, text)) return text
+  if (depth >= 2) throw new Error(`无法解析示例样式模块：${url}`)
+
+  // Vite dev serves `?url` targets as JS HMR wrappers on plain fetch; `?inline` exports the CSS text.
+  const inlineUrl = inlineStylesheetUrl(url)
+  const inlineResponse = await fetch(inlineUrl)
+  if (!inlineResponse.ok) {
+    throw new Error(`无法加载示例资源：${inlineUrl} (${inlineResponse.status})`)
+  }
+  const inlineSource = await inlineResponse.text()
+  const match = INLINE_CSS_EXPORT.exec(inlineSource)
+  if (!match) {
+    if (!isCssModuleResponse(inlineResponse, inlineSource)) return inlineSource
+    throw new Error(`无法解析示例样式模块：${inlineUrl}`)
+  }
+  let decoded: unknown
+  try {
+    decoded = JSON.parse(match[1])
+  } catch {
+    throw new Error(`无法解析示例样式模块：${inlineUrl}`)
+  }
+  if (typeof decoded !== 'string' || decoded.includes('__vite__updateStyle')) {
+    throw new Error(`无法解析示例样式模块：${inlineUrl}`)
+  }
+  // A `?url` wrapper may export a bare asset path instead of CSS; follow only CSS file paths.
+  if (!decoded.startsWith('data:') && !/\s|[{}]/.test(decoded)) {
+    try {
+      const target = new URL(decoded, inlineUrl)
+      if (/\.(?:css|less|scss|sass|styl|stylus|pcss|postcss)$/i.test(target.pathname)) {
+        return fetchStylesheet(target.href, depth + 1)
+      }
+    } catch {
+      // Treat non-URL strings as CSS text below.
+    }
+  }
+  return decoded
+}
+
 function readStylesheet(url: string): Promise<string> {
   const key = contentHashedAssetKey(url)
-  if (!key) return readSandboxResource(url)
+  if (!key) return fetchStylesheet(url)
   const cached = stylesheetCache.get(key)
   if (cached) {
     stylesheetCache.delete(key)
     stylesheetCache.set(key, cached)
     return cached
   }
-  const pending = readSandboxResource(url).catch((error: unknown) => {
+  const pending = fetchStylesheet(url).catch((error: unknown) => {
     if (stylesheetCache.get(key) === pending) stylesheetCache.delete(key)
     throw error
   })
