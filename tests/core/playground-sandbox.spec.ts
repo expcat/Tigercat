@@ -869,4 +869,201 @@ describe('example playground sandbox', () => {
     expect(moduleBodies(second)).toContain('export const live = "2"')
     expect(second).toContain('body { --live: 2 }')
   })
+
+  it('inlines site-base hashed dynamic chunks and maps Vite preload helper resolution without site entry chunks', async () => {
+    const origin = 'https://o303-prod.example.test'
+    const base = origin + '/Tigercat/vue/'
+    const assets = base + 'assets/'
+    const shellUrl = assets + 'playground-runtime/tigercat-shell-O3030001.js'
+    const helperUrl = assets + 'playground-runtime/chunk-O3030001.js'
+    const exportChunkUrl = assets + 'data-export-O3030002.js'
+    const depChunkUrl = assets + 'shared-dep-O3030003.js'
+    const nestedChunkUrl = assets + 'nested-O3030004.js'
+    const siteEntryUrl = assets + 'index-O3030009.js'
+    const extraUrl = assets + 'extra-O3030010.js'
+    const runtimeUrls = {
+      ...sandboxOptions().runtimeUrls,
+      framework: assets + 'playground-runtime/playground-framework-O3030001.js',
+      tigercat: shellUrl,
+      tigercatShell: shellUrl,
+      core: assets + 'playground-runtime/playground-core-O3030001.js',
+      shared: assets + 'playground-runtime/playground-shared-O3030001.js',
+      iconsRegistry: assets + 'playground-runtime/playground-icons-O3030001.js',
+      tailwind: assets + 'playground-runtime/playground-tailwind-O3030001.js'
+    }
+    const bodies: Record<string, string> = {
+      [shellUrl]:
+        'import { t as preload } from "./chunk-O3030001.js"\n' +
+        'export function run() { return preload(() => import("/Tigercat/vue/assets/data-export-O3030002.js"), ["assets/shared-dep-O3030003.js", "/Tigercat/vue/assets/index-O3030009.js", "assets/extra-O3030010.js"]) }\n' +
+        'export default {}',
+      [helperUrl]:
+        'const seen = {}\n' +
+        'const withBase = (p) => "/" + p\n' +
+        'const resolveDep = (p) => import.meta.resolve ? import.meta.resolve(p) : new URL(p, import.meta.url).href\n' +
+        'export const t = (fn, deps) => {\n' +
+        '  const links = deps ? deps.map((dep) => { const url = resolveDep(withBase(dep)); seen[url] = 1; return url }) : []\n' +
+        '  return Promise.resolve(links.length).then(() => {\n' +
+        '    const evt = new Event("vite:preloadError", { cancelable: true })\n' +
+        '    void evt\n' +
+        '    return fn()\n' +
+        '  })\n' +
+        '}\n',
+      [exportChunkUrl]:
+        'import { nested } from "./nested-O3030004.js"\nexport const dataExportMarker = "o303-data-export" + nested',
+      [depChunkUrl]: 'export const depMarker = "o303-shared-dep"',
+      [nestedChunkUrl]: 'export const nested = "-nested-ok"',
+      [extraUrl]: 'export const extraMarker = "o303-extra-dep"',
+      [siteEntryUrl]: 'globalThis.__o303SiteEntryRan = true\nexport const siteEntry = true'
+    }
+    const fetched: string[] = []
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const href = String(input)
+      fetched.push(href)
+      if (href.endsWith('.css')) return new Response('body { color: red }')
+      const body = bodies[href]
+      return new Response(body ?? 'export const stub = 1', { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const html = await createSandboxDocument({ ...sandboxOptions(), runtimeUrls })
+    const imports = JSON.parse(/var imports = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+      string,
+      string
+    >
+    const modules = JSON.parse(/var modules = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+      string,
+      string
+    >
+    const allCode = Object.values(modules).join('\n')
+
+    expect(allCode).toContain('o303-data-export')
+    expect(allCode).toContain('o303-shared-dep')
+    expect(allCode).toContain('-nested-ok')
+    expect(allCode).toContain('o303-extra-dep')
+    expect(fetched).toContain(extraUrl)
+    expect(fetched).not.toContain(siteEntryUrl)
+    expect(allCode).not.toContain('__o303SiteEntryRan')
+
+    const shellCode = modules[imports['@demo-runtime/tigercat-shell']]
+    const dynamicMatch = /import\("(@demo-runtime\/module-\d+)"\)/.exec(shellCode)
+    expect(dynamicMatch).not.toBeNull()
+    expect(shellCode).not.toContain('import("/Tigercat/')
+    const exportCode = modules[dynamicMatch?.[1] ?? ''] ?? ''
+    expect(exportCode).toContain('o303-data-export')
+    expect(exportCode).not.toContain('./nested-O3030004.js')
+
+    const helperCode =
+      Object.values(modules).find((code) => code.includes('vite:preloadError')) ?? ''
+    expect(helperCode).toContain('vite:preloadError')
+    expect(helperCode).not.toContain('import.meta.resolve ? import.meta.resolve(')
+    expect(helperCode).toContain('__sandboxResolveDep(')
+    const exportId = dynamicMatch?.[1] ?? ''
+    expect(helperCode).toContain(JSON.stringify(exportChunkUrl) + ':' + JSON.stringify(exportId))
+    expect(helperCode).toContain(JSON.stringify(depChunkUrl))
+    expect(helperCode).toContain(JSON.stringify(extraUrl))
+  })
+
+  it('excludes root site entries and non-hashed root imports while keeping dev imports working', async () => {
+    const prodOrigin = 'https://o303-boundary.example.test'
+    const assets = prodOrigin + '/Tigercat/react/assets/'
+    const rootUrl = assets + 'tigercat-root-Q8w7E6r5.js'
+    const indexUrl = assets + 'index-Q8w7E6r6.js'
+    const registryUrl = prodOrigin + '/assets/registry-Q8w7E6r7.js'
+    const runtimeUrls = {
+      ...sandboxOptions().runtimeUrls,
+      framework: rootUrl,
+      tigercat: rootUrl,
+      tigercatShell: rootUrl
+    }
+    const bodies: Record<string, string> = {
+      [rootUrl]:
+        'export const root = "root-chunk"\n' +
+        'import("/Tigercat/react/assets/index-Q8w7E6r6.js")\n' +
+        'import("/assets/registry-Q8w7E6r7.js")\n' +
+        'import("/Tigercat/react/assets/app.js")\n' +
+        'import("/assets/versioned-Q8w7E6r9.js?v=123")',
+      [indexUrl]: 'globalThis.__o303IndexEntryRan = true',
+      [registryUrl]: 'globalThis.__o303RegistryRan = true'
+    }
+    const fetched: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const href = String(input)
+        fetched.push(href)
+        if (href.endsWith('parent.css')) return new Response('body {}')
+        if (
+          href.endsWith('tailwind.js') ||
+          href.endsWith('core.js') ||
+          href.endsWith('shared.js') ||
+          href.endsWith('icons-registry.js')
+        ) {
+          return new Response('export const ok = true')
+        }
+        const body = bodies[href]
+        return new Response(body ?? 'export const x = 1', {
+          status: body === undefined ? 404 : 200
+        })
+      })
+    )
+
+    const html = await createSandboxDocument({
+      ...sandboxOptions(),
+      framework: 'react',
+      runtimeUrls,
+      imports: ['@expcat/tigercat-react']
+    })
+    const modules = JSON.parse(/var modules = (\{.*?\})\n/.exec(html)?.[1] ?? '{}') as Record<
+      string,
+      string
+    >
+    const allCode = Object.values(modules).join('\n')
+
+    expect(allCode).toContain('root-chunk')
+    expect(allCode).not.toContain('__o303IndexEntryRan')
+    expect(allCode).not.toContain('__o303RegistryRan')
+    expect(fetched).not.toContain(indexUrl)
+    expect(fetched).not.toContain(registryUrl)
+    expect(fetched).not.toContain(assets + 'app.js')
+    expect(fetched).not.toContain(assets + 'versioned-Q8w7E6r9.js?v=123')
+    expect(allCode).toContain('import("' + indexUrl + '")')
+    expect(allCode).toContain('import("' + registryUrl + '")')
+    expect(allCode).toContain('import("' + assets + 'app.js")')
+    expect(allCode).toContain('import("' + prodOrigin + '/assets/versioned-Q8w7E6r9.js?v=123")')
+
+    const devTigercat = 'http://localhost:5174/src/playground/runtime-tigercat.ts'
+    const devBodies: Record<string, string> = {
+      [devTigercat]:
+        'import("/src/dev-only-Q8w7E6r8.ts")\nimport "/node_modules/.vite/deps/vue.js?v=abc"\nexport const devEntry = true',
+      'http://localhost:5174/src/dev-only-Q8w7E6r8.ts': 'export const liveDev = 1',
+      'http://localhost:5174/node_modules/.vite/deps/vue.js?v=abc': 'export const depLive = 2'
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const href = String(input)
+        if (href.endsWith('parent.css')) return new Response('body {}')
+        if (href.endsWith('tailwind.js')) return new Response('export const tailwind = true')
+        const body = devBodies[href]
+        return new Response(body ?? 'export const stub = true', { status: 200 })
+      })
+    )
+    const devHtml = await createSandboxDocument({
+      ...sandboxOptions(),
+      runtimeUrls: {
+        ...sandboxOptions().runtimeUrls,
+        framework: 'http://localhost:5174/src/playground/runtime-vue.ts',
+        tigercat: devTigercat
+      }
+    })
+    const devModules = JSON.parse(/var modules = (\{.*?\})\n/.exec(devHtml)?.[1] ?? '{}') as Record<
+      string,
+      string
+    >
+    const devCode = Object.values(devModules).join('\n')
+    expect(devCode).toContain('export const devEntry = true')
+    expect(devCode).toContain('export const liveDev = 1')
+    expect(devCode).toContain('export const depLive = 2')
+    expect(devCode).not.toContain('"/src/dev-only')
+  })
 })

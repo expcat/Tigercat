@@ -272,6 +272,132 @@ function contentHashedAssetKey(url: string): string | null {
   return parsed.href
 }
 
+const HASHED_JS_ASSET_PATH = /(?:^|\/)assets\/(?:[^/]+\/)*[^/]+-[A-Za-z0-9_-]{8,}\.js$/
+const SITE_ENTRY_ASSET_PATH = /(?:^|\/)assets\/(?:index|registry)-[A-Za-z0-9_-]{8,}\.js$/
+
+function isHttpUrl(parsed: URL): boolean {
+  return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+}
+
+/** Deployment base derived from an `/assets/` runtime module URL. */
+function siteBaseHref(moduleUrl: string): string {
+  const parsed = new URL(moduleUrl)
+  const assetIndex = parsed.pathname.indexOf('/assets/')
+  if (assetIndex >= 0) return parsed.origin + parsed.pathname.slice(0, assetIndex + 1)
+  return new URL('./', parsed).href
+}
+
+function isSiteEntryUrl(href: string): boolean {
+  const parsed = new URL(href)
+  if (SITE_ENTRY_ASSET_PATH.test(parsed.pathname)) return true
+  if (typeof document === 'undefined' || typeof location === 'undefined') return false
+  for (const script of document.querySelectorAll('script[type="module"][src]')) {
+    const src = script.getAttribute('src')
+    if (src && new URL(src, location.href).href === parsed.href) return true
+  }
+  return false
+}
+
+/** Only immutable, same-origin production chunks under `/assets/` are safe to pull into the closure. */
+function isInlineableRootAsset(
+  parsed: URL,
+  moduleUrl: string,
+  allowedOrigins: Set<string>
+): boolean {
+  if (!isHttpUrl(parsed) || parsed.search || parsed.hash) return false
+  if (!HASHED_JS_ASSET_PATH.test(parsed.pathname) || isSiteEntryUrl(parsed.href)) return false
+  return parsed.origin === new URL(moduleUrl).origin && allowedOrigins.has(parsed.origin)
+}
+
+function resolveRootModuleSpecifier(
+  specifier: string,
+  moduleUrl: string,
+  allowedOrigins: Set<string>
+): { inlineUrl: string } | { externalUrl: string } {
+  const parsed = new URL(specifier, moduleUrl)
+  if (!isHttpUrl(parsed)) return { externalUrl: specifier }
+  if (isInlineableRootAsset(parsed, moduleUrl, allowedOrigins)) return { inlineUrl: parsed.href }
+  return { externalUrl: parsed.href }
+}
+
+const PRELOAD_DEP_ARRAY = /,\s*\[([^\]]*assets\/[^\]]*)\]\s*\)/g
+const DEP_LITERAL = /["'`]([^"'`]*assets\/[^"'`]+)["'`]/g
+
+/** Candidate chunk URLs listed in preload call dependency arrays, skipping the global `m.f` table. */
+function collectPreloadDepCandidates(source: string, moduleUrl: string): string[] {
+  if (isSiteEntryUrl(moduleUrl) || !source.includes('import(')) return []
+  const baseHref = siteBaseHref(moduleUrl)
+  const candidates = new Set<string>()
+  for (const arrayMatch of source.matchAll(PRELOAD_DEP_ARRAY)) {
+    for (const match of arrayMatch[1].matchAll(DEP_LITERAL)) {
+      const raw = match[1]
+      try {
+        if (raw.startsWith('http:') || raw.startsWith('https:')) {
+          candidates.add(new URL(raw).href)
+        } else if (raw.startsWith('./') || raw.startsWith('../')) {
+          candidates.add(new URL(raw, moduleUrl).href)
+        } else if (raw.startsWith('/')) {
+          candidates.add(new URL(raw, moduleUrl).href)
+        } else {
+          candidates.add(new URL(raw, baseHref).href)
+        }
+      } catch {
+        // Ignore non-URL literals.
+      }
+    }
+  }
+  return [...candidates]
+}
+
+/** Rewrite `import.meta.resolve` only in Vite's preload helper so blob modules resolve via import map. */
+function rewritePreloadHelperResolve(
+  source: string,
+  urlToId: Map<string, string>,
+  moduleUrl: string
+): string {
+  const table: Record<string, string> = {}
+  for (const [url, id] of urlToId) table[url] = id
+  const resolver =
+    'const __sandboxModuleIds = ' +
+    JSON.stringify(table) +
+    '\n' +
+    'const __sandboxSiteBase = ' +
+    JSON.stringify(siteBaseHref(moduleUrl)) +
+    '\n' +
+    'const __sandboxModuleBase = ' +
+    JSON.stringify(moduleUrl) +
+    '\n' +
+    'let __sandboxFallbackBlob = ""\n' +
+    'const __sandboxResolveDep = function (specifier) {\n' +
+    '  if (typeof specifier !== "string") return ""\n' +
+    '  if (/^(?:blob|data):/.test(specifier)) return specifier\n' +
+    '  const direct = /^https?:/.test(specifier) ? specifier : null\n' +
+    '  const candidates = []\n' +
+    '  try { candidates.push(direct || new URL(specifier, __sandboxModuleBase).href) } catch (e) {}\n' +
+    '  if (!direct) candidates.push(__sandboxSiteBase + specifier.replace(/^\\/+/, ""))\n' +
+    '  for (let i = 0; i < candidates.length; i++) {\n' +
+    '    const id = __sandboxModuleIds[candidates[i]]\n' +
+    '    if (id) return import.meta.resolve(id)\n' +
+    '  }\n' +
+    '  if (!__sandboxFallbackBlob) {\n' +
+    '    __sandboxFallbackBlob = URL.createObjectURL(new Blob(["export {}"], { type: "text/javascript" }))\n' +
+    '  }\n' +
+    '  return __sandboxFallbackBlob\n' +
+    '}\n'
+
+  const [records] = parse(source)
+  let next = source
+  for (const record of [...records].reverse()) {
+    if (record.d !== -2) continue
+    const token = source.slice(record.s, record.e)
+    if (token !== 'import.meta') continue
+    const tail = /^\s*\.\s*resolve\b/.exec(source.slice(record.e))
+    if (!tail) continue
+    next = next.slice(0, record.s) + '__sandboxResolveDep' + next.slice(record.e + tail[0].length)
+  }
+  return resolver + next
+}
+
 function trimCache<V>(cache: Map<string, V>, limit: number): void {
   while (cache.size > limit) {
     const oldest = cache.keys().next().value
@@ -332,30 +458,51 @@ function readStylesheet(url: string): Promise<string> {
 }
 
 /** Fetch in the host, then let the opaque-origin frame create its own module blobs. */
-async function inlineRuntimeModules(imports: Record<string, string>): Promise<{
+async function inlineRuntimeModules(
+  imports: Record<string, string>,
+  productionAssets: boolean
+): Promise<{
   imports: Record<string, string>
   modules: Record<string, string>
 }> {
+  await init
   const ids = new Map<string, string>()
+  const urlToId = new Map<string, string>()
   const modules: Record<string, string> = {}
+  const allowedOrigins = new Set<string>()
+  for (const url of Object.values(imports)) {
+    try {
+      allowedOrigins.add(new URL(url).origin)
+    } catch {
+      // Ignore relative entries in tests.
+    }
+  }
   let pending: string[] = []
   const enqueue = (url: string): string => {
     const existing = ids.get(url)
     if (existing) return existing
     const id = `@demo-runtime/module-${ids.size}`
     ids.set(url, id)
+    urlToId.set(url, id)
     pending.push(url)
     return id
   }
   const mappedImports = Object.fromEntries(
     Object.entries(imports).map(([specifier, url]) => [specifier, enqueue(url)])
   )
+  const isPreloadHelper = (source: string): boolean =>
+    source.includes('import.meta.resolve') && source.includes('vite:preloadError')
   while (pending.length > 0) {
     const batch = pending
     pending = []
-    await Promise.all(
+    const batchSources = await Promise.all(
       batch.map(async (url) => {
-        const { source: originalSource, records } = await readRuntimeModule(url)
+        const parsed = await readRuntimeModule(url)
+        return { url, ...parsed }
+      })
+    )
+    for (const { url, source: originalSource, records } of batchSources) {
+      if (!productionAssets) {
         let source = originalSource
         for (const record of [...records].reverse()) {
           if (!record.n || !/^(?:[./]|https?:)/.test(record.n)) continue
@@ -364,8 +511,44 @@ async function inlineRuntimeModules(imports: Record<string, string>): Promise<{
           source = `${source.slice(0, record.s)}${replacement}${source.slice(record.e)}`
         }
         modules[ids.get(url)!] = source
-      })
-    )
+        continue
+      }
+
+      // Preload dependency arrays hold chunk paths that only `import.meta.resolve` reads at runtime.
+      const depCandidates = isPreloadHelper(originalSource)
+        ? []
+        : collectPreloadDepCandidates(originalSource, url)
+      for (const candidate of depCandidates) {
+        const target = new URL(candidate)
+        if (isInlineableRootAsset(target, url, allowedOrigins)) enqueue(target.href)
+      }
+
+      let source = originalSource
+      for (const record of [...records].reverse()) {
+        if (!record.n || !/^(?:[./]|https?:)/.test(record.n)) continue
+        if (record.n.startsWith('/')) {
+          const resolved = resolveRootModuleSpecifier(record.n, url, allowedOrigins)
+          const value = 'inlineUrl' in resolved ? enqueue(resolved.inlineUrl) : resolved.externalUrl
+          const replacement = record.d === -1 ? value : JSON.stringify(value)
+          source = `${source.slice(0, record.s)}${replacement}${source.slice(record.e)}`
+          continue
+        }
+        const id = enqueue(new URL(record.n, url).href)
+        const replacement = record.d === -1 ? id : JSON.stringify(id)
+        source = `${source.slice(0, record.s)}${replacement}${source.slice(record.e)}`
+      }
+      modules[ids.get(url)!] = source
+    }
+  }
+
+  // Preload helpers call `import.meta.resolve` at click time, after module ids are final.
+  // Re-run with the complete id table so every preload dep maps to its inlined module.
+  if (productionAssets) {
+    for (const url of ids.keys()) {
+      const key = ids.get(url)!
+      const source = modules[key]
+      if (isPreloadHelper(source)) modules[key] = rewritePreloadHelperResolve(source, urlToId, url)
+    }
   }
   return { imports: mappedImports, modules }
 }
@@ -385,7 +568,7 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
   if (reactRefreshUrl) importMap['@demo-runtime/refresh'] = reactRefreshUrl
   if (options.enableTailwindJit) importMap['@demo-runtime/tailwind'] = options.runtimeUrls.tailwind
   const [runtime, stylesheet] = await Promise.all([
-    inlineRuntimeModules(importMap),
+    inlineRuntimeModules(importMap, Boolean(contentHashedAssetKey(options.runtimeUrls.framework))),
     readStylesheet(options.stylesheetUrl)
   ])
   const reactRefreshPreamble = reactRefreshUrl
