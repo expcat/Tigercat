@@ -17,7 +17,6 @@
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                   | C29-F06  | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。                                                                     |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减               | C31-F05  | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。                                                                      |
 | O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次                     | C33-F01  | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。                                                                      |
-| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次                       | C33-F02  | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。                                                                       |
 | O370 | W3   | 双端 | Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM      | I01-F99  | 含 U+2028/U+2029 的列表标记组合渲染在有限时间内终止并输出确定 HTML，有序/无序均不进入死循环，常规列表与段落输出与基点一致。 |
 | O371 | W5   | 测试 | Markdown/富文本 HTML 转义与 Markdown 热键修饰键匹配缺少失效断言 | I01-F100 | 单引号/双引号/尖括号/& 转义、富文本纯文本与属性重发射转义、Markdown 热键 Shift/Alt 严格匹配变异均被现有定向测试捕获。       |
 
@@ -68,14 +67,6 @@
 - **实施**　仅修改测试文件（预期 tests/core/markdown-editor-utils.spec.ts 与 tests/core/rich-text-editor-utils.spec.ts，或对应热键既有测试文件），不修改生产代码与公开 API。补充：① escapeMarkdownHtml 对 & < > " ' 五字符精确输出（&amp; &lt; &gt; &quot; &#39;）的断言；② richTextModeToHtml(value, 'plain') 与富文本属性重发射路径（如链接 href/class/title 含五字符）输出含正确转义序列的断言；③ markdownHotkeyMatches 对含 Mod+B / Ctrl+Shift+Z / Alt+ 与不包含 Shift/Alt 的热键在修饰键多按/漏按（含 ctrl 与 meta 互换）时的精确 true/false 断言。
 - **消费方与回归**　Markdown 编辑器快捷键、工具栏快捷键匹配、富文本 HTML/纯文本/Markdown 模式转换与清洗。用例净增允许为正，禁止删除或放宽既有断言。
 - **本地验证**　pnpm exec vitest run tests/core/markdown-editor-utils.spec.ts tests/core/rich-text-editor-utils.spec.ts、pnpm test:coverage:report、pnpm test:a11y。
-
-### O248 Timeline 内建动作条把已排序的动作再排一次
-
-- **现状**　React 在 Timeline 排序后把结果交给 ActionBar，ActionBar 解析后又调用 `splitWorkflowActionBarItems`。Vue 接线同样如此。给 active 节点三项打乱的 Comment、Approve、More Reject，计数版中两端内建 2 次、自定义 1 次。 定位于 `packages/react/src/components/WorkflowTimeline.tsx:767`、`packages/react/src/components/WorkflowTimeline.tsx:316`、`packages/vue/src/components/WorkflowTimeline.ts:945`。
-- **实施**　Timeline 用已解析的列表判断可见性。走内建条时直接交已解析的输入，交给 ActionBar 排序、分组。仅在自定义 actions 回调或插槽取排序后的列表。每次重算少一组排序中间对象和数组，保持独立 ActionBar 入口的排序责任。
-- **收益（实测依据）**　双端动作列表失效并重算时，内建路径 2 → 1 次同序排序，自定义 actions 仍是 1 次。此项按调用次数计。
-- **消费方与回归**　Vue 动态 slots、React 条件 render prop、两端直接 ActionBar 与内嵌 Timeline。保留显式 items 与 buttonPolicy、starter／approver 门控、未知 action 的相对顺序、More 焦点与禁用行为。当前 scope 保留两层政策解析。独立 ActionBar 的 locale 与策略入口仍然由自身处理。 `packages/react/src/components/WorkflowTimeline.tsx:786` · `packages/vue/src/components/WorkflowTimeline.ts:974` · `packages/core/src/utils/workflow-timeline-utils.ts:1190`
-- **本地验证**　`pnpm exec vitest run tests/core/workflow-timeline-utils.spec.ts tests/react/WorkflowTimeline.spec.tsx tests/vue/WorkflowTimeline.spec.ts`。
 
 ## 测试空档与折并
 

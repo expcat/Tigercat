@@ -17,6 +17,26 @@ import type {
 } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils/react'
 
+// Counts direct sortWorkflowActionBarItems calls separately from
+// splitWorkflowActionBarItems calls (which sorts once inside Core).
+const actionBarSortCalls = vi.hoisted(() => ({ direct: 0, split: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    sortWorkflowActionBarItems: (...args: Parameters<typeof actual.sortWorkflowActionBarItems>) => {
+      actionBarSortCalls.direct += 1
+      return actual.sortWorkflowActionBarItems(...args)
+    },
+    splitWorkflowActionBarItems: (
+      ...args: Parameters<typeof actual.splitWorkflowActionBarItems>
+    ) => {
+      actionBarSortCalls.split += 1
+      return actual.splitWorkflowActionBarItems(...args)
+    }
+  }
+})
+
 const mixedSteps: WorkflowTimelineStep[] = [
   {
     key: 'submit',
@@ -99,12 +119,69 @@ describe('WorkflowTimeline (React)', () => {
     expect(screen.getByText('进行中')).toBeInTheDocument()
   })
 
-  it('shows the action bar when the current step is active', () => {
-    render(<WorkflowTimeline steps={mixedSteps} actions={actions} viewerRole="approver" />)
+  it('shows the action bar when the current step is active', async () => {
+    const user = userEvent.setup()
+    const shuffled: WorkflowActionBarItem[] = [
+      { key: 'comment', label: 'Comment', action: 'comment' },
+      { key: 'extra-1', label: 'Extra 1', action: 'custom_x' as WorkflowActionBarItem['action'] },
+      { key: 'approve', label: 'Approve', action: 'approve' },
+      { key: 'extra-2', label: 'Extra 2', action: 'custom_y' as WorkflowActionBarItem['action'] },
+      { key: 'reject', label: 'Reject', action: 'reject', placement: 'more' }
+    ]
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ x: 20, y: 100, width: 120, height: 32 }))
+    const beforeBuiltin = { ...actionBarSortCalls }
+    const view = render(
+      <WorkflowTimeline steps={mixedSteps} actions={shuffled} viewerRole="approver" />
+    )
 
     expect(screen.getByRole('toolbar', { name: 'Workflow actions' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('toolbar'))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Approve', 'Comment', 'Extra 1', 'Extra 2', 'More'])
+    expect(actionBarSortCalls.direct - beforeBuiltin.direct).toBe(0)
+    expect(actionBarSortCalls.split - beforeBuiltin.split).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: 'More' }))
+    expect(await screen.findByRole('menuitem', { name: 'Reject' })).toBeInTheDocument()
+    rectSpy.mockRestore()
+    view.unmount()
+
+    const beforeCustom = { ...actionBarSortCalls }
+    const customView = render(
+      <WorkflowTimeline
+        steps={mixedSteps}
+        actions={shuffled}
+        viewerRole="approver"
+        renderActions={(list) => (
+          <div data-testid="custom-actions">{list.map((item) => item.key).join(',')}</div>
+        )}
+      />
+    )
+
+    expect(screen.getByTestId('custom-actions')).toHaveTextContent(
+      'approve,reject,comment,extra-1,extra-2'
+    )
+    expect(actionBarSortCalls.direct - beforeCustom.direct).toBe(1)
+    expect(actionBarSortCalls.split - beforeCustom.split).toBe(0)
+
+    const beforeBackToBuiltin = { ...actionBarSortCalls }
+    customView.rerender(
+      <WorkflowTimeline steps={mixedSteps} actions={shuffled} viewerRole="approver" />
+    )
+
+    expect(
+      within(screen.getByRole('toolbar', { name: 'Workflow actions' }))
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Approve', 'Comment', 'Extra 1', 'Extra 2', 'More'])
+    expect(actionBarSortCalls.direct - beforeBackToBuiltin.direct).toBe(0)
+    expect(actionBarSortCalls.split - beforeBackToBuiltin.split).toBe(1)
   })
 
   it('hides the action bar when no step is active', () => {
