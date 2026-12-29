@@ -12,12 +12,21 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端  | 任务 | 来源 | 可观察验收 |
-| ---- | ---- | --- | ---- | ---- | ---------- |
+| 编号 | 波次 | 端   | 任务                                    | 来源     | 可观察验收                                                                                                                                                                                                                                                                                                                                                               |
+| ---- | ---- | ---- | --------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| O377 | W4   | 工具 | pnpm lint 未覆盖 e2e 与 benchmarks 目录 | I01-F106 | 根 package.json 的 lint 脚本覆盖 packages、examples、tests、scripts、e2e、benchmarks 六个长期维护目录（扩展名 .ts,.tsx,.mjs,.js），scripts/README.md 的 pnpm lint 说明同步更新；pnpm lint exit 0 且保持 0 error / 6 warning（不新增 warning），在 e2e/ 与 benchmarks/ 文件埋入未用变量或 no-undef 等 lint 错误时 pnpm lint 能变红捕获，eslint.config.js 既有规则零放宽。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
+
+### O377 pnpm lint 未覆盖 e2e 与 benchmarks 目录
+
+- **现状**　O366 已把根 package.json 的 lint 脚本从 eslint packages 扩展为 eslint packages examples tests scripts --ext .ts,.tsx,.mjs,.js，并同步了 scripts/README.md 说明与 eslint.config.js（为 examples 注册 react-hooks、为 .mjs 补 Node globals）。O366 独立验证报告「范围外观察 1」指出 e2e/（9 个 Playwright 测试与 helper .ts 文件）与 benchmarks/（8 个 *.bench.ts 文件）共 16 个长期维护的 .ts 文件仍不在 lint 范围内；实测 ./node_modules/.bin/eslint e2e benchmarks --ext .ts,.tsx,.mjs,.js 当前 exit 0（0 error / 0 warning），即当前无存量违规但后续新增违规不会被 pnpm lint / quality:static 捕获。
+- **实施**　只改 package.json（lint 脚本补上 e2e benchmarks，保持 --ext .ts,.tsx,.mjs,.js 与既有四个目录顺序，新顺序为 eslint packages examples tests scripts e2e benchmarks --ext .ts,.tsx,.mjs,.js）与 scripts/README.md（第 11 行附近 pnpm lint 说明中的目录列表同步补上 e2e、benchmarks，保持表格格式与 prettier 排版）。先读 eslint.config.js 与 tests/README.md 确认是否需要文档联动（若 tests/README.md 或 package.json quality:static 描述逐字列出了旧四目录 lint 范围且属于事实描述，可在报告中列出并由管理方确认是否同步；eslint.config.js 的 ts/tsx 已关闭 no-undef，预计无需改 eslint 配置，也不得为通过 lint 放宽任何规则或给 e2e 注册不必要的 react-hooks）。不修改 e2e/ 或 benchmarks/ 下的任何测试与基准逻辑（当前实测 0 error / 0 warning，若实现时实测出现违规先停下在报告说明，不得删改测试断言）。
+- **收益（以实测为准）**　消除 e2e 与 benchmarks 两个目录的 lint 盲区，使后续 Playwright 测试与性能基准改动同样受 pnpm lint、quality:static 与 CI 静态门禁保护；lint 错误/警告基线保持 0 error / 6 warning。
+- **消费方与回归**　package.json lint 脚本消费者（本地 pnpm lint、quality:static、CI 静态检查）自动覆盖 e2e 与 benchmarks；packages 生产代码、组件运行时、公开类型、生成物与体积 0 影响。
+- **本地验证**　pnpm lint && ./node_modules/.bin/eslint e2e benchmarks --ext .ts,.tsx,.mjs,.js && ./node_modules/.bin/prettier --check package.json scripts/README.md（另在报告中附埋点变异自证：临时在 e2e/example-helpers.ts 或 benchmarks 某文件加入未用局部变量跑 pnpm lint 确认非 0 并报 @typescript-eslint/no-unused-vars，恢复后确认 git diff 干净）
 
 ## 测试空档与折并
 
