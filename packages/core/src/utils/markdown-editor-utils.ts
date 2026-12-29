@@ -1,4 +1,11 @@
-import { sanitizeHtml, isValidUrl, parseHeight } from './rich-text-editor-utils'
+import {
+  sanitizeHtml,
+  isValidUrl,
+  parseHeight,
+  matchesHotkey,
+  parseHotkey
+} from './rich-text-editor-utils'
+import { escapeHtmlEntities } from './html-escape'
 import type {
   MarkdownEditorMode,
   MarkdownInsertResult,
@@ -141,12 +148,7 @@ export function subscribeMarkdownNarrow(onChange: () => void): () => void {
 }
 
 export function escapeMarkdownHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+  return escapeHtmlEntities(value)
 }
 
 function escapeAttribute(value: string): string {
@@ -514,16 +516,7 @@ export function markdownHotkeyMatches(
   event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; key: string },
   hotkey: string
 ): boolean {
-  const parts = hotkey.split('+').map((part) => part.trim().toLowerCase())
-  const key = parts[parts.length - 1]
-  const wantsMod = parts.includes('ctrl') || parts.includes('cmd') || parts.includes('meta')
-  const hasMod = event.ctrlKey || event.metaKey
-  return (
-    event.key.toLowerCase() === key &&
-    wantsMod === hasMod &&
-    event.shiftKey === parts.includes('shift') &&
-    event.altKey === parts.includes('alt')
-  )
+  return matchesHotkey(event, parseHotkey(hotkey))
 }
 
 export function findMarkdownHotkeyMatch(
