@@ -12,10 +12,9 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                   | 来源    | 可观察验收                                                |
-| ---- | ---- | ---- | ------------------------------------------------------ | ------- | --------------------------------------------------------- |
-| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页                     | T04-F05 | 删去 SSR 根页日期输入会使检查失败。                       |
-| O271 | W4   | Demo | registry 为已经同步导入的 demo.json 再发一份 raw chunk | T04-F07 | registry 不发未消费的元数据 raw chunk，导航及预览仍可用。 |
+| 编号 | 波次 | 端   | 任务                               | 来源    | 可观察验收                          |
+| ---- | ---- | ---- | ---------------------------------- | ------- | ----------------------------------- |
+| O269 | W5   | 测试 | SSR 产物检查接受缺少日期输入的根页 | T04-F05 | 删去 SSR 根页日期输入会使检查失败。 |
 
 ## 实施与验证
 
@@ -28,14 +27,6 @@
 - **收益（实测依据）**　替换一条失真的格式检查，真实 DatePicker 预渲染缺失时两端的构建验收才能失败。
 - **消费方与回归**　`scripts/check-ssr-examples.mjs:49–55` 和 `scripts/publish-check.mjs:212–228` 同用产物 helper，后者用已打包的库。跟随真正的产物根页、输入属性与格式，避免把 Next 的序列化 payload 或任何说明文字当作输入。
 - **本地验证**　`pnpm example:ssr:check`、`pnpm publish:check --skip-build`、`pnpm test:coverage:report`。
-
-### O271 registry 为已经同步导入的 demo.json 再发一份 raw chunk
-
-- **现状**　React `examples/example/react/src/playground/registry.ts:9–17,45–48` 与 Vue `examples/example/vue3/src/playground/registry.ts:9–17,45–48` 用同步 glob 读取所有元数据，又用 raw glob 包含全部 JSON，运行时才排除同一个文件名。在 `registry-probe.mjs` 用当前两端 Vite 配置、`write:false`，对照仅给 raw glob 加排除 `!../examples/*/*/demo.json`。React 排除了 421 个 raw chunk（129,288 B 原始、114,637 B gzip），registry 230,431 → 188,639 B，gzip 56,236 → 51,688 B。
-- **实施**　两端在 raw glob 中排除元数据文件，保留源码中用于演示的其余 JSON。两个对照的编号 App raw 入口数仍为 421/420，合计减少 341,760 B 原始 JS，其中首个路由 registry 各减少约 4.5 kB gzip。
-- **收益（实测依据）**　两端生产 JS 共去掉 841 个从未使用的 raw chunk，首次加载 Demo 路由的 registry 也变小。
-- **消费方与回归**　两端 DemoPage、动态文件加载和侧栏路由继续使用同一个 metadata 条目。`scripts/validate-example-sources.mjs:118–146`、`scripts/validate-example-compile.mjs:26–47`、`scripts/generate-api-docs.mjs:1419–1437` 与 `tests/mcp/mcp-routing.spec.ts:70–92` 都直接读磁盘注册文件。仅调整 Vite raw glob 时这些入口保有原文件。
-- **本地验证**　`pnpm quality:examples`、`pnpm exec playwright test e2e/example-runtime.spec.ts --project=chromium`。
 
 ## 测试空档与折并
 

@@ -11,10 +11,13 @@ const metadata = import.meta.glob('../examples/*/*/demo.json', {
   import: 'default'
 }) as Record<string, DemoModuleMeta>
 
-const sourceLoaders = import.meta.glob('../examples/*/*/*.{ts,tsx,js,jsx,css,json}', {
-  query: '?raw',
-  import: 'default'
-}) as Record<string, SourceLoader>
+const sourceLoaders = import.meta.glob(
+  ['../examples/*/*/*.{ts,tsx,js,jsx,css,json}', '!../examples/*/*/demo.json'],
+  {
+    query: '?raw',
+    import: 'default'
+  }
+) as Record<string, SourceLoader>
 
 function hashSources(files: Record<string, string>): string {
   let hash = 2166136261

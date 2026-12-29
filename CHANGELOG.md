@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **示例 registry 不再为已同步导入的 demo.json 发 raw chunk（示例，O271）（O271）**：React 与 Vue3 `playground/registry.ts` 的 `sourceLoaders` raw `import.meta.glob` 增加排除 `'!../examples/*/*/demo.json'`，元数据 glob 与 `loadSource()` 的幂等过滤不变。独立审计同工作区 Vite 内存构建探针：demo.json raw chunk 424/423 → 0/0（合计 847 个），编号 App raw 入口 424/423 不变、0 缺失、其他 JSON 0 误删，registry chunk 256,902 → 220,358 B、257,714 → 221,189 B（gzip −2,407 / −2,334 B），总 JS 原始减少 331,126 B；847 个 descriptor 的 `loadSource()` 与基点逐字节一致。去掉排除项后探针 demoRaw 回升至 424 且 sha 恢复。本方亲跑 mcp-routing 保留断言反证 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size、quality:examples、example-runtime E2E 全过。
+
 - **React/Vue 示例首次编辑草稿不再重建已运行预览（示例，O267）（O267）**：`DemoBlock.tsx` 与 `DemoBlock.vue` 新增 `SandboxCompileResult`，`enableTailwindJit` 改为由本次提交运行的文件快照相对出厂源码是否有差异决定并随成功编译结果保存；`rebuildSandbox` 读取 `result.enableTailwindJit`，React 依赖数组去掉 `isDirty`，草稿脏状态只驱动「已修改 · 尚未运行」提示与重置按钮。独立核对 React 重建 effect 依赖为 `[compiled, rebuildSandbox, themeVersion]`、Vue `watch([demoLang, themeVersion])` 读 `compiled`。管理方 Chromium 探针：改后编辑草稿 srcdoc 不变、iframe load 0、JIT 请求 0（基点 React 为变化/1/1）；把依赖改回含 `isDirty` 后探针 failed 1 且 sha 恢复。本方亲跑 `createSandboxDocument` 输出断言反证 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size、playground 与 example-runtime E2E、quality:examples 全过。
 
 - **Vue Modal 示例遮罩冒烟去重（测试，O252）（O252）**：把 Vue `modal-01` 的「基本对话框」名称与宿主 `body` 直属 dialog 数为 0 的断言并入 `e2e/components.spec.ts` 的 `sandbox overlay stays interactive`（Vue、React 双端各执行一次），删除 `e2e/playground.spec.ts` 中重复打开同一示例的独立 Vue 用例并清理闲置 `vueApp`。独立核对 Playwright 收集矩阵：三桌面各 72 → 71、跨项目 218 → 215（净减 3），mobile 仍 2 条、smoke 仍 6 条。管理方同 sha256 的两组 Chromium 断言反证均 exit 1 且 sha 恢复；本方亲跑沙箱 `allow-scripts` 生产变异与 `allow-same-origin` 断言反证均 failed 1。共享门禁 coverage 阈值/special/a11y/types/lint/size 与 E2E 全过。
