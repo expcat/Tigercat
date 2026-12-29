@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **合并两端 SankeyChart 节点命名与画布参数用例（测试，O216）（O216）**：把 names nodes from layout labels in the DOM and SSR 的节点可访问名称断言（DOM 与 SSR）与 isolated axe 并入 passes padding and desc to the canvas in the DOM and SSR，复用同一次 DOM 挂载与 SSR 渲染，translate(40, 40) 与 desc 断言原样保留。两端用例各 5→4（净减 2）。生产变异 aria-label 后合并用例本身失败（两端各 1 例）；共享门禁 coverage 四项、a11y、types/lint/size 全过。
+
 - **精简两端 ScatterChart 图例存在性重复用例（测试，O209）（O209）**：删除两端各 1 条只断言 data-chart-legend 存在的用例，图例存在性并入双端 zh-CN 本地化用例并统一以 getByRole('list', { name: '图表图例' }) 定位、保留 aria-label 断言，Vue 把原 toBeTruthy() 收紧为同一定位。两端用例 React 17→16、Vue 16→15。生产变异 aria-label 后 2 例失败，收紧断言反转各 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。
 
 - **删除两端 DataTableWithToolbar 重复的分页委托用例（测试，O200）（O200）**：两端各删 1 条 delegates pagination rendering to Table，把 Total 20 items 总计断言并入保留的 emits filter and pagination changes 首次挂载后，Next page 回调 { current: 2, pageSize: 10 } 断言已由同一保留用例覆盖。两端用例各 45→44（净减 2），少 2 次挂载与点击。生产变异 data-tiger-table-query 1 例失败，并入断言反转各 1 例失败；共享门禁 coverage 四项、a11y、types/lint/size 全过。

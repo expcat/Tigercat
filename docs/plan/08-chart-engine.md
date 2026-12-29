@@ -12,21 +12,12 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                    | 来源    | 可观察验收                                       |
-| ---- | ---- | ---- | ------------------------------------------------------- | ------- | ------------------------------------------------ |
-| O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染 | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。 |
+| 编号 | 波次 | 端  | 任务 | 来源 | 可观察验收 |
+| ---- | ---- | --- | ---- | ---- | ---------- |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O216 Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染
-
-- **现状**　`tests/react/SankeyChart.spec.tsx:9–44`、`tests/vue/SankeyChart.spec.ts:9–43` 两个 case 复用相同节点、链接、标题和固定尺寸。首例在 DOM 和 SSR 断言两个节点名并做一次 isolated axe。B00 两文件默认窗口 React 75.317 ms、Vue 23.205 ms。
-- **实施**　每端用保留的节点命名和 axe 用例加 `padding`、`desc` 并对同一 DOM/SSR 复用现有 4 个行为断言，另保留原默认响应式和原生 attrs/class 用例。默认模式少 2 个 case，2 次 DOM 挂载、2 次 SSR，实际整轮省时需在实现后多次测。
-- **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
-- **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
-- **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
 
 ## 测试空档与折并
 
