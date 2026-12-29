@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **Markdown 列表标记后 U+2028/U+2029 死循环修复（Core，O370）（O370）**：`renderMarkdownBlocks`、`renderList` 与 `isBlockStart` 统一改用两个私有常量 `UNORDERED_LIST_ITEM_PATTERN`/`ORDERED_LIST_ITEM_PATTERN`，列表标记后的分隔空白由 `\s` 收紧为空格与制表符（NBSP 等其他 Unicode 空白不再作为列表分隔），并在 `list.next > index` 不成立时回退为普通段落，确保索引严格递增；无 API 或导出变化。新增 16 组 `*`/`-`/`+`/`1.`/`1)` 后紧跟 U+2028/U+2029（含混合空白、引用块、段落）的精确 HTML 用例与 8 组 LF/CRLF 回归用例，定向 65/65 毫秒级完成；独立变异（条目体跨行捕获、守卫反转）均被新用例捕获。Core (full) 266337 B、48/48 体积通过，共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **破坏性：11 个语言子路径移除 default 导出（D002）**　除 `en-US`、`zh-CN` 外的 11 个 `@expcat/tigercat-core/locales/*` 模块只剩具名导出，默认导入与动态 `default` 解构改为具名键；ConfigProvider 与自定义 `default` loader 兼容。新增 `locale-subpath-exports.spec.ts`（15 例）与双端 Provider 用例，13 个 dist 无 default，3 组变异变红。
 
 - **SSR 产物检查改为校验根页真实日期输入（O269）**　`assertSsrArtifacts` 只读 Next/Nuxt 根页，剥离注释与脚本后要求 `<input>` 标签内精确 `value="2024-01-15"`，兼容引号、空白与属性顺序，排除 `data-value`、说明文字和 RSC payload，其余检查不变。新增 9 例单测，真实产物上缺日期输入的场景由误判 PASS 改为抛错，`example:ssr:check` 与 `publish:check` 通过。

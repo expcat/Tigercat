@@ -159,13 +159,16 @@ function normalizeMarkdown(value: string): string {
   return value.replace(/\r\n?/g, '\n')
 }
 
+const UNORDERED_LIST_ITEM_PATTERN = /^[ \t]*[-*+][ \t]+(.*)$/
+const ORDERED_LIST_ITEM_PATTERN = /^[ \t]*\d+[.)][ \t]+(.*)$/
+
 function isBlockStart(line: string): boolean {
   return (
     /^#{1,6}\s+/.test(line) ||
     /^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line) ||
     /^>\s?/.test(line) ||
-    /^\s*[-*+]\s+/.test(line) ||
-    /^\s*\d+[.)]\s+/.test(line) ||
+    UNORDERED_LIST_ITEM_PATTERN.test(line) ||
+    ORDERED_LIST_ITEM_PATTERN.test(line) ||
     /^```/.test(line) ||
     /^\s*\|/.test(line) ||
     /^\s*\|?\s*:?-{3,}/.test(line)
@@ -250,7 +253,7 @@ function renderList(
   ordered: boolean
 ): { html: string; next: number } {
   const tag = ordered ? 'ol' : 'ul'
-  const matcher = ordered ? /^\s*\d+[.)]\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/
+  const matcher = ordered ? ORDERED_LIST_ITEM_PATTERN : UNORDERED_LIST_ITEM_PATTERN
   const items: string[] = []
   let index = startIndex
   while (index < lines.length) {
@@ -361,18 +364,22 @@ function renderMarkdownBlocks(markdown: string): string {
       continue
     }
 
-    if (/^\s*[-*+]\s+/.test(line)) {
+    if (UNORDERED_LIST_ITEM_PATTERN.test(line)) {
       const list = renderList(lines, index, false)
-      blocks.push(list.html)
-      index = list.next
-      continue
+      if (list.next > index) {
+        blocks.push(list.html)
+        index = list.next
+        continue
+      }
     }
 
-    if (/^\s*\d+[.)]\s+/.test(line)) {
+    if (ORDERED_LIST_ITEM_PATTERN.test(line)) {
       const list = renderList(lines, index, true)
-      blocks.push(list.html)
-      index = list.next
-      continue
+      if (list.next > index) {
+        blocks.push(list.html)
+        index = list.next
+        continue
+      }
     }
 
     const paragraph: string[] = [line]

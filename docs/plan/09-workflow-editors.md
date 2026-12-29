@@ -16,7 +16,6 @@
 | ---- | ---- | ---- | ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                    | C29-F06  | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。                                                                                                                                                                        |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减                | C31-F05  | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。                                                                                                                                                                         |
-| O370 | W3   | 双端 | Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM       | I01-F99  | 含 U+2028/U+2029 的列表标记组合渲染在有限时间内终止并输出确定 HTML，有序/无序均不进入死循环，常规列表与段落输出与基点一致。                                                                                                    |
 | O371 | W5   | 测试 | Markdown/富文本 HTML 转义与 Markdown 热键修饰键匹配缺少失效断言  | I01-F100 | 单引号/双引号/尖括号/& 转义、富文本纯文本与属性重发射转义、Markdown 热键 Shift/Alt 严格匹配变异均被现有定向测试捕获。                                                                                                          |
 | O374 | W3   | Core | Markdown 块起始判断消除 U+2028/U+2029 被 \s 误匹配导致的段落多拆 | I01-F103 | markdown-editor-utils 的块起始判断（isBlockStart 等）不再把 U+2028 / U+2029 当作标记与正文之间的普通空格分隔：`段落\n#\u2028中\u2028` 不被多拆出一个段落；真实标题 `# 中`、引用 `> 中`、围栏与列表切分行为与基点一致，无回归。 |
 
@@ -45,13 +44,6 @@
 - **收益（估算依据）**　可少 3 条用例及 2 次独立通知挂载。B00 默认模式三条用例耗时 0.143、1.765、1.018 ms，共约 2.93 ms 原始执行时间。
 - **消费方与回归**　保留 Vue 受控草稿和双端交互、React/Vue Timeline 的 `expectNoA11yViolations`、ActivityFeed／ChatWindow／CommentThread／NotificationCenter 的 `expectNoA11yViolationsIsolated` 及独立 `pnpm test:a11y`。保留 ChatWindow 虚拟阈值与生成文档的一致性断言。Core、类型、SSR、两端角色和 E2E 用例按各自行为留存。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/{react/NotificationCenter.spec.tsx,vue/NotificationCenter.spec.ts,vue/ChatWindow.spec.ts}`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O370 Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM
-
-- **现状**　O229 独立验证范围外发现。renderMarkdownBlocks 用正则 /^\s*[-_+]\s+/ 与 /^\s_\d+[.)]\s+/ 判定列表起始（\s 匹配 U+2028/U+2029），但 renderList 条目正则中的捕获组 (._) 的英文句点 . 不匹配 U+2028/U+2029（无 s 标志）。输入 renderMarkdownToHtml('_\u2028中\u2028') 或 '1.\u2028中\u2028'（含列表标记后紧跟 U+2028/U+2029 的无序 *、-、+ 与有序 1.、1)）可触发首行匹配失败后 next === startIndex、外层循环不前进，blocks 无限累积空列表标签直至堆耗尽。定位在 packages/core/src/utils/markdown-editor-utils.ts:247（renderList）与 :365/:372（列表分派）。
-- **实施**　统一列表起始判定与 renderList 条目匹配对行分隔符/水平空白的定义（例如显式限定空格/制表符等水平空白而不把 U+2028/U+2029 当列表分隔空白，或统一捕获组跨行语义并保证消费一致），并加 renderList 返回 next <= startIndex 时的防御性兜底（回退按普通段落消费当前行，确保 index 严格递增）。不改变正常 LF/CRLF 文本下有序/无序列表、空列表项、段落与引用块的既有 HTML 输出。
-- **消费方与回归**　MarkdownEditor 的 preview/split 模式、renderMarkdownToHtml SSR 与浏览器渲染、自定义 renderer 回退路径；保留原有 markdown-editor-utils.spec.ts 全部断言。新增覆盖列表标记后紧跟 U+2028、U+2029 及混合空白的有序/无序回归用例（测试本身须在正常毫秒级内完成，禁止留下长超时用例）。
-- **本地验证**　pnpm exec vitest run tests/core/markdown-editor-utils.spec.ts（及两端 MarkdownEditor spec，若存在）、pnpm test:coverage:report。
 
 ### O371 Markdown/富文本 HTML 转义与 Markdown 热键修饰键匹配缺少失效断言
 

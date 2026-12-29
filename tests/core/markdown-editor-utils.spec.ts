@@ -138,6 +138,54 @@ describe('MarkdownEditor utilities', () => {
       expect(html).toContain('<blockquote>')
     })
 
+    it('terminates with deterministic HTML when list markers meet U+2028 or U+2029', () => {
+      const cases: Array<[string, string]> = [
+        ['*\u2028中\u2028', '<p>*\u2028中\u2028</p>'],
+        ['-\u2028中\u2028', '<p>-\u2028中\u2028</p>'],
+        ['+\u2028a\u2029', '<p>+\u2028a\u2029</p>'],
+        ['1.\u2028中\u2028', '<p>1.\u2028中\u2028</p>'],
+        ['1)\u2028中\u2029', '<p>1)\u2028中\u2029</p>'],
+        ['2)\u2029b\u2029', '<p>2)\u2029b\u2029</p>'],
+        ['*\u2029\t中\u2028', '<p>*\u2029\t中\u2028</p>'],
+        ['  -\u00a0\u2028x\u2028', '<p>  -\u00a0\u2028x\u2028</p>'],
+        // Separator starts with horizontal space, but the item body still contains U+2028.
+        ['- \u2028中', '<p>- \u2028中</p>'],
+        ['1. \u2028中\u2028后', '<p>1. \u2028中\u2028后</p>'],
+        ['*\u2028中\u2028\n- ok', '<p>*\u2028中\u2028</p>\n<ul><li>ok</li></ul>'],
+        [
+          '- first\n- \u2028bad\u2028\n+ after',
+          '<ul><li>first</li></ul>\n<p>- \u2028bad\u2028</p>\n<ul><li>after</li></ul>'
+        ],
+        ['段落\n1)\u2028第二行\u2028', '<p>段落<br>1)\u2028第二行\u2028</p>'],
+        ['段落\n\n1)\u2028第二行\u2028', '<p>段落</p>\n<p>1)\u2028第二行\u2028</p>'],
+        ['> *\u2028中\u2028', '<blockquote><p>*\u2028中\u2028</p></blockquote>'],
+        ['> 1.\u2028中\u2028', '<blockquote><p>1.\u2028中\u2028</p></blockquote>']
+      ]
+      for (const [input, expected] of cases) {
+        expect(renderMarkdownToHtml(input)).toBe(expected)
+        expect(renderMarkdownToHtml(input)).toBe(expected)
+      }
+    })
+
+    it('keeps regular LF/CRLF lists, paragraphs, blockquotes and code blocks unchanged', () => {
+      const cases: Array<[string, string]> = [
+        ['- one\n- two\n\npara', '<ul><li>one</li><li>two</li></ul>\n<p>para</p>'],
+        ['1. one\r\n2) two', '<ol><li>one</li><li>two</li></ol>'],
+        ['- \n- next', '<ul><li></li><li>next</li></ul>'],
+        ['1. \n2. next', '<ol><li></li><li>next</li></ol>'],
+        ['-\n-', '<p>-<br>-</p>'],
+        ['  - indented\n    * nested', '<ul><li>indented</li><li>nested</li></ul>'],
+        [
+          '> - quoted\n> - items',
+          '<blockquote><ul><li>quoted</li><li>items</li></ul></blockquote>'
+        ],
+        ['```\n* code\n1. code\n```', '<pre><code>* code\n1. code</code></pre>']
+      ]
+      for (const [input, expected] of cases) {
+        expect(renderMarkdownToHtml(input)).toBe(expected)
+      }
+    })
+
     it('renders fenced code blocks', () => {
       const html = renderMarkdownToHtml('```ts\nconst value = 1\n```')
       expect(html).toContain('<pre><code class="language-ts">')
