@@ -12,9 +12,10 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                               | 来源     | 可观察验收                                                                                                                                                                                                                                                                                                                                            |
-| ---- | ---- | ---- | -------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O375 | W5   | 测试 | Table 非受控默认 pageSize 回退 10 缺少直接断言保护 | I01-F104 | 双端 useTableState 在 pagination 为 undefined、pagination 为 {}、仅传 defaultPageSize、仅传受控 pageSize 四种输入下，currentPageSize（Vue 为 currentPageSize.value）与 paginatedData（Vue 为对应分页行视图）条数、翻页/改每页条数事件 payload 中的 pageSize 均有直接断言；把任一端 state.ts 中默认回退 `?? 10` 改为 `?? 1` 的变异必须使对应用例失败。 |
+| 编号 | 波次 | 端   | 任务                                                   | 来源     | 可观察验收                                                                                                                                                                                                                                                                                                                                                                  |
+| ---- | ---- | ---- | ------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O375 | W5   | 测试 | Table 非受控默认 pageSize 回退 10 缺少直接断言保护     | I01-F104 | 双端 useTableState 在 pagination 为 undefined、pagination 为 {}、仅传 defaultPageSize、仅传受控 pageSize 四种输入下，currentPageSize（Vue 为 currentPageSize.value）与 paginatedData（Vue 为对应分页行视图）条数、翻页/改每页条数事件 payload 中的 pageSize 均有直接断言；把任一端 state.ts 中默认回退 `?? 10` 改为 `?? 1` 的变异必须使对应用例失败。                       |
+| O376 | W5   | 测试 | Vue TableState.spec 直接修改只读 props 字段触发 TS2540 | I01-F105 | tests/vue/TableState.spec.ts 中 7 处对 props.sort/filters/pagination/rowSelection/expandable 的直接赋值不再报 TS2540，且仍通过同一个 reactive 代理触发响应式更新（不得替换成纯对象绕过响应式）；既有用例断言与 O375 新增用例 0 删改、语义不变；pnpm exec vitest run tests/vue/TableState.spec.ts 与 TIGER_A11Y=1 同命令、扩展后 pnpm lint 与对该 spec 的 tsc 检查全部通过。 |
 
 ## 实施与验证
 
@@ -27,6 +28,14 @@
 - **收益（以实测为准）**　锁住双端 Table 非受控分页默认每页 10 条的契约，使 `?? 10 -> ?? 1` 等回退值变异立即变红；默认分页行为本身不变。
 - **消费方与回归**　tests/react/TableState.spec.tsx、tests/vue/TableState.spec.ts 既有全部用例保持通过；不修改生产代码故 Table 运行时行为、SSR、体积与公开类型均不变。
 - **本地验证**　pnpm exec vitest run tests/react/TableState.spec.tsx tests/vue/TableState.spec.ts && TIGER_A11Y=1 pnpm exec vitest run tests/react/TableState.spec.tsx tests/vue/TableState.spec.ts && pnpm lint
+
+### O376 Vue TableState.spec 直接修改只读 props 字段触发 TS2540
+
+- **现状**　O375 实现报告范围外发现，管理方在主仓独立用 TypeScript Compiler API（继承 packages/vue/tsconfig.json、补 @expcat/tigercat-core 路径映射）复核确认：tests/vue/TableState.spec.ts 的 makeProps 返回类型标注为 TableInternalProps，而 packages/vue/src/components/Table/types.ts 中 TableInternalProps 的 sort、filters、pagination、rowSelection、expandable 均为 readonly。既有第 106–110、325、368 行直接执行 props.sort = ...、props.filters = ...、props.pagination = ...、props.rowSelection = ...、props.expandable = ...，共产生 7 处 TS2540（Cannot assign to ... because it is a read-only property）。根 pnpm types:check 只跑 tests/types/tsconfig.json 和各包 tsconfig，未纳入 tests/vue 下的组件 spec，因此日常门禁未报错。
+- **实施**　只改 tests/vue/TableState.spec.ts（前置 O375 已归档，必须在含 O375 新增用例的最新文件上修改；不改任何 packages/ 生产源码、不改行为与运行时语义）。最小修法：在 makeProps 内部把可写测试 props 的类型定义为去掉顶层 readonly 的映射类型（例如 type MutableTableProps = { -readonly [K in keyof TableInternalProps]: TableInternalProps[K] }，并让 makeProps 与 createState 的返回对象 props 使用该类型），reactive(...) 与 as 断言同步使用该类型，保持 props 仍是同一个 reactive 代理、useTableState 接收的对象引用与响应式追踪完全不变。不得用 as any / @ts-ignore / @ts-expect-error 绕过，不得改写成非响应式新对象替换（否则丢响应式更新），不得删改任何既有 expect 与 O375 新增用例。改完后用 TypeScript 对该文件做单文件 tsc 类型检查（排除 TS6059 rootDir 噪音，核心不得再出现 TS2540 或其他错误）确认 7 处 TS2540 清零，同时验证对 O375 可达回退路径的覆盖未受影响。代码须同时满足扩展后的 eslint（.ts 全仓覆盖）与 prettier 规则。
+- **收益（以实测为准）**　消除 tests/vue/TableState.spec.ts 中 7 处 TS2540 类型错误，使该测试文件可在严格类型检查下通过；测试运行时行为、响应式触发时机与所有断言保持完全一致。
+- **消费方与回归**　tests/vue/TableState.spec.ts 全部既有用例与 O375 新增用例全绿（含 TIGER_A11Y=1）；packages/ 生产代码 0 改动，运行时行为、SSR、体积与公开类型不变。
+- **本地验证**　pnpm exec vitest run tests/vue/TableState.spec.ts && TIGER_A11Y=1 pnpm exec vitest run tests/vue/TableState.spec.ts && ./node_modules/.bin/eslint tests/vue/TableState.spec.ts && pnpm lint
 
 ## 测试空档与折并
 
