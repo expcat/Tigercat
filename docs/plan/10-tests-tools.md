@@ -12,22 +12,13 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
-| ---- | ---- | ---- | --------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O341 | W5   | Core | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
-| O366 | W4   | 工具 | pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误         | I01-F95 | pnpm lint（或新增受 quality:static 引用的 lint 脚本项）覆盖 packages 之外的 examples、scripts/*.mjs 与 tests，且执行后 0 error（warning 不高于实施时实测基线）；基点在 examples、scripts 与 tests 中分别埋入一个 no-undef / preserve-caught-error / no-unused-vars 违规均能被门禁捕获，原有 packages 的 0 error / 6 warning 基线不被放宽。 |
+| 编号 | 波次 | 端   | 任务                                                                      | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
+| ---- | ---- | ---- | ------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| O366 | W4   | 工具 | pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误 | I01-F95 | pnpm lint（或新增受 quality:static 引用的 lint 脚本项）覆盖 packages 之外的 examples、scripts/*.mjs 与 tests，且执行后 0 error（warning 不高于实施时实测基线）；基点在 examples、scripts 与 tests 中分别埋入一个 no-undef / preserve-caught-error / no-unused-vars 违规均能被门禁捕获，原有 packages 的 0 error / 6 warning 基线不被放宽。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O341 rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败
-
-- **现状**　tests/core/rich-text-engine.spec.ts 约 360-363 行定义 const flushReader = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 20) })，在 image paste lifecycle 一组用例（inserts a pasted bitmap and reports one change、ignores a late load after destroy 等）中粘贴 bitmap 后固定睡眠 20ms 再断言 DOM 中 img 数量与 changes 回调次数。O331 独立验证期间本机 quotalite-tray 常驻占用 300%+ CPU（load ~18）时，第一次 pnpm test:coverage 中 tests/core/rich-text-engine.spec.ts:381 因固定 20ms 不足以等完 FileReader 异步读取/解码而失败（期望 1 张 img 得到 0）；单独重跑该文件 3 次及带 coverage 单跑均 39/39 通过。固定短睡眠在高负载机器上是典型时序 flake。
-- **实施**　仅修改 tests/core/rich-text-engine.spec.ts（不改生产代码 rich-text-engine 实现）：把 image paste lifecycle 里依赖固定 20ms flushReader 的正向断言改为 vitest 内置的 await vi.waitFor(() => { expect(ctx.element.querySelectorAll('img')).toHaveLength(expected) }, { timeout: 1000, interval: 10 })（或用真实回调完成 Promise 通知，二选一以简单可靠为准）。特别注意验证「迟到的 load 在 destroy 后不写入」或「不应触发第二次 changes」的负向断言：不能只用 vi.waitFor 等一个立即为真的否定条件就提前返回（那样反而缩短等待掩盖竞态）！对负向断言应先确保触发异步操作的真实前置步骤确实已完成（例如先做一次正向等待确认 load/reader 流程已跑到预期阶段，或保留一个不短于原 20ms 且在上限内合理的负向观察窗口，并用注释说明为什么不能缩短），务必逐条读懂原用例意图后再改，不得把 ignore late load after destroy 改成刚 dispatch 完没等 load 就断言通过。
-- **收益（以实测为准）**　消除 image paste lifecycle 用例在高 CPU 负载下因 20ms 睡眠不足导致的间歇失败；在高负载背景下连续运行该 spec 5 次全部通过，正向用例正常路径下条件满足即返回。
-- **消费方与回归**　tests/core/rich-text-engine.spec.ts 全部用例与覆盖率（不得降低断言强度、不得删测试用例、用例总数净增 0）；pnpm test、pnpm test:coverage、advanced 分组测试。
-- **本地验证**　pnpm exec vitest run tests/core/rich-text-engine.spec.ts（连续跑 3 次全部通过）、带 coverage 单独跑该文件、pnpm test:group:advanced。只改测试文件不影响 size:check，但需通过 prettier --check 与 lint。
 
 ### O366 pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误
 
