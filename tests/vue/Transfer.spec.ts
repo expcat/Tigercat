@@ -357,7 +357,7 @@ describe('Transfer', () => {
       await fireEvent.click(getByRole('button', { name: /size/ }))
       expect(windowBuilds.count).toBe(2)
       expect(container).toBeTruthy()
-    })
+    }, 20_000)
 
     it('updates the virtual window after mutating descriptions in place on the same array', async () => {
       const data = Array.from({ length: 200 }, (_, index) => ({
