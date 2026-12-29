@@ -12,12 +12,14 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                              | 来源    | 可观察验收                                              |
-| ---- | ---- | ---- | ------------------------------------------------- | ------- | ------------------------------------------------------- |
-| O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例     | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。 |
-| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减 | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。  |
-| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次       | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。  |
-| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次         | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。   |
+| 编号 | 波次 | 端   | 任务                                                            | 来源     | 可观察验收                                                                                                                  |
+| ---- | ---- | ---- | --------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例                   | C29-F06  | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。                                                                     |
+| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减               | C31-F05  | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。                                                                      |
+| O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次                     | C33-F01  | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。                                                                      |
+| O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次                       | C33-F02  | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。                                                                       |
+| O370 | W3   | 双端 | Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM      | I01-F99  | 含 U+2028/U+2029 的列表标记组合渲染在有限时间内终止并输出确定 HTML，有序/无序均不进入死循环，常规列表与段落输出与基点一致。 |
+| O371 | W5   | 测试 | Markdown/富文本 HTML 转义与 Markdown 热键修饰键匹配缺少失效断言 | I01-F100 | 单引号/双引号/尖括号/& 转义、富文本纯文本与属性重发射转义、Markdown 热键 Shift/Alt 严格匹配变异均被现有定向测试捕获。       |
 
 ## 实施与验证
 
@@ -52,6 +54,20 @@
 - **收益（实测依据）**　每次 mount 或替换 steps／tasks 引用时，200／1,000 步的节点复制次数从 800／4,000 降到 200／1,000。单次 Core 投影节省实测中位约 0.020／0.097 ms。时间线上此项单独的更新耗时差值落在波动内。
 - **消费方与回归**　两端 Timeline 默认项、自定义 item、嵌入 Shell 的进度页，以及共享路径 helper 的两端 Viewer。Viewer 自己还调用回滚点与退回目标计算，有独立复用机会，尚未量化。保持同级排序的稳定性、空值和旧 status、返回对象的独立性、条件旁支和加签标记。处理留在 Core。 `packages/core/src/utils/workflow-timeline-utils.ts:1524` · `examples/example/react/src/examples/workflow-detail-shell/01/App.tsx:118` · `examples/example/vue3/src/examples/workflow-detail-shell/01/App.vue:121`
 - **本地验证**　`pnpm exec vitest run tests/core/workflow-timeline-utils.spec.ts`、`pnpm test:group:composite`。
+
+### O370 Markdown 列表标记后紧跟 U+2028/U+2029 时渲染死循环直至 OOM
+
+- **现状**　O229 独立验证范围外发现。renderMarkdownBlocks 用正则 /^\s*[-_+]\s+/ 与 /^\s_\d+[.)]\s+/ 判定列表起始（\s 匹配 U+2028/U+2029），但 renderList 条目正则中的捕获组 (._) 的英文句点 . 不匹配 U+2028/U+2029（无 s 标志）。输入 renderMarkdownToHtml('_\u2028中\u2028') 或 '1.\u2028中\u2028'（含列表标记后紧跟 U+2028/U+2029 的无序 *、-、+ 与有序 1.、1)）可触发首行匹配失败后 next === startIndex、外层循环不前进，blocks 无限累积空列表标签直至堆耗尽。定位在 packages/core/src/utils/markdown-editor-utils.ts:247（renderList）与 :365/:372（列表分派）。
+- **实施**　统一列表起始判定与 renderList 条目匹配对行分隔符/水平空白的定义（例如显式限定空格/制表符等水平空白而不把 U+2028/U+2029 当列表分隔空白，或统一捕获组跨行语义并保证消费一致），并加 renderList 返回 next <= startIndex 时的防御性兜底（回退按普通段落消费当前行，确保 index 严格递增）。不改变正常 LF/CRLF 文本下有序/无序列表、空列表项、段落与引用块的既有 HTML 输出。
+- **消费方与回归**　MarkdownEditor 的 preview/split 模式、renderMarkdownToHtml SSR 与浏览器渲染、自定义 renderer 回退路径；保留原有 markdown-editor-utils.spec.ts 全部断言。新增覆盖列表标记后紧跟 U+2028、U+2029 及混合空白的有序/无序回归用例（测试本身须在正常毫秒级内完成，禁止留下长超时用例）。
+- **本地验证**　pnpm exec vitest run tests/core/markdown-editor-utils.spec.ts（及两端 MarkdownEditor spec，若存在）、pnpm test:coverage:report。
+
+### O371 Markdown/富文本 HTML 转义与 Markdown 热键修饰键匹配缺少失效断言
+
+- **现状**　O229 独立验证 7 组源码变异中有 6 组在基点既有测试（8 个定向 spec 与 advanced + composite 分组共 2,046 例）下存活：escapeHtmlEntities（被 escapeMarkdownHtml 调用）单引号 ' 映射为 &#39; 未被断言；富文本内部 escapeHtml 改为恒等或过度转义反引号未被区分；markdownHotkeyMatches（底层 matchesHotkey）的 event.shiftKey === parsed.shift 与 event.altKey === parsed.alt 严格匹配被放开后无测试变红。生产行为正确，缺口在断言保护。
+- **实施**　仅修改测试文件（预期 tests/core/markdown-editor-utils.spec.ts 与 tests/core/rich-text-editor-utils.spec.ts，或对应热键既有测试文件），不修改生产代码与公开 API。补充：① escapeMarkdownHtml 对 & < > " ' 五字符精确输出（&amp; &lt; &gt; &quot; &#39;）的断言；② richTextModeToHtml(value, 'plain') 与富文本属性重发射路径（如链接 href/class/title 含五字符）输出含正确转义序列的断言；③ markdownHotkeyMatches 对含 Mod+B / Ctrl+Shift+Z / Alt+ 与不包含 Shift/Alt 的热键在修饰键多按/漏按（含 ctrl 与 meta 互换）时的精确 true/false 断言。
+- **消费方与回归**　Markdown 编辑器快捷键、工具栏快捷键匹配、富文本 HTML/纯文本/Markdown 模式转换与清洗。用例净增允许为正，禁止删除或放宽既有断言。
+- **本地验证**　pnpm exec vitest run tests/core/markdown-editor-utils.spec.ts tests/core/rich-text-editor-utils.spec.ts、pnpm test:coverage:report、pnpm test:a11y。
 
 ### O248 Timeline 内建动作条把已排序的动作再排一次
 
