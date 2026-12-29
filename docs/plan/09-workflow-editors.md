@@ -14,20 +14,11 @@
 
 | 编号 | 波次 | 端   | 任务                                                             | 来源     | 可观察验收                                                                                                                                                                                                                     |
 | ---- | ---- | ---- | ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减                | C31-F05  | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。                                                                                                                                                                         |
 | O374 | W3   | Core | Markdown 块起始判断消除 U+2028/U+2029 被 \s 误匹配导致的段落多拆 | I01-F103 | markdown-editor-utils 的块起始判断（isBlockStart 等）不再把 U+2028 / U+2029 当作标记与正文之间的普通空格分隔：`段落\n#\u2028中\u2028` 不被多拆出一个段落；真实标题 `# 中`、引用 `> 中`、围栏与列表切分行为与基点一致，无回归。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O240 Vue ChatWindow 的源码断言与两端通知空态挂载可缩减
-
-- **现状**　`tests/vue/ChatWindow.spec.ts:298–304` 读取源码搜索 `onUpdated(`。同文件 `:306–352` 已分别用普通及虚拟滚动区验证父层回写草稿后 `scrollTop` 不变，`:354–422` 仍验证新消息、滚动锁定和关闭自动滚动。
-- **实施**　删 Vue 的源码字符串断言，保留两条模拟用户阅读历史时输入草稿的滚动断言。将 NotificationCenter 的根标记断言并入各端 locale 空数组用例（React `:244`、Vue `:287`），由它们同时保护 `items=[]`、缺省 `emptyText`、根在 DOM 和有可见空态。两个默认无 props 的 axe 挂载、定制空文案和受控交互用例继续覆盖各自路径。省去两次挂载和一次文件读，实测净节省待实现后复测。
-- **收益（估算依据）**　可少 3 条用例及 2 次独立通知挂载。B00 默认模式三条用例耗时 0.143、1.765、1.018 ms，共约 2.93 ms 原始执行时间。
-- **消费方与回归**　保留 Vue 受控草稿和双端交互、React/Vue Timeline 的 `expectNoA11yViolations`、ActivityFeed／ChatWindow／CommentThread／NotificationCenter 的 `expectNoA11yViolationsIsolated` 及独立 `pnpm test:a11y`。保留 ChatWindow 虚拟阈值与生成文档的一致性断言。Core、类型、SSR、两端角色和 E2E 用例按各自行为留存。
-- **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/{react/NotificationCenter.spec.tsx,vue/NotificationCenter.spec.ts,vue/ChatWindow.spec.ts}`、`pnpm test:coverage:report`、`pnpm test:a11y`。
 
 ### O374 Markdown 块起始判断消除 U+2028/U+2029 被 \s 误匹配导致的段落多拆
 

@@ -263,11 +263,6 @@ describe('NotificationCenter (Vue)', () => {
     expect(screen.getByRole('tab', { name: /点赞/ })).toBeInTheDocument()
   })
 
-  it('renders with no items and no emptyText', () => {
-    const { container } = render(NotificationCenter, { props: { items: [] } })
-    expect(container.querySelector('[data-tiger-notification-center="true"]')).toBeInTheDocument()
-  })
-
   describe('locale', () => {
     it('uses ConfigProvider zh-CN for title, mark-all, and empty copy', () => {
       const Wrapper = defineComponent({
@@ -292,8 +287,11 @@ describe('NotificationCenter (Vue)', () => {
             h(ConfigProvider, { locale: zhCN }, () => h(NotificationCenter, { items: [] }))
         }
       })
-      render(Wrapper)
-      expect(screen.getByText('暂无通知')).toBeInTheDocument()
+      const { container } = render(Wrapper)
+      expect(container.querySelector('[data-tiger-notification-center="true"]')).toBeInTheDocument()
+      const emptyText = screen.getByText('暂无通知')
+      expect(emptyText).toBeInTheDocument()
+      expect(emptyText).toBeVisible()
     })
   })
 

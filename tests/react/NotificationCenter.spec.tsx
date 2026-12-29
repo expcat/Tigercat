@@ -224,11 +224,6 @@ describe('NotificationCenter (React)', () => {
     expect(screen.getByRole('tab', { name: /点赞/ })).toBeInTheDocument()
   })
 
-  it('renders with no items and no emptyText', () => {
-    const { container } = render(<NotificationCenter items={[]} />)
-    expect(container.querySelector('[data-tiger-notification-center="true"]')).toBeInTheDocument()
-  })
-
   describe('locale', () => {
     it('uses ConfigProvider zh-CN for title, mark-all, and empty copy', () => {
       render(
@@ -241,12 +236,15 @@ describe('NotificationCenter (React)', () => {
     })
 
     it('uses ConfigProvider zh-CN empty text when emptyText is omitted', () => {
-      render(
+      const { container } = render(
         <ConfigProvider locale={zhCN}>
           <NotificationCenter items={[]} />
         </ConfigProvider>
       )
-      expect(screen.getByText('暂无通知')).toBeInTheDocument()
+      expect(container.querySelector('[data-tiger-notification-center="true"]')).toBeInTheDocument()
+      const emptyText = screen.getByText('暂无通知')
+      expect(emptyText).toBeInTheDocument()
+      expect(emptyText).toBeVisible()
     })
   })
 

@@ -339,14 +339,6 @@ describe('ChatWindow (Vue)', () => {
   })
 
   describe('auto-scroll', () => {
-    it('does not call onUpdated for scroll-to-bottom', () => {
-      const source = readFileSync(
-        resolve(process.cwd(), 'packages/vue/src/components/ChatWindow.ts'),
-        'utf8'
-      )
-      expect(source).not.toContain('onUpdated(')
-    })
-
     it('does not reset scrollTop when a controlled v-model keystroke re-renders', async () => {
       const messages = createMessages(8)
       const { container, rerender } = render(ChatWindow, {
