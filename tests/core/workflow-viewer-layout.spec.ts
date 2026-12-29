@@ -11,7 +11,7 @@ import {
   workflowViewerLoopMarkStyle,
   workflowViewerLoopPieceStyle
 } from '@expcat/tigercat-core'
-import type { WorkflowTimelineStep } from '@expcat/tigercat-core'
+import type { WorkflowTimelineStep, WorkflowViewerNode } from '@expcat/tigercat-core'
 
 const approval: WorkflowTimelineStep[] = [
   { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
@@ -93,6 +93,68 @@ describe('layoutWorkflowViewer', () => {
         insetEnd: 50
       }))
     )
+  })
+
+  it('measures each node once on deeply branching trees', () => {
+    const makeSteps = (forks: number): WorkflowTimelineStep[] => {
+      const chain = (remaining: number): WorkflowTimelineStep =>
+        remaining === 1
+          ? {
+              key: 'fork-0',
+              kind: 'condition',
+              title: 'Fork 0',
+              children: [
+                { key: 'end-a', title: 'End A' },
+                { key: 'end-b', title: 'End B' }
+              ]
+            }
+          : {
+              key: 'fork-' + (remaining - 1),
+              kind: 'condition',
+              title: 'Fork ' + (remaining - 1),
+              children: [
+                { key: 'leaf-' + (remaining - 1), title: 'Leaf ' + (remaining - 1) },
+                chain(remaining - 1)
+              ]
+            }
+      return [chain(forks)]
+    }
+
+    for (const forks of [100, 300, 500]) {
+      const tree = buildWorkflowViewerTree(makeSteps(forks))
+      const childArrays = new Set<object>()
+      const collectChildren = (nodes: readonly WorkflowViewerNode[]): void => {
+        for (const node of nodes) {
+          childArrays.add(node.children)
+          collectChildren(node.children)
+        }
+      }
+      collectChildren(tree)
+      const nodeCount = 2 * forks + 1
+
+      let mapCallsOnChildren = 0
+      const originalMap = Array.prototype.map
+      const mapSpy = vi.spyOn(Array.prototype, 'map').mockImplementation(function <T, U>(
+        this: T[],
+        callbackfn: (value: T, index: number, array: T[]) => U
+      ): U[] {
+        if (childArrays.has(this)) mapCallsOnChildren += 1
+        return Reflect.apply(originalMap, this, [callbackfn]) as U[]
+      })
+
+      let layout: ReturnType<typeof layoutWorkflowViewer>
+      try {
+        layout = layoutWorkflowViewer(tree)
+      } finally {
+        mapSpy.mockRestore()
+      }
+
+      expect(layout!.columns).toBe(forks + 1)
+      expect(layout!.rows).toBe(forks + 1)
+      expect(layout!.placements).toHaveLength(nodeCount)
+      expect(layout!.edges.filter((edge) => edge.kind === 'fork')).toHaveLength(forks)
+      expect(mapCallsOnChildren).toBe(nodeCount)
+    }
   })
 
   it('keeps the earliest generated fork edge when branch keys repeat', () => {

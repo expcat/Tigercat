@@ -18,7 +18,6 @@
 | O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配   | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。  |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例     | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。 |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减 | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。  |
-| O242 | W3   | 双端 | Viewer 为深层分叉反复计算同一子树的尺寸           | C32-F02 | 同一深分叉的 Box 只求一次，平铺小图无明显退化。         |
 | O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表           | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                |
 | O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局           | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。    |
 | O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次       | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。  |
@@ -72,14 +71,6 @@
 - **收益（估算依据）**　可少 3 条用例及 2 次独立通知挂载。B00 默认模式三条用例耗时 0.143、1.765、1.018 ms，共约 2.93 ms 原始执行时间。
 - **消费方与回归**　保留 Vue 受控草稿和双端交互、React/Vue Timeline 的 `expectNoA11yViolations`、ActivityFeed／ChatWindow／CommentThread／NotificationCenter 的 `expectNoA11yViolationsIsolated` 及独立 `pnpm test:a11y`。保留 ChatWindow 虚拟阈值与生成文档的一致性断言。Core、类型、SSR、两端角色和 E2E 用例按各自行为留存。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/{react/NotificationCenter.spec.tsx,vue/NotificationCenter.spec.ts,vue/ChatWindow.spec.ts}`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O242 Viewer 为深层分叉反复计算同一子树的尺寸
-
-- **现状**　`measureList` 先测整树，`placeList` 再测各根，分叉的 `placeNode` 又测各子树。每层含一个延续子树和一片叶的 201、601、1,001 节点样本，分别计算 10,502、91,502、252,502 次。布局中位数 0.243、2.240、6.454 ms，最大样本每批 10 次，P25–P75 为 6.426–6.534 ms。 定位于 `packages/core/src/utils/workflow-viewer-layout.ts:88`、`packages/core/src/utils/workflow-viewer-layout.ts:190`。
-- **实施**　复用同一次布局已算的 `Box`。调用内 WeakMap 试作对应中位数 0.030、0.085、0.135 ms，最大样本 P25–P75 为 0.130–0.154 ms。200 平铺节点用相同缓存从 0.034 ms 增到 0.041 ms。实现可直接传递已有尺寸，或以平铺对照判断缓存开销。
-- **收益（实测依据）**　深分支重复走完整后代，试作把 1,001 节点样本的尺寸计算从 252,502 次压到 1,001 次。
-- **消费方与回归**　React 和 Vue Viewer 共用这个 Core 根导出。尺寸结果按对象或当前递归位置复用，重名节点也可有不同子树。多次布局之间的节点变化仍需新尺寸。保持空输入、单子链、跨列宽的 slot 偏移与 SSR。 `tests/core/workflow-viewer-layout.spec.ts` · `BASELINE.md:5530`
-- **本地验证**　`pnpm exec vitest run tests/core/workflow-viewer-layout.spec.ts tests/react/WorkflowViewer.spec.tsx tests/vue/WorkflowViewer.spec.ts`。
 
 ### O244 Viewer 渲染每张人员卡片时过滤整张任务表
 
