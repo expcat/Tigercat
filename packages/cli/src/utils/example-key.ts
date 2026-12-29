@@ -4,8 +4,10 @@
  */
 const FAMILY_EXAMPLE_KEYS: Record<string, string> = {
   'back-top': 'backtop',
+  col: 'grid',
   'date-picker': 'datepicker',
   'qr-code': 'qrcode',
+  row: 'grid',
   'time-picker': 'timepicker',
   'tree-map-chart': 'treemap-chart'
 }

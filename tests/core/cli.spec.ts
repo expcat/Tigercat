@@ -1318,6 +1318,75 @@ describe('CLI Add - portable examples', () => {
       }
     }
   })
+
+  it('copies grid/01 for add Grid, Row, and Col on both frameworks', async () => {
+    const { componentExampleKey } = await import('@expcat/tigercat-cli/utils/example-key')
+    const { isPortableExample } = await import('@expcat/tigercat-cli/utils/portable-example')
+
+    expect(
+      ['BackTop', 'DatePicker', 'QRCode', 'TimePicker', 'TreeMapChart'].map(componentExampleKey)
+    ).toEqual(['backtop', 'datepicker', 'qrcode', 'timepicker', 'treemap-chart'])
+    expect(componentExampleKey('Row')).toBe('grid')
+    expect(componentExampleKey('Col')).toBe('grid')
+
+    const extByFw = { vue3: 'vue', react: 'tsx' } as const
+    for (const framework of ['vue3', 'react'] as const) {
+      const pkgName = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+      writeFileSafe(
+        join(testDir, 'package.json'),
+        JSON.stringify({ dependencies: { [pkgName]: '^3.0.0' } })
+      )
+      ensureDir(join(testDir, 'src/components'))
+      const ext = extByFw[framework]
+      const sourcePath = join(
+        originalCwd,
+        'examples/example',
+        framework,
+        'src/examples/grid/01',
+        `App.${ext}`
+      )
+      const source = readFileSync(sourcePath, 'utf-8')
+
+      for (const [input, expected] of [
+        ['Grid', ['Row', 'Col']],
+        ['Row', ['Row']],
+        ['Col', ['Col']]
+      ] as const) {
+        await runAdd([input], { framework })
+        for (const comp of expected) {
+          const demoPath = join(testDir, 'src/components', `${comp}Demo.${ext}`)
+          expect(existsSync(demoPath)).toBe(true)
+          const content = readFileSync(demoPath, 'utf-8')
+          expect(content).toBe(source)
+          expect(isPortableExample(content)).toBe(true)
+          expect(content).toContain('<' + comp)
+          expect(content).toContain(`${pkgName}/${comp}`)
+          rmSync(demoPath)
+        }
+      }
+      expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('no standalone'))
+    }
+  })
+
+  it('previews Grid demos without writing files when dryRun is true', async () => {
+    for (const framework of ['vue3', 'react'] as const) {
+      const pkgName = framework === 'vue3' ? '@expcat/tigercat-vue' : '@expcat/tigercat-react'
+      writeFileSafe(
+        join(testDir, 'package.json'),
+        JSON.stringify({ dependencies: { [pkgName]: '^3.0.0' } })
+      )
+      ensureDir(join(testDir, 'src/components'))
+      const ext = framework === 'vue3' ? 'vue' : 'tsx'
+
+      await runAdd(['Grid'], { framework, dryRun: true })
+
+      for (const comp of ['Row', 'Col']) {
+        const demoPath = join(process.cwd(), 'src/components', `${comp}Demo.${ext}`)
+        expect(existsSync(demoPath)).toBe(false)
+        expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(`Would create ${demoPath}`))
+      }
+    }
+  })
 })
 
 describe('CLI Doctor - catalogs and skill catalog', () => {
