@@ -613,6 +613,43 @@ function removeDirWithRetry(dir, attempts = 5, waitMs = 1000) {
 async function verifyInstalledPackages(tempDir, version) {
   assertInstalledPackagesHaveNoCjsArtifacts(tempDir)
 
+  const coreDir = path.join(tempDir, 'node_modules', '@expcat', 'tigercat-core')
+  const corePackageJson = readJson(path.join(coreDir, 'package.json'))
+  const coreRootExport = corePackageJson.exports?.['.']
+  const coreRootTarget =
+    typeof coreRootExport === 'string'
+      ? coreRootExport
+      : coreRootExport?.import || coreRootExport?.default || corePackageJson.main
+
+  if (typeof coreRootTarget !== 'string' || coreRootTarget !== corePackageJson.main) {
+    throw new Error(
+      `Core root export mismatch: exports['.']=${JSON.stringify(coreRootExport)}, main=${corePackageJson.main}`
+    )
+  }
+
+  const coreRootJsPath = path.join(coreDir, coreRootTarget)
+  if (!existsSync(coreRootJsPath)) {
+    throw new Error(`Installed Core root JS entry is missing: ${coreRootTarget}`)
+  }
+  const coreRootCode = readFileSync(coreRootJsPath, 'utf8')
+  if (coreRootCode.length === 0 || !coreRootCode.includes('LAYOUT_GRID_CSS')) {
+    throw new Error(
+      `Installed Core root JS entry is empty or lacks root exports: ${coreRootTarget}`
+    )
+  }
+  if (
+    /\bfrom\s+["']tailwindcss|\bimport\s*\(\s*["']tailwindcss|\bimport\s+["']tailwindcss/.test(
+      coreRootCode
+    )
+  ) {
+    throw new Error('Installed Core root JS entry must not import tailwindcss')
+  }
+
+  const coreRoot = await importFromTemp(tempDir, '@expcat/tigercat-core')
+  if (typeof coreRoot.LAYOUT_GRID_CSS !== 'string' || !coreRoot.LAYOUT_GRID_CSS) {
+    throw new Error('core root export LAYOUT_GRID_CSS is missing')
+  }
+
   const tailwind = await importFromTemp(tempDir, '@expcat/tigercat-core/tailwind')
   const vue = await importFromTemp(tempDir, 'vue')
   const vueServer = await importFromTemp(tempDir, '@vue/server-renderer')
