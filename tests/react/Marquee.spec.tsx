@@ -254,14 +254,6 @@ describe('Marquee', () => {
       expect(root).toHaveAttribute('data-marquee-paused', 'false')
     })
 
-    it('does not pause on hover when pauseOnHover is false', () => {
-      const { container } = render(<Marquee pauseOnHover={false}>Live</Marquee>)
-      const root = getRoot(container)
-      expect(root).toHaveAttribute('data-marquee-pause-on-hover', 'false')
-      fireEvent.mouseEnter(root)
-      expect(root).toHaveAttribute('data-marquee-paused', 'false')
-    })
-
     it('still pauses on focus when pauseOnHover is false', () => {
       const { container } = render(
         <Marquee pauseOnHover={false}>
@@ -269,6 +261,9 @@ describe('Marquee', () => {
         </Marquee>
       )
       const root = getRoot(container)
+      expect(root).toHaveAttribute('data-marquee-pause-on-hover', 'false')
+      fireEvent.mouseEnter(root)
+      expect(root).toHaveAttribute('data-marquee-paused', 'false')
       fireEvent.focusIn(screen.getByRole('button', { name: 'Item' }))
       expect(root).toHaveAttribute('data-marquee-paused', 'true')
     })

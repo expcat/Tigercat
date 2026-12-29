@@ -57,15 +57,6 @@ describe('Carousel', () => {
       )
     })
 
-    it('renders arrows when arrows is true', () => {
-      render(Carousel, {
-        props: { arrows: true },
-        slots: { default: () => slideNodes() }
-      })
-      expect(screen.getByRole('button', { name: 'Previous slide' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Next slide' })).toBeInTheDocument()
-    })
-
     it('localizes chrome from the official zhCN object without naming the landmark', () => {
       render({
         setup() {
@@ -234,6 +225,7 @@ describe('Carousel', () => {
         slots: { default: () => slideNodes() }
       })
 
+      expect(screen.getByRole('button', { name: 'Previous slide' })).toBeInTheDocument()
       await fireEvent.click(screen.getByRole('button', { name: 'Next slide' }))
       expect(onBeforeChange).toHaveBeenCalledWith(0, 1)
       expect(onChange).toHaveBeenCalledWith(1, 0)

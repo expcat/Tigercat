@@ -209,23 +209,15 @@ describe('Marquee', () => {
       expect(root).toHaveAttribute('data-marquee-paused', 'false')
     })
 
-    it('does not pause on hover when pauseOnHover is false', async () => {
-      const { container } = render(Marquee, {
-        props: { pauseOnHover: false },
-        slots: { default: 'Live' }
-      })
-      const root = getRoot(container)
-      expect(root).toHaveAttribute('data-marquee-pause-on-hover', 'false')
-      await fireEvent.mouseEnter(root)
-      expect(root).toHaveAttribute('data-marquee-paused', 'false')
-    })
-
     it('still pauses on focus when pauseOnHover is false', async () => {
       const { container } = render(Marquee, {
         props: { pauseOnHover: false },
         slots: { default: () => h('button', { type: 'button' }, 'Item') }
       })
       const root = getRoot(container)
+      expect(root).toHaveAttribute('data-marquee-pause-on-hover', 'false')
+      await fireEvent.mouseEnter(root)
+      expect(root).toHaveAttribute('data-marquee-paused', 'false')
       await fireEvent.focusIn(screen.getByRole('button', { name: 'Item' }))
       expect(root).toHaveAttribute('data-marquee-paused', 'true')
     })

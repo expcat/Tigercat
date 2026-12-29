@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **两端 Carousel 箭头与 Marquee 禁用悬停用例折并（测试，O164）（O164）**：React/Vue Carousel 各删 1 条"renders arrows when arrows is true"，在保留的 Next 点击用例点击前断言 Previous 按钮存在，事件/状态/inert 断言不变；React/Vue Marquee 各删 1 条"does not pause on hover when pauseOnHover is false"，在"still pauses on focus when pauseOnHover is false"的按钮夹具里依次断言 `data-marquee-pause-on-hover="false"`、mouseenter 后 `paused=false`、focusin 后 `paused=true`。4 文件 +7/−33，收集数 31/27/33/30 → 30/26/32/29（合计 121→117），axe 用例 0 删改，未抽共用 helper；独立生产变异（React Carousel 不渲染 Previous、Marquee `resolvedPauseOnHover` 恒 true）分别 3 例、1 例变红。V-C21-01 仅约束本任务，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
+
 - **Anchor Core 滚动夹具合并并区分两种激活规则（测试，O160）（O160）**：findActiveAnchor 4 条"包含/不抛错"弱用例并入精确几何夹具，标题 rect 随 scrollTop 联动使内容坐标恒为 10/50/120 px，新增 bounds 0/5/50/120、targetOffset 与 scrollTop 对照并精确断言 #section1/#section2/#section3；scrollToAnchor 3 条"不抛错"并入精确 `{ top, behavior: 'smooth' }` 与缺目标不调 scrollTo；观察器夹具改为较近的线下标题获胜（线 5 处 #section1 top 4 胜 #section3 top −30），纯 Core 两种算法用例不动。收集数 52→45（净减 7），命中分支 154/254 与语句 242 与基点相同；基点/改后各 8 轮 52/52、45/45 全过，用例耗时区间重叠不宣称墙钟收益；独立生产变异（`<=` 改 `<`）使纯算法与合并用例 2 例变红。V-C20-05 约束的 O157/O163 已验证归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
 
 - **NavigationMenu React 当前指示器样式用例折并（测试，O141）（O141）**：删除"paints the current indicator…"独立挂载，把 absolute/bottom-0/h-0.5/bg-[var(--tiger-primary)] 四个 class 断言与 `not.toBeNull()` 并入带引号 key 的"styles and remeasures a quoted current indicator…"用例，在同一 `indicator` 节点上先断言样式再覆盖 rect 并派发 resize，保留 `insetInlineStart`/`inlineSize` 精确值。收集数 42→41，生产源码、Vue NavigationMenu 与 Menu.spec（含数字 1 与字符串 "1" 区分）0 改动；独立生产变异（移除指示器 `h-0.5`）使合并用例变红。V-C18-02 约束的 D001.01–17 均已归档，建议闭环。共享门禁 coverage 阈值/special/a11y/types/lint/size 全过。
