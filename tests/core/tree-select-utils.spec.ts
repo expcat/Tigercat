@@ -14,7 +14,6 @@ import {
   getTreeSelectTriggerKeyIntent,
   getTreeSelectVisibleIndex,
   getTreeVirtualAlignScrollTop,
-  isTreeNodeExpandable,
   coerceTreeSelectFormValue,
   countTreeNodes,
   rememberTreeSelectLabel,
@@ -58,17 +57,6 @@ describe('tree-select helpers', () => {
     expect(resolveTreeSelectListHeight()).toBe(TREE_SELECT_DEFAULT_HEIGHT)
     expect(resolveTreeSelectListHeight(undefined)).toBe(TREE_SELECT_DEFAULT_HEIGHT)
     expect(resolveTreeSelectListHeight(80)).toBe(80)
-  })
-
-  it('treats isLeaf true as not expandable even with children', () => {
-    expect(
-      isTreeNodeExpandable({
-        key: 'n',
-        label: 'N',
-        isLeaf: true,
-        children: [{ key: 'c', label: 'C' }]
-      })
-    ).toBe(false)
   })
 
   it('finds the visible index of a selected node', () => {

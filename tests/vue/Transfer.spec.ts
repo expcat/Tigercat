@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, fireEvent } from '@testing-library/vue'
+import { render, fireEvent, within } from '@testing-library/vue'
 import { createSSRApp, defineComponent, h, ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
@@ -134,35 +134,35 @@ describe('Transfer', () => {
   })
 
   describe('Transfer operations', () => {
-    it('should move items to target on right arrow click', async () => {
-      const { container, getByText, getByLabelText, emitted } = render(Transfer, {
+    it('selects all source items and emits update:modelValue once on move-right', async () => {
+      const { getByRole, getByLabelText, emitted } = render(Transfer, {
         props: { dataSource }
       })
 
-      // Select item 1
-      const checkbox = container.querySelector('input[type="checkbox"]')!
-      await fireEvent.update(checkbox, true)
-
-      // Click move right
-      const moveRightBtn = getByLabelText('Move selected to target')
-      await fireEvent.click(moveRightBtn)
-
-      expect(emitted()['update:modelValue']).toBeTruthy()
-    })
-
-    it('should emit update:modelValue once on move-right', async () => {
-      const { container, getByLabelText, emitted } = render(Transfer, {
-        props: { dataSource }
+      const sourcePanel = getByRole('group', { name: 'Source' })
+      const targetPanel = getByRole('group', { name: 'Target' })
+      const sourceItems = getByRole('group', { name: 'Source items' })
+      const targetItems = getByRole('group', { name: 'Target items' })
+      const selectAllSource = within(sourcePanel).getByRole('checkbox', {
+        name: 'Select all in Source'
       })
-
-      const checkbox = container.querySelector('input[type="checkbox"]')!
-      await fireEvent.update(checkbox, true)
+      await fireEvent.update(selectAllSource, true)
 
       await fireEvent.click(getByLabelText('Move selected to target'))
 
       const modelValue = emitted()['update:modelValue']
-      expect(modelValue).toBeTruthy()
+      expect(modelValue).toEqual([[['1', '2', '3', '4']]])
+      expect(modelValue).toHaveLength(1)
       expect(emitted()['update:targetKeys']).toBeUndefined()
+
+      expect(targetPanel.textContent).toContain('Target (0/4)')
+      expect(sourcePanel.textContent).toContain('Source (0/1)')
+      for (const label of ['Item 1', 'Item 2', 'Item 3', 'Item 4']) {
+        expect(within(targetItems).getByText(label)).toBeInTheDocument()
+        expect(within(sourceItems).queryByText(label)).not.toBeInTheDocument()
+      }
+      expect(within(targetItems).queryByText('Item 5')).not.toBeInTheDocument()
+      expect(within(sourceItems).getByText('Item 5')).toBeInTheDocument()
     })
 
     it('should move items back to the source', async () => {
