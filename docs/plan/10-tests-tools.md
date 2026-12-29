@@ -14,21 +14,12 @@
 
 | 编号 | 波次 | 端   | 任务                                                                              | 来源    | 可观察验收                                                                                                                                                                                                                                                                                                                                 |
 | ---- | ---- | ---- | --------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| O261 | W5   | 测试 | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
 | O341 | W5   | Core | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
 | O366 | W4   | 工具 | pnpm lint 只检查 packages，漏掉 examples、scripts 与 tests 的 ESLint 错误         | I01-F95 | pnpm lint（或新增受 quality:static 引用的 lint 脚本项）覆盖 packages 之外的 examples、scripts/*.mjs 与 tests，且执行后 0 error（warning 不高于实施时实测基线）；基点在 examples、scripts 与 tests 中分别埋入一个 no-undef / preserve-caught-error / no-unused-vars 违规均能被门禁捕获，原有 packages 的 0 error / 6 warning 基线不被放宽。 |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O261 同一远程 stdio spec 为健康态再建一个等价连接
-
-- **现状**　`tests/core/tigercat-mcp-remote.spec.ts:262–294` 已用 `--base-url` 连接同一成品并验证初始化失败、工具与资源恢复、缓存。`:296–350` 先在独立进程测 `TIGERCAT_MCP_BASE_URL` 的 `--doctor`，又用同一 URL 和参数启动并握手，测试工具清单、Grid 路由、非法引用。
-- **实施**　在现有恢复会话成功后复用同一 client 执行远程健康态的清单、Grid 和非法引用断言，再验证缓存和清理。独立保留环境变量 `--doctor` 与本地 `--root` 协议用例。远程 spec 少一个 stdio 子进程和一次握手，毫秒收益待重复采样。
-- **收益（估算依据）**　可以省去一个 stdio 子进程与握手。B00 两条远程用例为 192.127 ms 和 570.493 ms，后一条含独立 `--doctor` 的 402 个引用读取，整个窗口不能归给重复的 stdio 连接。
-- **消费方与回归**　保留 stdout 的 doctor 格式、环境变量 fallback、`--base-url`、同会话重试、工具与资源错误表达、远程实际 HTTP 装载，以及本地 resource template、prompt 和引用读取。恢复会话 `finally` 复位 fixture 的失败状态，doctor 仍在正常镜像上独立执行。
-- **本地验证**　`pnpm exec vitest run tests/core/tigercat-mcp-remote.spec.ts tests/core/tigercat-mcp.spec.ts`、`pnpm test:coverage:report`。
 
 ### O341 rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败
 

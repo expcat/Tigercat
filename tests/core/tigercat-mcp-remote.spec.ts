@@ -307,13 +307,20 @@ describe('Tigercat MCP remote skill index', () => {
 })
 
 describe('Tigercat MCP stdio server (remote mode)', () => {
-  it('recovers tools and resources in the same session after index initialization fails', async () => {
+  it('recovers a failed remote session, serves healthy requests and caches reads in it, and doctors via the env fallback', async () => {
+    const serverPath = resolve(root, 'packages/mcp/dist/index.js')
+    if (!existsSync(serverPath)) {
+      throw new Error(`Missing MCP build: ${serverPath}`)
+    }
+
     const transport = new StdioClientTransport({
       command: process.execPath,
-      args: [resolve(root, 'packages/mcp/dist/index.js'), '--base-url', baseUrl]
+      args: [serverPath, '--base-url', baseUrl]
     })
     const client = new Client({ name: 'tigercat-mcp-recovery-test', version: '0.0.0' })
+    const skillPath = 'skills/tigercat/SKILL.md'
     skillServer.failPaths.add('context7.json')
+    let closedPid: number | null = null
     try {
       await client.connect(transport)
       const failed = await client.callTool({
@@ -335,38 +342,8 @@ describe('Tigercat MCP stdio server (remote mode)', () => {
 
       skillServer.failPaths.add('context7.json')
       await expect(client.readResource({ uri: 'tigercat://inventory' })).resolves.toEqual(inventory)
-    } finally {
+
       skillServer.failPaths.delete('context7.json')
-      await client.close()
-    }
-  })
-
-  it('serves tools over stdio with --base-url and doctors via the env fallback', async () => {
-    const serverPath = resolve(root, 'packages/mcp/dist/index.js')
-    if (!existsSync(serverPath)) {
-      throw new Error(`Missing MCP build: ${serverPath}`)
-    }
-
-    const doctor = await execFileAsync(process.execPath, [serverPath, '--doctor'], {
-      timeout: 15_000,
-      env: { ...process.env, TIGERCAT_MCP_BASE_URL: baseUrl }
-    })
-    expect(doctor.stdout).toContain('Tigercat MCP doctor: ok')
-    expect(doctor.stdout).toContain('mode: remote')
-    expect(doctor.stdout).toContain(baseUrl)
-
-    const transport = new StdioClientTransport({
-      command: process.execPath,
-      args: [serverPath, '--base-url', baseUrl]
-    })
-    const client = new Client({
-      name: 'tigercat-mcp-remote-test',
-      version: '0.0.0'
-    })
-
-    try {
-      await client.connect(transport)
-
       const tools = await client.listTools()
       expect(tools.tools.map((tool) => tool.name)).toEqual(
         expect.arrayContaining([
@@ -392,8 +369,48 @@ describe('Tigercat MCP stdio server (remote mode)', () => {
       })
       expect(blocked.isError).toBe(true)
       expect(JSON.parse(String(blocked.content[0].text)).error).toContain('parent segments')
+
+      const firstRead = await client.callTool({
+        name: 'tigercat_reference',
+        arguments: { path: skillPath }
+      })
+      expect(firstRead.isError).not.toBe(true)
+      const expectedSkill = await readFile(join(root, 'packages/mcp/snapshot', skillPath), 'utf8')
+      expect(String(firstRead.content[1].text)).toBe(
+        `===== reference material: ${skillPath} =====\n${expectedSkill}`
+      )
+
+      skillServer.failPaths.add(skillPath)
+      try {
+        const reference = await client.callTool({
+          name: 'tigercat_reference',
+          arguments: { path: skillPath }
+        })
+        expect(reference.isError).not.toBe(true)
+        expect(reference.content).toEqual(firstRead.content)
+      } finally {
+        skillServer.failPaths.delete(skillPath)
+      }
     } finally {
+      skillServer.failPaths.delete('context7.json')
+      skillServer.failPaths.delete(skillPath)
+      closedPid = transport.pid
       await client.close()
     }
-  }, 30_000)
+
+    expect(transport.pid).toBeNull()
+    expect(closedPid).not.toBeNull()
+    expect(() => process.kill(closedPid as number, 0)).toThrowError(
+      expect.objectContaining({ code: 'ESRCH' })
+    )
+    expect(skillServer.failPaths.size).toBe(0)
+
+    const doctor = await execFileAsync(process.execPath, [serverPath, '--doctor'], {
+      timeout: 15_000,
+      env: { ...process.env, TIGERCAT_MCP_BASE_URL: baseUrl }
+    })
+    expect(doctor.stdout).toContain('Tigercat MCP doctor: ok')
+    expect(doctor.stdout).toContain('mode: remote')
+    expect(doctor.stdout).toContain(baseUrl)
+  }, 15_000)
 })

@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **tigercat-mcp-remote 远程健康态断言复用恢复会话（Core 测试，O261）（O261）**：`tests/core/tigercat-mcp-remote.spec.ts` 删除独立的 `--base-url` 握手用例，把工具清单、Grid 路由、非法引用 parent segments 断言迁入「失败-恢复」用例的同一 client，并新增缓存首读比对快照原文、置故障后二读 toEqual 首读的缓存命中断言，以及子进程已退出（ESRCH）与 failPaths 清空的收尾断言；`--doctor` 环境变量回退与本地 `--root` 用例独立保留。独立实测文件 12 → 11 例、stdio 会话 2 → 1、与 tigercat-mcp.spec 合计 20 例通过且连续 6 次无 flake；工具清单与缓存命中两组断言反证各 1 failed / 10 passed。共享门禁 coverage、special、a11y、types、lint、size 全过。
+
 - **mcp-routing 示例模块 demo.json 访问去重（MCP 测试，O260）（O260）**：`tests/mcp/mcp-routing.spec.ts` 的「每个索引组件都有带已注册模块的 examples 小节」用例改为只在组件自身小节内匹配模块，并把目录收集到 Set 后逐个唯一目录 access(demo.json)，小节缺失、零模块、缺 demo.json 三条断言全部保留。独立实测 24 例通过、用例数净增 0；管理方探针数据显示 185 组件、匹配 1,018 次、唯一目录 832 个，fs.access 由 1,018 次降到 832 次且目标集合完全相等。生产变异 `extractMarkdownSection` 返回空串时 6 failed / 18 passed，access 断言反证 1 failed / 23 passed。共享门禁 coverage、special、a11y、types、lint、size 全过。
 
 - **Vue NotificationBell 合并重复 open 用例（Vue 测试，O255）（O255）**：把 `tests/vue/w9-data-components.spec.ts` 中用同一未读项重复挂载的 open 事件用例并入「标已读只回写一次」用例，首次打开后保留 `update:open`、`open-change` 各为 true 与根节点无 `open` 属性三条断言，再点击「Mark as read」沿用同一项只回写一次且参数为原对象与 true 的断言；受控 open 与自定义键盘触发两例分开保留。独立实测 Vue 文件 18 → 17 例、双端 33 例通过；生产变异翻转 `update:open` 载荷后被合并用例及另两例捕获，3 failed / 14 passed。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。
