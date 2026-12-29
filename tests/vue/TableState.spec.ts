@@ -17,7 +17,9 @@ const rows: Record<string, unknown>[] = [
   { id: 4, name: 'Dora', age: 27, status: 'disabled' }
 ]
 
-function makeProps(overrides: Partial<TableInternalProps> = {}): TableInternalProps {
+type MutableTableProps = { -readonly [K in keyof TableInternalProps]: TableInternalProps[K] }
+
+function makeProps(overrides: Partial<TableInternalProps> = {}): MutableTableProps {
   return reactive({
     columns,
     dataSource: rows,
@@ -30,7 +32,7 @@ function makeProps(overrides: Partial<TableInternalProps> = {}): TableInternalPr
     advancedFilterRules: [],
     exportFilename: 'table.csv',
     ...overrides
-  }) as TableInternalProps
+  }) as MutableTableProps
 }
 
 function createState(overrides: Partial<TableInternalProps> = {}) {

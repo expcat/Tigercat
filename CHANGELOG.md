@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复 Vue TableState 测试修改只读 props 字段的 TS2540（O376）**　`tests/vue/TableState.spec.ts` 新增非导出 `MutableTableProps`（去掉顶层 readonly），`makeProps` 返回类型与 `reactive(...)` 断言改用该类型，同一 reactive 代理不变。单文件 tsc 由 7 处 TS2540 降为 0，spec 普通/A11y 各 25/25，3 组变异全部被捕获。生产代码 0 改动。
+
 - **`pnpm lint` 覆盖扩展到 examples、tests、scripts（O366）**：lint 改为同时检查四个目录，配置只为 examples 注册 react-hooks、为 .mjs 补 Node globals，不放宽规则；最小清理三目录既有 error（未用 import/变量、多余转义、catch 补 cause），测试断言与用例零增减。实测 lint exit 0、0 error、6 warning 与基点逐条一致，三组埋点变异均被捕获，11165 测试全通过。
 
 - **Table 默认 pageSize 回退 10 补充断言保护（O375）**　双端 TableState.spec 新增用例，锁住 pagination 为 undefined / {} 时默认 10、defaultPageSize: 3 优先、受控 pageSize: 4、以 false 挂载时末尾 ?? 10 回退及切换后保留 10，并校验分页切片与回调 payload 的 pageSize 一致。纯测试 0 删改，定向 50/50 通过，三组回退值变异均变红。
