@@ -22,7 +22,6 @@
 | O260 | W5   | 测试        | MCP 示例覆盖用例对 186 次重复注册路径重复执行 access                              | T03-F05 | 1,012 次路径检查按 826 个唯一目录执行，仍验证每个 demo.json。                                                                                                                                                                                                                                                                              |
 | O261 | W5   | 测试        | 同一远程 stdio spec 为健康态再建一个等价连接                                      | T03-F06 | 恢复会话兼验健康态，坏连接与重连断言仍生效。                                                                                                                                                                                                                                                                                               |
 | O263 | W4   | 文档·生成器 | CLI 与 MCP 的 11 个内部值导出无需跨模块暴露                                       | T03-F08 | 内部出口收窄后 CLI/MCP 公开命令、包入口和路由不变。                                                                                                                                                                                                                                                                                        |
-| O311 | W5   | 测试        | quality:release 不跑 test:special，dist 用例缺失时静默跳过                        | I01-F40 | quality:release 在 build 后跑 test:special；dist 缺失时显式失败。                                                                                                                                                                                                                                                                          |
 | O323 | W5   | 测试        | Vue Transfer 三万条策略复用用例在 coverage 高负载下偶发超默认超时                 | I01-F52 | Vue Transfer 策略复用大列表用例设显式超时，全量 coverage 不再因该用例 5s 默认超时偶发失败。                                                                                                                                                                                                                                                |
 | O341 | W5   | Core        | rich-text-engine 图片粘贴生命周期测试用固定 20ms 睡眠等待异步 FileReader 偶发失败 | I01-F70 | tests/core/rich-text-engine.spec.ts 的 image paste lifecycle 相关用例不再依赖固定 20ms setTimeout 等待异步 FileReader/Image 解码完成，改用条件轮询（vi.waitFor 或事件/Promise 等待），在高负载（load average > 20）下连续运行与 pnpm test:coverage 中稳定通过且总等待不超合理上限，负向竞态断言（destroy 后迟到 load 不写入）不减弱。      |
 | O364 | W4   | 文档·生成器 | 根 types:check 未覆盖 packages/cli 与 packages/mcp 的 tsconfig                    | I01-F93 | 根 pnpm types:check 包含 tsc --noEmit -p packages/cli/tsconfig.json 与 tsc --noEmit -p packages/mcp/tsconfig.json 并以退出码 0 通过；若加入后暴露现存包级类型错误则一并最小修正使两条 tsc 通过。                                                                                                                                           |
@@ -96,14 +95,6 @@
 - **收益（实测依据）**　10 个定义只被原模块使用，1 个内部再导出无消费方。收益为收紧源码模块界面，预计只有再导出减少 1 行，运行时功能继续执行。
 - **消费方与回归**　保留 CLI 命令绑定、迁移遍历、组件查询，保留 MCP 本地/远程索引、守卫及 URL 解析。CLI `planMigrate` 和 `rewriteSource` 仍被命令及 spec 调用，MCP 两个 clamp 的跨模块调用继续使用。两包其余出口归宿见「无发现的已查范围」。
 - **本地验证**　`pnpm exec vitest run tests/core/cli.spec.ts tests/core/w10-shell.spec.ts tests/core/tigercat-mcp.spec.ts tests/core/tigercat-mcp-remote.spec.ts tests/mcp/mcp-routing.spec.ts`。
-
-### O311 quality:release 不跑 test:special，dist 用例缺失时静默跳过
-
-- **现状**　`pnpm test:special`（`package.json:39`）单独运行被默认 `pnpm test` 排除的 4 个命令式反馈 spec（`vitest.config.ts:93` 的 `FORK_ONLY_SPECS` 去掉 `cli.spec.ts`），`quality:release`（`package.json:61`）在 `pnpm build && pnpm test` 之后没有调用它，`.github/workflows` 的 4 个 workflow 都不跑测试。`tests/README.md:38` 写「coverage 后定向补跑被排除的 4 个 spec」，`scripts/README.md:23` 写「默认 `pnpm test` 已包含它们」，两处口径相反。`tests/core/imperative-side-effects.spec.ts:231`、`:424`、`:519` 的 dist 子进程用例用 `it.runIf(builtFeedbackDistReady())`，dist 缺失时静默跳过；O173 与 O305 的冷启动守卫都只在这些用例里。来源是 O305 验证报告的范围外发现，用户于 2026-12-22 批准登记。
-- **实施**　`quality:release` 在 `pnpm build` 之后加 `pnpm test:special`；dist 缺失时在该流程里显式失败而不是跳过（例如 `test:special` 设置一个要求 dist 存在的开关，开关打开时 `runIf` 的条件改为抛错），默认 `pnpm test` 与 coverage 的排除不变。`tests/README.md` 与 `scripts/README.md` 的口径改成同一句话。不改组件、测试分组与公开面，不改 CI workflow。
-- **收益（以实测为准）**　发布前门禁跑到 O173、O305 的冷启动守卫；dist 缺失时门禁失败而不是全绿。
-- **消费方与回归**　`quality:release` 的时长（`test:special` 约 25 秒）、coverage 的 fork 数不变、`pnpm test` 的默认收集不变。
-- **本地验证**　`pnpm build && pnpm test:special`（dist 用例全部执行、无跳过）；移走 `dist` 后 `pnpm test:special` 显式失败；`pnpm release:check`、`pnpm format:check`、`pnpm docs:links`。
 
 ### O323 Vue Transfer 三万条策略复用用例在 coverage 高负载下偶发超默认超时
 

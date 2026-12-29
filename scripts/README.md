@@ -20,7 +20,7 @@
 | `pnpm publish:check`                        | `scripts/publish-check.mjs`                 | 构建并打包本地 tarball，验证包 smoke、四个示例和 SSR 产物；门禁用 `--skip-build` 复用构建       |
 | `pnpm smoke:published`                      | `scripts/publish-check.mjs --published`     | 使用同一发布检查脚本校验 npm 上已发布版本                                                       |
 | `pnpm test:core`                            | 根 package scripts                          | 运行 core 测试集合                                                                              |
-| `pnpm test:special`                         | 根 package scripts                          | coverage 后定向补跑排除的 4 个命令式 API spec；默认 `pnpm test` 已包含它们                      |
+| `pnpm test:special`                         | 根 package scripts                          | coverage 后定向补跑排除的 4 个命令式 API spec，要求包 dist 已构建（详见下文）                   |
 | `pnpm test:a11y`                            | 根 package scripts                          | 本地 axe / ARIA 回归（不进默认 `pnpm test`，不进 CI）                                           |
 | `pnpm test:coverage`                        | 根 package scripts                          | 按需 coverage 诊断，保留原配置与阈值                                                            |
 | `pnpm test:coverage:report`                 | 根 package scripts                          | 按需生成 text、JSON 与 HTML coverage 报告                                                       |
@@ -39,6 +39,8 @@
 | `pnpm docs:api:check`                       | `scripts/generate-api-docs.mjs --check`     | 只读比较生成文档、清单与页面标记，检查缺失、多余或过期产物                                      |
 | `pnpm mcp:build`                            | `packages/mcp`                              | 构建 `@expcat/tigercat-mcp` 本地 stdio MCP 服务                                                 |
 | `pnpm mcp:serve`                            | `packages/mcp/dist/index.js`                | 从当前仓库根目录启动 MCP 服务，供 LLM 客户端路由 skill references                               |
+
+`pnpm test:special` 在 coverage 后定向补跑 coverage 模式排除的 4 个命令式 API spec（默认 `pnpm test` 经 fork-only project 执行它们），要求包 dist 已构建（`test:special` 开启检查，缺失时报错退出），`quality:release` 在 `pnpm build` 后执行它。
 
 ## 示例应用
 

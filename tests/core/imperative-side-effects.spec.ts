@@ -50,6 +50,16 @@ function builtFeedbackDistReady(): boolean {
   )
 }
 
+function builtFeedbackDistForSpecialRun(): boolean {
+  const ready = builtFeedbackDistReady()
+  if (!ready && process.env.TIGER_REQUIRE_BUILT_FEEDBACK_DIST === '1') {
+    throw new Error(
+      'Built feedback dist is required for test:special (missing packages/{vue,react}/dist entry or imperative files). Run pnpm build before pnpm test:special.'
+    )
+  }
+  return ready
+}
+
 async function flushMicrotasks() {
   await Promise.resolve()
   await Promise.resolve()
@@ -228,7 +238,7 @@ describe('imperative API sideEffects regression', () => {
     root.remove()
   })
 
-  it.runIf(builtFeedbackDistReady())(
+  it.runIf(builtFeedbackDistForSpecialRun())(
     'keeps cold interleaved open/clear/open ordered across root and subpath entries',
     async () => {
       const script = `
@@ -421,7 +431,7 @@ try {
     60_000
   )
 
-  it.runIf(builtFeedbackDistReady())(
+  it.runIf(builtFeedbackDistForSpecialRun())(
     'keeps cold clear incremental dist file counts unchanged in the 24-cell matrix',
     async () => {
       const script = `
@@ -516,7 +526,7 @@ process.exit(0)
     60_000
   )
 
-  it.runIf(builtFeedbackDistReady())(
+  it.runIf(builtFeedbackDistForSpecialRun())(
     'retries root-only commands after one failed proxy load without replaying stale commands',
     async () => {
       const script = `

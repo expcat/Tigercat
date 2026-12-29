@@ -35,7 +35,7 @@ pnpm test:group:form             # 指定组件分组
 pnpm test:group -- --group data --framework react
 pnpm test:coverage               # 按需 coverage 诊断（保留原阈值）
 pnpm test:coverage:report        # 按需生成 JSON/HTML 报告
-pnpm test:special                # coverage 后定向补跑被排除的 4 个 spec
+pnpm test:special                # 补跑 coverage 排除的 4 个命令式 API spec（要求包 dist 已构建）
 pnpm e2e                         # Playwright：Chromium + mobile
 pnpm e2e:full                    # Playwright：全部浏览器引擎
 pnpm test:watch                  # watch mode
@@ -99,9 +99,11 @@ timeout 掩盖。
 默认 `pnpm test` 同时运行 `unit` 与 `fork-only` 两个 project，包含全部 5 个
 fork-only spec；仅排除 a11y 专用三件套（按路径选中时才收集，见「常用命令」）。
 coverage 运行额外排除上面 4 个命令式 API spec（`COVERAGE_EXCLUDED_SPECS`），
-保留 `cli.spec.ts` 的独立 fork；按需运行 coverage 后，用 `pnpm test:special`
-定向补跑这 4 个 spec。排除项写在配置里而不是 CLI `--exclude`：`projects`
-不继承 CLI 的 include/exclude 过滤器。
+保留 `cli.spec.ts` 的独立 fork。`pnpm test:special` 在 coverage 后定向补跑 coverage
+模式排除的 4 个命令式 API spec（默认 `pnpm test` 经 fork-only project 执行它们），要求
+包 dist 已构建（`test:special` 开启检查，缺失时报错退出），`quality:release` 在
+`pnpm build` 后执行它。排除项写在配置里而不是 CLI `--exclude`：`projects` 不继承
+CLI 的 include/exclude 过滤器。
 
 **文件级隔离保持开启**：每个 spec 文件都拿到干净的模块注册表。测试之间不得依赖
 执行顺序或跨文件共享的可变状态（模块级缓存、全局 registry、未清理的事件监听）。
