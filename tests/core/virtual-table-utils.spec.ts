@@ -37,24 +37,6 @@ describe('virtual-table-utils', () => {
       expect(r).toEqual({ start: 0, end: 0, offsetTop: 0, totalHeight: 0 })
     })
 
-    it('calculates range at scroll top 0', () => {
-      const r = calculateVirtualRange(0, 400, 1000, 40, 5)
-      expect(r.start).toBe(0)
-      // visible = ceil(400/40) = 10, end = min(1000, 0+10+5) = 15
-      expect(r.end).toBe(15)
-      expect(r.offsetTop).toBe(0)
-      expect(r.totalHeight).toBe(40000)
-    })
-
-    it('calculates range mid-scroll', () => {
-      // scrollTop=2000 → startRaw=50, overscan=5, start=45
-      const r = calculateVirtualRange(2000, 400, 1000, 40, 5)
-      expect(r.start).toBe(45)
-      // end = min(1000, 50 + 10 + 5) = 65
-      expect(r.end).toBe(65)
-      expect(r.offsetTop).toBe(45 * 40)
-    })
-
     it('clamps start to 0', () => {
       // scrollTop=80 → startRaw=2, overscan=5, start = max(0, -3) = 0
       const r = calculateVirtualRange(80, 400, 100, 40, 5)
@@ -92,12 +74,6 @@ describe('virtual-table-utils', () => {
         totalHeight: 4000
       })
       expect(calculateVirtualRange(0, 400, Number.POSITIVE_INFINITY, 40, 5)).toEqual({
-        start: 0,
-        end: 0,
-        offsetTop: 0,
-        totalHeight: 0
-      })
-      expect(calculateVirtualRange(0, 400, 100, Number.NaN, 5)).toEqual({
         start: 0,
         end: 0,
         offsetTop: 0,

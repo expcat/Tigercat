@@ -28,6 +28,7 @@ describe('calculateVirtualRange', () => {
     const exclusive = calculateVirtualRange(2000, 400, 1000, 40, 5)
     expect(exclusive.start).toBe(45)
     expect(exclusive.end).toBe(65)
+    expect(exclusive.offsetTop).toBe(45 * 40)
     expect(getFixedVirtualRange(2000, 400, 40, 1000, 5)).toEqual({
       startIndex: 45,
       endIndex: 64,
