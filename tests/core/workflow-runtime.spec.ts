@@ -22,6 +22,7 @@ import {
   type WorkflowTimelineActor,
   type WorkflowTimelineStep
 } from '@expcat/tigercat-core'
+import { selectWorkflowConditionBranch } from '../../packages/core/src/utils/workflow-condition'
 
 const ada: WorkflowTimelineActor = { id: 'ada', name: 'Ada' }
 const lin: WorkflowTimelineActor = { id: 'lin', name: 'Lin' }
@@ -164,6 +165,122 @@ describe('reduceWorkflowAction — no tasks (2.4.2 node-level)', () => {
     expect(nodeOf(done, 'fin')?.status).toBe('approved')
     expect(nodeOf(done, 'end')?.status).toBe('approved')
     expect(done.cursor).toEqual({ nodeKey: 'end' })
+  })
+
+  it('steers approval through condition branches by string form values', () => {
+    const tree = (includeElse: boolean): WorkflowTimelineStep[] => [
+      { key: 'mgr', kind: 'approve', status: 'active', actor: ada },
+      {
+        key: 'cond',
+        kind: 'condition',
+        status: 'pending',
+        children: [
+          ...(includeElse
+            ? [
+                {
+                  key: 'else-branch',
+                  kind: 'approve',
+                  status: 'pending',
+                  actor: lin
+                } as WorkflowTimelineStep
+              ]
+            : []),
+          {
+            key: 'gt-branch',
+            kind: 'approve',
+            status: 'pending',
+            actor: lin,
+            condition: { field: 'expense.amount', operator: 'gt', value: 100 }
+          },
+          {
+            key: 'gte-branch',
+            kind: 'approve',
+            status: 'pending',
+            actor: lin,
+            condition: { field: 'expense.amount', operator: 'gte', value: 100 }
+          }
+        ]
+      },
+      { key: 'end', kind: 'end', status: 'pending' }
+    ]
+    const start = (amount: string, includeElse = true): WorkflowInstance =>
+      instance({
+        cursor: { nodeKey: 'mgr' },
+        formValues: { expense: { amount } },
+        steps: tree(includeElse)
+      })
+
+    const cases = [
+      {
+        label: 'first gt branch',
+        inst: start('120'),
+        expectedKey: 'gt-branch',
+        pendingKeys: ['else-branch', 'gte-branch']
+      },
+      {
+        label: 'gte branch when gt does not match',
+        inst: start('100'),
+        expectedKey: 'gte-branch',
+        pendingKeys: ['else-branch', 'gt-branch']
+      },
+      {
+        label: 'else branch',
+        inst: start('10'),
+        expectedKey: 'else-branch',
+        pendingKeys: ['gt-branch', 'gte-branch']
+      }
+    ]
+
+    for (const item of cases) {
+      const condNode = nodeOf(item.inst, 'cond')
+      expect(condNode?.key).toBe('cond')
+      expect(
+        condNode ? selectWorkflowConditionBranch(condNode, item.inst.formValues)?.key : undefined
+      ).toBe(item.expectedKey)
+
+      const next = reduceWorkflowAction(item.inst, {
+        action: 'approve',
+        actorId: 'ada',
+        at: '2026-09-10T00:00:00Z'
+      })
+      expect(next.status, item.label).toBe('active')
+      expect(next.cursor, item.label).toEqual({ nodeKey: item.expectedKey })
+      expect(nodeOf(next, 'mgr')?.status, item.label).toBe('approved')
+      expect(nodeOf(next, 'cond')?.status, item.label).toBe('approved')
+      expect(nodeOf(next, item.expectedKey)?.status, item.label).toBe('active')
+      for (const key of item.pendingKeys) {
+        expect(nodeOf(next, key)?.status, `${item.label} ${key}`).toBe('pending')
+      }
+      expect(nodeOf(next, 'end')?.status, item.label).toBe('pending')
+
+      const done = reduceWorkflowAction(next, {
+        action: 'approve',
+        actorId: 'lin',
+        nodeKey: item.expectedKey,
+        at: '2026-09-10T00:00:01Z'
+      })
+      expect(done.status, item.label).toBe('approved')
+      expect(done.cursor, item.label).toEqual({ nodeKey: 'end' })
+      expect(nodeOf(done, item.expectedKey)?.status, item.label).toBe('approved')
+      expect(nodeOf(done, 'end')?.status, item.label).toBe('approved')
+      for (const key of item.pendingKeys) {
+        expect(nodeOf(done, key)?.status, `${item.label} ${key}`).toBe('pending')
+      }
+    }
+
+    const noElse = start('10', false)
+    const stuck = reduceWorkflowAction(noElse, {
+      action: 'approve',
+      actorId: 'ada',
+      at: '2026-09-10T00:00:00Z'
+    })
+    expect(stuck.status).toBe('active')
+    expect(stuck.cursor).toEqual({ nodeKey: 'cond' })
+    expect(nodeOf(stuck, 'mgr')?.status).toBe('approved')
+    expect(nodeOf(stuck, 'cond')?.status).toBe('active')
+    expect(nodeOf(stuck, 'gt-branch')?.status).toBe('pending')
+    expect(nodeOf(stuck, 'gte-branch')?.status).toBe('pending')
+    expect(nodeOf(stuck, 'end')?.status).toBe('pending')
   })
 
   it('reject terminates the instance', () => {
