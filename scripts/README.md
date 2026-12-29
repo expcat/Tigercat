@@ -6,40 +6,40 @@
 
 ## 常用入口
 
-| 命令                                        | 脚本                                        | 说明                                                                                            |
-| ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm lint`                                 | 根 package scripts                          | ESLint 检查 `packages examples tests scripts`（`.ts,.tsx,.mjs,.js`），基线 0 error / 6 warning  |
-| `pnpm setup`                                | `scripts/setup.mjs`                         | 安装依赖、构建包并运行环境检查                                                                  |
-| `pnpm dev:check`                            | `scripts/check-env.mjs`                     | 检查 Node、pnpm、依赖安装和构建产物                                                             |
-| `pnpm example:all`                          | `scripts/run-examples.mjs`                  | 同时运行 Vue3 与 React 示例                                                                     |
-| `pnpm quality:static`                       | 根 package scripts                          | 静态门禁：格式、lint、公开类型/API、生成文档漂移、文档链接与示例索引                            |
-| `pnpm quality:quick`                        | 根 package scripts                          | 静态门禁与 core 单测                                                                            |
-| `pnpm size`                                 | size-limit                                  | 按需包体积诊断，外置入口所在包的依赖后测 gzip，口径见 [tests/README.md](../tests/README.md)     |
-| `pnpm quality:examples`                     | 根 package scripts                          | 校验示例来源与全部模块编译，再构建 React 与 Vue3 example                                        |
-| `pnpm quality:release`                      | 根 package scripts                          | 发布元数据与静态/漂移检查 → 示例来源/全部编译 → 一次包构建 → 完整单测与 a11y → tarball 示例/SSR |
-| `pnpm release:check`                        | `scripts/check-release-readiness.mjs`       | 检查版本、ESM、sideEffects、仓库元数据、Changesets fixed group 与版本变更记录                   |
-| `pnpm publish:check`                        | `scripts/publish-check.mjs`                 | 构建并打包本地 tarball，验证包 smoke、四个示例和 SSR 产物；门禁用 `--skip-build` 复用构建       |
-| `pnpm smoke:published`                      | `scripts/publish-check.mjs --published`     | 使用同一发布检查脚本校验 npm 上已发布版本                                                       |
-| `pnpm test:core`                            | 根 package scripts                          | 运行 core 测试集合                                                                              |
-| `pnpm test:special`                         | 根 package scripts                          | coverage 后定向补跑排除的 4 个命令式 API spec，要求包 dist 已构建（详见下文）                   |
-| `pnpm test:a11y`                            | 根 package scripts                          | 本地 axe / ARIA 回归（不进默认 `pnpm test`，不进 CI）                                           |
-| `pnpm test:coverage`                        | 根 package scripts                          | 按需 coverage 诊断，保留原配置与阈值                                                            |
-| `pnpm test:coverage:report`                 | 根 package scripts                          | 按需生成 text、JSON 与 HTML coverage 报告                                                       |
-| `pnpm test:group`                           | `scripts/run-component-group-tests.mjs`     | 按组件组运行 Vitest；支持 `--group`、`--framework`、`--filter` 和 `--list`                      |
-| `pnpm e2e`                                  | Playwright                                  | 本地 E2E：Chromium + mobile-chromium（不进 CI）                                                 |
-| `pnpm e2e:full`                             | Playwright                                  | 本地 E2E：全部浏览器引擎，发版前抽查                                                            |
-| `pnpm e2e:smoke`                            | Playwright                                  | 仅 Chromium 跑 example shell 烟雾                                                               |
-| `pnpm example:ssr:check`                    | `scripts/check-ssr-examples.mjs`            | 构建 Nuxt/Next.js SSR 示例，校验产物 HTML、主题 CSS、`next-env.d.ts` 未改写，并跑 hydrate 测    |
-| `pnpm example:sources:check`                | `scripts/validate-example-sources.mjs`      | 校验 React/Vue 模块元数据、导入白名单、页面覆盖与双端一致性；编译和类型交给对应工具             |
-| `node ./scripts/generate-example-index.mjs` | `scripts/generate-example-index.mjs`        | 从 `DEMO_NAV_GROUPS` 生成 `examples/index.html`；`--check` 校验未漂移                           |
-| `pnpm docs:api`                             | `scripts/generate-api-docs.mjs`             | 生成 skills API 摘要                                                                            |
-| `pnpm docs:links`                           | `scripts/check-doc-links.mjs`               | 校验全部 Markdown 的相对链接目标与 `#anchor` 片段（外部 http 链接不发请求）                     |
-| `pnpm api:baseline:check`                   | `scripts/generate-api-baseline.mjs --check` | 只读比较当前源码与保存的公共 API 基线                                                           |
-| `pnpm exports:sync`                         | `scripts/sync-package-exports.mjs`          | 从公开事实同步包 exports 与 CLI 随包清单                                                        |
-| `pnpm exports:check`                        | `scripts/sync-package-exports.mjs --check`  | 只读检查包 exports 与 CLI 随包清单的完整内容漂移                                                |
-| `pnpm docs:api:check`                       | `scripts/generate-api-docs.mjs --check`     | 只读比较生成文档、清单与页面标记，检查缺失、多余或过期产物                                      |
-| `pnpm mcp:build`                            | `packages/mcp`                              | 构建 `@expcat/tigercat-mcp` 本地 stdio MCP 服务                                                 |
-| `pnpm mcp:serve`                            | `packages/mcp/dist/index.js`                | 从当前仓库根目录启动 MCP 服务，供 LLM 客户端路由 skill references                               |
+| 命令                                        | 脚本                                        | 说明                                                                                                          |
+| ------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                 | 根 package scripts                          | ESLint 检查 `packages examples tests scripts e2e benchmarks`（`.ts,.tsx,.mjs,.js`），基线 0 error / 6 warning |
+| `pnpm setup`                                | `scripts/setup.mjs`                         | 安装依赖、构建包并运行环境检查                                                                                |
+| `pnpm dev:check`                            | `scripts/check-env.mjs`                     | 检查 Node、pnpm、依赖安装和构建产物                                                                           |
+| `pnpm example:all`                          | `scripts/run-examples.mjs`                  | 同时运行 Vue3 与 React 示例                                                                                   |
+| `pnpm quality:static`                       | 根 package scripts                          | 静态门禁：格式、lint、公开类型/API、生成文档漂移、文档链接与示例索引                                          |
+| `pnpm quality:quick`                        | 根 package scripts                          | 静态门禁与 core 单测                                                                                          |
+| `pnpm size`                                 | size-limit                                  | 按需包体积诊断，外置入口所在包的依赖后测 gzip，口径见 [tests/README.md](../tests/README.md)                   |
+| `pnpm quality:examples`                     | 根 package scripts                          | 校验示例来源与全部模块编译，再构建 React 与 Vue3 example                                                      |
+| `pnpm quality:release`                      | 根 package scripts                          | 发布元数据与静态/漂移检查 → 示例来源/全部编译 → 一次包构建 → 完整单测与 a11y → tarball 示例/SSR               |
+| `pnpm release:check`                        | `scripts/check-release-readiness.mjs`       | 检查版本、ESM、sideEffects、仓库元数据、Changesets fixed group 与版本变更记录                                 |
+| `pnpm publish:check`                        | `scripts/publish-check.mjs`                 | 构建并打包本地 tarball，验证包 smoke、四个示例和 SSR 产物；门禁用 `--skip-build` 复用构建                     |
+| `pnpm smoke:published`                      | `scripts/publish-check.mjs --published`     | 使用同一发布检查脚本校验 npm 上已发布版本                                                                     |
+| `pnpm test:core`                            | 根 package scripts                          | 运行 core 测试集合                                                                                            |
+| `pnpm test:special`                         | 根 package scripts                          | coverage 后定向补跑排除的 4 个命令式 API spec，要求包 dist 已构建（详见下文）                                 |
+| `pnpm test:a11y`                            | 根 package scripts                          | 本地 axe / ARIA 回归（不进默认 `pnpm test`，不进 CI）                                                         |
+| `pnpm test:coverage`                        | 根 package scripts                          | 按需 coverage 诊断，保留原配置与阈值                                                                          |
+| `pnpm test:coverage:report`                 | 根 package scripts                          | 按需生成 text、JSON 与 HTML coverage 报告                                                                     |
+| `pnpm test:group`                           | `scripts/run-component-group-tests.mjs`     | 按组件组运行 Vitest；支持 `--group`、`--framework`、`--filter` 和 `--list`                                    |
+| `pnpm e2e`                                  | Playwright                                  | 本地 E2E：Chromium + mobile-chromium（不进 CI）                                                               |
+| `pnpm e2e:full`                             | Playwright                                  | 本地 E2E：全部浏览器引擎，发版前抽查                                                                          |
+| `pnpm e2e:smoke`                            | Playwright                                  | 仅 Chromium 跑 example shell 烟雾                                                                             |
+| `pnpm example:ssr:check`                    | `scripts/check-ssr-examples.mjs`            | 构建 Nuxt/Next.js SSR 示例，校验产物 HTML、主题 CSS、`next-env.d.ts` 未改写，并跑 hydrate 测                  |
+| `pnpm example:sources:check`                | `scripts/validate-example-sources.mjs`      | 校验 React/Vue 模块元数据、导入白名单、页面覆盖与双端一致性；编译和类型交给对应工具                           |
+| `node ./scripts/generate-example-index.mjs` | `scripts/generate-example-index.mjs`        | 从 `DEMO_NAV_GROUPS` 生成 `examples/index.html`；`--check` 校验未漂移                                         |
+| `pnpm docs:api`                             | `scripts/generate-api-docs.mjs`             | 生成 skills API 摘要                                                                                          |
+| `pnpm docs:links`                           | `scripts/check-doc-links.mjs`               | 校验全部 Markdown 的相对链接目标与 `#anchor` 片段（外部 http 链接不发请求）                                   |
+| `pnpm api:baseline:check`                   | `scripts/generate-api-baseline.mjs --check` | 只读比较当前源码与保存的公共 API 基线                                                                         |
+| `pnpm exports:sync`                         | `scripts/sync-package-exports.mjs`          | 从公开事实同步包 exports 与 CLI 随包清单                                                                      |
+| `pnpm exports:check`                        | `scripts/sync-package-exports.mjs --check`  | 只读检查包 exports 与 CLI 随包清单的完整内容漂移                                                              |
+| `pnpm docs:api:check`                       | `scripts/generate-api-docs.mjs --check`     | 只读比较生成文档、清单与页面标记，检查缺失、多余或过期产物                                                    |
+| `pnpm mcp:build`                            | `packages/mcp`                              | 构建 `@expcat/tigercat-mcp` 本地 stdio MCP 服务                                                               |
+| `pnpm mcp:serve`                            | `packages/mcp/dist/index.js`                | 从当前仓库根目录启动 MCP 服务，供 LLM 客户端路由 skill references                                             |
 
 `pnpm test:special` 在 coverage 后定向补跑 coverage 模式排除的 4 个命令式 API spec（默认 `pnpm test` 经 fork-only project 执行它们），要求包 dist 已构建（`test:special` 开启检查，缺失时报错退出），`quality:release` 在 `pnpm build` 后执行它。
 

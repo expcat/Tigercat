@@ -22,7 +22,7 @@
     "build": "pnpm -r --filter \"./packages/**\" build",
     "dev": "pnpm -r --filter \"./packages/**\" dev",
     "clean": "pnpm -r --filter \"./packages/**\" clean && node ./scripts/rimraf.mjs node_modules",
-    "lint": "eslint packages examples tests scripts --ext .ts,.tsx,.mjs,.js",
+    "lint": "eslint packages examples tests scripts e2e benchmarks --ext .ts,.tsx,.mjs,.js",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "changeset": "changeset",

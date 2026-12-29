@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **pnpm lint 覆盖 e2e 与 benchmarks 目录（O377）**　lint 脚本补上 e2e、benchmarks 两目录，scripts/README.md 同步说明；eslint.config.js 零改动。实测 pnpm lint exit 0、基线 0 error / 6 warning；在 e2e 注入未用变量、在 benchmarks 注入 debugger 均使 pnpm lint 变红（no-unused-vars / no-debugger），恢复后 sha256 一致。
+
 - **修复 Vue TableState 测试修改只读 props 字段的 TS2540（O376）**　`tests/vue/TableState.spec.ts` 新增非导出 `MutableTableProps`（去掉顶层 readonly），`makeProps` 返回类型与 `reactive(...)` 断言改用该类型，同一 reactive 代理不变。单文件 tsc 由 7 处 TS2540 降为 0，spec 普通/A11y 各 25/25，3 组变异全部被捕获。生产代码 0 改动。
 
 - **`pnpm lint` 覆盖扩展到 examples、tests、scripts（O366）**：lint 改为同时检查四个目录，配置只为 examples 注册 react-hooks、为 .mjs 补 Node globals，不放宽规则；最小清理三目录既有 error（未用 import/变量、多余转义、catch 补 cause），测试断言与用例零增减。实测 lint exit 0、0 error、6 warning 与基点逐条一致，三组埋点变异均被捕获，11165 测试全通过。
