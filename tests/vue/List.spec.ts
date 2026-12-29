@@ -316,10 +316,10 @@ describe('List', () => {
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   })
 
-  it('applies grid gutter and keeps grid precedence over virtual', () => {
+  it('applies grid gutter and keeps grid precedence over virtual', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
-      render(List, {
+      const { container, rerender } = render(List, {
         props: {
           dataSource: sampleData,
           grid: {
@@ -338,7 +338,17 @@ describe('List', () => {
       expect(grid.tagName).toBe('UL')
       expect(grid.style.gap).toBe('12px')
       expect(screen.getAllByRole('listitem')).toHaveLength(sampleData.length)
+      expect(container.firstElementChild?.classList.contains('border')).toBe(false)
       expect(warn).toHaveBeenCalledWith('List: `virtual` is ignored when `grid` is set.')
+
+      await rerender({ bordered: true })
+      expect(grid.style.gap).toBe('12px')
+      expect(screen.getAllByRole('listitem')).toHaveLength(sampleData.length)
+      expect(container.firstElementChild?.classList.contains('border')).toBe(true)
+      const propWarnings = warn.mock.calls.filter(([message]) =>
+        String(message).includes('type check failed for prop')
+      )
+      expect(propWarnings).toHaveLength(0)
     } finally {
       warn.mockRestore()
     }
