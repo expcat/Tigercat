@@ -12,10 +12,9 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                      | 来源    | 可观察验收                                      |
-| ---- | ---- | ---- | ----------------------------------------- | ------- | ----------------------------------------------- |
-| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待      | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。      |
-| O078 | W5   | 测试 | AppShell 测试没有触发侧栏和页签的状态接线 | C04-F03 | 测试真实点击侧栏和页签，断言状态/事件确实变化。 |
+| 编号 | 波次 | 端   | 任务                                 | 来源    | 可观察验收                                 |
+| ---- | ---- | ---- | ------------------------------------ | ------- | ------------------------------------------ |
+| O076 | W5   | 测试 | 两端水印生命周期测试使用四次固定等待 | C03-F04 | 观察到真实水印变化再断言，卸载后不再更新。 |
 
 ## 实施与验证
 
@@ -28,14 +27,6 @@
 - **收益（估算依据）**　现有四处各 50 ms，顺序等待的面值合计 200 ms。由于文件并发和调度，不能当作全量墙钟节省。B00 中 React / Vue 两文件的用例时间分别为 175.527 / 160.785 ms，见 `BASELINE.md:4701`、`BASELINE.md:4869`。
 - **消费方与回归**　React 的样式剥离、Vue 的节点移除并不相同，均需保留。现有 image 失败回退、旧请求失效、Vue 响应式数组与两端 a11y 断言不能被 Core 测试替代，React ref/children 和 SSR 合约也需保留。`BASELINE.md:5522` 中 watermark-utils 的 statements/functions/branches/lines 为 71.49%/80%/49.41%/75.13%，不是删代码依据。总体 branch 76.59%，阈值 76%，见 `BASELINE.md:5005`。测试调整后的覆盖率尚未测。
 - **本地验证**　`pnpm exec vitest run tests/react/Watermark.spec.tsx tests/vue/Watermark.spec.ts tests/core/watermark-utils.spec.ts`、`pnpm test:a11y`、`pnpm test:coverage:report`。
-
-### O078 AppShell 测试没有触发侧栏和页签的状态接线
-
-- **现状**　`tests/react/AppShell.spec.tsx:12` 和 `tests/vue/AppShell.spec.ts:11` 各有 5 条，其中只有 3 条渲染 AppShell，检查页面、活动 panel 与 extras，均不点击侧栏按钮或切换页签。`packages/react/src/components/AppShell.tsx:77`、:105 和 `packages/vue/src/components/AppShell.ts:47`、:106 分别处理页签和侧栏。B00 覆盖映射对应处理语句为 0 次，`BASELINE.md:5543` 的 React statements/functions/branches/lines 分别为 61.11%/60.00%/85.71%/68.75%，`BASELINE.md:5762` 的 Vue 为 77.50%/85.71%/82.14%/78.78%。
-- **实施**　每端补最少一个围绕组合交互的用例，覆盖非受控点击、事件及选中状态。再以参数或最小受控断言确认未接受前 DOM 不变。保留 Sidebar、Tabs 各自的键盘、ARIA、axe 与组件单测，避免重复实现子组件测试。增加的测试时间未测，不能宣称精简后的覆盖率或耗时。
-- **收益（实测依据）**　两端组合状态交互各有独立接线，但当前专用 spec 中这两条接线未被触发。补充行为断言可降低回归风险，不声称减少测试时间或代码量。
-- **消费方与回归**　AppShell 两端组合 Layout、Sidebar、Tabs、PageHeader。两个独立组件的全部键盘、焦点与 a11y 接线不能因为本项合并而删掉。测试仅使用公开组件、按钮和 tab 的用户可观察结果，不改生产 API 或生成物。
-- **本地验证**　`pnpm exec vitest run tests/vue/AppShell.spec.ts tests/react/AppShell.spec.tsx`、`pnpm test:coverage:report`。
 
 ## 测试空档与折并
 
