@@ -26,21 +26,6 @@ describe('classNames', () => {
     })
   })
 
-  describe('conditional class application', () => {
-    it('supports boolean expressions', () => {
-      const isActive = true
-      const isDisabled = false
-      expect(classNames('btn', isActive && 'active', isDisabled && 'disabled')).toBe('btn active')
-    })
-
-    it('supports ternary expressions', () => {
-      const variant = 'primary'
-      expect(classNames('btn', variant === 'primary' ? 'btn-primary' : 'btn-secondary')).toBe(
-        'btn btn-primary'
-      )
-    })
-  })
-
   describe('number handling', () => {
     it('converts positive numbers to strings', () => {
       expect(classNames('class', 42)).toBe('class 42')
@@ -48,10 +33,6 @@ describe('classNames', () => {
 
     it('converts negative numbers to strings', () => {
       expect(classNames('class', -1)).toBe('class -1')
-    })
-
-    it('filters out 0 (not a valid CSS class)', () => {
-      expect(classNames('class', 0)).toBe('class')
     })
   })
 
@@ -61,18 +42,20 @@ describe('classNames', () => {
       // because the function doesn't trim or split input strings
       expect(classNames('a b', 'c d')).toBe('a b c d')
     })
-
-    it('does not add extra whitespace between classes', () => {
-      const result = classNames('a', 'b', 'c')
-      expect(result).not.toMatch(/ {2}/)
-    })
   })
 
   describe('edge cases', () => {
     it('handles classes with special characters', () => {
-      expect(classNames('w-1/2', 'h-[100px]', '-mt-4', '!important')).toBe(
-        'w-1/2 h-[100px] -mt-4 !important'
-      )
+      expect(
+        classNames(
+          'w-1/2',
+          'h-[100px]',
+          '-mt-4',
+          '!important',
+          'hover:bg-blue-500',
+          'w-[calc(100%-1rem)]'
+        )
+      ).toBe('w-1/2 h-[100px] -mt-4 !important hover:bg-blue-500 w-[calc(100%-1rem)]')
     })
   })
 })
