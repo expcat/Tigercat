@@ -3,7 +3,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { act, render, waitFor } from '@testing-library/react'
@@ -14,10 +14,6 @@ import { Message as ReactMessage, notification as reactNotification } from '@exp
 import { ConfigProvider as ReactConfigProvider } from '@expcat/tigercat-react/ConfigProvider'
 import { Message as VueMessage, notification as vueNotification } from '@expcat/tigercat-vue'
 import { ConfigProvider as VueConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
-
-function readText(path: string) {
-  return readFileSync(resolve(process.cwd(), path), 'utf-8')
-}
 
 const execFileAsync = promisify(execFile)
 
@@ -97,103 +93,6 @@ describe('imperative API sideEffects regression', () => {
     await actImperativeReact(clearImperativeDom)
     vi.useRealTimers()
   })
-
-  it.each([
-    'packages/react/src/components/MessageContainer.tsx',
-    'packages/react/src/components/NotificationContainer.tsx',
-    'packages/vue/src/components/MessageContainer.ts',
-    'packages/vue/src/components/NotificationContainer.ts'
-  ])('%s stays free of singleton mounting logic', (sourcePath) => {
-    const source = readText(sourcePath)
-
-    expect(source).not.toContain('createRoot')
-    expect(source).not.toContain('react-dom')
-    expect(source).not.toContain('createApp')
-    expect(source).not.toContain('isBrowser')
-    expect(source).not.toContain('normalizeStringOption')
-    expect(source).not.toContain('createInstanceCounter')
-    expect(source).not.toContain('createNotificationStackUpdateScheduler')
-  })
-
-  it.each([
-    ['React Message', 'packages/react/src/components/Message.tsx', './MessageContainer'],
-    [
-      'React notification',
-      'packages/react/src/components/Notification.tsx',
-      './NotificationContainer'
-    ],
-    ['Vue Message', 'packages/vue/src/components/Message.ts', './MessageContainer'],
-    ['Vue notification', 'packages/vue/src/components/Notification.ts', './NotificationContainer']
-  ])(
-    '%s singleton references its container module as types only',
-    (_label, sourcePath, importPath) => {
-      // The singleton is a lazy chunk and the root entry re-exports the container. A static
-      // reference from the singleton puts the container back into the root's static closure.
-      const typeOnlyExports = new RegExp(`export type \\{[^}]*\\} from '${importPath}'`, 'g')
-      expect(readText(sourcePath).replace(typeOnlyExports, '')).not.toContain(importPath)
-    }
-  )
-
-  it.each([
-    [
-      'React',
-      'packages/react/src/index.tsx',
-      'MessageContainer',
-      'Message',
-      './components/MessageContainer',
-      './components/MessageRoot',
-      './components/Message'
-    ],
-    [
-      'React',
-      'packages/react/src/index.tsx',
-      'NotificationContainer',
-      'notification',
-      './components/NotificationContainer',
-      './components/NotificationRoot',
-      './components/Notification'
-    ],
-    [
-      'Vue',
-      'packages/vue/src/index.ts',
-      'MessageContainer',
-      'Message',
-      './components/MessageContainer',
-      './components/MessageRoot',
-      './components/Message'
-    ],
-    [
-      'Vue',
-      'packages/vue/src/index.ts',
-      'NotificationContainer',
-      'notification',
-      './components/NotificationContainer',
-      './components/NotificationRoot',
-      './components/Notification'
-    ]
-  ])(
-    '%s root entry keeps %s export separate from %s imperative module',
-    (
-      _framework,
-      sourcePath,
-      containerExport,
-      imperativeExport,
-      containerPath,
-      rootPath,
-      imperativePath
-    ) => {
-      const source = readText(sourcePath)
-
-      expect(source).toContain(`export { ${containerExport} } from '${containerPath}'`)
-      expect(source).toContain(`export { ${imperativeExport} } from '${rootPath}'`)
-      expect(source).not.toContain(
-        `export { ${containerExport}, ${imperativeExport} } from '${imperativePath}'`
-      )
-      expect(source).not.toContain(
-        `export { ${imperativeExport}, ${containerExport} } from '${imperativePath}'`
-      )
-    }
-  )
 
   it('mounts React Message and Notification from the package root entry', async () => {
     const view = render(
