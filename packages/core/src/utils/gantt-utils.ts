@@ -332,13 +332,15 @@ export function computeGanttLayout(
   const xForTime = (time: number) => timelineX + ((time - minMs) / rangeMs) * timelineWidth
 
   const seenIds = new Set<string>()
-  const tasks = taskRanges.flatMap(({ task, startMs, endMs }, visualIndex) => {
+  const tasks: GanttLayoutTask[] = []
+  for (const { task, startMs, endMs } of taskRanges) {
     const key = ganttTaskKey(task.id)
     if (seenIds.has(key)) {
       devWarn('Gantt.duplicateId', 'Gantt skipped a duplicate task id')
-      return []
+      continue
     }
     seenIds.add(key)
+    const index = tasks.length
     const rawX = xForTime(startMs)
     const dateEndX = xForTime(endMs)
     const timelineEnd = timelineX + timelineWidth
@@ -346,24 +348,22 @@ export function computeGanttLayout(
     const clippedEndX = Math.max(timelineX, Math.min(timelineEnd, dateEndX))
     const rawWidth = Math.max(0, clippedEndX - clippedX)
     const barWidth = Math.max(minBarWidth, rawWidth)
-    return [
-      {
-        id: task.id,
-        task,
-        index: visualIndex,
-        x: clippedX,
-        y: timelineHeight + visualIndex * rowHeight + (rowHeight - barHeight) / 2,
-        width: Math.min(barWidth, width - clippedX),
-        height: barHeight,
-        progressWidth:
-          Math.min(barWidth, width - clippedX) * (clampProgress(task.progress ?? 0) / 100),
-        startMs,
-        endMs,
-        color: task.color ?? colors[visualIndex % colors.length],
-        dateEndX: clippedEndX
-      }
-    ]
-  })
+    tasks.push({
+      id: task.id,
+      task,
+      index,
+      x: clippedX,
+      y: timelineHeight + index * rowHeight + (rowHeight - barHeight) / 2,
+      width: Math.min(barWidth, width - clippedX),
+      height: barHeight,
+      progressWidth:
+        Math.min(barWidth, width - clippedX) * (clampProgress(task.progress ?? 0) / 100),
+      startMs,
+      endMs,
+      color: task.color ?? colors[index % colors.length],
+      dateEndX: clippedEndX
+    })
+  }
 
   const taskMap = new Map(tasks.map((task) => [ganttTaskKey(task.id), task]))
   const dependencies = tasks.flatMap((target) =>

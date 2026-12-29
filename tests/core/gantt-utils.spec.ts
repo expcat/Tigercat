@@ -137,6 +137,52 @@ describe('gantt-utils', () => {
     warn.mockRestore()
   })
 
+  it('keeps visual rows contiguous when duplicate ids are skipped', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const minDate = '2026-01-01'
+      const maxDate = '2026-02-10'
+      const options = { width: 760, minDate, maxDate, colors: ['#111111', '#222222', '#333333'] }
+      const first = { id: 1, label: 'First', start: '2026-01-01', end: '2026-01-05' }
+      const last = {
+        id: 'b',
+        label: 'B',
+        start: '2026-01-04',
+        end: '2026-01-08',
+        dependencies: [1]
+      }
+      const layout = computeGanttLayout(
+        [
+          first,
+          { id: '1', label: 'Duplicate', start: '2026-01-02', end: '2026-01-20' },
+          last,
+          { id: 'bad', label: 'Bad', start: 'invalid', end: maxDate },
+          { id: 'b', label: 'Tail duplicate', start: '2026-01-05', end: '2026-01-09' }
+        ],
+        options
+      )
+      const withoutDuplicates = computeGanttLayout([first, last], options)
+
+      expect(layout.tasks.map((task) => task.id)).toEqual([1, 'b'])
+      expect(layout.tasks.map((task) => task.index)).toEqual([0, 1])
+      expect(layout.tasks.map((task) => task.y)).toEqual([47, 87])
+      expect(layout.tasks.map((task) => task.y + task.height / 2 + 4)).toEqual([60, 100])
+      expect(layout.tasks.map((task) => task.color)).toEqual(['#111111', '#222222'])
+      expect(layout.height).toBe(116)
+      expect(layout.tasks).toEqual(withoutDuplicates.tasks)
+      expect(layout.dependencies).toEqual(withoutDuplicates.dependencies)
+      expect(layout.dependencies[0]).toMatchObject({ sourceId: 1, sourceY: 56, targetY: 96 })
+
+      const inferredDomain = computeGanttLayout(
+        [first, { id: '1', label: 'Duplicate', start: '2026-01-02', end: '2026-02-10' }, last],
+        { width: 760 }
+      )
+      expect(inferredDomain.maxMs).toBe(normalizeGanttDate('2026-02-11'))
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   // Ten pixels per day for the January drag cases.
   const range = {
     minMs: normalizeGanttDate('2026-01-01'),

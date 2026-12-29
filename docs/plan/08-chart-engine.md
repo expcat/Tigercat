@@ -17,7 +17,6 @@
 | O048 | W5   | 测试 | Core 与 React 的图表交互 spec 可合并六条重复准备或断言                 | K07-F06 | 合并六次重复准备/断言，保留图例、交互和独有边界。                                                                                                                                                                                                              |
 | O209 | W5   | 测试 | Scatter 图例存在性可并入现有本地化用例                                 | C26-F10 | 图例存在性并入本地化用例，保留切换、名称与独立 axe。                                                                                                                                                                                                           |
 | O216 | W5   | 测试 | Sankey 的节点命名和画布参数可共用同一次 DOM 与 SSR 渲染                | C27-F07 | Sankey 节点名称与画布参数共用一次 DOM/SSR 渲染。                                                                                                                                                                                                               |
-| O222 | W3   | 双端 | 甘特图去掉重复 id 后仍以过滤前的行号定位                               | C28-F06 | 去掉重复 id 后任务条按真实可见行号绘制和裁剪。                                                                                                                                                                                                                 |
 | O223 | W3   | 双端 | 大批甘特任务的时间范围推断会触发调用参数上限                           | C28-F07 | 大样本时间范围不抛参数上限异常，小样本几何相同。                                                                                                                                                                                                               |
 | O224 | W5   | 测试 | 合并组织图的横向冒烟挂载并修正甘特图的进度断言                         | C28-F08 | 共享横向挂载；Gantt 进度开、关分别能命中与排除真实节点。                                                                                                                                                                                                       |
 | O361 | W3   | Core | Core computeGanttLayout 在容器内宽小于 taskLabelWidth 时产生负宽任务条 | I01-F90 | 当 width - taskLabelWidth <= 0（含 width=120/170、taskLabelWidth=140 默认值的窄容器）时，Core computeGanttLayout 输出的任务条 width 与 progressWidth 恒 >= 0、x 与轴线不反向错位，浏览器不再产生 SVG negative width 错误；正常宽度下布局输出与基点逐字段一致。 |
@@ -58,14 +57,6 @@
 - **收益（估算依据）**　少两端各 1 个 case、1 次 DOM 挂载和 1 次 SSR。
 - **消费方与回归**　Vue `renderToString` 与 React `renderToStaticMarkup` 分开保留，不能由 Core 图算法代替。两个命名、desc、padding、每端一次 axe 都要留下。保留 React 原生事件透传、Vue 双 class 合并，Core 的路径、环和列断言照跑。
 - **本地验证**　`pnpm exec vitest run tests/react/SankeyChart.spec.tsx tests/vue/SankeyChart.spec.ts`、`pnpm test:coverage:report`。
-
-### O222 甘特图去掉重复 id 后仍以过滤前的行号定位
-
-- **现状**　`gantt-utils.ts:327–338,359–391,429` 先收集日期有效任务，`flatMap` 按当前数组下标得到视觉行号，然后按 `String(id)` 跳过重复。结尾按实际返回的任务数计算高度。Core 宽 760 px、默认 40/18/36 px 行高/条高/表头，任务 id 为 `[1, '1', 'b']` 且日期有效时，剩 2 项，`b.index=2`，条 y=127，布局高度为 116。 定位于 `packages/core/src/utils/gantt-utils.ts:359`、`packages/react/src/components/Gantt.tsx:451`、`packages/vue/src/components/Gantt.ts:455`。
-- **实施**　通过重复检查后，以当前已接收 id 数作为绘制行号，再加入 id 并继续记录坐标。示例输出行号连续为 0/1，第二条 y=87、标签基线 y=100，二者都回到 116 px 的区域内。日期推断仍用现有的有效任务集合，保留 min/max、对无效日期的处理及依赖查找。一个纯计算位置决定所有使用该行号的渲染和键盘绑定。
-- **收益（实测依据）**　布局高度与任务坐标可重现脱节，两个框架都出现最后一条的标签完全落在裁剪区域外的结果。
-- **消费方与回归**　Core 根布局结果的 `index`、`y`、色板索引与依赖中心，React/Vue Gantt 的 `data-gantt-task-index`、键盘、标签、行底和拖拽。关注重复出现在首部/中间、区分无效日期、数字/字符串同键、最后项以及原始 id 的受控选中回调。发货根与子路径共用同一 Core 结果。
-- **本地验证**　`pnpm exec vitest run tests/core/gantt-utils.spec.ts tests/react/Gantt.spec.tsx tests/vue/Gantt.spec.ts`。
 
 ### O223 大批甘特任务的时间范围推断会触发调用参数上限
 

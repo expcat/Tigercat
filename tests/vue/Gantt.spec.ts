@@ -130,6 +130,61 @@ describe('Gantt', () => {
     expect(emitted()['update:selectedId']).toEqual([['build']])
   })
 
+  it('lays out deduplicated tasks in contiguous rows with original id callbacks', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const duplicateData: GanttTask[] = [
+        { id: 1, label: 'First', start: '2026-01-01', end: '2026-01-05' },
+        { id: '1', label: 'Duplicate', start: '2026-01-02', end: '2026-01-06' },
+        { id: 'b', label: 'B', start: '2026-01-04', end: '2026-01-08' }
+      ]
+      const { container, getByRole, emitted } = render(Gantt, {
+        props: {
+          data: duplicateData,
+          padding: 0,
+          minDate: '2026-01-01',
+          maxDate: '2026-02-10',
+          selectable: true
+        }
+      })
+
+      const bars = container.querySelectorAll<SVGElement>('[data-gantt-task-index]')
+      expect(bars).toHaveLength(2)
+      expect([...bars].map((bar) => bar.getAttribute('data-gantt-task-index'))).toEqual(['0', '1'])
+      expect(container.querySelector('clipPath rect')).toHaveAttribute('height', '116')
+      expect(
+        [...container.querySelectorAll('[data-gantt-tasks] text')].map((node) =>
+          node.getAttribute('y')
+        )
+      ).toEqual(['60', '100'])
+      expect(
+        [...container.querySelectorAll('[data-gantt-rows] rect')].map((node) =>
+          node.getAttribute('y')
+        )
+      ).toEqual(['36', '76'])
+      expect([...bars].map((bar) => bar.querySelector('rect')?.getAttribute('y'))).toEqual([
+        '47',
+        '87'
+      ])
+      expect([...bars].map((bar) => bar.querySelector('rect')?.getAttribute('fill'))).toEqual([
+        'var(--tiger-chart-1)',
+        'var(--tiger-chart-2)'
+      ])
+
+      await fireEvent.click(bars[0])
+      expect(emitted()['update:selectedId']?.at(-1)).toEqual([1])
+      bars[0].focus()
+      await fireEvent.keyDown(bars[0], { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(bars[1])
+      expect(bars[1]).toHaveAttribute('tabindex', '0')
+      await fireEvent.keyDown(bars[1], { key: 'Enter' })
+      expect(emitted()['update:selectedId']?.at(-1)).toEqual(['b'])
+      expect(getByRole('button', { name: /B, 2026/ })).toBe(bars[1])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('supports custom colors and className', () => {
     const { container } = render(Gantt, {
       props: { data, colors: ['#ff0000'], className: 'gantt' }
