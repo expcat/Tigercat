@@ -163,7 +163,8 @@ const UNORDERED_LIST_ITEM_PATTERN = /^[ \t]*[-*+][ \t]+(.*)$/
 const ORDERED_LIST_ITEM_PATTERN = /^[ \t]*\d+[.)][ \t]+(.*)$/
 const HEADING_PATTERN = /^(#{1,6})[^\S\n\u2028\u2029]+(.*)$/
 const BLOCKQUOTE_PATTERN = /^>[^\S\n\u2028\u2029]?/
-const CODE_FENCE_PATTERN = /^```[^\S\n\u2028\u2029]*([\w-]+)?[^\S\n\u2028\u2029]*$/
+const CODE_FENCE_PATTERN =
+  /^\x60{3}[^\S\n\u2028\u2029]*([^\x60\s\u2028\u2029][^\x60\n\u2028\u2029]*)?$/
 const CODE_FENCE_CLOSE_PATTERN = /^```[^\S\n\u2028\u2029]*$/
 const HORIZONTAL_RULE_PATTERN =
   /^[^\S\n\u2028\u2029]*([-*_])(?:[^\S\n\u2028\u2029]*\1){2,}[^\S\n\u2028\u2029]*$/
@@ -310,7 +311,10 @@ function renderTable(lines: string[], startIndex: number): { html: string; next:
   return { html: `<table>${thead}${tbody}</table>`, next: index }
 }
 
-function renderMarkdownBlocks(markdown: string): string {
+function renderMarkdownBlocks(
+  markdown: string,
+  fenceLanguages?: { prefix: string; classes: string[] }
+): string {
   const lines = normalizeMarkdown(markdown).split('\n')
   const blocks: string[] = []
   let index = 0
@@ -332,7 +336,8 @@ function renderMarkdownBlocks(markdown: string): string {
 
     const fence = line.match(CODE_FENCE_PATTERN)
     if (fence) {
-      const language = fence[1]
+      const info = fence[1] ? fence[1].trim() : ''
+      const language = (info ? info.split(/[^\S\n\u2028\u2029]+/)[0] : '') || undefined
       const code: string[] = []
       index++
       while (index < lines.length && !CODE_FENCE_CLOSE_PATTERN.test(lines[index])) {
@@ -340,7 +345,17 @@ function renderMarkdownBlocks(markdown: string): string {
         index++
       }
       if (index < lines.length) index++
-      const languageClass = language ? ` class="language-${escapeMarkdownHtml(language)}"` : ''
+      let languageClass = ''
+      if (language) {
+        const escapedLanguage = escapeMarkdownHtml(language)
+        if (fenceLanguages && !/^[\w-]+$/.test(language)) {
+          const token = `language-${fenceLanguages.prefix}${fenceLanguages.classes.length}x`
+          fenceLanguages.classes.push(` class="language-${escapedLanguage}"`)
+          languageClass = ` class="${token}"`
+        } else {
+          languageClass = ` class="language-${escapedLanguage}"`
+        }
+      }
       blocks.push(`<pre><code${languageClass}>${escapeMarkdownHtml(code.join('\n'))}</code></pre>`)
       continue
     }
@@ -365,7 +380,9 @@ function renderMarkdownBlocks(markdown: string): string {
         quote.push(lines[index].replace(BLOCKQUOTE_PATTERN, ''))
         index++
       }
-      blocks.push(`<blockquote>${renderMarkdownBlocks(quote.join('\n'))}</blockquote>`)
+      blocks.push(
+        `<blockquote>${renderMarkdownBlocks(quote.join('\n'), fenceLanguages)}</blockquote>`
+      )
       continue
     }
 
@@ -400,8 +417,16 @@ function renderMarkdownBlocks(markdown: string): string {
 }
 
 export function renderMarkdownToHtml(markdown: string, renderer?: MarkdownRenderer): string {
-  const rendered = renderer ? renderer.render(markdown) : renderMarkdownBlocks(markdown)
-  return sanitizeHtml(rendered)
+  if (renderer) return sanitizeHtml(renderer.render(markdown))
+  let prefix = 'mdflang'
+  while (markdown.includes(prefix)) prefix += 'x'
+  const fenceLanguages = { prefix, classes: [] as string[] }
+  const rendered = sanitizeHtml(renderMarkdownBlocks(markdown, fenceLanguages))
+  if (fenceLanguages.classes.length === 0) return rendered
+  const tokenPattern = new RegExp(` class="language-${prefix}(\\d+)x"`, 'g')
+  return rendered.replace(tokenPattern, (match, index: string) => {
+    return fenceLanguages.classes[Number(index)] ?? match
+  })
 }
 
 function wrapSelection(

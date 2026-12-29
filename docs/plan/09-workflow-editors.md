@@ -12,21 +12,12 @@
 
 ## 任务表
 
-| 编号 | 波次 | 端   | 任务                                              | 来源     | 可观察验收                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ---- | ---- | ---- | ------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O378 | W3   | Core | Markdown 围栏信息串含特殊字符或参数时误吞后续正文 | I01-F107 | renderMarkdownToHtml 能正确把语言标记含 c++、c#、node.js、objective-c 等字符或带空格参数（如 js title=foo）的三反引号行识别为代码围栏起始，输出对应 language-<首词> 的 pre code 且后续闭合三反引号不再把正文吞进代码块；信息串含反引号或紧贴 U+2028/U+2029 时不被当成围栏（保持 O374 边界用例逐字节不变）；语言 class 经 HTML 转义无属性注入；既有测试 0 删改且新增精确断言在基点失败、改后通过，回退为旧窄文法的变异变红。 |
+| 编号 | 波次 | 端  | 任务 | 来源 | 可观察验收 |
+| ---- | ---- | --- | ---- | ---- | ---------- |
 
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O378 Markdown 围栏信息串含特殊字符或参数时误吞后续正文
-
-- **现状**　packages/core/src/utils/markdown-editor-utils.ts 第 166 行 CODE_FENCE_PATTERN 为以三反引号开头、语言捕获组 ([\w-]+)?、只允许 [\w-] 字符且整行其余部分只能是水平空白（[^\S\n\u2028\u2029]*）的正则。主循环（约 :333）与 isBlockStart（约 :181）共用该正则。实测基点与 O374 后均复现：renderMarkdownToHtml 输入 段落换行+三反引号+c++换行+int x;换行+三反引号+换行+后 时输出段落 p、含字面三反引号 c++ 与 int x; 的 p、以及内容为 后 的 pre code——开头带 c++ 的行不被识别为围栏，int x; 后的闭合三反引号反被当成新围栏开头，把后面的正文「后」吞进 pre code 直到文件尾或下一个闭合三反引号。同理 c#、node.js 以及带空格参数的 js foo 都会触发正文被吞。language class 拼接处已有 escapeMarkdownHtml(language)（转义 & < > 双引号 单引号），CODE_FENCE_CLOSE_PATTERN 保持独立不变。
-- **实施**　只改 packages/core/src/utils/markdown-editor-utils.ts 与 tests/core/markdown-editor-utils.spec.ts（不改组件 props、不改公开类型签名、不改 docs/CHANGELOG/生成物）。将 CODE_FENCE_PATTERN 放宽为线性正则 `/^\x60{3}[^\S\n\u2028\u2029]*([^\x60\s\u2028\u2029][^\x60\n\u2028\u2029]*)?$/`（围栏固定三反引号故源码中用 \x60 表示；首字符类排除反引号、空白、U+2028/U+2029，与前置水平空白类 `[^\S\n\u2028\u2029]*` 不相交，捕获组内部无嵌套重叠量词）。该正则满足：①裸三反引号与带尾部水平空白的裸三反引号仍匹配（group1 undefined）；②三反引号紧跟 U+2028/U+2029 的行不匹配（O374 锁定的边界期望 0 改动）；③信息串含反引号不匹配（CommonMark 规定反引号围栏信息串不得含反引号），不会误吞正文；④2026 行等长无闭合随机信息串实测瞬时返回。主循环从 fence[1] 提取语言首词：`const info = fence[1] ? fence[1].trim() : ''`，`const language = (info ? info.split(/[^\S\n\u2028\u2029]+/)[0] : '') || undefined`（language 为 undefined 时输出无 class 的 pre code）。注意共享 sanitizeHtml 的 class 白名单仅放行 language-[\w-]+ 与 hljs，而 language class 拼接处需保留 escapeMarkdownHtml(language) 的转义保护且不允许为 c++、c#、node.js 丢失 class，须在不改 rich-text-editor-utils.ts 的前提下保证最终 HTML 含正确转义的 class="language-c++" 等属性（并防属性二次解码/引号逃逸）。CODE_FENCE_CLOSE_PATTERN 与 isBlockStart 其余逻辑保持独立不变。先读 tests/core/markdown-editor-utils.spec.ts 全文确认既有围栏断言，新增 describe/it（标题含 O378 便于 -t 定向）：精确 toBe 断言 c++ 围栏前后有正文时输出依次为段落 p、带 class="language-c++" 的 pre code（内容 int x;）、后段落 p；同样精确断言 c#、node.js、objective-c、带空格参数（js 后跟 title="demo" 时 class 为 language-js）、语言首词含双引号或 < 时输出 &quot; / &lt; 且不破属性、信息串含反引号时不被当作围栏开吞正文（断言完整输出无多余 pre 吞尾且原文本保留）、围栏内 # / - / > 不当块起始、未闭合围栏到 EOF 正常收尾、紧贴 U+2028/U+2029 既有口径不变、50,000 字符长信息串在 200ms 内完成。所有既有 it 与 expect 0 删改、0 放宽。
-- **收益（以实测为准）**　修复常见语言标记（C++、C#、Node.js 等）与带参数代码块导致后续整段正文被吞进代码块的渲染缺陷，使开围栏、闭围栏与语言 class 输出符合用户预期与 CommonMark 信息串惯例；避免正则灾难性回溯风险。
-- **消费方与回归**　Core renderMarkdownToHtml 及使用它的 MarkdownEditor / 预览渲染路径；普通 ts / js / 裸三反引号围栏、O374 的 U+2028/U+2029 边界、表格/标题/列表/引用/分隔线渲染全部保持原行为；renderMarkdownToHtml 函数签名不变故 api-baseline、docs:api 无漂移。
-- **本地验证**　pnpm build && pnpm exec vitest run tests/core/markdown-editor-utils.spec.ts tests/vue/MarkdownEditor.spec.ts tests/react/MarkdownEditor.spec.tsx && TIGER_A11Y=1 pnpm exec vitest run tests/core/markdown-editor-utils.spec.ts tests/vue/MarkdownEditor.spec.ts tests/react/MarkdownEditor.spec.tsx && pnpm api:baseline:check && pnpm docs:api:check && ./node_modules/.bin/eslint packages/core/src/utils/markdown-editor-utils.ts tests/core/markdown-editor-utils.spec.ts && ./node_modules/.bin/prettier --check packages/core/src/utils/markdown-editor-utils.ts tests/core/markdown-editor-utils.spec.ts
 
 ## 测试空档与折并
 

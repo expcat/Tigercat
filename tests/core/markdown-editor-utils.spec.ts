@@ -647,3 +647,150 @@ describe('U+2028/U+2029 separators do not trigger block starts (O374)', () => {
     }
   })
 })
+
+describe('O378 markdown code fence info string', () => {
+  const fence = '```'
+
+  it('O378 recognizes special-character language tags and keeps following paragraphs intact', () => {
+    const cases: Array<[string, string, string, string]> = [
+      [
+        'c++',
+        'int x;',
+        'language-c++',
+        '<p>段落</p>\n<pre><code class="language-c++">int x;</code></pre>\n<p>后</p>'
+      ],
+      [
+        'c++',
+        'a < b',
+        'language-c++',
+        '<p>段落</p>\n<pre><code class="language-c++">a &lt; b</code></pre>\n<p>后</p>'
+      ],
+      [
+        'c#',
+        'int x;',
+        'language-c#',
+        '<p>段落</p>\n<pre><code class="language-c#">int x;</code></pre>\n<p>后</p>'
+      ],
+      [
+        'node.js',
+        'console.log(1)',
+        'language-node.js',
+        '<p>段落</p>\n<pre><code class="language-node.js">console.log(1)</code></pre>\n<p>后</p>'
+      ],
+      [
+        'objective-c',
+        'int x;',
+        'language-objective-c',
+        '<p>段落</p>\n<pre><code class="language-objective-c">int x;</code></pre>\n<p>后</p>'
+      ],
+      [
+        'js title="demo"',
+        'x',
+        'language-js',
+        '<p>段落</p>\n<pre><code class="language-js">x</code></pre>\n<p>后</p>'
+      ],
+      [
+        'ts\tfoo',
+        'x',
+        'language-ts',
+        '<p>段落</p>\n<pre><code class="language-ts">x</code></pre>\n<p>后</p>'
+      ]
+    ]
+    for (const [info, code, expectedClass, expectedHtml] of cases) {
+      const input = '段落\n' + fence + info + '\n' + code + '\n' + fence + '\n后'
+      const html = renderMarkdownToHtml(input)
+      expect(html).toBe(expectedHtml)
+      expect(html).toContain('class="' + expectedClass + '"')
+      expect(html.endsWith('\n<p>后</p>')).toBe(true)
+    }
+  })
+
+  it('O378 keeps bare and plain js fences byte-identical to base and handles trailing horizontal whitespace', () => {
+    const cases: Array<[string, string]> = [
+      [
+        '段落\n' + fence + 'js\nlet a = 1\n' + fence + '\n后',
+        '<p>段落</p>\n<pre><code class="language-js">let a = 1</code></pre>\n<p>后</p>'
+      ],
+      [fence + 'js\nlet a = 1\n' + fence, '<pre><code class="language-js">let a = 1</code></pre>'],
+      [
+        '段落\n' + fence + '\nx\n' + fence + '\n后',
+        '<p>段落</p>\n<pre><code>x</code></pre>\n<p>后</p>'
+      ],
+      [fence + '\ncode\n' + fence, '<pre><code>code</code></pre>'],
+      [
+        '段落\n' + fence + '  \t\nx\n' + fence + '  \n后',
+        '<p>段落</p>\n<pre><code>x</code></pre>\n<p>后</p>'
+      ]
+    ]
+    for (const [input, expected] of cases) {
+      expect(renderMarkdownToHtml(input)).toBe(expected)
+    }
+  })
+
+  it('O378 escapes HTML special characters in the language class without attribute injection', () => {
+    const input = '段落\n' + fence + 'a"><img\nx\n' + fence + '\n后'
+    const html = renderMarkdownToHtml(input)
+    expect(html).toBe(
+      '<p>段落</p>\n<pre><code class="language-a&quot;&gt;&lt;img">x</code></pre>\n<p>后</p>'
+    )
+    expect(html).toMatch(/^<p>段落<\/p>\n<pre><code class="language-[^"]*">/)
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('onerror')
+  })
+
+  it('O378 does not open a fence when the info string contains a backtick', () => {
+    const input = '段落\n' + fence + 'js' + '`' + 'foo\nbar\n后'
+    const html = renderMarkdownToHtml(input)
+    expect(html).toBe('<p>段落<br>``<code>js</code>foo<br>bar<br>后</p>')
+    expect(html).not.toContain('<pre')
+    expect(html).not.toContain('language-')
+    expect(html).toContain('bar')
+    expect(html).toContain('后')
+  })
+
+  it('O378 keeps block markers inside a c++ fence unparsed and HTML-escapes them', () => {
+    const input =
+      '前\n' + fence + 'c++\n# 注释\n- 列表\n> 引用\n| a | b |\na < b\n' + fence + '\n后'
+    expect(renderMarkdownToHtml(input)).toBe(
+      '<p>前</p>\n<pre><code class="language-c++"># 注释\n- 列表\n&gt; 引用\n| a | b |\na &lt; b</code></pre>\n<p>后</p>'
+    )
+  })
+
+  it('O378 renders an unclosed special-language fence through EOF as code', () => {
+    expect(renderMarkdownToHtml(fence + 'c#\nclass A {}\n后')).toBe(
+      '<pre><code class="language-c#">class A {}\n后</code></pre>'
+    )
+  })
+
+  it('O378 keeps fences touching U+2028 or U+2029 unparsed as fences', () => {
+    const cases: Array<[string, string]> = [
+      ['段落\n' + fence + '\u2028js\n中\n后', '<p>段落<br>```\u2028js<br>中<br>后</p>'],
+      ['段落\n' + fence + 'c++\u2028\nint x;\n后', '<p>段落<br>```c++\u2028<br>int x;<br>后</p>'],
+      ['段落\n' + fence + 'c#\u2029\nint x;\n后', '<p>段落<br>```c#\u2029<br>int x;<br>后</p>']
+    ]
+    for (const [input, expected] of cases) {
+      const html = renderMarkdownToHtml(input)
+      expect(html).toBe(expected)
+      expect(html).not.toContain('<pre')
+    }
+  })
+
+  it('O378 handles 50,000-character info strings in linear time without ReDoS', () => {
+    const longInfo = 'a'.repeat(50_000)
+    const validInput = fence + longInfo + '\nx'
+    const backtickInput = fence + longInfo + ' ' + '`'
+
+    const startValid = performance.now()
+    const validHtml = renderMarkdownToHtml(validInput)
+    const validMs = performance.now() - startValid
+
+    const startBacktick = performance.now()
+    const backtickHtml = renderMarkdownToHtml(backtickInput)
+    const backtickMs = performance.now() - startBacktick
+
+    expect(validHtml).toBe('<pre><code class="language-' + longInfo + '">x</code></pre>')
+    expect(backtickHtml).toBe('<p>``<code>' + longInfo + ' </code></p>')
+    expect(validMs).toBeLessThan(200)
+    expect(backtickMs).toBeLessThan(200)
+  })
+})

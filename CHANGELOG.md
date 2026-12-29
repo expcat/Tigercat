@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **修复 Markdown 围栏信息串含特殊字符或参数时误吞后续正文（O378）**　CODE_FENCE_PATTERN 放宽为线性正则，c++、c#、node.js、objective-c 与「js title="demo"」「ts<Tab>foo」等带参数围栏输出 language-首词 的 pre code，闭合围栏不再把后文吞进代码块；信息串含反引号或紧贴 U+2028/U+2029 仍不开围栏。特殊语言 class 以临时占位通过 sanitizeHtml 后回填已转义值，happy-dom 24 组恶意标记 attributes.length 均为 1。新增 8 个 O378 用例，3 组生产变异全部转红；52+270 组正常样本与基点逐字节等价；50,000 字符信息串 <0.5ms（基点混合空白样本 284.8ms）。
+
 - **pnpm lint 覆盖 e2e 与 benchmarks 目录（O377）**　lint 脚本补上 e2e、benchmarks 两目录，scripts/README.md 同步说明；eslint.config.js 零改动。实测 pnpm lint exit 0、基线 0 error / 6 warning；在 e2e 注入未用变量、在 benchmarks 注入 debugger 均使 pnpm lint 变红（no-unused-vars / no-debugger），恢复后 sha256 一致。
 
 - **修复 Vue TableState 测试修改只读 props 字段的 TS2540（O376）**　`tests/vue/TableState.spec.ts` 新增非导出 `MutableTableProps`（去掉顶层 readonly），`makeProps` 返回类型与 `reactive(...)` 断言改用该类型，同一 reactive 代理不变。单文件 tsc 由 7 处 TS2540 降为 0，spec 普通/A11y 各 25/25，3 组变异全部被捕获。生产代码 0 改动。
