@@ -5,7 +5,9 @@ import {
   getChartElementOpacity,
   nextChartSelectedIndex,
   resolveChartActiveIndex,
+  resolveChartIndex,
   shouldTrackChartPointer,
+  tooltipPositionFromEvent,
   type ChartInteractionState
 } from '@expcat/tigercat-core'
 import { createFrameScheduler } from '../utils/frame-scheduler'
@@ -54,6 +56,12 @@ describe('chart-interaction', () => {
     })
   })
 
+  it('resolves controlled index over local', () => {
+    expect(resolveChartIndex(2, 0)).toBe(2)
+    expect(resolveChartIndex(undefined, 0)).toBe(0)
+    expect(resolveChartIndex(null, 0)).toBeNull()
+  })
+
   describe('nextChartSelectedIndex', () => {
     it('toggles the same index off', () => {
       expect(nextChartSelectedIndex(1, 1)).toBeNull()
@@ -67,6 +75,10 @@ describe('chart-interaction', () => {
       expect(shouldTrackChartPointer(true, false)).toBe(true)
       expect(shouldTrackChartPointer(false, false)).toBe(false)
     })
+  })
+
+  it('reads tooltip coordinates from a pointer event', () => {
+    expect(tooltipPositionFromEvent({ clientX: 12, clientY: 8 })).toEqual({ x: 12, y: 8 })
   })
 
   // ==========================================================================

@@ -47,11 +47,6 @@ describe('useChartInteraction (React)', () => {
       expect(result.current.resolvedHoveredIndex).toBe(null)
       expect(result.current.resolvedSelectedIndex).toBe(null)
       expect(result.current.activeIndex).toBe(null)
-    })
-
-    it('should initialize tooltip position', () => {
-      const { result } = renderHook(() => useChartInteraction(createTestOptions()))
-
       expect(result.current.tooltipPosition).toEqual({ x: 0, y: 0 })
     })
   })
@@ -72,20 +67,7 @@ describe('useChartInteraction (React)', () => {
       expect(result.current.resolvedHoveredIndex).toBe(1)
       expect(callbacks.onHoveredIndexChange).toHaveBeenCalledWith(1)
       expect(callbacks.onHover).toHaveBeenCalledWith(1, mockData[1])
-    })
-
-    it('should update tooltip position on mouse enter', () => {
-      const { result } = renderHook(() => useChartInteraction(createTestOptions()))
-
-      act(() => {
-        const mockEvent = new MouseEvent('mouseenter', {
-          clientX: 150,
-          clientY: 250
-        }) as unknown as React.MouseEvent
-        result.current.handleMouseEnter(0, mockEvent)
-      })
-
-      expect(result.current.tooltipPosition).toEqual({ x: 150, y: 250 })
+      expect(result.current.tooltipPosition).toEqual({ x: 100, y: 200 })
     })
 
     it('should batch tooltip position updates on mouse move', () => {
@@ -237,19 +219,6 @@ describe('useChartInteraction (React)', () => {
   })
 
   describe('click selection', () => {
-    it('should update selected index on click', () => {
-      const callbacks = createMockCallbacks()
-      const { result } = renderHook(() => useChartInteraction(createTestOptions(callbacks)))
-
-      act(() => {
-        result.current.handleClick(1)
-      })
-
-      expect(result.current.resolvedSelectedIndex).toBe(1)
-      expect(callbacks.onSelectedIndexChange).toHaveBeenCalledWith(1)
-      expect(callbacks.onClick).toHaveBeenCalledWith(1, mockData[1])
-    })
-
     it('should toggle selection on repeated click', () => {
       const callbacks = createMockCallbacks()
       const { result } = renderHook(() => useChartInteraction(createTestOptions(callbacks)))
@@ -258,6 +227,8 @@ describe('useChartInteraction (React)', () => {
         result.current.handleClick(1)
       })
       expect(result.current.resolvedSelectedIndex).toBe(1)
+      expect(callbacks.onSelectedIndexChange).toHaveBeenCalledWith(1)
+      expect(callbacks.onClick).toHaveBeenCalledWith(1, mockData[1])
 
       act(() => {
         result.current.handleClick(1)
@@ -349,18 +320,6 @@ describe('useChartInteraction (React)', () => {
       expect(result.current.legendHiddenKeys).toEqual([])
     })
 
-    it('should handle legend hover', () => {
-      const callbacks = createMockCallbacks()
-      const { result } = renderHook(() => useChartInteraction(createTestOptions(callbacks)))
-
-      act(() => {
-        result.current.handleLegendHover(1)
-      })
-
-      expect(result.current.resolvedHoveredIndex).toBe(1)
-      expect(callbacks.onHoveredIndexChange).toHaveBeenCalledWith(1)
-    })
-
     it('should handle legend leave', () => {
       const callbacks = createMockCallbacks()
       const { result } = renderHook(() => useChartInteraction(createTestOptions(callbacks)))
@@ -369,6 +328,7 @@ describe('useChartInteraction (React)', () => {
         result.current.handleLegendHover(1)
       })
       expect(result.current.resolvedHoveredIndex).toBe(1)
+      expect(callbacks.onHoveredIndexChange).toHaveBeenCalledWith(1)
 
       act(() => {
         result.current.handleLegendLeave()
