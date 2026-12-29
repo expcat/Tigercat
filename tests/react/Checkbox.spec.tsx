@@ -12,11 +12,7 @@ import { Checkbox } from '@expcat/tigercat-react/Checkbox'
 import { CheckboxGroup } from '@expcat/tigercat-react/CheckboxGroup'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import {
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 const getBox = (container: HTMLElement) =>
   container.querySelector('input[type="checkbox"]') as HTMLInputElement

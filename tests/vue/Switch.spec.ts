@@ -8,12 +8,7 @@ import userEvent from '@testing-library/user-event'
 import { Switch } from '@expcat/tigercat-vue/Switch'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
-import {
-  renderWithProps,
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils'
+import { renderWithProps, expectNoA11yViolationsIsolated } from '../utils'
 
 describe('Switch', () => {
   const getSwitch = (container: HTMLElement) =>

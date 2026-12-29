@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- **退出未发包测试辅助名并清理表单 spec 闲置导入（测试基础设施，O256）（O256）**：删除 `tests/utils/theme-helpers.ts` 的 `setThemeVariables` / `clearThemeVariables` 与 `tests/utils/frame-scheduler.ts` 的 `FrameScheduler` / `InstalledFrameScheduler` 类型别名，同步 `dom-cleanup.ts` 注释，并收窄 12 份 Checkbox / Input / Radio / Slider / Switch / Textarea 双端 spec 的 import。独立实测四个名字仓内 0 处残留、types:check 通过、12 份 spec 用例数与断言不变；两份 Input spec 在基点已先行清理故落仓为 13 文件。生产变异 React Checkbox 的 aria-describedby 被保留的 a11y 断言捕获（1 failed / 85 passed）。共享门禁 coverage 四项阈值、special、a11y、types、lint、size 全过。
+
 - **RadioGroup / CheckboxGroup 补 FormItem label 关联断言（双端测试，O272）（O272）**：在 `tests/react|vue/RadioGroup.spec` 与 `Checkbox.spec` 既有 FormItem 用例里各加 4 条断言：label 无 `for`、label 有 id、组的 `aria-labelledby` 等于 label 的 id，不改源码、不新增文件。独立实测四文件 64 例通过、用例数净增 0；生产变异 `isFormItemGroupControl` 恒 false 时改后 4 failed / 60 passed 而基点 64 passed，`CheckboxGroup` 去掉 `labelId` 回退时改后 1 failed / 63 passed 而基点 30 passed，新增断言是唯一能抓住该回归的用例。共享门禁 coverage、special、a11y、types、lint、size 全过。
 
 - **React W9 T07 纯 Core 调用用例并入 Core spec（测试，O254）（O254）**：删除 React w9-t07 开头 8 次调用全部直接取自 Core 入口的独立用例，把其中与 Core 既有输入不同的 7 条断言并入 Core w9-t07 的 E4/E5/E9/E10/E12/E13/E14 既有行为用例，完全重复的 isStepClickable(true, false, 'error') 复用 Core E11，移除 7 个闲置 Core 导入。Core 保持 14 例、React 15→14，Vue 11 例不变。自选生产变异让 nextAffixNotice(false, true) 返回 null 后 Core E14 失败，并入断言反转各 1 例失败；共享门禁 coverage 四项、composite 分组、types/lint/size 全过。

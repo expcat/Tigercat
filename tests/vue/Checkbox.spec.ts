@@ -10,7 +10,7 @@ import { Checkbox } from '@expcat/tigercat-vue/Checkbox'
 import { CheckboxGroup } from '@expcat/tigercat-vue/CheckboxGroup'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
-import { expectNoA11yViolationsIsolated, setThemeVariables, clearThemeVariables } from '../utils'
+import { expectNoA11yViolationsIsolated } from '../utils'
 
 const getBox = (container: HTMLElement) =>
   container.querySelector('input[type="checkbox"]') as HTMLInputElement

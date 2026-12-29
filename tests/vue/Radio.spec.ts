@@ -11,7 +11,7 @@ import { Radio } from '@expcat/tigercat-vue/Radio'
 import { RadioGroup } from '@expcat/tigercat-vue/RadioGroup'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
-import { expectNoA11yViolationsIsolated, setThemeVariables, clearThemeVariables } from '../utils'
+import { expectNoA11yViolationsIsolated } from '../utils'
 
 const getRadio = (container: HTMLElement) =>
   container.querySelector('input[type="radio"]') as HTMLInputElement

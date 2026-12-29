@@ -9,12 +9,7 @@ import React from 'react'
 import { Switch } from '@expcat/tigercat-react/Switch'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import {
-  expectNoA11yViolations,
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolations, expectNoA11yViolationsIsolated } from '../utils/react'
 
 describe('Switch', () => {
   const getSwitch = (container: HTMLElement) =>

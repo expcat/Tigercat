@@ -9,11 +9,7 @@ import React from 'react'
 import { Slider } from '@expcat/tigercat-react/Slider'
 import { Form } from '@expcat/tigercat-react/Form'
 import { FormItem } from '@expcat/tigercat-react/FormItem'
-import {
-  expectNoA11yViolationsIsolated,
-  setThemeVariables,
-  clearThemeVariables
-} from '../utils/react'
+import { expectNoA11yViolationsIsolated } from '../utils/react'
 
 const getThumb = (container: HTMLElement) =>
   container.querySelector('[role="slider"]') as HTMLElement

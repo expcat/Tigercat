@@ -8,7 +8,7 @@ import { nextTick, ref } from 'vue'
 import { Slider } from '@expcat/tigercat-vue/Slider'
 import { Form } from '@expcat/tigercat-vue/Form'
 import { FormItem } from '@expcat/tigercat-vue/FormItem'
-import { expectNoA11yViolationsIsolated, setThemeVariables, clearThemeVariables } from '../utils'
+import { expectNoA11yViolationsIsolated } from '../utils'
 
 const getThumb = (container: HTMLElement) =>
   container.querySelector('[role="slider"]') as HTMLElement
