@@ -376,13 +376,12 @@ function groupTasksByNodeKey(tasks?: WorkflowTask[]): Map<string, WorkflowTask[]
 }
 
 function renderViewerGraph(
-  nodes: WorkflowViewerNode[],
+  layout: WorkflowViewerLayout,
   labels: Required<TigerLocaleWorkflowTimeline>,
   highlightPath: boolean,
   showRollbackPoint: boolean,
   tasks?: WorkflowTask[]
 ): VNode {
-  const layout = layoutWorkflowViewer(nodes)
   const outgoingEdgeKeys = buildOutgoingEdgeKeys(layout.edges)
   const tasksByNode = groupTasksByNodeKey(tasks)
   return h(
@@ -473,6 +472,7 @@ export const WorkflowViewer = defineComponent({
     const mergedLocale = computed(() => mergeTigerLocale(config.value.locale, props.locale))
     const stepLabels = computed(() => getWorkflowTimelineLabels(mergedLocale.value, props.labels))
     const tree = computed(() => buildWorkflowViewerTree(props.steps, { tasks: props.tasks }))
+    const layout = computed(() => layoutWorkflowViewer(tree.value))
     const rootClasses = computed(() =>
       classNames(workflowViewerRootClasses, props.className, coerceClassValue(attrs.class))
     )
@@ -508,7 +508,7 @@ export const WorkflowViewer = defineComponent({
         [
           renderViewerLegend(legendItems.value, stepLabels.value.legendAriaLabel),
           renderViewerGraph(
-            tree.value,
+            layout.value,
             stepLabels.value,
             props.highlightPath !== false,
             props.showRollbackPoint !== false,

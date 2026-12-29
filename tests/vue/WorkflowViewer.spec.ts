@@ -2,9 +2,24 @@
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { h } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 import { render, screen, within } from '@testing-library/vue'
 import { WorkflowViewer } from '@expcat/tigercat-vue/WorkflowViewer'
+const viewerPerfCounts = vi.hoisted(() => ({ build: 0, layout: 0 }))
+vi.mock('@expcat/tigercat-core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@expcat/tigercat-core')>()
+  return {
+    ...actual,
+    buildWorkflowViewerTree: (...args: Parameters<typeof actual.buildWorkflowViewerTree>) => {
+      viewerPerfCounts.build += 1
+      return actual.buildWorkflowViewerTree(...args)
+    },
+    layoutWorkflowViewer: (...args: Parameters<typeof actual.layoutWorkflowViewer>) => {
+      viewerPerfCounts.layout += 1
+      return actual.layoutWorkflowViewer(...args)
+    }
+  }
+})
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
 import type { WorkflowTask, WorkflowTimelineStep } from '@expcat/tigercat-core'
@@ -218,6 +233,81 @@ describe('WorkflowViewer (Vue)', () => {
     expect(within(firstNode).getByText('MirrorUser')).toBeInTheDocument()
     expect(within(firstNode).queryByText('Actor 0')).not.toBeInTheDocument()
     expect(within(firstNode).queryByText('Actor 1')).not.toBeInTheDocument()
+  })
+
+  it('reuses graph layout on shell class changes and recomputes on tree or reactive step changes', async () => {
+    const reactiveSteps = reactive<WorkflowTimelineStep[]>([
+      { key: 'start', kind: 'start', title: 'Submit', status: 'approved' },
+      {
+        key: 'group',
+        title: 'Group',
+        status: 'active',
+        children: [{ key: 'child-0', title: 'Child 0', status: 'pending' }]
+      }
+    ])
+    const props = reactive({
+      steps: reactiveSteps,
+      tasks: undefined as WorkflowTask[] | undefined,
+      className: 'shell-a'
+    })
+    const { container } = render({
+      render: () =>
+        h(WorkflowViewer, {
+          steps: props.steps,
+          tasks: props.tasks,
+          className: props.className,
+          class: `${props.className}-attr`
+        })
+    })
+
+    viewerPerfCounts.build = 0
+    viewerPerfCounts.layout = 0
+    props.className = 'shell-b'
+    await nextTick()
+    expect(container.firstElementChild).toHaveClass('shell-b', 'shell-b-attr')
+    expect(viewerPerfCounts.build).toBe(0)
+    expect(viewerPerfCounts.layout).toBe(0)
+
+    viewerPerfCounts.build = 0
+    viewerPerfCounts.layout = 0
+    props.tasks = [
+      {
+        id: 't-0',
+        nodeKey: 'child-0',
+        assignee: { name: 'TaskUser' },
+        status: 'approved'
+      }
+    ]
+    await nextTick()
+    expect(viewerPerfCounts.layout).toBe(1)
+    expect(screen.getByText('TaskUser')).toBeInTheDocument()
+
+    viewerPerfCounts.build = 0
+    viewerPerfCounts.layout = 0
+    const groupStep = props.steps[1]
+    groupStep?.children?.push({
+      key: 'child-1',
+      title: 'Child 1',
+      status: 'pending',
+      loopTo: 'start'
+    })
+    await nextTick()
+    expect(viewerPerfCounts.build).toBe(1)
+    expect(viewerPerfCounts.layout).toBe(1)
+    expect(container.querySelector('[data-workflow-node="child-1"]')).toBeTruthy()
+    const loop = container.querySelector('[data-workflow-edge="loop"]')
+    expect(loop).toHaveAttribute('data-workflow-loop-from', 'child-1')
+    expect(loop).toHaveAttribute('data-workflow-loop-to', 'start')
+
+    viewerPerfCounts.layout = 0
+    const inserted = groupStep?.children?.find((step) => step.key === 'child-1')
+    if (inserted) inserted.loopTo = 'child-0'
+    await nextTick()
+    expect(viewerPerfCounts.layout).toBe(1)
+    expect(container.querySelector('[data-workflow-edge="loop"]')).toHaveAttribute(
+      'data-workflow-loop-to',
+      'child-0'
+    )
   })
 
   it('renders per-actor task rows, add-sign tags, return-to, and off-path branch labels', () => {
