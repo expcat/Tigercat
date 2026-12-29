@@ -18,7 +18,6 @@
 | O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配   | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。  |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例     | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。 |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减 | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。  |
-| O244 | W3   | 双端 | Viewer 渲染每张人员卡片时过滤整张任务表           | C32-F04 | 人员卡片按节点键取任务，不逐卡扫描全表。                |
 | O245 | W3   | 双端 | Vue Viewer 只改容器类名时也重算全图布局           | C32-F05 | Vue 仅换外壳 class 不重算几何；实际数据/尺寸仍更新。    |
 | O247 | W3   | 双端 | Timeline 每次重建条目时复制同一棵步骤树四次       | C33-F01 | 投影对同一步骤树规范化一次，公开函数返回值仍彼此隔离。  |
 | O248 | W3   | 双端 | Timeline 内建动作条把已排序的动作再排一次         | C33-F02 | 内建路径仅排序一次，独立 ActionBar 仍可接受乱序输入。   |
@@ -71,14 +70,6 @@
 - **收益（估算依据）**　可少 3 条用例及 2 次独立通知挂载。B00 默认模式三条用例耗时 0.143、1.765、1.018 ms，共约 2.93 ms 原始执行时间。
 - **消费方与回归**　保留 Vue 受控草稿和双端交互、React/Vue Timeline 的 `expectNoA11yViolations`、ActivityFeed／ChatWindow／CommentThread／NotificationCenter 的 `expectNoA11yViolationsIsolated` 及独立 `pnpm test:a11y`。保留 ChatWindow 虚拟阈值与生成文档的一致性断言。Core、类型、SSR、两端角色和 E2E 用例按各自行为留存。
 - **本地验证**　`TIGER_A11Y=1 pnpm exec vitest run tests/{react/NotificationCenter.spec.tsx,vue/NotificationCenter.spec.ts,vue/ChatWindow.spec.ts}`、`pnpm test:coverage:report`、`pnpm test:a11y`。
-
-### O244 Viewer 渲染每张人员卡片时过滤整张任务表
-
-- **现状**　卡片的 `getWorkflowStepActorsPresentation` 先走 `tasksForStep`。会签进度再经 `workflowActorProgress` 调 `taskProgressForNode`。Chromium 用 200 或 1,000 个 pending 会签节点与等量 task，挂载、仅更新类名、只替换最后一项为 approved 三种触发，两端分别稳定在 80,000 或 2,000,000 次读取。 定位于 `packages/core/src/utils/workflow-timeline-utils.ts:440`、`packages/core/src/utils/workflow-timeline-utils.ts:296`、`packages/react/src/components/WorkflowViewer.tsx:86`。
-- **实施**　在 Viewer 的每次图渲染中按 `nodeKey` 分组，按原顺序把该卡片的桶交给既有人员展示函数。完整任务表仍传给树和图例推导退回目标。浏览器试作的两档读取为 600 与 3,000，包含一次分组和两次卡片内匹配。单张末卡随任务变动显示 `1/1 signed` 和 Approved。
-- **收益（实测依据）**　1,000 节点且每节点一个会签任务时，双端渲染各读取 2,000,000 次 `task.nodeKey`，单节点任务变动会触发同样的总量。
-- **消费方与回归**　保留实例任务命中优先、未命中降级到 `step.tasks` 再到 actors、canceled 分母、加签、顺签当前人、显式和活动退回标签、卡片内行顺序。Viewer 的两端 Demo 继续消费完整任务表，Core 和 Timeline 的共享 helper 契约沿用现状。 `packages/core/src/utils/workflow-timeline-utils.ts:398` · `packages/core/src/utils/workflow-timeline-utils.ts:642` · `tests/react/WorkflowViewer.spec.tsx:165`
-- **本地验证**　`pnpm exec vitest run tests/react/WorkflowViewer.spec.tsx tests/vue/WorkflowViewer.spec.ts tests/core/workflow-timeline-utils.spec.ts`。
 
 ### O245 Vue Viewer 只改容器类名时也重算全图布局
 

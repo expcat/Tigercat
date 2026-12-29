@@ -354,6 +354,18 @@ function buildOutgoingEdgeKeys(edges: readonly WorkflowViewerLayoutEdge[]): Set<
   return keys
 }
 
+function groupTasksByNodeKey(tasks?: WorkflowTask[]): Map<string, WorkflowTask[]> | undefined {
+  if (!tasks) return undefined
+  const groups = new Map<string, WorkflowTask[]>()
+  for (const task of tasks) {
+    const nodeKey = task.nodeKey
+    const bucket = groups.get(nodeKey)
+    if (bucket) bucket.push(task)
+    else groups.set(nodeKey, [task])
+  }
+  return groups
+}
+
 function ViewerGraph({
   nodes,
   labels,
@@ -369,6 +381,7 @@ function ViewerGraph({
 }) {
   const layout = useMemo(() => layoutWorkflowViewer(nodes), [nodes])
   const outgoingEdgeKeys = buildOutgoingEdgeKeys(layout.edges)
+  const tasksByNode = groupTasksByNodeKey(tasks)
   return (
     <div
       className={workflowViewerGraphClasses}
@@ -410,7 +423,7 @@ function ViewerGraph({
             labels={labels}
             highlightPath={highlightPath}
             showRollbackPoint={showRollbackPoint}
-            tasks={tasks}
+            tasks={tasksByNode?.get(placement.key)}
           />
         </div>
       ))}

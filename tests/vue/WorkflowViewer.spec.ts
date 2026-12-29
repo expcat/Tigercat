@@ -7,7 +7,7 @@ import { render, screen, within } from '@testing-library/vue'
 import { WorkflowViewer } from '@expcat/tigercat-vue/WorkflowViewer'
 import { ConfigProvider } from '@expcat/tigercat-vue/ConfigProvider'
 import { zhCN } from '@expcat/tigercat-core/locales/zh-CN'
-import type { WorkflowTimelineStep } from '@expcat/tigercat-core'
+import type { WorkflowTask, WorkflowTimelineStep } from '@expcat/tigercat-core'
 import { expectNoA11yViolations } from '../utils'
 
 const treeSteps: WorkflowTimelineStep[] = [
@@ -151,6 +151,73 @@ describe('WorkflowViewer (Vue)', () => {
     render(WorkflowViewer, { props: { steps: treeSteps, showRollbackPoint: false } })
     expect(screen.queryByText('Rollback point')).not.toBeInTheDocument()
     expect(screen.getByText('Prior reject')).toBeInTheDocument()
+  })
+
+  it('groups instance tasks once per render instead of scanning all tasks per card', async () => {
+    let reads = 0
+    const makeTrackedTask = (
+      index: number,
+      status: WorkflowTask['status'],
+      origin?: WorkflowTask['origin']
+    ): WorkflowTask => {
+      const nodeKey = `node-${index}`
+      const task: WorkflowTask = {
+        id: `task-${index}`,
+        get nodeKey() {
+          reads += 1
+          return nodeKey
+        },
+        assignee: { id: `actor-${index}`, name: `Actor ${index}` },
+        status
+      }
+      if (origin) task.origin = origin
+      return task
+    }
+    const fallbackTask: WorkflowTask = {
+      id: 'mirror-0',
+      nodeKey: 'node-0',
+      assignee: { name: 'MirrorUser' },
+      status: 'approved'
+    }
+    const steps: WorkflowTimelineStep[] = Array.from({ length: 50 }, (_, index) => ({
+      key: `node-${index}`,
+      title: `Node ${index}`,
+      status: index === 49 ? 'active' : 'pending',
+      signMode: 'countersign',
+      ...(index === 0 ? { tasks: [fallbackTask] } : {})
+    }))
+    const tasks = steps.map((_, index) => makeTrackedTask(index, 'pending'))
+    const { container, rerender } = render(WorkflowViewer, { props: { steps, tasks } })
+
+    expect(reads).toBeLessThanOrEqual(tasks.length * 12)
+    expect(
+      within(container.querySelector('[data-workflow-node="node-0"]') as HTMLElement).getByText(
+        '0/1 signed'
+      )
+    ).toBeInTheDocument()
+
+    reads = 0
+    const updatedTasks = [...tasks.slice(0, -1), makeTrackedTask(49, 'approved', 'return')]
+    await rerender({
+      steps,
+      tasks: updatedTasks
+    })
+    const lastNode = container.querySelector('[data-workflow-node="node-49"]') as HTMLElement
+    expect(reads).toBeLessThanOrEqual(tasks.length * 12)
+    expect(within(lastNode).getByText('1/1 signed')).toBeInTheDocument()
+    expect(within(lastNode).getByText('Approved')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Path legend' })).toHaveTextContent('Returned here')
+
+    // Instance bucket empty for node-0: falls back to step.tasks (and never pulls node-1 tasks).
+    reads = 0
+    await rerender({
+      steps,
+      tasks: updatedTasks.filter((task) => task.id !== 'task-0')
+    })
+    const firstNode = container.querySelector('[data-workflow-node="node-0"]') as HTMLElement
+    expect(within(firstNode).getByText('MirrorUser')).toBeInTheDocument()
+    expect(within(firstNode).queryByText('Actor 0')).not.toBeInTheDocument()
+    expect(within(firstNode).queryByText('Actor 1')).not.toBeInTheDocument()
   })
 
   it('renders per-actor task rows, add-sign tags, return-to, and off-path branch labels', () => {

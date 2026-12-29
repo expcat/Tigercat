@@ -363,6 +363,18 @@ function buildOutgoingEdgeKeys(edges: readonly WorkflowViewerLayoutEdge[]): Set<
   return keys
 }
 
+function groupTasksByNodeKey(tasks?: WorkflowTask[]): Map<string, WorkflowTask[]> | undefined {
+  if (!tasks) return undefined
+  const groups = new Map<string, WorkflowTask[]>()
+  for (const task of tasks) {
+    const nodeKey = task.nodeKey
+    const bucket = groups.get(nodeKey)
+    if (bucket) bucket.push(task)
+    else groups.set(nodeKey, [task])
+  }
+  return groups
+}
+
 function renderViewerGraph(
   nodes: WorkflowViewerNode[],
   labels: Required<TigerLocaleWorkflowTimeline>,
@@ -372,6 +384,7 @@ function renderViewerGraph(
 ): VNode {
   const layout = layoutWorkflowViewer(nodes)
   const outgoingEdgeKeys = buildOutgoingEdgeKeys(layout.edges)
+  const tasksByNode = groupTasksByNodeKey(tasks)
   return h(
     'div',
     {
@@ -404,7 +417,13 @@ function renderViewerGraph(
             placement.forkChild
               ? h('div', { class: workflowViewerForkDropClasses, 'aria-hidden': 'true' })
               : null,
-            renderViewerCard(placement.node, labels, highlightPath, showRollbackPoint, tasks)
+            renderViewerCard(
+              placement.node,
+              labels,
+              highlightPath,
+              showRollbackPoint,
+              tasksByNode?.get(placement.key)
+            )
           ]
         )
       )
