@@ -46,7 +46,7 @@ const approvePermissions: Record<string, FieldPermission> = {
 }
 
 describe('applyWorkflowFieldPermissions', () => {
-  it('initiate keeps unmapped fields editable and applies the map', () => {
+  it('initiate applies readonly, hidden, and editable entries from the map', () => {
     const derived = applyWorkflowFieldPermissions(schema, approvePermissions, 'initiate')
     const fields = flattenSchemaFormFields(derived)
     expect(fields.map((field) => field.name)).toEqual(['reason', 'budget.code'])
@@ -59,13 +59,16 @@ describe('applyWorkflowFieldPermissions', () => {
     ])
   })
 
-  it('approve defaults unmapped visible fields to readonly', () => {
+  it('approve defaults unmapped visible fields to readonly without mutating the source', () => {
+    const copy = structuredClone(schema)
     const derived = applyWorkflowFieldPermissions(schema, { amount: 'hidden' }, 'approve')
     const fields = flattenSchemaFormFields(derived)
     expect(fields.map((field) => field.name)).toEqual(['reason', 'budget.code'])
     expect(fields.every((field) => field.disabled)).toBe(true)
     expect(collectSchemaFormRules(derived)?.amount).toBeUndefined()
     expect(collectSchemaFormRules(derived)?.reason).toBeUndefined()
+    applyWorkflowFieldPermissions(schema, approvePermissions, 'approve')
+    expect(schema).toEqual(copy)
   })
 
   it('readonly mode forces editable permissions down to readonly and keeps hidden hidden', () => {
@@ -77,13 +80,6 @@ describe('applyWorkflowFieldPermissions', () => {
     const fields = flattenSchemaFormFields(derived)
     expect(fields.map((field) => field.name)).toEqual(['reason', 'budget.code'])
     expect(fields.find((field) => field.name === 'reason')?.disabled).toBe(true)
-    expect(fields.find((field) => field.name === 'amount')).toBeUndefined()
-  })
-
-  it('does not mutate the source schema', () => {
-    const copy = structuredClone(schema)
-    applyWorkflowFieldPermissions(schema, approvePermissions, 'approve')
-    expect(schema).toEqual(copy)
   })
 
   it('prunes groups that only contain hidden fields', () => {
@@ -98,11 +94,10 @@ describe('applyWorkflowFieldPermissions', () => {
 
   it('keeps schema-hidden fields hidden when they are unmapped', () => {
     const derived = applyWorkflowFieldPermissions(schema, undefined, 'initiate')
-    expect(flattenSchemaFormFields(derived).map((field) => field.name)).toEqual([
-      'reason',
-      'amount',
-      'budget.code'
-    ])
+    const fields = flattenSchemaFormFields(derived)
+    expect(fields.map((field) => field.name)).toEqual(['reason', 'amount', 'budget.code'])
+    expect(fields.find((field) => field.name === 'reason')?.disabled).toBe(false)
+    expect(fields.find((field) => field.name === 'amount')?.disabled).toBe(false)
     expect(derived.groups?.[0]?.fields?.find((field) => field.name === 'secretNote')?.hidden).toBe(
       true
     )

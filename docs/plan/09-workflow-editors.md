@@ -14,7 +14,6 @@
 
 | 编号 | 波次 | 端   | 任务                                              | 来源    | 可观察验收                                              |
 | ---- | ---- | ---- | ------------------------------------------------- | ------- | ------------------------------------------------------- |
-| O055 | W5   | 测试 | 两份 Core spec 各有重复的退回场景构造与权限派生   | K09-F02 | 复用已有退回场景，保留权限结果及工作流状态断言。        |
 | O229 | W3   | 双端 | Markdown 和富文本分别实现相同的转义与快捷键匹配   | C29-F05 | 实体转义和热键匹配共用规则，现有公开名及清洗行为一致。  |
 | O230 | W5   | 测试 | 复制与 Vue 富文本输入存在可合并的重复挂载用例     | C29-F06 | 少三次重复挂载并合并 Vue 输入断言，保留失败和事件顺序。 |
 | O240 | W5   | 测试 | Vue ChatWindow 的源码断言与两端通知空态挂载可缩减 | C31-F05 | 移除源码字符串断言与两个空态独立挂载，保留草稿和文案。  |
@@ -25,21 +24,6 @@
 ## 实施与验证
 
 以下命令留给实施时在本地执行。体积、耗时与覆盖率分别用同一输入和配置复测。
-
-### O055 两份 Core spec 各有重复的退回场景构造与权限派生
-
-- **现状**　两个 `chain` 均构造 start/a/b/c，c 的 pending 用了显式值和 `task` helper 的同值默认。两个 `countersign` 均构造三名任务。 定位于 `tests/core/workflow-runtime.spec.ts:501`、`tests/core/workflow-runtime.spec.ts:765`、`tests/core/workflow-runtime.spec.ts:246`、`tests/core/workflow-runtime.spec.ts:387`。
-- **实施**　上移两个共享 fixture，合并一条 direct 及一条纯度用例。清掉 reject spec 用第二次 `linear()` 创建的新对象做身份比较的空断言。成功动作返回新对象及原始数据隔离由现有 comment 用例验证。两文件无固定等待，时间戳是数据输入。估计减 2 个用例，12.516 ms 的原窗口总和主要用于确定此项优先级。 `tests/core/workflow-runtime.spec.ts:169` · `tests/core/workflow-runtime.spec.ts:624`
-- **收益（估算依据）**　两个 spec 可由 61 例缩至 59 例，估计净少约 40–55 行，口径独立于 O054 和 D001。B00 的 49/12 例窗口分别为 9.236/3.280 ms，定向复跑为 9.152/3.256 ms。两组是各自模式的文件窗口，合并后的耗时与覆盖率待验证。 `BASELINE.md:4548`
-- **消费方与回归**　Core 保留旧节点级状态、任务级会签/或签/依次审批、direct 与 resequence、嵌套路径、只读/隐藏及不可变语义。Vue/React 的 Timeline 动作 payload、Dialog/键盘、详情 slots/children、axe 与 Viewer 的浏览器 overflow 焦点仍由相应层验收。 `tests/react/WorkflowTimeline.spec.tsx:443` · `tests/vue/WorkflowTimeline.spec.ts:410` · `e2e/interaction.spec.ts:85`
-- **本地验证**　`pnpm test:coverage:report`。
-
-| 可观察行为                                        | 对照                                                                                                                                                          | 收口后保留的验证                                                                                                                                                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 三人会签未完保持 active，加签只阻挡操作者并可恢复 | `tests/core/workflow-runtime.spec.ts:246` 与 `tests/core/workflow-runtime.spec.ts:387`                                                                        | 共用 fixture，保留 starter/首尾角色差异或在原用例显式补上。会签进度、前/后加签、blocked 及任务 origin 的断言各自保留。                                                                                         |
-| 直接退回暂停 c、跳过 b 并恢复 c                   | `tests/core/workflow-runtime.spec.ts:501` 与 `tests/core/workflow-runtime.spec.ts:765`，用例在 550、782 行                                                    | 合并 fixture 与 direct 用例。保留中间 b 的节点和任务状态、c 被暂停时拒绝显式动作、候选仅 start、`resumeToNodeKey` 设置/清除。目标审批保留一种 task 选择，另有现有用例覆盖显式和隐式选择。保留独立 resequence。 |
-| 权限派生兼顾可见、校验与不改输入                  | `tests/core/workflow-field-permissions.spec.ts:62`、 `tests/core/workflow-field-permissions.spec.ts:71` 与 `tests/core/workflow-field-permissions.spec.ts:83` | 原对象深等断言放进已有 approve 派生。readonly 用例保留可见名称和禁止编辑断言，去掉对 amount 缺席的重复查找。保留隐藏和禁用字段的校验断言。                                                                     |
-| 输入缺少映射的发起字段可编辑                      | `tests/core/workflow-field-permissions.spec.ts:49` 与 `tests/core/workflow-field-permissions.spec.ts:99`                                                      | 第一条标题声称验证 unmapped，但三个可见字段均有映射。只校正标题，或把未映射字段可编辑断言放到现有无映射样本。                                                                                                  |
 
 ### O229 Markdown 和富文本分别实现相同的转义与快捷键匹配
 

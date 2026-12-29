@@ -68,6 +68,45 @@ function tasksOf(inst: WorkflowInstance, nodeKey: string): WorkflowTask[] {
   return (inst.tasks ?? []).filter((item) => item.nodeKey === nodeKey)
 }
 
+const countersign = (): WorkflowInstance =>
+  instance({
+    cursor: { nodeKey: 'cs' },
+    starter: ada,
+    steps: [
+      { key: 'start', kind: 'start', status: 'approved', actor: ada },
+      {
+        key: 'cs',
+        kind: 'approve',
+        status: 'active',
+        signMode: 'countersign',
+        actors: [lin, chen, wu]
+      },
+      { key: 'end', kind: 'approve', status: 'pending', actor: ada }
+    ],
+    tasks: [
+      task({ id: 't-lin', nodeKey: 'cs', assignee: lin }),
+      task({ id: 't-chen', nodeKey: 'cs', assignee: chen }),
+      task({ id: 't-wu', nodeKey: 'cs', assignee: wu })
+    ]
+  })
+
+const chain = (): WorkflowInstance =>
+  instance({
+    cursor: { nodeKey: 'c' },
+    starter: ada,
+    steps: [
+      { key: 'start', kind: 'start', status: 'approved', actor: ada },
+      { key: 'a', kind: 'approve', status: 'approved', actors: [lin] },
+      { key: 'b', kind: 'approve', status: 'approved', actors: [chen] },
+      { key: 'c', kind: 'approve', status: 'active', actors: [wu] }
+    ],
+    tasks: [
+      task({ id: 't-lin', nodeKey: 'a', assignee: lin, status: 'approved' }),
+      task({ id: 't-chen', nodeKey: 'b', assignee: chen, status: 'approved' }),
+      task({ id: 't-wu', nodeKey: 'c', assignee: wu })
+    ]
+  })
+
 describe('assertWorkflowActionComment', () => {
   it('passes when not required and blocks empty when required', () => {
     expect(assertWorkflowActionComment(undefined, false)).toBe(true)
@@ -284,11 +323,13 @@ describe('reduceWorkflowAction — no tasks (2.4.2 node-level)', () => {
   })
 
   it('reject terminates the instance', () => {
-    const next = act(linear(), 'reject', { actorId: 'lin', comment: 'no' })
+    const src = linear()
+    const next = act(src, 'reject', { actorId: 'lin', comment: 'no' })
     expect(next.status).toBe('rejected')
     expect(nodeOf(next, 'mgr')?.status).toBe('rejected')
     expect(nodeOf(next, 'fin')?.status).toBe('pending')
-    expect(next).not.toBe(linear())
+    expect(src.status).toBe('active')
+    expect(nodeOf(src, 'mgr')?.status).toBe('active')
   })
 
   it('transfer swaps the actor and does not advance', () => {
@@ -366,28 +407,6 @@ describe('reduceWorkflowAction — no tasks (2.4.2 node-level)', () => {
 })
 
 describe('reduceWorkflowAction — countersign 2/3', () => {
-  const countersign = (): WorkflowInstance =>
-    instance({
-      cursor: { nodeKey: 'cs' },
-      starter: ada,
-      steps: [
-        { key: 'start', kind: 'start', status: 'approved', actor: ada },
-        {
-          key: 'cs',
-          kind: 'approve',
-          status: 'active',
-          signMode: 'countersign',
-          actors: [lin, chen, wu]
-        },
-        { key: 'end', kind: 'approve', status: 'pending', actor: ada }
-      ],
-      tasks: [
-        task({ id: 't-lin', nodeKey: 'cs', assignee: lin }),
-        task({ id: 't-chen', nodeKey: 'cs', assignee: chen }),
-        task({ id: 't-wu', nodeKey: 'cs', assignee: wu })
-      ]
-    })
-
   it('keeps the node open at 2/3 and completes on the third approve', () => {
     const src = countersign()
     expect(workflowActorProgress(nodeOf(src, 'cs'), src.tasks)).toEqual({ approved: 0, total: 3 })
@@ -507,27 +526,6 @@ describe('reduceWorkflowAction — transfer / comment / cancel with tasks', () =
 })
 
 describe('reduceWorkflowAction — addsign insert', () => {
-  const countersign = (): WorkflowInstance =>
-    instance({
-      cursor: { nodeKey: 'cs' },
-      steps: [
-        { key: 'start', kind: 'start', status: 'approved' },
-        {
-          key: 'cs',
-          kind: 'approve',
-          status: 'active',
-          signMode: 'countersign',
-          actors: [lin, chen, wu]
-        },
-        { key: 'end', kind: 'approve', status: 'pending' }
-      ],
-      tasks: [
-        task({ id: 't-lin', nodeKey: 'cs', assignee: lin }),
-        task({ id: 't-chen', nodeKey: 'cs', assignee: chen }),
-        task({ id: 't-wu', nodeKey: 'cs', assignee: wu })
-      ]
-    })
-
   it('before-addsign blocks only the operator and restores that task', () => {
     const added = act(countersign(), 'addsign', {
       actorId: 'lin',
@@ -540,6 +538,7 @@ describe('reduceWorkflowAction — addsign insert', () => {
     expect(tasksOf(added, 'cs').find((item) => item.id === 't-lin')?.status).toBe('blocked')
     expect(tasksOf(added, 'cs').find((item) => item.id === 't-chen')?.status).toBe('pending')
     expect(tasksOf(added, 'n-star')[0]?.assignee.id).toBe('expert')
+    expect(tasksOf(added, 'n-star')[0]?.origin).toBe('addsign')
     expect(nodeOf(added, 'n-star')?.origin).toMatchObject({
       type: 'addsign',
       position: 'before',
@@ -621,23 +620,6 @@ describe('reduceWorkflowAction — addsign insert', () => {
 })
 
 describe('reduceWorkflowAction — return path', () => {
-  const chain = (): WorkflowInstance =>
-    instance({
-      cursor: { nodeKey: 'c' },
-      starter: ada,
-      steps: [
-        { key: 'start', kind: 'start', status: 'approved', actor: ada },
-        { key: 'a', kind: 'approve', status: 'approved', actors: [lin] },
-        { key: 'b', kind: 'approve', status: 'approved', actors: [chen] },
-        { key: 'c', kind: 'approve', status: 'active', actors: [wu] }
-      ],
-      tasks: [
-        task({ id: 't-lin', nodeKey: 'a', assignee: lin, status: 'approved' }),
-        task({ id: 't-chen', nodeKey: 'b', assignee: chen, status: 'approved' }),
-        task({ id: 't-wu', nodeKey: 'c', assignee: wu, status: 'pending' })
-      ]
-    })
-
   it('lists start plus approved approve nodes as return candidates', () => {
     const keys = getWorkflowReturnCandidates(chain()).map((step) => step.key)
     expect(keys).toEqual(['start', 'a', 'b'])
@@ -710,26 +692,6 @@ describe('reduceWorkflowAction — return path', () => {
     expect(afterA.cursor).toEqual({ nodeKey: 'b' })
     const afterB = act(afterA, 'approve', { actorId: 'chen', nodeKey: 'b' })
     expect(afterB.cursor).toEqual({ nodeKey: 'c' })
-  })
-
-  it('direct return skips intermediates and jumps back to the returner', () => {
-    const next = act(chain(), 'return', {
-      actorId: 'wu',
-      taskId: 't-wu',
-      targetNodeKey: 'a',
-      resume: 'direct',
-      comment: 'back'
-    })
-    expect(next.cursor).toEqual({ nodeKey: 'a' })
-    expect(next.resumeToNodeKey).toBe('c')
-    expect(nodeOf(next, 'b')?.status).toBe('approved')
-    expect(tasksOf(next, 'b')[0]?.status).toBe('approved')
-    expect(tasksOf(next, 'c')[0]?.status).toBe('pending')
-
-    const afterA = act(next, 'approve', { actorId: 'lin', nodeKey: 'a' })
-    expect(afterA.cursor).toEqual({ nodeKey: 'c' })
-    expect(nodeOf(afterA, 'b')?.status).toBe('approved')
-    expect(afterA.resumeToNodeKey).toBeUndefined()
   })
 
   it('request_changes is return to start with direct resume', () => {
@@ -927,24 +889,7 @@ describe('reduceWorkflowAction — auto advance (R14)', () => {
 })
 
 describe('reduceWorkflowAction — return lifecycle (R14)', () => {
-  const chain = (): WorkflowInstance =>
-    instance({
-      cursor: { nodeKey: 'c' },
-      starter: ada,
-      steps: [
-        { key: 'start', kind: 'start', status: 'approved', actor: ada },
-        { key: 'a', kind: 'approve', status: 'approved', actors: [lin] },
-        { key: 'b', kind: 'approve', status: 'approved', actors: [chen] },
-        { key: 'c', kind: 'approve', status: 'active', actors: [wu] }
-      ],
-      tasks: [
-        task({ id: 't-lin', nodeKey: 'a', assignee: lin, status: 'approved' }),
-        task({ id: 't-chen', nodeKey: 'b', assignee: chen, status: 'approved' }),
-        task({ id: 't-wu', nodeKey: 'c', assignee: wu })
-      ]
-    })
-
-  it('suspends the direct returner and resumes it after the target', () => {
+  it('direct return skips b, suspends c, and resumes c after approving a target task', () => {
     const returned = act(chain(), 'return', {
       actorId: 'wu',
       taskId: 't-wu',
@@ -953,14 +898,21 @@ describe('reduceWorkflowAction — return lifecycle (R14)', () => {
       comment: 'back'
     })
     expect(returned.cursor).toEqual({ nodeKey: 'a' })
+    expect(returned.resumeToNodeKey).toBe('c')
+    expect(nodeOf(returned, 'a')?.status).toBe('active')
+    expect(nodeOf(returned, 'b')?.status).toBe('approved')
+    expect(tasksOf(returned, 'b')[0]?.status).toBe('approved')
     expect(nodeOf(returned, 'c')?.status).toBe('pending')
+    expect(tasksOf(returned, 'c')[0]?.status).toBe('pending')
     // Candidates share the reducer predicate: only nodes before the current one.
     expect(getWorkflowReturnCandidates(returned).map((step) => step.key)).toEqual(['start'])
     // Explicit actions on the suspended returner are refused.
     expect(act(returned, 'approve', { actorId: 'wu', nodeKey: 'c', taskId: 't-wu' })).toBe(returned)
     const resumed = act(returned, 'approve', { actorId: 'lin', nodeKey: 'a', taskId: 't-lin' })
     expect(resumed.cursor).toEqual({ nodeKey: 'c' })
+    expect(nodeOf(resumed, 'b')?.status).toBe('approved')
     expect(nodeOf(resumed, 'c')?.status).toBe('active')
+    expect(resumed.resumeToNodeKey).toBeUndefined()
   })
 
   it('re-reviewed temp follows the current resume instead of restoring a decided origin', () => {
