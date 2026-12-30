@@ -50,12 +50,14 @@ pnpm setup
 
 只覆盖具有独立回归价值的渲染、状态、事件和无障碍行为；浏览器测试使用功能断言，不新增图片对比基线。
 
-## 手动发布
+## 发布
 
-推送标签不会触发发布。先确认版本标签指向默认分支历史中的提交，再从 GitHub Actions 的默认分支手动运行所需工作流。在 `tag` 中输入完整标签（如 `v3.0.3` 或 `v3.1.0-rc.1`）。
+推送 `v*` 标签触发发布。标签必须指向默认分支历史中的提交，五个包的 `package.json` 版本必须与标签一致（如 `v3.0.3` 或 `v3.1.0-preview.1`），否则工作流拒绝发布。
 
-- [Publish Packages](.github/workflows/publish-on-tag.yml) 发布五个 npm 包。五包版本必须与标签一致，预发布版使用 `next`。
-- [Deploy GitHub Pages](.github/workflows/deploy.yml) 单独部署该标签的演示站点。
+- [Publish Packages](.github/workflows/publish-on-tag.yml) 发布五个 npm 包。预发布版使用 `next`，不会接管 `latest`。
+- [Deploy GitHub Pages](.github/workflows/deploy.yml) 同时部署该标签的演示站点。
+
+切版本的步骤见 [.changeset/README.md](.changeset/README.md)。
 
 ## PR 要求
 

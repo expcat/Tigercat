@@ -1,12 +1,9 @@
 name: Deploy GitHub Pages
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing release tag (vX.Y.Z or vX.Y.Z-prerelease)
-        required: true
-        type: string
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -24,12 +21,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ github.ref }}
           fetch-depth: 0
 
       - name: Verify tag
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ github.ref_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
@@ -38,7 +35,7 @@ jobs:
             exit 1
           fi
           git fetch origin "$DEFAULT_BRANCH"
-          if ! git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"; then
+          if ! git merge-base --is-ancestor "$TAG" "origin/$DEFAULT_BRANCH"; then
             echo "Tag is not on the default branch" >&2
             exit 1
           fi
