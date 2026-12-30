@@ -84,16 +84,22 @@ export function useCartesianSeriesPoints<T>({
     setTooltipPosition({ x: event.clientX, y: event.clientY })
   }, [])
 
-  const handlePointMouseLeave = useCallback(
-    (event?: React.MouseEvent | React.FocusEvent) => {
-      if (event && chartPointerRemainsInside(event.currentTarget, event.relatedTarget)) return
-      plotScan.cancel()
-      setHoveredPointInfo(null)
-      if (hoverable) {
-        onPointHover?.(null, null, null)
-      }
+  // The plot group owns pointer exit, including moves to an axis in the same SVG.
+  // Only focus changes between points should keep the current tooltip alive.
+  const handlePlotMouseLeave = useCallback(() => {
+    plotScan.cancel()
+    setHoveredPointInfo(null)
+    if (hoverable) {
+      onPointHover?.(null, null, null)
+    }
+  }, [hoverable, onPointHover, plotScan])
+
+  const handlePointBlur = useCallback(
+    (event: React.FocusEvent) => {
+      if (!chartPointerRemainsInside(event.currentTarget, event.relatedTarget))
+        handlePlotMouseLeave()
     },
-    [hoverable, onPointHover, plotScan]
+    [handlePlotMouseLeave]
   )
 
   const showPointTooltipFromElement = useCallback(
@@ -152,13 +158,13 @@ export function useCartesianSeriesPoints<T>({
         event.stopPropagation()
         onPointActivate(seriesIndex, pointIndex)
       } else if (event.key === 'Escape' && trackHover) {
-        handlePointMouseLeave()
+        handlePlotMouseLeave()
       }
     },
     [
       getFlatPoints,
       getSeriesKeys,
-      handlePointMouseLeave,
+      handlePlotMouseLeave,
       onPointActivate,
       trackHover,
       isSeriesHidden
@@ -171,7 +177,8 @@ export function useCartesianSeriesPoints<T>({
     tooltipPosition,
     handlePointMouseEnter,
     handlePointMouseMove,
-    handlePointMouseLeave,
+    handlePlotMouseLeave,
+    handlePointBlur,
     showPointTooltipFromElement,
     handlePlotMouseMove,
     handlePointKeydown

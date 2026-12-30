@@ -87,13 +87,18 @@ export function useCartesianSeriesPoints<T>(options: UseCartesianSeriesPointsOpt
     tooltipPosition.value = { x: event.clientX, y: event.clientY }
   }
 
-  const handlePointMouseLeave = (event?: MouseEvent) => {
-    if (event && chartPointerRemainsInside(event.currentTarget, event.relatedTarget)) return
+  // The plot group owns pointer exit, including moves to an axis in the same SVG.
+  // Only focus changes between points should keep the current tooltip alive.
+  const handlePlotMouseLeave = () => {
     plotScan.cancel()
     hoveredPointInfo.value = null
     if (toValue(options.hoverable)) {
       options.onPointHover?.(null, null, null)
     }
+  }
+
+  const handlePointBlur = (event: FocusEvent) => {
+    if (!chartPointerRemainsInside(event.currentTarget, event.relatedTarget)) handlePlotMouseLeave()
   }
 
   const showPointTooltipFromElement = (el: SVGElement, seriesIndex: number, pointIndex: number) => {
@@ -149,7 +154,7 @@ export function useCartesianSeriesPoints<T>(options: UseCartesianSeriesPointsOpt
       event.stopPropagation()
       options.onPointActivate(seriesIndex, pointIndex)
     } else if (event.key === 'Escape' && trackHover()) {
-      handlePointMouseLeave()
+      handlePlotMouseLeave()
     }
   }
 
@@ -162,7 +167,8 @@ export function useCartesianSeriesPoints<T>(options: UseCartesianSeriesPointsOpt
     tooltipPosition,
     handlePointMouseEnter,
     handlePointMouseMove,
-    handlePointMouseLeave,
+    handlePlotMouseLeave,
+    handlePointBlur,
     showPointTooltipFromElement,
     handlePlotMouseMove,
     handlePointKeydown

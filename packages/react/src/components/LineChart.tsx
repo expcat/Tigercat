@@ -331,7 +331,8 @@ export const LineChart: React.FC<LineChartProps> = ({
     tooltipPosition,
     handlePointMouseEnter,
     handlePointMouseMove,
-    handlePointMouseLeave,
+    handlePlotMouseLeave,
+    handlePointBlur,
     showPointTooltipFromElement,
     handlePlotMouseMove,
     handlePointKeydown
@@ -462,7 +463,7 @@ export const LineChart: React.FC<LineChartProps> = ({
           events reach their real targets and bubble up here. */}
       <g
         onMouseMove={trackPointHover ? handlePlotMouseMove : undefined}
-        onMouseLeave={trackPointHover ? handlePointMouseLeave : undefined}>
+        onMouseLeave={trackPointHover ? handlePlotMouseLeave : undefined}>
         {trackPointHover ? (
           <rect
             width={innerRect.width}
@@ -597,7 +598,6 @@ export const LineChart: React.FC<LineChartProps> = ({
                           : undefined
                       }
                       onMouseMove={trackPointHover ? handlePointMouseMove : undefined}
-                      onMouseLeave={trackPointHover ? handlePointMouseLeave : undefined}
                       onClick={(e) => {
                         e.stopPropagation()
                         handlePointClick(sd.seriesIndex, point.pointIndex)
@@ -625,7 +625,7 @@ export const LineChart: React.FC<LineChartProps> = ({
                         trackPointHover
                           ? (e) => {
                               setKeyboardPoint(null)
-                              handlePointMouseLeave(e)
+                              handlePointBlur(e)
                             }
                           : undefined
                       }

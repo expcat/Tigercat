@@ -349,14 +349,15 @@ describe('LineChart', () => {
     expect(document.body.querySelector('[data-chart-tooltip]')).toBeTruthy()
   })
 
-  it('emits point-hover from the plot hit target when hoverable', async () => {
+  it('emits point-hover on the plot and clears it on exit to the SVG margin', async () => {
     const { container, emitted } = renderWithProps(LineChart, {
       data: basicData,
       showPoints: false,
       hoverable: true,
       ...defaultSize
     })
-    await fireEvent.mouseMove(container.querySelector('[data-plot-hit]')!, {
+    const hit = container.querySelector('[data-plot-hit]')!
+    await fireEvent.mouseMove(hit, {
       clientX: 40,
       clientY: 40
     })
@@ -365,6 +366,14 @@ describe('LineChart', () => {
     expect(emitted()['point-hover']?.[0]?.[0]).toEqual(expect.any(Number))
     expect(emitted()['point-hover']?.[0]?.[1]).toEqual(expect.any(Number))
     expect(document.body.querySelector('[data-chart-tooltip]')).toBeTruthy()
+
+    // Leave with a scan queued. The next frame must not reopen the tooltip.
+    await fireEvent.mouseMove(hit, { clientX: 80, clientY: 40 })
+    await fireEvent.mouseLeave(hit.parentElement!, { relatedTarget: hit.closest('svg') })
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    expect(emitted()['point-hover']).toHaveLength(2)
+    expect(emitted()['point-hover']?.at(-1)).toEqual([null, null, null])
+    expect(document.body.querySelector('[data-chart-tooltip]')).toBeNull()
   })
 
   it('uses a single tab stop for selectable points', () => {

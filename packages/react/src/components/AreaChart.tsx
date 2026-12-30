@@ -337,7 +337,8 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     tooltipPosition,
     handlePointMouseEnter,
     handlePointMouseMove,
-    handlePointMouseLeave,
+    handlePlotMouseLeave,
+    handlePointBlur,
     showPointTooltipFromElement,
     handlePlotMouseMove,
     handlePointKeydown
@@ -470,7 +471,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
           events reach their real targets and bubble up here. */}
       <g
         onMouseMove={trackPointHover ? handlePlotMouseMove : undefined}
-        onMouseLeave={trackPointHover ? handlePointMouseLeave : undefined}>
+        onMouseLeave={trackPointHover ? handlePlotMouseLeave : undefined}>
         {trackPointHover ? (
           <rect
             width={innerRect.width}
@@ -620,7 +621,6 @@ export const AreaChart: React.FC<AreaChartProps> = ({
                           : undefined
                       }
                       onMouseMove={trackPointHover ? handlePointMouseMove : undefined}
-                      onMouseLeave={trackPointHover ? handlePointMouseLeave : undefined}
                       onClick={(e) => {
                         e.stopPropagation()
                         handlePointClick(sd.seriesIndex, point.pointIndex)
@@ -648,7 +648,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
                         trackPointHover
                           ? (e) => {
                               setKeyboardPoint(null)
-                              handlePointMouseLeave(e)
+                              handlePointBlur(e)
                             }
                           : undefined
                       }

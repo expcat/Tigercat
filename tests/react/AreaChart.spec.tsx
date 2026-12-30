@@ -189,7 +189,7 @@ describe('AreaChart', () => {
     expect(document.body.querySelector('[data-chart-tooltip]')).toBeTruthy()
   })
 
-  it('fires onPointHover from the plot hit target when hoverable', async () => {
+  it('fires onPointHover on the plot and clears it on exit to the SVG margin', async () => {
     const onPointHover = vi.fn()
     const { container } = renderWithProps(AreaChart, {
       data: basicData,
@@ -197,7 +197,8 @@ describe('AreaChart', () => {
       onPointHover,
       ...defaultSize
     })
-    fireEvent.mouseMove(container.querySelector('[data-plot-hit]')!, { clientX: 40, clientY: 40 })
+    const hit = container.querySelector('[data-plot-hit]')!
+    fireEvent.mouseMove(hit, { clientX: 40, clientY: 40 })
     await act(async () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     })
@@ -207,6 +208,16 @@ describe('AreaChart', () => {
       expect.any(Object)
     )
     expect(document.body.querySelector('[data-chart-tooltip]')).toBeTruthy()
+
+    // Leave with a scan queued. The next frame must not reopen the tooltip.
+    fireEvent.mouseMove(hit, { clientX: 80, clientY: 40 })
+    fireEvent.mouseLeave(hit.parentElement!, { relatedTarget: hit.closest('svg') })
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    })
+    expect(onPointHover).toHaveBeenCalledTimes(2)
+    expect(onPointHover).toHaveBeenLastCalledWith(null, null, null)
+    expect(document.body.querySelector('[data-chart-tooltip]')).toBeNull()
   })
 
   it('renders stacked series without rewriting a dashed stroke', () => {

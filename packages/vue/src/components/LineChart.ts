@@ -444,7 +444,8 @@ export const LineChart = defineComponent({
       tooltipPosition,
       handlePointMouseEnter,
       handlePointMouseMove,
-      handlePointMouseLeave,
+      handlePlotMouseLeave,
+      handlePointBlur,
       showPointTooltipFromElement,
       handlePlotMouseMove,
       handlePointKeydown
@@ -641,7 +642,7 @@ export const LineChart = defineComponent({
                 'g',
                 {
                   onMousemove: trackPointHover ? handlePlotMouseMove : undefined,
-                  onMouseleave: trackPointHover ? handlePointMouseLeave : undefined
+                  onMouseleave: trackPointHover ? handlePlotMouseLeave : undefined
                 },
                 [
                   trackPointHover
@@ -778,7 +779,6 @@ export const LineChart = defineComponent({
                                         handlePointMouseEnter(sd.seriesIndex, point.pointIndex, e)
                                     : undefined,
                                   onMousemove: trackPointHover ? handlePointMouseMove : undefined,
-                                  onMouseleave: trackPointHover ? handlePointMouseLeave : undefined,
                                   onClick: (e: MouseEvent) => {
                                     e.stopPropagation()
                                     handlePointClick(sd.seriesIndex, point.pointIndex)
@@ -805,9 +805,9 @@ export const LineChart = defineComponent({
                                       : undefined,
                                   onBlur:
                                     trackPointHover && !isLegendIndexHidden(sd.seriesIndex)
-                                      ? (e: MouseEvent) => {
+                                      ? (e: FocusEvent) => {
                                           keyboardPoint.value = null
-                                          handlePointMouseLeave(e)
+                                          handlePointBlur(e)
                                         }
                                       : undefined,
                                   onKeydown: pointInteractive

@@ -126,7 +126,7 @@ describe('AreaChart', () => {
     await fireEvent.mouseEnter(point, { clientX: 10, clientY: 20 })
     await fireEvent.mouseMove(point, { clientX: 30, clientY: 40 })
     await fireEvent.click(point)
-    await fireEvent.mouseLeave(point)
+    await fireEvent.mouseLeave(container.querySelector('[data-plot-hit]')!.parentElement!)
 
     expect(emitted()['point-hover']).toBeTruthy()
     expect(emitted()['point-click']).toBeTruthy()
@@ -174,13 +174,14 @@ describe('AreaChart', () => {
     expect(document.body.querySelector('[data-chart-tooltip]')).toBeTruthy()
   })
 
-  it('emits point-hover from the plot hit target when hoverable', async () => {
+  it('emits point-hover on the plot and clears it on exit to the SVG margin', async () => {
     const { container, emitted } = renderWithProps(AreaChart, {
       data: basicData,
       hoverable: true,
       ...defaultSize
     })
-    await fireEvent.mouseMove(container.querySelector('[data-plot-hit]')!, {
+    const hit = container.querySelector('[data-plot-hit]')!
+    await fireEvent.mouseMove(hit, {
       clientX: 40,
       clientY: 40
     })
@@ -189,6 +190,14 @@ describe('AreaChart', () => {
     expect(emitted()['point-hover']?.[0]?.[0]).toEqual(expect.any(Number))
     expect(emitted()['point-hover']?.[0]?.[1]).toEqual(expect.any(Number))
     expect(document.body.querySelector('[data-chart-tooltip]')).toBeTruthy()
+
+    // Leave with a scan queued. The next frame must not reopen the tooltip.
+    await fireEvent.mouseMove(hit, { clientX: 80, clientY: 40 })
+    await fireEvent.mouseLeave(hit.parentElement!, { relatedTarget: hit.closest('svg') })
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    expect(emitted()['point-hover']).toHaveLength(2)
+    expect(emitted()['point-hover']?.at(-1)).toEqual([null, null, null])
+    expect(document.body.querySelector('[data-chart-tooltip]')).toBeNull()
   })
 
   it('renders stacked series without rewriting a dashed stroke', () => {
@@ -333,7 +342,8 @@ describe('AreaChart', () => {
     await expectNoA11yViolations(container)
 
     await fireEvent.click(container.querySelector('[data-legend-item]')!)
-    await fireEvent.mouseLeave(visiblePoint)
+    // Native mouseleave does not bubble from the circle to the plot group.
+    await fireEvent.mouseLeave(container.querySelector('[data-plot-hit]')!.parentElement!)
     expect(attrSnapshot()).toEqual(initialAttrs)
     await fireEvent.focus(points[0])
     expect(points[0]).toHaveAttribute('tabindex', '0')
