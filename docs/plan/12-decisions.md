@@ -2,115 +2,14 @@
 
 [路线图](../ROADMAP.md) · [对账与验收](00-scope.md) · [波次与待定方向](14-waves.md)
 
-7 条来源归入 6 项决策，均已获批、实现并通过自动验证。下表列出最新验收结果。各节保留原审查时的现状、候选方案和历次复核记录。已选方案的迁移步骤见[版本间迁移](../MIGRATION.md)。
-
-**发布方式**　下文每项沿用同一发布方式：先在 3.0.3 与真实下游重放给定调用，按被批准的差异给出迁移说明，预览版验证再进约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。逐项保留未批准的出口和旧行为。对组件跑所属测试与示例，涉及公开名的还要重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
+本轮公开契约工作项已全部归档，当前无待决策或待验收项。新增决策按[来源与编号](00-scope.md#来源与编号)登记，列出来源键、受影响的公开行为、旧调用、可选方案、迁移路径与验收条件。
 
 ## 浏览器模拟验收
 
-2026-12-30 在 Codex 内置浏览器中加载本地构建的 React 和 Vue 组件，使用键盘、指针、滚轮及浏览器无障碍树检查交互。输入法、粘贴、触控和笔事件由本地验收页合成。下表 6 项均已通过模拟验收，最后一列列出归档前仍需取得的证据。
+本轮最后 6 项已按用户确认的模拟结果归档。各项来源、验收结果及未实机验证和未在仓外核对的范围见 [CHANGELOG](../../CHANGELOG.md#公开契约模拟验收归档)。
 
-| 决策                         | 操作与观察                                                                                                                                                                                                                   | 待核对                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| D003 Badge                   | 数字、圆点及外部名称引用分别测试默认隐藏和显式显示。两端均保留按钮名称、Tab 焦点与辅助计数。显式显示时名称与辅助文本同时存在。                                                                                               | VoiceOver、NVDA、JAWS 的实际播报与重复次数，仓外 Vue 命名徽标调用的迁移情况。 |
-| D013 InputNumber、MaskInput  | 重放「中」「あ」「한」选词。修复后方向键和 Enter 在组合期间不解析、不提交，结束后 42 步进至 43。掩码选中 `12/34` 的 `[1,3]` 后替换为 9，接纳时为 `19/34 [3,3]`。拒绝时保留原值，粘贴后选区为 `[1,3]`，组合结束后为 `[5,5]`。 | 三种系统输入法的原生事件顺序、选区与光标。                                    |
-| D017 Spotlight               | 对 A/B/A 同分命令按 Home、↓、↓，活动项依次为 A 组 1、A 组 3、B 组 2。Enter 提交 `b1` 后焦点归还打开按钮。                                                                                                                    | VoiceOver 或 NVDA 的命令顺序、组名和重复次数。                                |
-| D021 AutoComplete、Mentions  | 1,000 项列表缩至 144 px 后，End 与 Home 分别显示第 999 和 0 号选项。滚轮可更新指针命中。指针移出后单独滚至 39,000 px，撤销离屏活动 ID，滚回后恢复第 0 号选项。                                                               | VoiceOver 或 NVDA 在离屏和滚回时的播报。                                      |
-| D022 受控列表重开            | 保持查询和焦点，用 F2 关闭再打开，恢复 39,000 px 和第 975–981 号选项，Enter 选择保留的逻辑项 `item-0`。无可选项时关闭并缩至 30 项，修复后两端均停在 944 px，末项可见。                                                       | VoiceOver 或 NVDA 在重开、离屏与滚回后的播报。                                |
-| D037 Signature、ImageCompare | 浏览器鼠标拖动末点与松开位置相符。合成笔从 `(60,40)` 松到 `(140,80)` 保存 3 点，同点松开保存 2 点。触控松开保存末点 `(160,90)`，触控和笔取消均不新增笔画。受控对比滑块回拉依次提议 60、50，接纳后 ARIA 为 50。               | 真实手写笔末次移动与松开坐标不同的频率，见 V-C13-05。                         |
+## 发布方式
 
-## 决策记录
+归档与发布分别处理。先在 3.0.3 与真实下游重放给定调用，按批准的差异写入[版本间迁移](../MIGRATION.md)，经预览版验证后再进入约定的破坏性版本。仅在用户另定为缺陷修复、接受兼容影响并确认版本时，按选定渠道发布。保留未获批准变更的出口和旧行为。
 
-### D003 命名覆盖徽标在两端产生不同无障碍树
-
-**来源**　C02-F03
-
-**公开面与调用方迁移**　破坏性。此项为需用户决定的候选：相同的 `standalone=false`、`content=5`、`aria-label='Unread'` 现有调用在 Vue 与 React 的无障碍树不同。统一任一方都改变既有消费的可观察语义。应由用户决定标签属于覆盖徽标还是宿主、与自动计数如何共存，再确定迁移和兼容策略。旧调用为 `<Badge standalone={false} content={5} aria-label="Unread">Inbox</Badge>`。若采用 Vue 式命名语义，需保留现有 React 隐藏语义的调用方可显式传 `aria-hidden={true}`。若采用 React 式隐藏语义，需保留现有 Vue 命名语义的调用方可显式传 `aria-hidden={false}`。这些迁移均以前述覆盖能力保留为前提，还须检查宿主名称与自动计数。
-
-**现状**　`packages/vue/src/components/Badge.ts:110-118,129-145,152-177` 对有名称覆盖徽标保留名称且不默认隐藏，同时输出 sr-only 本地化计数。`packages/react/src/components/Badge.tsx:73-88,97-103` 默认隐藏所有覆盖徽标并移除其 `aria-label` 和 `aria-labelledby`，同样输出 sr-only 计数。 复核补充（2026-12-10）：外部 aria-labelledby 的 Chromium AX 实测与 aria-label 的两端差异一致，按钮名称未被覆盖。
-
-**待选方案**　先确定唯一语义：例如保留调用方名称时明确其承载节点、默认计数是否还应单独暴露。或把覆盖图形视为装饰并把调用方名称绑定到约定宿主。完成用户决定后，在两端统一执行该策略并保留显式 `aria-hidden`、standalone 数字、命名 dot、隐藏数值及本地化行为。方案须避免假定在普通 span 上添加名称就能获得跨浏览器一致语义。预计消除 1 组两端行为分歧，未测用户影响面。
-
-**收益与风险**　中，实测。常规 Vue/React 数字覆盖徽标可复现实际 Chromium 无障碍树差异。还未实测各种读屏器播报。这个收益是两端契约可一致，不计性能或体积。 可能改变命名 overlay 的节点、名称和重复计数。宿主可能本身是 button，不能吞掉原有按钮名称、焦点或子树。检查 `aria-label`、`aria-labelledby`、`aria-hidden=true/false`、dot、showZero、locale 与插槽/children，覆盖 NotificationBell、Menu、FloatButton 和示例。若公开约定改变，更新组件文档、示例和迁移说明及对应生成物。
-
-- **复核补充（2026-12-15）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-12 选定「默认隐藏」方向。已实现，自动门禁通过，等待人工验收。具体项为 VoiceOver / NVDA / JAWS 对缺省隐藏与显式 `aria-hidden={false}` 的实际播报、显式暴露的命名徽标与 sr-only 计数是否重复播报，以及仓外 Vue 命名覆盖徽标调用的迁移核对。本决策保留在决策篇，等待验收后归档。
-
-### D013 InputNumber 输入尚未提交时方向键按旧值步进并覆盖编辑值
-
-**来源**　C07-F01
-
-**公开面与调用方迁移**　破坏性候选。旧调用如默认值为 5 的 InputNumber，聚焦输入 42 后按 ArrowUp，Vue 的 update:modelValue 和 React 的 onChange 当前收到 6。建议在有效编辑值上按步进得到 43，事件值和显示值都会改变。依赖旧行为的调用方需在按键前显式提交或重置为所需基值并调整回调。具体中间态策略与是否变更由用户决定。
-
-**现状**　Vue 输入只更新 displayValue，方向键却以 currentValue 计算，见 `packages/vue/src/components/InputNumber.ts:323` 和 `packages/vue/src/components/InputNumber.ts:342`。React 对应 `packages/react/src/components/InputNumber.tsx:253` 和 `packages/react/src/components/InputNumber.tsx:275`，公共步进见 `packages/core/src/utils/input-number-utils.ts:557`。
-
-**待选方案**　在双端键盘步进边界读取有效编辑缓冲，复用现有 parser、精确字符串数值及步进/提交 helper，仅发一次最终提交事件。Home/End 及原有边界不顺带更改。空串、负号、单独小数点等中间态不可盲目当作有效数字，先明确其步进规则。消除已复现的两端各一次覆盖。按钮重复步进的真实交互另测，不把未经确认的收益累计。
-
-**收益与风险**　中，实测。happy-dom 双端探针均重现 42 被 6 覆盖。适用范围是已编辑但尚未提交时步进，实际用户频率未测。 两端 InputNumber、FormItem、formatter/parser、字符串大整数、precision、min/max、snapToStep、键盘和无障碍数值。输入框与格式化示例、SSR、文档和 API 行为说明须复核。保持未接受的受控请求与最终提交的区别。 复核补充（2026-12-11）：Chromium 真实鼠标下，未提交 42 后单击加号，两端都变为 1 并发出 change；长按从原值起逐次步进（Vue 1–5，React 1–6），同样覆盖编辑缓冲。按钮路径与键盘路径都要纳入取舍和迁移。
-
-- **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本，于 2026-12-16 确定自定义 `parser` 只在步进、Enter 和真正失焦时解析。已实现，独立自动门禁通过。键盘与按钮首步读取有效编辑缓冲，无效草稿沿用已提交基值，长按后续步沿用上一轮结果。正式候选和离线安装包的双端根入口及 `/InputNumber` 子路径各通过 146 个 Chromium 场景，稳定 DOM、回调、ARIA、原生表单值和事件顺序一致。React FormItem 同步接纳后的瞬时文本帧单独保留，等待实际可见值接纳后再比较。基线与候选各完成三轮真实鼠标测试，V-C07-05 已写回。10,595 项单测、四项覆盖率、special、a11y、MCP、56 项 E2E、SSR、生成物、双端实际示例、48 项体积和本地 tarball / 示例发布检查通过。Core / Vue / React (full) 为 274,628 / 264,988 / 260,089 B，只有 React 超旧预算 89 B，预算按授权从 260 调至 261 kB。MaskInput 的真实中日韩输入法选区与光标，以及 InputNumber 的真实中日韩 IME 事件轨迹等待人工验收。本决策保留在决策篇，待验收后归档。
-
-### D017 Spotlight 按组显示结果时方向键会跨组跳过屏幕上的下一项
-
-**来源**　C09-F01
-
-**公开面与调用方迁移**　破坏性变更候选。双端 Spotlight 的方向键、Home、End、Enter 将按当前显示次序工作。按排名位置模拟键盘的调用方应更新断言，命令定位用 item.key 或现有 shortcut。需要保留全局排名导航次序的列表可以统一分组或省略 group。
-
-**现状**　Core 先按分数排序和 limit 截断，再分配 flatIndex 和聚组，`packages/core/src/utils/spotlight-utils.ts:178–205`。React 和 Vue 分别按 flatResults 处理方向键和 Enter，按 groups 渲染，`packages/react/src/components/Spotlight.tsx:264–315,377–399` 和 `packages/vue/src/components/Spotlight.ts:227–245,345–376,456–484`。三行的视觉 y 为 176、212、284 px。
-
-**待选方案**　组件用已生成的 groups 顺序派生单个导航列表，初始化、上下键、首尾键、Enter、活动项滚动和悬停采用同一列表。保留 Core 的 flatResults 排名、组内顺序和 limit 结果集。三个样本修正两次 ArrowDown 的目标和一个 End 目标，组数和挂载节点数相同。
-
-**收益与风险**　中，实测。影响两个框架的交错分组、键盘选择和可访问性焦点。 核对跳过 disabled、键盘循环、重复 shortcut 仍取原有命令、指针、aria-activedescendant 和选项 ID。消费方为两端根和 /Spotlight、spotlight Demo 以及 Spotlight 单测和 React SSR spec。若文档补充导航顺序，同步 spotlight 手写参考和发布检查。
-
-- **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，独立自动门禁通过。干净基点、正式候选和隔离安装包的双端根及 `/Spotlight` 入口均在 Chromium 完成重放，同分 A/B/A 的 Home、两次 ArrowDown 从 A、B、A 改为 A、A、B，Enter 从 `a2` 改为 `b1`；Core `flatResults`、`flatIndex`、limit、重复 shortcut、禁用跳过、环回、受控查询、无组、单组、指针、活动 ID、滚动和焦点归还均通过。等内容刷新不再回跳，真实命令替换与重新打开仍滚入视口。等待人工验收：VoiceOver 或 NVDA 在双端实际播报的命令顺序、组名及组名重复次数。夹具和记录表见 `.local/review/2026-12-11/scratch/D017/README.md`，本轮证据在 `scratch/D017/verify-r2/`。本决策保留在决策篇，待真实读屏验收后归档。
-
-### D021 固定窗口用配置高度对齐，真实视窗改变后 End 跳不到可见末项
-
-**来源**　C09-F05
-
-**公开面与调用方迁移**　破坏性变更候选。双端 AutoComplete、Mentions 的 listHeight 及外部布局会得到正确的滚动、末项定位和可见高度。依赖锚定菜单撑到浮层最大高度的页面应显式配置所需 listHeight 并复核 dropdownClassName 的尺寸覆盖。全屏路径仍按真实可用高度滚动。
-
-**现状**　AutoComplete 和 Mentions 共用固定窗口，行高从 Select 取 32/40/48 px，见 `packages/core/src/utils/auto-complete-utils.ts:91–128` 和 `packages/core/src/utils/select-utils.ts:85–88,181–183`。计算用 listHeight，挂载节点有内联 height 和共享 flex-1，浮层限制锚定模式的可用高度，见 `packages/react/src/components/internal/useFixedVirtualWindow.ts:20–42`、`packages/vue/src/components/internal/useFixedListWindow.ts:24–58`、`packages/core/src/utils/select-utils.ts:108–117`、`packages/core/src/utils/anchored-overlay.ts:175–185`。
-
-**待选方案**　把挂载后真实滚动元素的 clientHeight 用于窗口与键盘对齐，随面板几何变化更新，挂载前以现有 listHeight 回退。锚定路径使配置的面板上限起作用，全屏路径按真实布置测量。当前 1,000 项、md 40 px、listHeight=256，桌面四端实际 clientHeight 750，End 被限制到 scrollTop=39,250，只挂载 976–992，缺少末项和 ARIA 引用。只读 CSS 对照 max-height=256 后四端实际 256，End 到 39,744，999 挂载且可见。相同对照在 1024×225 实际只有 207 px，End 仍停在 39,744，999 已挂载但不在可视区。390×768 无 CSS 对照时，AutoComplete 为 713 px、Mentions 为 766 px，四端均缺末项引用。收益估计为这些路径恢复一个正确的末项焦点和滚动位置。
-
-**收益与风险**　中，实测。四个组件路径在常规桌面和窄屏视口均能复现键盘与 ARIA 问题。 `packages/core/src/types/auto-complete.ts:130–134`、`packages/core/src/types/mentions.ts:124–128` 定义公开尺寸。影响两端根和子路径、锚定/全屏、紧邻视窗边缘、不同 size、触屏内容窗、样式覆盖、空结果及 SSR。真实桌面滚动到 39,000 时四端都只挂载 17 个 option，维持窗口按真实视窗行数与 overscan 增长。
-
-- **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，第二轮独立自动门禁通过。双端锚定列表以 `listHeight` 为上限，挂载后按实际 `clientHeight` 计算虚拟窗口及 Home、End、方向键对齐，全屏列表使用真实可用高度。React 同任务连续方向键恢复同步累计，三次 ArrowDown 在根及子路径均到 Option 3，下一次 Enter 选择 `item-3`，同时保留 D021 的 End、resize 和真实视口修复。迁移说明把 12 项非虚拟配置示例与 1,000 项虚拟滚动验证分开。候选隔离安装包通过 226 个三引擎情形、42 条真实 E2E、10,601 项单测、四项覆盖率、special、a11y、MCP、生成物、48 项体积及离线发布检查。V-C09-02 的脚本滚动、可信滚轮、指针命中、Enter、滚回、DOM 与 AX 证据已写回。D022 的 React 受控重开基线保持原样，本单元未扩大修复范围。等待人工验收：真实 VoiceOver 或 NVDA 对离屏活动项及滚回后的实际播报。物理 IME 与触屏硬件本轮未测。本决策保留在决策篇，待验收后归档。
-
-### D022 React 受控重开固定窗口时旧切片落在视窗外
-
-**来源**　C09-F06
-
-**公开面与调用方迁移**　破坏性变更候选。React 受控 open=false→true 时会恢复与切片一致的位置。把关闭重开当作滚动重置的集成，若确需从首项开始，应有意识地重置会话或用 React key 重挂载组件，并验证焦点恢复。
-
-**现状**　React 把新节点绑定到 ref 对象，写 scrollTop 的 layout effect 只依赖 activeIndex、count、enabled、itemHeight 和 viewport，`packages/react/src/components/internal/useFixedVirtualWindow.ts:16–49`。Vue 每次 bindRef 写入已存位置，`packages/vue/src/components/internal/useFixedListWindow.ts:65–70`。四端用 1,000 项、md 40 px，打开后滚到 39,000，保留查询、候选和活动索引，仅切换外部 open。
-
-**待选方案**　React 固定窗口在滚动节点真实挂载时写回保存值，读取浏览器实际夹取的 scrollTop 与渲染范围同步，沿用现有键盘对齐函数。256 px 控制样本由 0 个可见选项恢复到 Vue 对照的 7 个。只在绑定及几何变化时同步，普通滚动由现有监听更新。
-
-**收益与风险**　中，实测。两类 React 弹层在特定受控重开时可显示一个无可见候选的列表。 检查关闭时渲染卸下、切换无结果或 loading、行数减少导致截断、首开和非虚拟列表。React 两个根与子路径、相应 Demo 消费固定窗口。保留浮层焦点和 SSR 守卫，沿用 Vue 写入滚动位置的行为作为对照。
-
-- **复核补充（2026-12-16）**　用户于 2026-12-11 批准候选并同意进入破坏性版本。已实现，第二轮独立自动门禁通过。React AutoComplete 和 Mentions 只在真实关闭后的新列表节点恢复保存位置，并回读浏览器夹取结果；同一可见节点跨虚拟化阈值、隐藏后显示、ResizeObserver 或 StrictMode 重绑不写回过期位置。独立安装包的 144 个三引擎情形通过，其中真实重开均恢复 39,000 px 和 7 个可见候选，缩至 30 项时为 944 px；36 个 StrictMode 情形、8 个同节点隐藏/显示情形、226 项 D021 回归及 48 条三浏览器 E2E 通过。首轮同节点回归的基点、首轮和第二轮每版 9 个对照样本已重放，第二轮均保持 33 px。10,601 项单测、四项覆盖率、special、a11y、MCP、生成物、48 项体积及离线发布检查通过。等待人工验收：真实 VoiceOver 或 NVDA 对离屏活动项及滚回后的实际播报。物理 IME 与触屏硬件本轮未测。本决策保留在决策篇，待验收后归档。
-
-### D037 正常结束拖动时采用哪个坐标
-
-**来源**　C13-F04、C14-F02
-
-**公开面与调用方迁移**　破坏性。给正常结束的笔迹追加末点会改变 `onChange` / Vue `update:modelValue`、`onEnd` payload 的 `strokes` 及 SVG/PNG 输出。消费方若按点数或终点处理签名需核对。是否改变采样契约由用户决定。
-
-**现状**　React `packages/react/src/components/Signature.tsx:353–401`、Vue `packages/vue/src/components/Signature.ts:327–345,364–387` 结束时只传 pointerId，Core `packages/core/src/utils/signature-utils.ts:142–176` 的 finish 不读坐标。浏览器先原生 down `(10,20)`、move `(60,40)`，再合成 pointerup `(140,80)`，两端 payload 均只有 `[(10,20),(60,40)]`，SVG 是 `M 10 20 L 60 40`。
-
-**待选方案**　在两端正常结束且 pointerId 匹配时，用现有 `getPoint` 把 `payload.currentX/currentY` 转为逻辑坐标，若与已有末点不同则追加，再走原 `finishSignatureStroke`。取消仍丢弃活动笔迹。每次坐标不同时增加最多一个保存点。
-
-**收益与风险**　中，实测。指定不同松开坐标的可复现场景下，两端均忽略一个笔迹终点。追加后的效果及真实鼠标或触控的发生率未测。 双端 `begin/change/end` 时序、相同坐标避免零长度重复点、点击成点、DPR 和 resize、受控回显、撤销、导出 SVG/位图及 canvas。修改内容数据但不改变类型或事件参数形状，Example 与数据持久化消费方需核对。
-
-**公开面与调用方迁移**　破坏性。现有 ImageCompare `onChange` / 受控 position 更新和 ImageCropper `onCropChange` / 受控 rect 更新停在最后一次 move。采用不同的正常松开坐标会多一次更新并改变最终位置、裁剪输出。受控调用方按新值更新相应 prop，依赖逐次事件计数的保存或撤销逻辑按最终值归并。同坐标和取消时保持当前事件数。由用户决定该行为是否变更。
-
-**现状**　`packages/core/src/utils/drag.ts:455–471,499–502,519–533` 提供实际结束坐标与 `cancelled`。React ImageCompare `packages/react/src/components/ImageCompare.tsx:190–206`、Vue `packages/vue/src/components/ImageCompare.ts:280–299`、React ImageCropper `packages/react/src/components/ImageCropper.tsx:337–365`、Vue `packages/vue/src/components/ImageCropper.ts:310–344` 只在 move 计算几何。两端 200 px 比较器在 x=100 按下、120 移动、170 松开，均停在 60，松开坐标对应 85。 复核补充（2026-12-10）：同一 `drag.ts` 的另外两个消费方行为不同。Resizable 与 Splitter 的正常松开都已按 up 坐标再提交一次；Resizable 的 Escape 与 pointercancel 回到起始宽度，Splitter 的 pointercancel 提交取消点位置并发 resize-end，只有 Escape 回到起始尺寸。 复核补充（2026-12-10）：Tree 的提案只取最后一次 dragover 的行与位置，真实浏览器在 drop 位置先派发 dragover，最后 move 与 up 不同行只在合成事件下出现，Tree 这一项没有可观察差异。 复核补充（2026-12-10）：Slider 不同，Chromium 里最后 move 为 70、结束坐标为 90 时，两端正常松开与 pointercancel 都停在 70。
-
-**待选方案**　每端每组件让现有 move 解析也处理正常结束，并在与最后已提交值不同的情况下提交。结束先后顺序与 O050 的清理一起验收。每次符合条件的拖动补 1 次几何提交，取消增量为 0。无需引入跨框架调度器。
-
-**收益与风险**　中，实测。两端各复现 ImageCompare、裁剪框移动、东南缩放三个入口。合成序列定量说明位置差，实际发生频率待测。 四个拖动绑定、比较器的 RTL/纵向/步进和 slider ARIA、裁剪比例/最小尺寸、受控的变更去重、CropUpload 确认所用的最后结果、两端示例和键盘路径。`preventDefault`、disabled 和卸载沿用各端契约。
-
-同一决定适用于 Modal 标题拖动、Drawer 缩放、ScrollArea 滑块。Drag、List 和 FileManager 共用的重排控制器须另验目标命中。TaskBoard 使用独立控制器，卡片/列头同时覆盖 HTML5 与触摸路径。Resizable、Splitter（V-C05-04）、Slider（V-C06-05）和 Tree（V-C23-07）先重放最后一次 move 与 up 不同的情形；pointercancel、touchcancel 单独断言。Carousel 与 Gantt 已使用松开坐标。
-
-- **复核补充（2026-12-18）**　用户已批准本决策进入破坏性版本。已实现，第二轮独立自动门禁通过。双端受控 ImageCompare 从 50 拖到 60 再松回 50，无论中间是否只改标题，都依次提议 60、50，父层延迟回写后 ARIA 值为 50。裁剪框回拉也恢复原框。签名、标题拖动、抽屉缩放、滑块和指针重排均按最终坐标结算。按要求跳过真实笔，V-C13-05 的原生末点频率等待人工验收，暂不归档。
+对组件运行所属测试与示例。涉及公开名时，重建 API 报告、声明与文档，核对根和子路径消费，按发布门禁验收。
