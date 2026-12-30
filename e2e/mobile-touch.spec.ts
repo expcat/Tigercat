@@ -3,34 +3,6 @@ import { exampleApps, openDemo } from './example-helpers'
 
 const REACT_URL = exampleApps[1].baseUrl
 
-async function dispatchPointerSwipe(
-  target: Locator,
-  startX: number,
-  endX: number,
-  y = 120
-): Promise<void> {
-  await target.evaluate(
-    (element, points) => {
-      const pointer = (type: string, x: number) =>
-        new PointerEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          pointerId: 1,
-          pointerType: 'touch',
-          button: 0,
-          buttons: type === 'pointerup' || type === 'pointercancel' ? 0 : 1,
-          clientX: x,
-          clientY: points.y
-        })
-
-      element.dispatchEvent(pointer('pointerdown', points.startX))
-      element.dispatchEvent(pointer('pointermove', points.endX))
-      element.dispatchEvent(pointer('pointerup', points.endX))
-    },
-    { startX, endX, y }
-  )
-}
-
 async function dispatchTouchSwipe(
   target: Locator,
   startX: number,
@@ -60,18 +32,42 @@ async function dispatchTouchSwipe(
 }
 
 test.describe('Mobile touch interactions', () => {
-  test('carousel responds to swipe gestures on mobile Chromium', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'mobile-chromium', 'Touch coverage uses mobile Chromium')
-    const { preview } = await openDemo(page, REACT_URL, 'carousel', 'carousel-01')
-    const carousel = preview.locator('[data-tiger-carousel]').first()
-    await expect(carousel).toBeVisible()
-    const viewport = carousel.locator('[data-tiger-carousel-viewport]')
-    await dispatchPointerSwipe(viewport, 320, 80)
-    await expect(carousel.locator('[data-tiger-carousel-tab="1"]')).toHaveAttribute(
-      'aria-current',
-      'true'
-    )
-  })
+  for (const { framework, baseUrl } of exampleApps) {
+    test(`${framework} Carousel cancels a touch drag and accepts the next swipe`, async ({
+      page
+    }) => {
+      const { preview } = await openDemo(page, baseUrl, 'carousel', 'carousel-01')
+      const viewport = preview.locator('[data-tiger-carousel-viewport]')
+      await viewport.scrollIntoViewIfNeeded()
+      const box = (await viewport.boundingBox())!
+      const session = await page.context().newCDPSession(page)
+      const drag = async (end: 'touchCancel' | 'touchEnd') => {
+        const at = (fraction: number) => [{ x: box.x + box.width * fraction, y: box.y + 24 }]
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0.8) })
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(0.6) })
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(0.2) })
+        await session.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] })
+      }
+
+      await viewport.evaluate((el) => {
+        el.addEventListener(
+          'pointercancel',
+          (event) => {
+            if (event instanceof PointerEvent && event.isTrusted && event.pointerType === 'touch') {
+              el.setAttribute('data-canceled', '')
+            }
+          },
+          { once: true }
+        )
+      })
+      await drag('touchCancel')
+      await expect(viewport).toHaveAttribute('data-canceled', '')
+      const current = preview.locator('[data-tiger-carousel-tab][aria-current="true"]')
+      await expect(current).toHaveAttribute('data-tiger-carousel-tab', '0')
+      await drag('touchEnd')
+      await expect(current).toHaveAttribute('data-tiger-carousel-tab', '1')
+    })
+  }
 
   test('drawer closes with an outward swipe on mobile Chromium', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile-chromium', 'Touch coverage uses mobile Chromium')

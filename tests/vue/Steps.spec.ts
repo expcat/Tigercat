@@ -223,13 +223,15 @@ describe('Steps', () => {
   describe('Events', () => {
     it('should emit change event when clickable and step is clicked', async () => {
       const user = userEvent.setup()
+      const onUpdate = vi.fn()
       const onChange = vi.fn()
 
       render(Steps, {
         props: {
           current: 0,
           clickable: true,
-          'onUpdate:current': onChange
+          'onUpdate:current': onUpdate,
+          onChange
         },
         slots: {
           default: () => [
@@ -243,18 +245,24 @@ describe('Steps', () => {
       const step2Button = screen.getByRole('button', { name: /Step 2/ })
       await user.click(step2Button)
 
-      expect(onChange).toHaveBeenCalledWith(1)
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith(1)
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(1)
+      expect(onUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+        onChange.mock.invocationCallOrder[0]
+      )
     })
 
     it('should support keyboard activation when clickable', async () => {
       const user = userEvent.setup()
+      const onUpdate = vi.fn()
       const onChange = vi.fn()
 
       render(Steps, {
         props: {
           current: 0,
           clickable: true,
-          'onUpdate:current': onChange
+          'onUpdate:current': onUpdate,
+          onChange
         },
         slots: {
           default: () => [h(StepsItem, { title: 'Step 1' }), h(StepsItem, { title: 'Step 2' })]
@@ -265,18 +273,24 @@ describe('Steps', () => {
       step2Button.focus()
       await user.keyboard('{Enter}')
 
-      expect(onChange).toHaveBeenCalledWith(1)
+      expect(onUpdate).toHaveBeenCalledExactlyOnceWith(1)
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(1)
+      expect(onUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+        onChange.mock.invocationCallOrder[0]
+      )
     })
 
     it('should not emit change event when not clickable', async () => {
       const user = userEvent.setup()
+      const onUpdate = vi.fn()
       const onChange = vi.fn()
 
       render(Steps, {
         props: {
           current: 0,
           clickable: false,
-          'onUpdate:current': onChange
+          'onUpdate:current': onUpdate,
+          onChange
         },
         slots: {
           default: () => [h(StepsItem, { title: 'Step 1' }), h(StepsItem, { title: 'Step 2' })]
@@ -286,18 +300,21 @@ describe('Steps', () => {
       const step2Title = screen.getByText('Step 2')
       await user.click(step2Title)
 
+      expect(onUpdate).not.toHaveBeenCalled()
       expect(onChange).not.toHaveBeenCalled()
     })
 
     it('should not emit change event when step is disabled', async () => {
       const user = userEvent.setup()
+      const onUpdate = vi.fn()
       const onChange = vi.fn()
 
       render(Steps, {
         props: {
           current: 0,
           clickable: true,
-          'onUpdate:current': onChange
+          'onUpdate:current': onUpdate,
+          onChange
         },
         slots: {
           default: () => [
@@ -309,6 +326,7 @@ describe('Steps', () => {
 
       await user.click(screen.getByText('Step 2'))
       expect(screen.queryByRole('button', { name: /Step 2/ })).toBeNull()
+      expect(onUpdate).not.toHaveBeenCalled()
       expect(onChange).not.toHaveBeenCalled()
     })
   })

@@ -59,7 +59,8 @@ const FRAMEWORK_EXTRAS = {
     'ChartSubComponents',
     'useChartInteraction',
     'useResponsiveChartSize',
-    'chart-hover-geometry'
+    'chart-hover-geometry',
+    'chart-responsive-default'
   ],
   advanced: ['DragEnhancements', 'useDrag'],
   composite: ['useControlledState', 'w9-render-wire', 'w9-t07', 'emit-with-return']

@@ -854,30 +854,33 @@ describe('Tabs', () => {
       expect(onChange).not.toHaveBeenCalledWith('2')
     })
 
-    it('should emit edit remove when Delete/Backspace is pressed on a closable tab', async () => {
-      const onEdit = vi.fn()
+    it.each(['Delete', 'Backspace'])(
+      'should emit edit remove when %s is pressed on a closable tab',
+      async (key) => {
+        const onEdit = vi.fn()
 
-      render(Tabs, {
-        props: {
-          type: 'editable-card',
-          closable: true,
-          defaultActiveKey: '1',
-          onEdit
-        },
-        slots: {
-          default: () => [
-            h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
-            h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2')
-          ]
-        }
-      })
+        render(Tabs, {
+          props: {
+            type: 'editable-card',
+            closable: true,
+            defaultActiveKey: '1',
+            onEdit
+          },
+          slots: {
+            default: () => [
+              h(TabPane, { tabKey: '1', label: 'Tab 1' }, () => 'Content 1'),
+              h(TabPane, { tabKey: '2', label: 'Tab 2' }, () => 'Content 2')
+            ]
+          }
+        })
 
-      const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
-      tab1.focus()
+        const tab1 = screen.getByRole('tab', { name: 'Tab 1' })
+        tab1.focus()
 
-      await fireEvent.keyDown(tab1, { key: 'Delete' })
-      expect(onEdit).toHaveBeenCalledWith({ targetKey: '1', action: 'remove' })
-    })
+        await fireEvent.keyDown(tab1, { key })
+        expect(onEdit).toHaveBeenCalledExactlyOnceWith({ targetKey: '1', action: 'remove' })
+      }
+    )
 
     it('proposes and focuses the next tab when the active tab is deleted', async () => {
       const onUpdateActiveKey = vi.fn()
@@ -982,6 +985,37 @@ describe('Tabs', () => {
       await fireEvent.keyDown(tab1, { key: 'ArrowRight' })
       expect(tab3).toHaveFocus()
       expect(screen.getByText('Content 3')).toBeVisible()
+    })
+
+    it('navigates vertical tabs with arrows, Home, and End in manual mode', async () => {
+      const onChange = vi.fn()
+      render(Tabs, {
+        props: { tabPosition: 'left', activation: 'manual', defaultActiveKey: '1', onChange },
+        slots: {
+          default: () => [
+            h(TabPane, { tabKey: '1', label: 'Alpha' }, () => 'A'),
+            h(TabPane, { tabKey: '2', label: 'Beta', disabled: true }, () => 'B'),
+            h(TabPane, { tabKey: '3', label: 'Gamma' }, () => 'C')
+          ]
+        }
+      })
+      const alpha = screen.getByRole('tab', { name: 'Alpha' })
+      const gamma = screen.getByRole('tab', { name: 'Gamma' })
+      alpha.focus()
+      await fireEvent.keyDown(alpha, { key: 'ArrowDown' })
+      expect(gamma).toHaveFocus()
+      expect(alpha).toHaveAttribute('aria-selected', 'true')
+      await fireEvent.keyDown(gamma, { key: 'ArrowUp' })
+      expect(alpha).toHaveFocus()
+      await fireEvent.keyDown(alpha, { key: 'End' })
+      expect(gamma).toHaveFocus()
+      await fireEvent.keyDown(gamma, { key: 'Home' })
+      expect(alpha).toHaveFocus()
+      expect(onChange).not.toHaveBeenCalled()
+      await fireEvent.keyDown(alpha, { key: 'End' })
+      await fireEvent.keyDown(gamma, { key: 'Enter' })
+      expect(gamma).toHaveAttribute('aria-selected', 'true')
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('3')
     })
 
     it('leaves modified navigation keys to the browser', () => {

@@ -5,6 +5,44 @@ for (const { framework, baseUrl } of exampleApps) {
   test.describe(`${framework} — Interaction flows`, () => {
     // Overlay iframes plus page chrome need more than Playwright Desktop 1280x720.
     test.use({ viewport: { width: 1280, height: 1400 } })
+
+    test('Carousel keeps a drag that ends outside its viewport', async ({ page }) => {
+      const { preview } = await openDemo(page, baseUrl, 'carousel', 'carousel-01')
+      const viewport = preview.locator('[data-tiger-carousel-viewport]')
+      await viewport.scrollIntoViewIfNeeded()
+      const box = (await viewport.boundingBox())!
+      const y = box.y + 24
+      await page.mouse.move(box.x + box.width * 0.75, y)
+      await page.mouse.down()
+      await page.mouse.move(box.x - 12, y, { steps: 8 })
+      await page.mouse.up()
+      await expect(preview.locator('[data-tiger-carousel-tab="1"]')).toHaveAttribute(
+        'aria-current',
+        'true'
+      )
+    })
+
+    test('LineChart tracks the final pointer position and dismisses on exit', async ({ page }) => {
+      const { preview } = await openDemo(page, baseUrl, 'line-chart', 'line-chart-01')
+      const plot = preview.locator('[data-plot-hit]')
+      await plot.scrollIntoViewIfNeeded()
+      const tooltip = preview.locator('[data-chart-tooltip]')
+      const box = (await plot.boundingBox())!
+      const y = box.y + box.height / 2
+      const pointCenterX = async (index: number) => {
+        const point = (await preview.locator(`[data-point-index="${index}"]`).boundingBox())!
+        return point.x + point.width / 2
+      }
+      await page.mouse.move(await pointCenterX(1), y)
+      await expect(tooltip).toContainText('180')
+      const next = await pointCenterX(2)
+      await page.mouse.move(next, y, { steps: 8 })
+      await page.mouse.move(next, y)
+      await expect(tooltip).toContainText('150')
+      await page.mouse.move(box.x - 12, y)
+      await expect(tooltip).toBeHidden()
+    })
+
     test('Tabs keeps disabled panes unavailable in the overflow menu', async ({ page }) => {
       const { moduleRoot, preview } = await openDemo(page, baseUrl, 'tabs', 'tabs-04')
       const list = preview.locator('[role="tablist"][aria-orientation="vertical"]')

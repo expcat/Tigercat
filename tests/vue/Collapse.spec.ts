@@ -14,6 +14,38 @@ function getContentWrapper(text: string): HTMLElement {
 }
 
 describe('Collapse', () => {
+  it('moves focus between enabled headers with arrows, Home, and End', async () => {
+    const onChange = vi.fn()
+    render(Collapse, {
+      props: { onChange },
+      slots: {
+        default: () => [
+          h(CollapsePanel, { panelKey: 'a', header: 'Alpha' }, () => 'A'),
+          h(CollapsePanel, { panelKey: 'b', header: 'Beta', disabled: true }, () => 'B'),
+          h(CollapsePanel, { panelKey: 'c', header: 'Gamma' }, () => 'C')
+        ]
+      }
+    })
+
+    const alpha = screen.getByRole('button', { name: 'Alpha' })
+    const beta = screen.getByRole('button', { name: 'Beta' })
+    const gamma = screen.getByRole('button', { name: 'Gamma' })
+    expect(beta).toHaveAttribute('aria-disabled', 'true')
+    alpha.focus()
+    await fireEvent.keyDown(alpha, { key: 'ArrowDown' })
+    expect(gamma).toHaveFocus()
+    await fireEvent.keyDown(gamma, { key: 'ArrowDown' })
+    expect(alpha).toHaveFocus()
+    await fireEvent.keyDown(alpha, { key: 'End' })
+    expect(gamma).toHaveFocus()
+    await fireEvent.keyDown(gamma, { key: 'Home' })
+    expect(alpha).toHaveFocus()
+    await fireEvent.keyDown(alpha, { key: 'ArrowUp' })
+    expect(gamma).toHaveFocus()
+    await fireEvent.click(beta)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   describe('Rendering', () => {
     it('should render with default props', () => {
       render(Collapse, {
