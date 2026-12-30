@@ -90,13 +90,13 @@ jobs:
           missing=0
           for pkg in @expcat/tigercat-core @expcat/tigercat-vue @expcat/tigercat-react @expcat/tigercat-cli @expcat/tigercat-mcp; do
             ok=0
-            for i in 1 2 3 4 5 6 7 8 9 10; do
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
               if npm view "$pkg@$ver" version >/dev/null 2>&1; then
                 echo "OK $pkg@$ver"
                 ok=1
                 break
               fi
-              echo "waiting for $pkg@$ver ($i/10)..."
+              echo "waiting for $pkg@$ver ($i/20)..."
               sleep 15
             done
             if [[ "$ok" -ne 1 ]]; then
