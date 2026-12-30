@@ -82,12 +82,16 @@ describe('Chart Scales', () => {
     createBandScale(domain, [0, 800], { paddingInner: 0.2 })
   })
 
-  bench('createLinearScale + map 1000 values', () => {
-    const scale = createLinearScale([0, 1000], [0, 600])
-    for (let i = 0; i < 1000; i++) {
-      scale(i)
-    }
-  })
+  bench(
+    'createLinearScale + map 1000 values',
+    () => {
+      const scale = createLinearScale([0, 1000], [0, 600])
+      for (let i = 0; i < 1000; i++) {
+        scale.map(i)
+      }
+    },
+    { throws: true }
+  )
 })
 
 describe('Chart Utilities', () => {

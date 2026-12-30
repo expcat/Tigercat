@@ -133,7 +133,12 @@ const sharedTestOptions = {
   globals: true,
   forbidOnly: true,
   environment: 'happy-dom' as const,
-  setupFiles: ['./tests/setup.ts']
+  setupFiles: ['./tests/setup.ts'],
+  // Benchmark mode replaces each project's test globs. Keep local checkout
+  // copies outside benchmarks/ out of both project runs.
+  benchmark: {
+    include: ['benchmarks/**/*.bench.{js,ts}']
+  }
 }
 
 export default defineConfig({
@@ -168,9 +173,6 @@ export default defineConfig({
         resolve: { alias: testAliases }
       }
     ],
-    benchmark: {
-      include: ['benchmarks/**/*.bench.{js,ts}']
-    },
     coverage: {
       provider: 'v8',
       reporter: ['text'],
