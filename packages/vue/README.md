@@ -11,7 +11,7 @@ Vue 3 UI components for [Tigercat](https://github.com/expcat/Tigercat) - A Tailw
 
 ## Installation
 
-These commands install the current **3.0.3** release and match this documentation. The preview channel `@next` is not this 3.0.3 documentation. Keep core on the same version. Current versions and setup are in the [root README](https://github.com/expcat/Tigercat/blob/main/README.md#快速开始).
+These commands install the stable **3.0.3** release. This documentation matches the **3.1.0-preview.1** preview on the `@next` channel; add `@next` to the package names to try it. Keep core on the same version. Current versions and setup are in the [root README](https://github.com/expcat/Tigercat/blob/main/README.md#快速开始).
 
 ```bash
 pnpm add @expcat/tigercat-vue @expcat/tigercat-core
