@@ -274,6 +274,7 @@ describe('W9 react data components', () => {
       />
     )
     expect(view.getByRole('listbox')).toBeTruthy()
+    expect(view.container.firstElementChild).toHaveClass('w-full')
     fireEvent.click(view.getByRole('option', { name: /Ada/ }))
     expect(onChange.ids).toEqual(['a'])
   })

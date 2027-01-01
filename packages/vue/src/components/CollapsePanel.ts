@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, inject, ref, watch, PropType } from 'vue'
+import { computed, defineComponent, h, inject, ref, useId, watch, PropType } from 'vue'
 import {
   classNames,
   coerceClassValue,
@@ -7,7 +7,6 @@ import {
   collapseHeaderTextClasses,
   collapsePanelContentBaseClasses,
   collapsePanelContentWrapperClasses,
-  createAriaIdScope,
   getCollapseIconClasses,
   getCollapsePanelClasses,
   getCollapsePanelHeaderClasses,
@@ -94,9 +93,8 @@ export const CollapsePanel = defineComponent({
 
     const contentRef = ref<HTMLElement>()
     const headerRef = ref<HTMLButtonElement>()
-    const ariaIds = createAriaIdScope()
-    const headerId = ariaIds.next({ prefix: 'tiger-collapse-header' })
-    const contentId = ariaIds.next({ prefix: 'tiger-collapse-content' })
+    const headerId = `tiger-collapse-header-${useId()}`
+    const contentId = `tiger-collapse-content-${useId()}`
 
     const panelClasses = computed(() => {
       return classNames(

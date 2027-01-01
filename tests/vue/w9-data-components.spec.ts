@@ -307,6 +307,7 @@ describe('W9 vue data components', () => {
     })
     const view = render(Host)
     expect(view.getByRole('listbox')).toBeTruthy()
+    expect((view.container.firstElementChild as HTMLElement).classList).toContain('w-full')
     await fireEvent.click(view.getByRole('option', { name: /Ada/ }))
     expect(selected.value).toEqual(['a'])
   })

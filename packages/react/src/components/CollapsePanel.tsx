@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   classNames,
   collapseExtraClasses,
@@ -6,7 +6,6 @@ import {
   collapseHeaderTextClasses,
   collapsePanelContentBaseClasses,
   collapsePanelContentWrapperClasses,
-  createAriaIdScope,
   getCollapseIconClasses,
   getCollapsePanelClasses,
   getCollapsePanelHeaderClasses,
@@ -38,16 +37,13 @@ export const CollapsePanel: React.FC<CollapsePanelProps> = ({
   const collapseContext = useCollapseContext()
   const contentRef = useRef<HTMLDivElement | null>(null)
   const headerRef = useRef<HTMLButtonElement | null>(null)
-  const ariaIdsRef = useRef<{ header: string; content: string } | null>(null)
-  if (ariaIdsRef.current === null) {
-    const ariaIds = createAriaIdScope()
-    ariaIdsRef.current = {
-      header: ariaIds.next({ prefix: 'tiger-collapse-header' }),
-      content: ariaIds.next({ prefix: 'tiger-collapse-content' })
-    }
-  }
-  const headerId = ariaIdsRef.current.header
-  const contentId = ariaIdsRef.current.content
+  const reactId = useId()
+  const idBase = useMemo(
+    () => `tiger-collapse-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+    [reactId]
+  )
+  const headerId = `${idBase}-header`
+  const contentId = `${idBase}-content`
 
   if (!collapseContext) {
     throw new Error('CollapsePanel must be used within a Collapse component')

@@ -150,7 +150,7 @@ function getNiceStep(step: number): number {
   if (!Number.isFinite(step) || step <= 0) return 1
   const exponent = Math.floor(Math.log10(step))
   const fraction = step / Math.pow(10, exponent)
-  const niceFraction = fraction >= 5 ? 5 : fraction >= 2 ? 2 : fraction >= 1 ? 1 : 0.5
+  const niceFraction = fraction < 1.5 ? 1 : fraction < 3 ? 2 : fraction < 7 ? 5 : 10
 
   return niceFraction * Math.pow(10, exponent)
 }

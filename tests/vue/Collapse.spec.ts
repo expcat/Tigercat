@@ -534,6 +534,47 @@ describe('Collapse', () => {
       expect(panelHeader).toHaveAttribute('aria-expanded')
     })
 
+    it('keeps header and content ids unique across multiple Collapse instances', () => {
+      const Host = {
+        setup() {
+          return () => [
+            h(
+              Collapse,
+              { defaultActiveKey: ['1', '2'] },
+              {
+                default: () => [
+                  h(CollapsePanel, { panelKey: '1', header: 'First Alpha' }, () => 'Alpha body'),
+                  h(CollapsePanel, { panelKey: '2', header: 'First Beta' }, () => 'Beta body')
+                ]
+              }
+            ),
+            h(
+              Collapse,
+              { defaultActiveKey: '1' },
+              {
+                default: () => [
+                  h(CollapsePanel, { panelKey: '1', header: 'Second Alpha' }, () => 'Second body')
+                ]
+              }
+            )
+          ]
+        }
+      }
+      render(Host)
+
+      const identified = document.querySelectorAll('[id^="tiger-collapse"]')
+      const ids = Array.from(identified, (element) => element.id)
+      expect(ids.length).toBe(6)
+      expect(new Set(ids).size).toBe(ids.length)
+
+      for (const name of ['First Alpha', 'First Beta', 'Second Alpha']) {
+        const header = screen.getByRole('button', { name })
+        const region = screen.getByRole('region', { name })
+        expect(header.getAttribute('aria-controls')).toBe(region.id)
+        expect(region.getAttribute('aria-labelledby')).toBe(header.id)
+      }
+    })
+
     it('keeps a disabled header in the tab order', () => {
       render(Collapse, {
         slots: {

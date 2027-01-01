@@ -212,6 +212,16 @@ describe('chart-utils', () => {
       expect(getChartAxisTickCacheSize()).toBe(1)
     })
 
+    it('keeps nice-step tick counts close to the requested count', () => {
+      const ticks = getLinearChartTickValues([2400, 4800], 5)
+      expect(ticks).toHaveLength(5)
+      for (let index = 1; index < ticks.length; index++) {
+        expect(ticks[index] - ticks[index - 1]).toBe(500)
+      }
+      expect(getLinearChartTickValues([2400, 4800], 4)).toEqual([2500, 3000, 3500, 4000, 4500])
+      expect(getLinearChartTickValues([0, 24], 5).length).toBeLessThanOrEqual(6)
+    })
+
     it('generates ticks by index when repeated addition cannot advance', () => {
       // The float spacing at 1e16 is 2, so a step of 1 never advances by addition.
       const ticks = getLinearChartTickValues([1e16, 1e16 + 8], 5)

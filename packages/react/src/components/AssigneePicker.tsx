@@ -82,6 +82,7 @@ export function AssigneePicker({
     <div
       {...rest}
       className={classNames(
+        'w-full',
         getSpaceClasses({ orientation: 'vertical', size: 'sm', align: 'stretch' }),
         className
       )}>

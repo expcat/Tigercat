@@ -81,7 +81,12 @@ export const AssigneePicker = defineComponent({
       )
       return h(
         'div',
-        { class: getSpaceClasses({ orientation: 'vertical', size: 'sm', align: 'stretch' }) },
+        {
+          class: classNames(
+            getSpaceClasses({ orientation: 'vertical', size: 'sm', align: 'stretch' }),
+            'w-full'
+          )
+        },
         [
           h('input', {
             type: 'search',
