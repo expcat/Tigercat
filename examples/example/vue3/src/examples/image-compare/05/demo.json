@@ -4,5 +4,5 @@
   "description": "两侧标题进入滑块的值文本。页面仍可滚动。",
   "entry": "App.vue",
   "order": 5,
-  "viewport": { "mode": "auto", "minHeight": 280, "maxHeight": 420 }
+  "viewport": { "mode": "auto", "minHeight": 280, "maxHeight": 680 }
 }

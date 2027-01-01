@@ -642,6 +642,14 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
         window.__vite_plugin_react_preamble_installed__ = true
       `
     : ''
+  const featureFlagPreamble =
+    options.framework === 'vue'
+      ? `
+        window.__VUE_OPTIONS_API__ = true
+        window.__VUE_PROD_DEVTOOLS__ = false
+        window.__VUE_PROD_HYDRATION_MISMATCH_DETAILS__ = false
+      `
+      : ''
   const mountCode =
     options.framework === 'react'
       ? `
@@ -691,6 +699,7 @@ export async function createSandboxDocument(options: SandboxDocumentOptions): Pr
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: http: https:; style-src 'unsafe-inline' http: https:; img-src data: blob: http: https:; font-src data: http: https:; media-src data: blob: http: https:; connect-src http: https:;" />
     <script>
       ;(function () {
+        ${featureFlagPreamble}
         var imports = ${safeJson(runtime.imports)}
         var modules = ${safeJson({ ...runtime.modules, ...options.modules })}
         var urls = {}

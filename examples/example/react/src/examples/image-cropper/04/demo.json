@@ -4,5 +4,5 @@
   "description": "1:1、4:3、16:9 和自由比例。旋转后按显示选区裁剪，不交换输出宽高。圆形遮罩不放大输出边。",
   "entry": "App.tsx",
   "order": 4,
-  "viewport": { "mode": "auto", "minHeight": 360, "maxHeight": 520 }
+  "viewport": { "mode": "auto", "minHeight": 360, "maxHeight": 580 }
 }

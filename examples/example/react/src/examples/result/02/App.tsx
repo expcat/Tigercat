@@ -5,7 +5,7 @@ const http = ['404', '403', '500'] as const
 
 export default function App() {
   return (
-    <div className="grid min-h-full grid-cols-1 gap-4 overflow-auto sm:grid-cols-3">
+    <div className="grid min-h-full grid-cols-1 gap-4 overflow-auto sm:grid-cols-4">
       {semantic.map((status) => (
         <div key={status} className="rounded border border-gray-200 dark:border-gray-700">
           <Result status={status} title={status} subTitle="语义状态" />

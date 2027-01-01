@@ -1,7 +1,7 @@
 {
   "id": "anchor-02",
   "title": "自定义容器",
-  "description": "getContainer 与 Affix/BackTop 同一套滚动根。这里用选择器，不要 ?? window。horizontal 是横向目录。",
+  "description": "getContainer 与 Affix/BackTop 同一套滚动根。这里传选择器，省略时默认 window。horizontal 是横向目录。",
   "entry": "App.tsx",
   "order": 2,
   "viewport": {

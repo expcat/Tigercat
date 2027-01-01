@@ -6,7 +6,7 @@ const http = ['404', '403', '500'] as const
 </script>
 
 <template>
-  <div class="grid min-h-full grid-cols-1 gap-4 overflow-auto sm:grid-cols-3">
+  <div class="grid min-h-full grid-cols-1 gap-4 overflow-auto sm:grid-cols-4">
     <div
       v-for="status in semantic"
       :key="status"

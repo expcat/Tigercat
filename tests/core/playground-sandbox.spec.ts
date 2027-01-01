@@ -383,6 +383,37 @@ describe('example playground sandbox', () => {
     expect(stock).toContain(`overlayStageHeight = ${DEMO_OVERLAY_STAGE_HEIGHT}`)
   })
 
+  it('sets Vue feature flags in the head script before importmap for Vue documents only', async () => {
+    const flags = [
+      'window.__VUE_OPTIONS_API__ = true',
+      'window.__VUE_PROD_DEVTOOLS__ = false',
+      'window.__VUE_PROD_HYDRATION_MISMATCH_DETAILS__ = false'
+    ]
+    const vueDoc = await createSandboxDocument(sandboxOptions())
+    const head = vueDoc.slice(vueDoc.indexOf('<head>'), vueDoc.indexOf('</head>'))
+    const headScript = head.slice(head.indexOf('<script>'), head.indexOf('</script>'))
+    const importMapIndex = headScript.indexOf("mapEl.type = 'importmap'")
+    expect(headScript.indexOf(';(function () {')).toBeGreaterThan(-1)
+    expect(importMapIndex).toBeGreaterThan(-1)
+    for (const flag of flags) {
+      const index = headScript.indexOf(flag)
+      expect(index).toBeGreaterThan(headScript.indexOf(';(function () {'))
+      expect(index).toBeLessThan(importMapIndex)
+    }
+    expect(headScript.indexOf(flags[0])).toBeLessThan(headScript.indexOf('var imports ='))
+
+    const reactDoc = await createSandboxDocument({
+      ...sandboxOptions(),
+      framework: 'react' as const
+    })
+    for (const flag of flags) {
+      expect(reactDoc).not.toContain(flag)
+    }
+    expect(reactDoc).not.toContain('__VUE_OPTIONS_API__')
+    expect(reactDoc).not.toContain('__VUE_PROD_DEVTOOLS__')
+    expect(reactDoc).not.toContain('__VUE_PROD_HYDRATION_MISMATCH_DETAILS__')
+  })
+
   it('stops self-triggered measurement frames while keeping app mutations observed', async () => {
     const srcdoc = await createSandboxDocument(sandboxOptions())
     const start = srcdoc.indexOf('const channelId =')
