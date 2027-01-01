@@ -36,7 +36,9 @@ export default function App() {
       <div dir="rtl" className="sm:col-span-2">
         <Card variant="bordered" orientation="horizontal" cover={cover} coverAlt="">
           <h3 className="font-semibold">RTL</h3>
-          <p className="text-sm text-gray-600 dark:text-gray-300">dir=rtl 时封面在右侧。</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            <bdi>dir=rtl 时封面在右侧。</bdi>
+          </p>
         </Card>
       </div>
     </div>

@@ -14,7 +14,7 @@ const styles = ['circle', 'square', 'triangle'] as const
 
 <template>
   <div class="flex flex-wrap gap-4">
-    <div v-for="pointStyle in styles" :key="pointStyle">
+    <div v-for="pointStyle in styles" :key="pointStyle" class="w-60">
       <p class="mb-1 text-sm text-gray-500">pointStyle="{{ pointStyle }}"</p>
       <ScatterChart
         :data="data"

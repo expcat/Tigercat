@@ -5,7 +5,7 @@ import { Col } from '@expcat/tigercat-vue/Col'
 
 <template>
   <Row :gutter="16" justify="space-between" align="middle" :wrap="false">
-    <Col flex="120px">
+    <Col flex="0 0 120px">
       <div class="rounded bg-amber-500 p-3 text-center text-white">固定 120px</div>
     </Col>
     <Col flex="auto">

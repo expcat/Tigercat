@@ -92,16 +92,18 @@ const handleSelect = (annotation: Annotation | null) => {
       </label>
     </div>
 
-    <ImageAnnotation
-      v-model="annotations"
-      :src="source"
-      :tool="tool"
-      :selected-id="selectedId"
-      :readonly="readOnly"
-      :disabled="disabled"
-      :tools="tools"
-      @tool-change="handleToolChange"
-      @select="handleSelect" />
+    <div class="max-w-2xl">
+      <ImageAnnotation
+        v-model="annotations"
+        :src="source"
+        :tool="tool"
+        :selected-id="selectedId"
+        :readonly="readOnly"
+        :disabled="disabled"
+        :tools="tools"
+        @tool-change="handleToolChange"
+        @select="handleSelect" />
+    </div>
 
     <p class="text-sm text-gray-600 dark:text-gray-300" aria-live="polite">
       selectedId 空字符串是受控未选；点空白会清选中。当前工具：{{ tool }}；当前选区：{{

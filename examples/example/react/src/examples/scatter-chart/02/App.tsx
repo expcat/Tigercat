@@ -14,7 +14,7 @@ export default function App() {
   return (
     <div className="flex flex-wrap gap-4">
       {styles.map((pointStyle) => (
-        <div key={pointStyle}>
+        <div key={pointStyle} className="w-60">
           <p className="mb-1 text-sm text-gray-500">pointStyle=&quot;{pointStyle}&quot;</p>
           <ScatterChart
             data={data}

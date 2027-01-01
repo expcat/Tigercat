@@ -91,18 +91,20 @@ export default function App() {
         </label>
       </div>
 
-      <ImageAnnotation
-        src={source}
-        value={annotations}
-        tool={tool}
-        selectedId={selectedId}
-        readonly={readOnly}
-        disabled={disabled}
-        tools={tools}
-        onChange={setAnnotations}
-        onToolChange={setTool}
-        onSelect={(annotation) => setSelectedId(annotation?.id ?? '')}
-      />
+      <div className="max-w-2xl">
+        <ImageAnnotation
+          src={source}
+          value={annotations}
+          tool={tool}
+          selectedId={selectedId}
+          readonly={readOnly}
+          disabled={disabled}
+          tools={tools}
+          onChange={setAnnotations}
+          onToolChange={setTool}
+          onSelect={(annotation) => setSelectedId(annotation?.id ?? '')}
+        />
+      </div>
 
       <p className="text-sm text-gray-600 dark:text-gray-300" aria-live="polite">
         selectedId 空字符串是受控未选；点空白会清选中。当前工具：{tool}；当前选区：

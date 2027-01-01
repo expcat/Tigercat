@@ -5,5 +5,9 @@ const source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 )}`
 
 export default function App() {
-  return <ImageAnnotation src={source} />
+  return (
+    <div className="max-w-2xl">
+      <ImageAnnotation src={source} />
+    </div>
+  )
 }

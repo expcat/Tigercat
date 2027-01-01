@@ -7,5 +7,7 @@ const source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 </script>
 
 <template>
-  <ImageAnnotation :src="source" />
+  <div class="max-w-2xl">
+    <ImageAnnotation :src="source" />
+  </div>
 </template>

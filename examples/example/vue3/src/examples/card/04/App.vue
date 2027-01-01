@@ -30,7 +30,7 @@ import { demoImageAfter as cover } from '@demo-shared/demo-images'
     <div dir="rtl" class="sm:col-span-2">
       <Card variant="bordered" orientation="horizontal" :cover="cover" cover-alt="">
         <h3 class="font-semibold">RTL</h3>
-        <p class="text-sm text-gray-600 dark:text-gray-300">dir=rtl 时封面在右侧。</p>
+        <p class="text-sm text-gray-600 dark:text-gray-300"><bdi>dir=rtl 时封面在右侧。</bdi></p>
       </Card>
     </div>
   </div>
